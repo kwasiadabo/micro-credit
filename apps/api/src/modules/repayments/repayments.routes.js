@@ -12,6 +12,7 @@ import { reverseRepayment } from './repayments.service.js';
 import { sendPdf } from '../reports/export.js';
 import { receiptPdf } from '../reports/documents.js';
 import { getSettings } from '../calendar/calendar.service.js';
+import { pdfLogo } from '../branding/branding.service.js';
 
 const router = Router();
 const loanInclude = (user) => ({
@@ -62,7 +63,8 @@ router.get(
   validate({ params: idParam }),
   asyncHandler(async (req, res) => {
     const r = await loadRepayment(req, req.params.id);
-    const settings = await getSettings();
+    const s = await getSettings();
+    const settings = { companyName: s.companyName, address: s.address, phone: s.phone, logo: await pdfLogo('full') };
     sendPdf(res, `receipt-${r.receiptNo}.pdf`, (doc) => receiptPdf(doc, r, settings));
   }),
 );

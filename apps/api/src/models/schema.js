@@ -71,6 +71,10 @@ export function defineSchema(DataTypes) {
         address: str(255),
         phone: str(40),
         email: str(150),
+        // v6: uploaded company logo (stored under UPLOAD_DIR/branding); null = built-in FTG logo
+        logoFile: { ...str(255), addedIn: 6 },
+        logoMime: { ...str(50), addedIn: 6 },
+        logoUpdatedAt: { ...ts(), addedIn: 6 },
       },
     },
     {

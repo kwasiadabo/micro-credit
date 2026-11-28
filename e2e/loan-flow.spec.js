@@ -211,3 +211,58 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('link', { name: 'Reports', exact: true })).toBeVisible();
   });
 });
+
+test.describe('customer photo', () => {
+  // Chrome's built-in fake camera (enabled in playwright.config.js) stands in for a webcam.
+  test.use({ permissions: ['camera'] });
+
+  test('take a customer photo with the webcam', async ({ page }) => {
+    await login(page, 'kofi@microcredit.local');
+    await page.getByRole('link', { name: 'Customers', exact: true }).click();
+    await page.getByRole('cell', { name: /Test\d+/ }).first().click();
+    await page.getByRole('button', { name: /Take photo|Change photo/ }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByRole('button', { name: 'Use camera' }).click();
+    await expect(dlg.locator('video')).toBeVisible();
+    await page.waitForTimeout(800);
+    await dlg.getByRole('button', { name: 'Capture' }).click();
+    await expect(dlg.getByRole('img', { name: 'Captured' })).toBeVisible();
+    await shot(page, '18-photo-capture');
+    await dlg.getByRole('button', { name: 'Use photo' }).click();
+    await expect(page.getByText('Photo saved')).toBeVisible();
+    await expect(page.locator('img[alt^="Adjoa Test"]')).toBeVisible(); // avatar now shows the photo
+    await shot(page, '19-customer-with-photo');
+  });
+});
+
+test.describe('customer photo on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('phone opens the camera app; the picture becomes the profile photo', async ({ page }) => {
+    await login(page, 'kofi@microcredit.local');
+    await page.goto('/customers');
+    await page.getByRole('button', { name: /Adjoa Test\d+/ }).first().click(); // the visible card, not the hidden desktop table
+    await page.getByRole('button', { name: /Take photo|Change photo/ }).click();
+    const dlg = page.getByRole('dialog');
+    await expect(dlg.getByRole('button', { name: 'Take photo' })).toBeVisible(); // camera-app path on touch devices
+    await expect(dlg.locator('input[capture="environment"]')).toHaveCount(1);
+    await dlg.locator('input[capture="environment"]').setInputFiles('apps/web/public/brand/ftg-emblem.png');
+    await expect(dlg.getByRole('img', { name: 'Captured' })).toBeVisible();
+    await dlg.getByRole('button', { name: 'Use photo' }).click();
+    await expect(page.getByText('Photo saved')).toBeVisible();
+  });
+});
+
+test('administrator uploads a company logo', async ({ page }) => {
+  await login(page, 'admin@microcredit.local', 'Admin@12345');
+  await page.getByRole('link', { name: 'Company settings' }).click();
+  await expect(page.getByText('The standard FTG logo is in use.')).toBeVisible();
+  await page.locator('input[type=file][accept="image/png,image/jpeg"]').setInputFiles('apps/web/public/brand/ftg-logo.jpg');
+  await expect(page.getByText('Preview — not saved yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save logo' }).click();
+  await expect(page.getByText('Your uploaded logo is in use.')).toBeVisible();
+  await shot(page, '20-company-settings');
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Use standard logo' }).click();
+  await expect(page.getByText('The standard FTG logo is in use.')).toBeVisible();
+});

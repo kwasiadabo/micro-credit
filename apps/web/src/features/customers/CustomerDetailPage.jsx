@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, FileText, HandCoins, Pencil, Plus, Upload } from 'lucide-react';
+import { Camera, ArrowDownToLine, ArrowLeft, ArrowUpFromLine, FileText, HandCoins, Pencil, Plus, Upload } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { date, dateTime, fullName, humanize, money } from '../../lib/format.js';
 import { Badge, Button, Card, DescList, Field, Input, Loading, Modal, PageHeader, Select, StatusBadge, Table, ErrorBox } from '../../components/ui.jsx';
+import PhotoCapture from '../../components/PhotoCapture.jsx';
+import CustomerAvatar from './CustomerAvatar.jsx';
 
 export default function CustomerDetailPage() {
   const { id } = useParams();
@@ -27,6 +29,16 @@ export default function CustomerDetailPage() {
     },
     { success: 'Document uploaded', invalidate: ['customer'] },
   );
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const savePhoto = useAction(
+    (file) => {
+      const fd = new FormData();
+      fd.append('docType', 'PHOTO');
+      fd.append('file', file);
+      return api.post(`/customers/${id}/documents`, fd);
+    },
+    { success: 'Photo saved', invalidate: ['customer', 'customers', 'loan'], onSuccess: () => setPhotoOpen(false) },
+  );
 
   if (isLoading) return <Loading />;
   if (error) return <ErrorBox error={error} />;
@@ -36,7 +48,25 @@ export default function CustomerDetailPage() {
     <>
       <PageHeader
         back={<Link to="/customers" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Customers</Link>}
-        title={fullName(c)}
+        title={
+          <span className="flex items-center gap-3">
+            <span className="relative">
+              <CustomerAvatar customer={c} size="size-16 sm:size-20" enlarge />
+              {can('customers.manage') && (
+                <button
+                  type="button"
+                  onClick={() => setPhotoOpen(true)}
+                  className="absolute -right-1 -bottom-1 grid size-7 place-items-center rounded-full bg-brand-700 text-white shadow ring-2 ring-white hover:bg-brand-800"
+                  aria-label={c.documents.some((d) => d.docType === 'PHOTO') ? 'Change photo' : 'Take photo'}
+                  title={c.documents.some((d) => d.docType === 'PHOTO') ? 'Change photo' : 'Take photo'}
+                >
+                  <Camera className="size-3.5" />
+                </button>
+              )}
+            </span>
+            <span className="min-w-0 truncate">{fullName(c)}</span>
+          </span>
+        }
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-mono">{c.customerNo}</span> · {c.branch?.name} · <StatusBadge status={c.status} /> <span>KYC</span> <StatusBadge status={c.kycStatus} />
@@ -182,6 +212,7 @@ export default function CustomerDetailPage() {
         </div>
       </div>
 
+      <PhotoCapture open={photoOpen} onClose={() => setPhotoOpen(false)} saving={savePhoto.isPending} onCapture={(file) => savePhoto.mutate(file)} title={`Photo of ${fullName(c)}`} />
       <SavingsTxnModal txn={txn} onClose={() => setTxn(null)} />
       <StatementModal account={statement} onClose={() => setStatement(null)} />
       <GuarantorModal open={addGuarantor} customerId={id} onClose={() => setAddGuarantor(false)} />

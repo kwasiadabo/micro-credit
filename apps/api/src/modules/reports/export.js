@@ -16,11 +16,20 @@ export const BRAND_BLUE = BRAND.colors.blue;
  *  compact — emblem + company name + tagline on one band (reports, which need the page height)
  * Leaves doc.y below the header.
  */
-export function letterhead(doc, { companyName = BRAND.name, variant = 'full' } = {}) {
+export function letterhead(doc, { companyName = BRAND.name, variant = 'full', logo } = {}) {
   const left = doc.page.margins.left;
   const top = doc.page.margins.top - 8;
   const right = doc.page.width - doc.page.margins.right;
-  if (variant === 'full') {
+  if (logo?.custom) {
+    // Uploaded logo: fit it in a box, with the company name and tagline beside it
+    // (an uploaded mark may not contain the name, unlike the built-in FTG artwork).
+    const h = variant === 'full' ? 54 : 40;
+    const w = variant === 'full' ? 150 : 110;
+    doc.image(logo.buffer, left, top, { fit: [w, h], valign: 'center' });
+    const used = w; // company name starts after the logo box
+    doc.font('Helvetica-Bold').fontSize(variant === 'full' ? 15 : 13).fillColor(BRAND_BLUE).text(companyName, left + used + 12, top + (variant === 'full' ? 12 : 6), { lineBreak: false });
+    doc.font('Helvetica-Oblique').fontSize(8.5).fillColor('#06770d').text(BRAND.tagline, left + used + 12, top + (variant === 'full' ? 32 : 24), { lineBreak: false });
+  } else if (variant === 'full') {
     doc.image(LOGO, left, top, { height: 54 });
   } else {
     doc.image(EMBLEM, left, top, { height: 40 });
@@ -128,12 +137,12 @@ export function drawTable(doc, columns, rows, totals) {
   if (!rows.length) doc.font('Helvetica-Oblique').fontSize(9).text('No records match the selected filters.', left, doc.y + 6);
 }
 
-export function reportPdf(res, report, { companyName, filtersText }) {
+export function reportPdf(res, report, { companyName, filtersText, logo }) {
   sendPdf(
     res,
     `${report.key}.pdf`,
     (doc) => {
-      letterhead(doc, { companyName, variant: 'compact' });
+      letterhead(doc, { companyName, variant: 'compact', logo });
       doc.font('Helvetica-Bold').fontSize(12).fillColor('#111').text(report.title);
       if (filtersText) doc.font('Helvetica').fontSize(8).fillColor('#555').text(filtersText);
       if (report.summary?.length) {

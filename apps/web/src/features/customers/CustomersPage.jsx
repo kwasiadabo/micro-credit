@@ -4,6 +4,7 @@ import { Plus, Search } from 'lucide-react';
 import { useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useBranches, toOptions } from '../../lib/lookups.js';
+import CustomerAvatar from './CustomerAvatar.jsx';
 import { date, fullName } from '../../lib/format.js';
 import { Button, Card, Input, PageHeader, Pagination, Select, StatusBadge, Table, pageStart } from '../../components/ui.jsx';
 
@@ -39,7 +40,7 @@ export default function CustomersPage() {
           startIndex={pageStart(data?.meta)}
           columns={[
             { key: 'customerNo', label: 'No.', render: (r) => <span className="font-mono text-xs">{r.customerNo}</span> },
-            { key: 'name', label: 'Name', primary: true, render: (r) => <span className="font-medium">{fullName(r)}</span> },
+            { key: 'name', label: 'Name', primary: true, render: (r) => <span className="flex items-center gap-2.5"><CustomerAvatar customer={r} size="size-8" /><span className="font-medium">{fullName(r)}</span></span> },
             { key: 'phone', label: 'Phone' },
             { key: 'businessName', label: 'Business', render: (r) => r.businessName || r.occupation || '—' },
             { key: 'branch', label: 'Branch', render: (r) => r.branch?.name },

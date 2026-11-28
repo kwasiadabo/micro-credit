@@ -33,11 +33,8 @@ export default function CalendarPage() {
       <PageHeader title="Calendar & holidays" subtitle="Due dates that fall on a non-working day are moved according to these rules. Changes apply to schedules generated from now on." />
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4">
-          <Card title="Company & working days" actions={<Button size="sm" loading={saveSettings.isPending} onClick={() => saveSettings.mutate({ companyName: s.companyName, weekendDays: s.weekendDays, shiftRule: s.shiftRule, daysInYear: Number(s.daysInYear), address: s.address || null, phone: s.phone || null, email: s.email || null })}>Save</Button>}>
+          <Card title="Working days" actions={<Button size="sm" loading={saveSettings.isPending} onClick={() => saveSettings.mutate({ weekendDays: s.weekendDays, shiftRule: s.shiftRule, daysInYear: Number(s.daysInYear) })}>Save</Button>}>
             <div className="space-y-3">
-              <Field label="Company name (on reports & receipts)"><Input value={s.companyName} onChange={(e) => setS({ ...s, companyName: e.target.value })} /></Field>
-              <Field label="Address"><Input value={s.address ?? ''} onChange={(e) => setS({ ...s, address: e.target.value })} /></Field>
-              <Field label="Phone"><Input value={s.phone ?? ''} onChange={(e) => setS({ ...s, phone: e.target.value })} /></Field>
               <fieldset>
                 <legend className="label">Non-working days</legend>
                 <div className="flex flex-wrap gap-1.5">

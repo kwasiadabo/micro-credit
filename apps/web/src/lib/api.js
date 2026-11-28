@@ -70,6 +70,11 @@ export const api = {
   post: (path, body) => request('POST', path, { body }),
   put: (path, body) => request('PUT', path, { body }),
   del: (path) => request('DELETE', path),
+  /** Fetch an authenticated file (e.g. a customer photo) as a Blob. */
+  async blob(path) {
+    const res = await request('GET', path, { raw: true });
+    return res.blob();
+  },
   /** Download (or open) a PDF/Excel file served by the API. */
   async file(path, params, { download = false } = {}) {
     const res = await request('GET', path, { params, raw: true });

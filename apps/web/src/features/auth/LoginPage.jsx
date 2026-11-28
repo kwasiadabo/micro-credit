@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Eye, EyeOff, Loader2, LockKeyhole, UserRound } from 'lucide-react';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../../lib/auth.jsx';
+import { useBranding } from '../../lib/branding.js';
 
 /** Decorative ridge lines for the welcome panel (stands in for a photo; scales cleanly, no asset). */
 function Ridges() {
@@ -41,6 +42,7 @@ function FieldCard({ icon: Icon, label, children }) {
 
 export default function LoginPage() {
   const { login } = useAuth();
+  const brand = useBranding();
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
@@ -70,12 +72,16 @@ export default function LoginPage() {
           <Ridges />
           <div className="relative flex items-center gap-3">
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white p-1 shadow-lg shadow-black/20">
-              <img src="/brand/ftg-emblem.png" alt="" className="size-full object-contain" />
+              <img src={brand.logoUrl} alt="" className="size-full object-contain" />
             </span>
-            <span className="font-display leading-tight">
-              <span className="block text-base font-extrabold tracking-wide">FIRST TIME GRADE</span>
-              <span className="block text-base font-extrabold tracking-wide text-gold-400">CONSULT LTD.</span>
-            </span>
+            {brand.companyName === BRAND.name ? (
+              <span className="font-display leading-tight">
+                <span className="block text-base font-extrabold tracking-wide">FIRST TIME GRADE</span>
+                <span className="block text-base font-extrabold tracking-wide text-gold-400">CONSULT LTD.</span>
+              </span>
+            ) : (
+              <span className="max-w-56 font-display text-base leading-tight font-extrabold tracking-wide uppercase">{brand.companyName}</span>
+            )}
           </div>
 
           <div className="relative mt-16 md:mt-0">

@@ -84,7 +84,7 @@ export function PageHeader({ title, subtitle, actions, back }) {
       <div className="min-w-0">
         {back}
         <h1 className="truncate text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+        {subtitle && <div className="mt-0.5 text-sm text-slate-500">{subtitle}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

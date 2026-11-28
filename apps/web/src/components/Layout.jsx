@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  AlertTriangle, BarChart3, Building2, Landmark, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Users, UserCog, X, Moon,
+  AlertTriangle, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Users, UserCog, X, Moon,
 } from 'lucide-react';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
 import { cx } from './ui.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 import UserMenu from './UserMenu.jsx';
+import { useBranding } from '../lib/branding.js';
 
 const NAV = [
   { section: 'Operations' },
@@ -24,6 +25,7 @@ const NAV = [
   { to: '/products', label: 'Credit products', icon: Package, perm: 'products.manage' },
   { to: '/admin/branches', label: 'Branches', icon: Building2, perm: 'branches.manage' },
   { to: '/admin/users', label: 'Users', icon: UserCog, perm: 'users.manage' },
+  { to: '/admin/company', label: 'Company settings', icon: Settings, perm: 'company.manage' },
   { to: '/admin/bank-accounts', label: 'Bank accounts', icon: Landmark, perm: 'bankaccounts.manage' },
   { to: '/admin/calendar', label: 'Calendar & holidays', icon: CalendarDays, perm: 'calendar.manage' },
   { to: '/admin/eod', label: 'End of day', icon: Moon, perm: 'eod.run' },
@@ -76,6 +78,7 @@ function BottomNav({ onMore }) {
 
 export default function Layout() {
   const { can } = useAuth();
+  const brand = useBranding();
   const [open, setOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const loc = useLocation();
@@ -110,10 +113,10 @@ export default function Layout() {
     <div className="flex h-full flex-col bg-brand-800">
       <div className="flex h-16 items-center gap-3 border-b border-white/10 px-4">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white p-0.5 shadow-sm">
-          <img src="/brand/ftg-emblem.png" alt="" className="size-full object-contain" />
+          <img src={brand.logoUrl} alt="" className="size-full object-contain" />
         </span>
         <span className="min-w-0 leading-tight">
-          <span className="block truncate font-semibold tracking-tight text-white">{BRAND.shortName}</span>
+          <span className="block truncate font-semibold tracking-tight text-white" title={brand.companyName}>{brand.hasCustomLogo ? brand.companyName : BRAND.shortName}</span>
           <span className="block truncate text-[11px] font-medium text-gold-400">Micro Credit</span>
         </span>
       </div>
@@ -137,8 +140,8 @@ export default function Layout() {
         <button onClick={() => setOpen(true)} className="-ml-1.5 grid size-11 place-items-center rounded-lg hover:bg-slate-100 lg:hidden" aria-label="Open menu">
           <Menu className="size-5" />
         </button>
-        <img src="/brand/ftg-emblem.png" alt="" className="size-8 rounded-md bg-white lg:hidden" />
-        <span className="font-semibold lg:hidden">{BRAND.shortName}</span>
+        <img src={brand.logoUrl} alt="" className="size-8 rounded-md bg-white object-contain lg:hidden" />
+        <span className="max-w-[40vw] truncate font-semibold lg:hidden">{brand.hasCustomLogo ? brand.companyName : BRAND.shortName}</span>
         <div className="ml-auto">
           <UserMenu onChangePassword={() => setPwOpen(true)} />
         </div>
