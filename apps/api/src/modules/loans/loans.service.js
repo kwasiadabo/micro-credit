@@ -63,6 +63,7 @@ export function engineTerms(loan, { disbursementDate, firstRepaymentDate }, cale
     frequency: loan.frequency,
     instalments: loan.instalments,
     graceDays: loan.graceDays,
+    graceUnit: loan.graceUnit ?? 'DAYS',
     daysInYear: calendar.daysInYear,
     charges: loan.terms.charges,
     disbursementDate,
@@ -82,6 +83,7 @@ export async function previewSchedule(input) {
     frequency: input.frequency,
     instalments: input.instalments,
     graceDays: product.graceDays,
+    graceUnit: product.graceUnit,
     terms: snapshotProduct(product),
   };
   return buildSchedule(
@@ -116,6 +118,7 @@ export async function applyForLoan(req, input) {
       frequency: input.frequency,
       instalments: input.instalments,
       graceDays: product.graceDays,
+    graceUnit: product.graceUnit,
       terms,
     };
     const preview = buildSchedule(engineTerms(draft, { disbursementDate: today(), firstRepaymentDate: input.firstRepaymentDate }, calendar), calendar);
@@ -252,6 +255,7 @@ export async function disburse(req, id, input) {
         disbursementReference: input.method === 'CHEQUE' ? input.cheque.number : input.reference ?? null,
         disbursementBankAccountId: bankAccount?.id ?? null,
         netDisbursement: schedule.netDisbursement,
+        graceEndDate: schedule.graceEndDate,
         firstRepaymentDate: schedule.firstDueDate,
         maturityDate: schedule.maturityDate,
         totalInterest: schedule.totals.interest,
@@ -265,6 +269,15 @@ export async function disburse(req, id, input) {
     await audit(req, 'loan.disburse', 'Loan', loan.id, { disbursementDate, net: schedule.netDisbursement, method: input.method, bankAccountId: bankAccount?.id, cheque: input.cheque?.number }, transaction);
     return loan;
   });
+}
+
+/** Schedule an approved loan would get if disbursed on `disbursementDate` (nothing is saved). */
+export async function previewForLoan(req, id, { disbursementDate, firstRepaymentDate }) {
+  const loan = await Loan.findByPk(id);
+  if (!loan) throw notFound('Loan');
+  assertInScope(req.user, loan);
+  const calendar = await loadCalendar();
+  return buildSchedule(engineTerms(loan, { disbursementDate: toIso(disbursementDate ?? today()), firstRepaymentDate: firstRepaymentDate ?? loan.requestedFirstRepaymentDate }, calendar), calendar);
 }
 
 export const toEngine = (row) => ({

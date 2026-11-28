@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { addDays, addMonths, daysBetween, displayDate, isBusinessDay } from '@mc/shared';
+import { addDays, addMonths, daysBetween, displayDate, firstPaymentDate, isBusinessDay } from '@mc/shared';
 import ExcelJS from 'exceljs';
 import { today } from '../src/lib/time.js';
 import { Loan, sequelize } from '../src/models/index.js';
@@ -399,6 +399,47 @@ describe('reports and dashboard', () => {
     expect(d.body.data.trend.length).toBeGreaterThanOrEqual(6);
     expect((await auditor.get('/audit')).body.data.length).toBeGreaterThan(5);
     expect((await officer.get('/audit')).status).toBe(403);
+  });
+});
+
+describe('grace period before repayment', () => {
+  it('product grace in months sets the first payment automatically, interest-free', async () => {
+    const r = await admin.post('/products', {
+      code: 'GRACE-M', name: 'Grace Monthly', minPrincipal: '100', maxPrincipal: '10000', minInstalments: 1, maxInstalments: 12,
+      frequencies: ['MONTHLY'], ratePct: '10', rateBasis: 'PER_MONTH', graceDays: 1, graceUnit: 'MONTHS',
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.data).toMatchObject({ graceDays: 1, graceUnit: 'MONTHS' });
+    const tooLong = await admin.post('/products', {
+      code: 'GRACE-X', name: 'Too long', minPrincipal: '100', maxPrincipal: '10000', minInstalments: 1, maxInstalments: 12,
+      frequencies: ['MONTHLY'], ratePct: '10', rateBasis: 'PER_MONTH', graceDays: 13, graceUnit: 'MONTHS',
+    });
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.error.message).toMatch(/at most 12 months/);
+    const pid = r.body.data.id;
+
+    // Application preview (from today) and the loan's own disbursement preview agree with the engine.
+    const app = await officer.post('/loans', { customerId, productId: pid, principal: '1000', instalments: 3, frequency: 'MONTHLY' });
+    expect(app.status, JSON.stringify(app.body)).toBe(201);
+    const lid = app.body.data.id;
+    expect(app.body.data).toMatchObject({ graceDays: 1, graceUnit: 'MONTHS', totalInterest: 300_00 }); // no interest for grace
+    await manager.post(`/loans/${lid}/approve`);
+    const cal = { weekendDays: [0, 6], holidays: (await admin.get('/calendar/holidays')).body.data };
+    const expected = firstPaymentDate(today(), { graceLength: 1, graceUnit: 'MONTHS', frequency: 'MONTHLY', calendar: cal });
+    const pv = (await cashier.get(`/loans/${lid}/preview-schedule?disbursementDate=${today()}`)).body.data;
+    expect(pv.graceEndDate).toBe(addMonths(today(), 1));
+    expect(pv.firstDueDate).toBe(expected);
+    expect((await officer2.get(`/loans/${lid}/preview-schedule`)).status).toBe(403);
+
+    const d = await cashier.post(`/loans/${lid}/disburse`, { method: 'CASH' });
+    expect(d.status, JSON.stringify(d.body)).toBe(200);
+    expect(d.body.data).toMatchObject({ firstRepaymentDate: expected, graceEndDate: addMonths(today(), 1) });
+
+    // Editing the product later doesn't change this loan, and partial edits keep the unit.
+    await admin.put(`/products/${pid}`, { name: 'Grace Monthly (renamed)' });
+    expect((await admin.get(`/products/${pid}`)).body.data.graceUnit).toBe('MONTHS');
+    await admin.put(`/products/${pid}`, { graceDays: 2, graceUnit: 'WEEKS' });
+    expect((await officer.get(`/loans/${lid}`)).body.data).toMatchObject({ graceDays: 1, graceUnit: 'MONTHS' });
   });
 });
 

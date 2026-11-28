@@ -131,7 +131,9 @@ export function defineSchema(DataTypes) {
         interestMethod: str(20, false, { defaultValue: 'FLAT' }),
         ratePct: rate(false),
         rateBasis: str(20, false, { defaultValue: 'PER_MONTH' }),
+        // Grace before repayments start: graceDays holds the LENGTH, graceUnit (v5) says days/weeks/months.
         graceDays: int(0),
+        graceUnit: { ...str(10, false, { defaultValue: 'DAYS' }), addedIn: 5 },
         penaltyMode: str(20, false, { defaultValue: 'NONE' }),
         penaltyAmount: money('penaltyAmount'),
         penaltyRatePct: rate(),
@@ -271,7 +273,9 @@ export function defineSchema(DataTypes) {
         interestMethod: str(20, false),
         frequency: str(10, false),
         instalments: int(1),
-        graceDays: int(0),
+        graceDays: int(0), // grace length, frozen from the product at application
+        graceUnit: { ...str(10, false, { defaultValue: 'DAYS' }), addedIn: 5 },
+        graceEndDate: { ...date(), addedIn: 5 },
         purpose: str(255),
         terms: json('terms'),
         applicationDate: date(false),

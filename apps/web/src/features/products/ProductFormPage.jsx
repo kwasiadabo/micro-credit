@@ -2,10 +2,10 @@ import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
-import { CHARGE_TIMINGS, COMPONENTS, FREQUENCIES, PENALTY_MODES, RATE_BASES } from '@mc/shared';
+import { CHARGE_TIMINGS, COMPONENTS, DEFAULT_CALENDAR, FREQUENCIES, GRACE_LIMITS, GRACE_UNITS, PENALTY_MODES, RATE_BASES, firstPaymentDate, graceEndDate } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
-import { humanize, moneyPlain } from '../../lib/format.js';
+import { date, graceText, humanize, moneyPlain, todayIso } from '../../lib/format.js';
 import { Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '../../components/ui.jsx';
 
 const opts = (list) => list.map((v) => ({ value: v, label: humanize(v) }));
@@ -23,7 +23,7 @@ export default function ProductFormPage() {
   const { register, handleSubmit, reset, watch, control } = useForm({
     defaultValues: {
       code: '', name: '', description: '', minPrincipal: '', maxPrincipal: '', minInstalments: 1, maxInstalments: 12,
-      frequencies: ['MONTHLY'], ratePct: '', rateBasis: 'PER_MONTH', graceDays: 0, penaltyMode: 'NONE', penaltyAmount: '', penaltyRatePct: '',
+      frequencies: ['MONTHLY'], ratePct: '', rateBasis: 'PER_MONTH', graceDays: 0, graceUnit: 'DAYS', penaltyMode: 'NONE', penaltyAmount: '', penaltyRatePct: '',
       penaltyGraceDays: 0, penaltyCapPct: '', defaultDpdThreshold: 30, allocationOrder: ['PENALTY', 'CHARGES', 'INTEREST', 'PRINCIPAL'], requireGuarantor: false, active: true, charges: [],
     },
   });
@@ -58,7 +58,7 @@ export default function ProductFormPage() {
     save.mutate({
       code: v.code, name: v.name, description: v.description || null, minPrincipal: v.minPrincipal, maxPrincipal: v.maxPrincipal,
       minInstalments: Number(v.minInstalments), maxInstalments: Number(v.maxInstalments), frequencies: v.frequencies, ratePct: String(v.ratePct), rateBasis: v.rateBasis,
-      graceDays: Number(v.graceDays), penaltyMode: v.penaltyMode, penaltyAmount: v.penaltyAmount || '0', penaltyRatePct: nul(v.penaltyRatePct), penaltyGraceDays: Number(v.penaltyGraceDays),
+      graceDays: Number(v.graceDays || 0), graceUnit: v.graceUnit, penaltyMode: v.penaltyMode, penaltyAmount: v.penaltyAmount || '0', penaltyRatePct: nul(v.penaltyRatePct), penaltyGraceDays: Number(v.penaltyGraceDays),
       penaltyCapPct: nul(v.penaltyCapPct), defaultDpdThreshold: Number(v.defaultDpdThreshold), allocationOrder: v.allocationOrder, requireGuarantor: !!v.requireGuarantor, active: !!v.active,
       charges: v.charges.map((c) => ({ code: c.code, name: c.name, calcType: c.calcType, timing: c.timing, amount: c.calcType === 'FIXED' ? c.amount : '0', ratePct: c.calcType === 'PERCENT' ? String(c.ratePct) : null })),
     });
@@ -87,7 +87,7 @@ export default function ProductFormPage() {
             <div />
             <Field label="Min instalments"><Input type="number" min={1} {...register('minInstalments')} /></Field>
             <Field label="Max instalments"><Input type="number" min={1} {...register('maxInstalments')} /></Field>
-            <Field label="Grace days before 1st due"><Input type="number" min={0} {...register('graceDays')} /></Field>
+            <div />
           </div>
           <fieldset className="mt-4">
             <legend className="label">Repayment frequencies</legend>
@@ -112,6 +112,7 @@ export default function ProductFormPage() {
               <Field label="Rate basis" hint={BASIS_HELP[basis]}><Select {...register('rateBasis')} options={opts(RATE_BASES)} /></Field>
             </div>
           </Card>
+          <GraceCard register={register} watch={watch} />
           <Card title="Late payment & default">
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Penalty" className="sm:col-span-3"><Select {...register('penaltyMode')} options={opts(PENALTY_MODES)} /></Field>
@@ -163,5 +164,48 @@ export default function ProductFormPage() {
         </Card>
       </div>
     </form>
+  );
+}
+
+/** Grace before repayments start, with a live example of the first payment date it produces. */
+function GraceCard({ register, watch }) {
+  const length = Number(watch('graceDays') || 0);
+  const unit = watch('graceUnit') || 'DAYS';
+  const freqs = watch('frequencies') ?? [];
+  const frequency = freqs.includes('MONTHLY') ? 'MONTHLY' : freqs[0];
+  let example = null;
+  try {
+    if (frequency) {
+      const today = todayIso();
+      example = {
+        today,
+        end: graceEndDate(today, length, unit),
+        first: firstPaymentDate(today, { graceLength: length, graceUnit: unit, frequency, calendar: DEFAULT_CALENDAR }),
+        frequency,
+      };
+    }
+  } catch {
+    example = null; // out-of-range length — the form shows the limit
+  }
+  return (
+    <Card title="Grace period before repayment">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Length" hint={`0 for none · max ${GRACE_LIMITS[unit]}`}>
+          <Input type="number" min={0} max={GRACE_LIMITS[unit]} {...register('graceDays')} />
+        </Field>
+        <Field label="Unit">
+          <Select {...register('graceUnit')} options={GRACE_UNITS.map((u) => ({ value: u, label: humanize(u) }))} />
+        </Field>
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-slate-500">
+        Repayments start after the grace period: the first payment is due one repayment period after it ends, moved off weekends and holidays. No interest is charged for the grace period.
+      </p>
+      {example && (
+        <p className="mt-2 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
+          Example ({humanize(example.frequency).toLowerCase()}): disbursed {date(example.today)} · {graceText(length, unit).toLowerCase()}
+          {length > 0 && <> to {date(example.end)}</>} · first payment <strong>{date(example.first)}</strong>
+        </p>
+      )}
+    </Card>
   );
 }

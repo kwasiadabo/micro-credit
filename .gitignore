@@ -7,3 +7,6 @@ test-results
 playwright-report
 *.log
 .DS_Store
+
+# Login credentials sheets: never commit
+docs/*Credentials*
