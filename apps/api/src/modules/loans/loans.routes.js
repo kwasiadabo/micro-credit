@@ -9,7 +9,7 @@ import { notFound } from '../../lib/errors.js';
 import { idParam, isoDate, optionalString, positiveMoney } from '../../lib/schemas.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Guarantor, Loan, LoanSchedule, Repayment, User, AccountTransaction } from '../../models/index.js';
-import { applyForLoan, decide, disburse, previewSchedule, writeOff } from './loans.service.js';
+import { applyForLoan, decide, disburse, previewForLoan, previewSchedule, writeOff } from './loans.service.js';
 import { postRepayment } from '../repayments/repayments.service.js';
 import { reissueCheque } from '../cheques/cheques.service.js';
 import { replacementBody } from '../cheques/cheques.routes.js';
@@ -110,6 +110,12 @@ router.post('/', requirePermission('loans.apply'), validate({ body: applyBody })
 }));
 
 router.get('/:id', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await loadLoanDetail(req, req.params.id))));
+
+router.get(
+  '/:id/preview-schedule',
+  validate({ params: idParam, query: z.object({ disbursementDate: isoDate.optional(), firstRepaymentDate: isoDate.optional() }) }),
+  asyncHandler(async (req, res) => ok(res, await previewForLoan(req, req.params.id, req.validatedQuery))),
+);
 
 router.get(
   '/:id/schedule',

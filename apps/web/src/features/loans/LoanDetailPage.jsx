@@ -7,7 +7,7 @@ import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
 import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal } from '../cheques/ChequeModals.jsx';
-import { date, dateTime, fullName, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
+import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 
 const methods = PAYMENT_METHODS.map((m) => ({ value: m, label: humanize(m) }));
@@ -283,7 +283,8 @@ function DetailsTab({ loan: l }) {
           items={[
             ['Interest', `${Number(l.ratePct)}% flat, ${humanize(l.rateBasis).toLowerCase()}`],
             ['Total interest', money(l.totalInterest)],
-            ['Grace period', `${l.graceDays} days`],
+            ['Grace period', l.graceDays ? `${graceText(l.graceDays, l.graceUnit)}${l.graceEndDate ? ` (to ${date(l.graceEndDate)})` : ''}` : 'None'],
+            ['First payment', date(l.firstRepaymentDate)],
             ['Penalty', t.penalty.mode === 'NONE' ? 'None' : `${humanize(t.penalty.mode)} ${t.penalty.mode === 'FIXED_ONCE' ? money(t.penalty.amount) : `${t.penalty.ratePct}%`} after ${t.penalty.graceDays} grace days${t.penalty.capPct ? `, capped at ${t.penalty.capPct}%` : ''}`],
             ['Default threshold', `${t.defaultDpdThreshold} days past due`],
             ['Payment allocation', t.allocationOrder.map(humanize).join(' → ')],
@@ -326,6 +327,28 @@ function DecisionModal({ open, approve, loan, onClose }) {
   );
 }
 
+/** Live first-payment date for the chosen disbursement date (grace period applied by the server). */
+function FirstPaymentPreview({ loan, disbursementDate, firstRepaymentDate }) {
+  const { data, isFetching, error } = useApi('loan-preview', `/loans/${loan.id}/preview-schedule`, { disbursementDate, firstRepaymentDate: firstRepaymentDate || undefined }, { enabled: !!disbursementDate, retry: false });
+  return (
+    <div className="rounded-lg border border-brand-100 bg-brand-50/60 px-3 py-2.5 text-sm sm:col-span-2" aria-live="polite">
+      {error ? (
+        <span className="text-rose-700">{error.message}</span>
+      ) : !data ? (
+        <span className="text-slate-500">{isFetching ? 'Calculating first payment…' : '—'}</span>
+      ) : (
+        <span className="text-brand-900">
+          First payment <strong>{date(data.firstDueDate)}</strong> · {money(data.rows[0].totalDue)}
+          <span className="block text-xs text-slate-600">
+            {firstRepaymentDate ? 'Date set manually.' : loan.graceDays ? `After ${graceText(loan.graceDays, loan.graceUnit).toLowerCase()} grace (to ${date(data.graceEndDate)}).` : 'One repayment period after disbursement.'}{' '}
+            Last payment {date(data.maturityDate)}.
+          </span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 function DisburseModal({ open, loan, onClose }) {
   const bankAccounts = useBankAccounts();
   const payee = fullName(loan.customer);
@@ -355,7 +378,8 @@ function DisburseModal({ open, loan, onClose }) {
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Disbursement date"><Input type="date" max={todayIso()} value={f.disbursementDate} onChange={set('disbursementDate')} /></Field>
-        <Field label="First repayment date" hint="Blank = one period later"><Input type="date" value={f.firstRepaymentDate} onChange={set('firstRepaymentDate')} /></Field>
+        <Field label="Override first payment (optional)" hint="Leave blank to use the calculated date"><Input type="date" value={f.firstRepaymentDate} onChange={set('firstRepaymentDate')} /></Field>
+        <FirstPaymentPreview loan={loan} disbursementDate={f.disbursementDate} firstRepaymentDate={f.firstRepaymentDate} />
         <Field label="Method">
           <Select value={f.method} onChange={set('method')} options={DISBURSEMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? 'Credit savings account' : humanize(m) }))} />
         </Field>

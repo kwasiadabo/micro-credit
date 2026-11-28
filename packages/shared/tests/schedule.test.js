@@ -97,3 +97,38 @@ describe('buildSchedule', () => {
     }
   });
 });
+
+describe('grace period before repayment', () => {
+  const cal = { weekendDays: [0, 6], holidays: [{ date: '2026-12-25', recurring: true }] };
+  const base = { principal: 1200_00, ratePct: '5', rateBasis: 'PER_MONTH', frequency: 'MONTHLY', instalments: 3, disbursementDate: '2027-01-05' };
+
+  it('months follow the calendar: payments start one period after grace ends', async () => {
+    const { buildSchedule } = await import('../src/index.js');
+    const s = buildSchedule({ ...base, graceDays: 1, graceUnit: 'MONTHS' }, cal);
+    expect(s.graceEndDate).toBe('2027-02-05');
+    expect(s.rows.map((r) => r.dueDate)).toEqual(['2027-03-05', '2027-04-05', '2027-05-05']);
+    expect(buildSchedule(base, cal).firstDueDate).toBe('2027-02-05'); // no grace
+  });
+
+  it('grace is interest-free: same interest with or without grace', async () => {
+    const { buildSchedule } = await import('../src/index.js');
+    expect(buildSchedule({ ...base, graceDays: 2, graceUnit: 'MONTHS' }, cal).totals.interest).toBe(buildSchedule(base, cal).totals.interest);
+  });
+
+  it('weeks, days, daily loans, and weekend/holiday shifts', async () => {
+    const { buildSchedule, firstPaymentDate } = await import('../src/index.js');
+    const weekly = { ...base, frequency: 'WEEKLY', instalments: 2 };
+    expect(buildSchedule({ ...weekly, graceDays: 2, graceUnit: 'WEEKS' }, cal).firstDueDate).toBe('2027-01-26'); // 5th + 14d + 7d
+    expect(buildSchedule({ ...weekly, graceDays: 10, graceUnit: 'DAYS' }, cal).firstDueDate).toBe('2027-01-22');
+    const daily = { ...base, frequency: 'DAILY', instalments: 5, rateBasis: 'PER_LOAN' };
+    expect(buildSchedule({ ...daily, graceDays: 1, graceUnit: 'WEEKS' }, cal).firstDueDate).toBe('2027-01-13'); // grace ends Tue 12th → Wed
+    expect(firstPaymentDate('2026-10-25', { graceLength: 1, graceUnit: 'MONTHS', frequency: 'MONTHLY', calendar: cal })).toBe('2026-12-28'); // 25 Dec holiday → Mon
+  });
+
+  it('an explicit first repayment date still overrides, and limits are enforced', async () => {
+    const { buildSchedule, graceEndDate } = await import('../src/index.js');
+    expect(buildSchedule({ ...base, graceDays: 1, graceUnit: 'MONTHS', firstRepaymentDate: '2027-02-10' }, cal).firstDueDate).toBe('2027-02-10');
+    expect(() => graceEndDate('2027-01-05', 13, 'MONTHS')).toThrow();
+    expect(() => graceEndDate('2027-01-05', 1, 'YEARS')).toThrow();
+  });
+});

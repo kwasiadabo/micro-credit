@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
-  CHARGE_CALC_TYPES, CHARGE_TIMINGS, COMPONENTS, FREQUENCIES, INTEREST_METHODS, PENALTY_MODES, RATE_BASES,
+  GRACE_LIMITS, GRACE_UNITS, CHARGE_CALC_TYPES, CHARGE_TIMINGS, COMPONENTS, FREQUENCIES, INTEREST_METHODS, PENALTY_MODES, RATE_BASES,
 } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
@@ -40,7 +40,8 @@ const productBody = z.object({
   interestMethod: z.enum(INTEREST_METHODS).default('FLAT'),
   ratePct: rateInput,
   rateBasis: z.enum(RATE_BASES),
-  graceDays: z.coerce.number().int().min(0).max(365).default(0),
+  graceDays: z.coerce.number().int().min(0).max(365).default(0), // grace LENGTH, in graceUnit
+  graceUnit: z.enum(GRACE_UNITS).default('DAYS'),
   penaltyMode: z.enum(PENALTY_MODES).default('NONE'),
   penaltyAmount: moneyInput.optional().default(0),
   penaltyRatePct: rateInput.optional().nullable(),
@@ -64,6 +65,8 @@ function toRow(body) {
 function checkLimits(p) {
   if (p.minPrincipal > p.maxPrincipal) throw badRequest('Minimum principal cannot exceed maximum principal');
   if (p.minInstalments > p.maxInstalments) throw badRequest('Minimum instalments cannot exceed maximum instalments');
+  const unit = p.graceUnit ?? 'DAYS';
+  if ((p.graceDays ?? 0) > GRACE_LIMITS[unit]) throw badRequest(`Grace period can be at most ${GRACE_LIMITS[unit]} ${unit.toLowerCase()}`);
   if (p.penaltyMode === 'FIXED_ONCE' && !(p.penaltyAmount > 0)) throw badRequest('Fixed penalty needs an amount');
   if (p.penaltyMode?.startsWith('PERCENT') && !(Number(p.penaltyRatePct) > 0)) throw badRequest('Percentage penalty needs a rate');
 }

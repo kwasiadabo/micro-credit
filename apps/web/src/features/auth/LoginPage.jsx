@@ -29,7 +29,7 @@ function FieldCard({ icon: Icon, label, children }) {
   return (
     <label className="group flex items-center gap-4 rounded-xl bg-white px-3 py-2.5 shadow-[0_6px_20px_-8px_rgba(37,61,140,0.25)] ring-1 ring-slate-200/70 transition focus-within:ring-2 focus-within:ring-brand-500/60">
       <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700 transition group-focus-within:bg-brand-700 group-focus-within:text-white">
-        <Icon className="size-[18px]" />
+        <Icon className="size-4.5" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[11px] font-medium tracking-wide text-slate-500">{label}</span>
@@ -66,7 +66,7 @@ export default function LoginPage() {
     <div className="relative grid min-h-screen place-items-center bg-white px-4 py-10">
       <main className="relative grid w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-[0_24px_60px_-28px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 md:grid-cols-[1.05fr_1fr]">
         {/* Welcome panel */}
-        <section className="relative flex flex-col justify-between overflow-hidden bg-[linear-gradient(170deg,#2a55d1_0%,#0f37a8_30%,#012891_58%,#011650_100%)] p-8 text-white sm:p-10 md:min-h-[30rem]">
+        <section className="relative flex flex-col justify-between overflow-hidden bg-[linear-gradient(170deg,#2a55d1_0%,#0f37a8_30%,#012891_58%,#011650_100%)] p-8 text-white sm:p-10 md:min-h-120">
           <Ridges />
           <div className="relative flex items-center gap-3">
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white p-1 shadow-lg shadow-black/20">
@@ -79,28 +79,19 @@ export default function LoginPage() {
           </div>
 
           <div className="relative mt-16 md:mt-0">
-            <h1 className="font-display text-5xl leading-[1.05] tracking-tight sm:text-[3.5rem]">
+            <h1 className="font-display text-[2rem] leading-[1.1] tracking-tight sm:text-[2.5rem]">
               <span className="font-medium">Hello,</span>
               <br />
               <span className="font-extrabold">welcome!</span>
             </h1>
-            <p className="mt-6 max-w-xs text-sm leading-relaxed text-blue-100/85">
-              Sign in to manage customers, loans, collections and arrears across your branches.
-            </p>
-            <p className="mt-6 inline-block rounded-full bg-brand-900/70 px-5 py-1.5 font-serif text-base italic text-white ring-2 ring-gold-500/90">{BRAND.tagline}</p>
-            <ul className="mt-5 flex flex-wrap gap-2 text-xs">
-              {['Daily collections', 'Arrears tracking', 'Cheque register'].map((t) => (
-                <li key={t} className="rounded-full bg-white/15 px-3 py-1.5 font-medium text-blue-50 ring-1 ring-white/25 backdrop-blur-sm">{t}</li>
-              ))}
-            </ul>
+            <p className="mt-8 inline-block rounded-full bg-brand-900/70 px-5 py-1.5 font-serif text-base italic text-white ring-2 ring-gold-500/90">{BRAND.tagline}</p>
           </div>
         </section>
 
         {/* Sign-in panel */}
         <section className="flex flex-col justify-center bg-white p-8 sm:p-10">
           <form onSubmit={submit} className="mx-auto w-full max-w-sm space-y-3.5" noValidate>
-            <img src="/brand/ftg-logo.jpg" alt={BRAND.name} className="mx-auto mb-4 h-20 w-auto mix-blend-multiply" />
-            <h2 className="mb-5 font-display text-xl font-bold text-slate-800">Sign in to your account</h2>
+            <h2 className="mb-6 font-display text-2xl font-bold text-slate-900">Sign in</h2>
 
             {error && (
               <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
@@ -137,23 +128,15 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={busy}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-500 to-brand-700 py-3.5 text-sm font-bold tracking-wide text-white shadow-[0_12px_24px_-10px_rgba(1,40,145,0.7)] transition hover:brightness-105 active:translate-y-px disabled:opacity-70"
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-brand-500 to-brand-700 py-3.5 text-sm font-bold tracking-wide text-white shadow-[0_12px_24px_-10px_rgba(1,40,145,0.7)] transition hover:brightness-105 active:translate-y-px disabled:opacity-70"
             >
               {busy && <Loader2 className="size-4 animate-spin" />}
               Sign in
             </button>
 
-            <p className="pt-6 text-center text-sm text-slate-500">
-              Your username is the email address your administrator registered. Not a user yet? <span className="font-semibold text-brand-700">Ask your administrator</span>.
-            </p>
           </form>
         </section>
       </main>
-      <CompanyFooter />
     </div>
   );
-}
-
-function CompanyFooter() {
-  return <p className="absolute bottom-4 text-xs text-slate-400">© {new Date().getFullYear()} {BRAND.name} · {BRAND.tagline}</p>;
 }

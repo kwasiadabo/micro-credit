@@ -5,7 +5,7 @@ import { ArrowLeft, Search } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useProducts, toOptions } from '../../lib/lookups.js';
-import { date, fullName, humanize, money, todayIso } from '../../lib/format.js';
+import { date, fullName, graceText, humanize, money, todayIso } from '../../lib/format.js';
 import { Button, Card, DescList, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table } from '../../components/ui.jsx';
 
 function useDebounced(value, ms = 400) {
@@ -110,6 +110,7 @@ export default function NewLoanPage() {
               {product && (
                 <p className="rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800 sm:col-span-2">
                   Flat {Number(product.ratePct)}% {humanize(product.rateBasis).toLowerCase()} · {money(product.minPrincipal)}–{money(product.maxPrincipal)} · {product.minInstalments}–{product.maxInstalments} instalments
+                  {` · grace: ${graceText(product.graceDays, product.graceUnit).toLowerCase()}`}
                   {product.charges?.length > 0 && ` · charges: ${product.charges.map((c) => c.name).join(', ')}`}
                 </p>
               )}
@@ -118,7 +119,7 @@ export default function NewLoanPage() {
                 <Select value={f.frequency} onChange={set('frequency')} options={freqs.map((v) => ({ value: v, label: humanize(v) }))} placeholder={product ? undefined : '—'} />
               </Field>
               <Field label="Number of instalments *"><Input type="number" min={product?.minInstalments} max={product?.maxInstalments} value={f.instalments} onChange={set('instalments')} /></Field>
-              <Field label="First repayment date" hint="Leave blank for one period after disbursement"><Input type="date" value={f.firstRepaymentDate} onChange={set('firstRepaymentDate')} /></Field>
+              <Field label="First payment date (optional)" hint="Leave blank — calculated from the product's grace period"><Input type="date" value={f.firstRepaymentDate} onChange={set('firstRepaymentDate')} /></Field>
               <Field label="Purpose" className="sm:col-span-2"><Input value={f.purpose} onChange={set('purpose')} placeholder="e.g. Restock provisions shop" /></Field>
             </div>
           </Card>
@@ -139,7 +140,8 @@ export default function NewLoanPage() {
                       ['Net to customer', money(s.netDisbursement)],
                       ['Total repayable', money(s.totals.repayable)],
                       ['Instalment', money(s.rows[0].totalDue)],
-                      ['First due', date(s.firstDueDate)],
+                      ['First payment', date(s.firstDueDate)],
+                      s.graceEndDate !== todayIso() && !f.firstRepaymentDate ? ['Grace ends', date(s.graceEndDate)] : null,
                       ['Maturity', date(s.maturityDate)],
                     ]}
                   />

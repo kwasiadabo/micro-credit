@@ -122,7 +122,28 @@ export function nominalDate(anchor, frequency, k) {
   }
 }
 
-/** Default first due date: one period after the start date (start = disbursement date + grace days). */
+export const GRACE_UNITS = ['DAYS', 'WEEKS', 'MONTHS'];
+export const GRACE_LIMITS = { DAYS: 365, WEEKS: 52, MONTHS: 12 };
+
+/** The date the grace period ends (grace runs from the disbursement date; months follow the calendar). */
+export function graceEndDate(disbursementDate, length = 0, unit = 'DAYS') {
+  const n = Number(length) || 0;
+  if (!GRACE_UNITS.includes(unit)) throw new RangeError(`Unsupported grace unit: ${unit}`);
+  if (n < 0 || n > GRACE_LIMITS[unit]) throw new RangeError(`Grace period must be between 0 and ${GRACE_LIMITS[unit]} ${unit.toLowerCase()}`);
+  if (unit === 'MONTHS') return addMonths(disbursementDate, n);
+  return addDays(disbursementDate, unit === 'WEEKS' ? 7 * n : n);
+}
+
+/**
+ * Automatic first payment date: repayments start after the grace period, so the first instalment falls
+ * one repayment period after the grace ends (daily loans: the next business day after it ends), then
+ * moved off weekends/holidays like every other due date. Grace is interest-free.
+ */
+export function firstPaymentDate(disbursementDate, { graceLength = 0, graceUnit = 'DAYS', frequency, calendar } = {}) {
+  return generateDueDates(defaultFirstDueDate(graceEndDate(disbursementDate, graceLength, graceUnit), frequency, calendar), frequency, 1, calendar)[0];
+}
+
+/** Default first due date: one period after the start date (start = the date the grace period ends). */
 export function defaultFirstDueDate(start, frequency, calendar) {
   if (frequency === 'DAILY') return addBusinessDays(addDays(start, 1), 0, calendar);
   return nominalDate(start, frequency, 1);
