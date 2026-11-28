@@ -20,6 +20,11 @@ let seed = 42;
 const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 
+if (process.env.NODE_ENV === 'production') {
+  console.error('Demo data is for development only and will not be loaded in production.');
+  process.exit(1);
+}
+
 if ((await Loan.count()) > 0) {
   console.log('Loans already exist — demo data not added.');
   process.exit(0);

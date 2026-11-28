@@ -1,0 +1,145 @@
+# FTG Micro Credit — Docker Compose for Dokploy.
+#
+# Dokploy's Traefik owns ports 80/443 and issues the HTTPS certificate, so the "web" service only
+# exposes port 80 inside Docker; attach your domain to service "web", port 80, in Dokploy's Domains tab.
+# Settings come from Dokploy's Environment tab (saved as .env next to this file). See DOKPLOY.md.
+#
+# Every deploy runs "migrate" first (database login, migrations, base data); the API starts only after it
+# succeeds. Only "migrate" receives the SQL Server admin password — the running app never does.
+
+x-app-env: &app-env
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  PORT: 4100
+  TRUST_PROXY: "1"
+  WEB_ORIGIN: https://${DOMAIN}
+  JWT_SECRET: ${JWT_SECRET}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+  DB_HOST: mssql
+  DB_PORT: 1433
+  DB_NAME: ${DB_NAME:-microcredit}
+  DB_USER: ${DB_USER:-microcredit_app}
+  DB_PASSWORD: ${DB_PASSWORD}
+  DB_ENCRYPT: "true"
+  DB_TRUST_SERVER_CERT: "true" # database container on this private network only
+  REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+  EOD_CRON: ${EOD_CRON:-0 30 23 * * *}
+  TZ_BUSINESS: ${TZ_BUSINESS:-Africa/Accra}
+  UPLOAD_DIR: /app/uploads
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+x-app-build: &app-build
+  context: .
+  dockerfile: apps/api/Dockerfile
+
+services:
+  # One-shot: let SQL Server (runs as uid 10001) write backups into the separate db-backups volume.
+  volume-init:
+    image: alpine:3.20
+    restart: "no"
+    command: ["sh", "-c", "chown -R 10001:0 /backup && chmod 770 /backup"]
+    volumes:
+      - db-backups:/backup
+    network_mode: none
+
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_PID: ${MSSQL_PID:-Express}
+    volumes:
+      - mssql-data:/var/opt/mssql
+      - db-backups:/var/opt/mssql/backup
+    depends_on:
+      volume-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    networks: [backend]
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep PONG"]
+      interval: 15s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+
+  # One-shot: create the app's database login (never sa for the app), apply migrations, load base data.
+  migrate:
+    build: *app-build
+    image: ftg-microcredit-api:latest
+    restart: "no"
+    command: ["sh", "-c", "node scripts/db-provision.js && npx sequelize-cli db:migrate && npx sequelize-cli db:seed:all"]
+    environment:
+      <<: *app-env
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD}
+    healthcheck:
+      disable: true
+    depends_on:
+      mssql: { condition: service_healthy }
+    networks: [backend]
+
+  api:
+    build: *app-build
+    image: ftg-microcredit-api:latest
+    restart: unless-stopped
+    environment: *app-env
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    networks: [backend, frontend]
+
+  worker:
+    build: *app-build
+    image: ftg-microcredit-api:latest
+    restart: unless-stopped
+    command: ["node", "src/worker.js"]
+    environment: *app-env
+    healthcheck:
+      disable: true
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [backend]
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: ftg-microcredit-web:latest
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ":80" # plain HTTP inside Docker; Traefik terminates HTTPS
+    ports:
+      - 80 # container port only — Traefik routes the domain here; never bind host 80/443
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [frontend]
+
+networks:
+  backend:
+    internal: true # database, Redis, API and worker: no published ports, no internet
+  frontend: {}
+
+volumes:
+  mssql-data:
+  db-backups:
+  redis-data:
+  uploads:

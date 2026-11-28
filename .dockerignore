@@ -1,0 +1,18 @@
+# Keep images small and free of secrets / local data
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+**/coverage
+**/uploads
+**/storage
+**/*.log
+.git
+.env
+.env.*
+!.env.example
+!.env.production.example
+docs/*Credentials*
+e2e
+**/tests
+backups

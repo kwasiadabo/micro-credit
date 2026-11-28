@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import env from './config/env.js';
 import logger from './lib/logger.js';
 import { authenticate } from './middleware/auth.js';
+import { sequelize } from './config/database.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import userRoutes from './modules/users/users.routes.js';
@@ -35,9 +36,18 @@ export function createApp() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cors({ origin: env.WEB_ORIGIN.split(','), exposedHeaders: ['Content-Disposition'] }));
   app.use(express.json({ limit: '1mb' }));
-  if (!env.isTest) app.use(pinoHttp({ logger, genReqId: () => crypto.randomUUID(), autoLogging: { ignore: (req) => req.url === '/api/health' } }));
+  if (!env.isTest) app.use(pinoHttp({ logger, genReqId: () => crypto.randomUUID(), autoLogging: { ignore: (req) => req.url === '/api/health' || req.url === '/api/ready' } }));
 
-  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  app.get('/api/health', (_req, res) => res.json({ ok: true })); // process is up (liveness)
+  // Ready to serve: the database answers. Used by container health checks and the reverse proxy.
+  app.get('/api/ready', async (_req, res) => {
+    try {
+      await sequelize.query('SELECT 1');
+      res.json({ ok: true });
+    } catch {
+      res.status(503).json({ ok: false });
+    }
+  });
   // Financial data must not sit in browser or proxy caches.
   app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');

@@ -13,6 +13,8 @@ apps/web          React front end
 e2e               Playwright browser tests
 ```
 
+**Deploying to a server:** see [DEPLOYMENT.md](DEPLOYMENT.md), which covers Docker, automatic HTTPS, backups and the go-live checklist. **On Dokploy:** see [DOKPLOY.md](DOKPLOY.md).
+
 ## Getting started
 
 ```bash

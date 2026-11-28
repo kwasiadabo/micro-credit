@@ -1,0 +1,182 @@
+# Deploying FTG Micro Credit on Dokploy
+
+[Dokploy](https://dokploy.com) builds and runs the app from GitHub with Docker Compose. Its built-in Traefik provides the domain and the HTTPS certificate. This guide uses **`docker-compose.dokploy.yml`**.
+
+| Service | Role | Exposed |
+|---|---|---|
+| `web` | Serves the app; forwards `/api` to the API | Through your domain (Dokploy/Traefik, HTTPS) |
+| `api` | Application server | No |
+| `worker` | Runs end of day nightly at 23:30 | No |
+| `mssql` | SQL Server 2022 (Express by default) | No |
+| `redis` | Job queue (password protected) | No |
+| `migrate` | Runs on **every deploy** before the API: creates the app's own database login (never `sa`), applies migrations, loads base data, then exits | No |
+| `volume-init` | Runs on every deploy: lets SQL Server write to the backup volume | No |
+
+## Before you start
+
+- A Dokploy server on **x86-64** (SQL Server does not run on ARM) with **4 GB RAM or more**.
+- A domain or subdomain (e.g. `loans.ftgconsult.com`) with an **A record** pointing to the Dokploy server's IP.
+- Access to the GitHub repository `kwasiadabo/micro-credit`. It is public; for a private repository, connect GitHub under **Settings → Git**.
+
+## 1. Generate the secrets
+
+On any computer with `openssl` (Mac/Linux terminal):
+
+```bash
+for v in JWT_SECRET REDIS_PASSWORD; do echo "$v=$(openssl rand -base64 64 | tr -dc A-Za-z0-9 | head -c 64)"; done
+for v in MSSQL_SA_PASSWORD DB_PASSWORD; do echo "$v=$(openssl rand -base64 64 | tr -dc A-Za-z0-9 | head -c 28)aA1!"; done
+```
+
+Keep the output for step 3, and save it in a password manager: you need these values to restore onto a new server.
+
+## 2. Create the service
+
+1. In Dokploy, **Projects → Create Project**, e.g. "FTG Micro Credit".
+2. Inside it, **Create Service → Compose**, named e.g. `microcredit`.
+3. **General → Provider: GitHub** (or Git), with:
+   - Repository: `kwasiadabo/micro-credit`
+   - Branch: `main`
+   - **Compose Path: `./docker-compose.dokploy.yml`**
+4. **Save**.
+
+Leave **Isolated Deployments** off (the default).
+
+## 3. Environment
+
+Open the **Environment** tab and paste the following, replacing the domain, email and admin password and pasting your generated secrets. Dokploy saves this as the `.env` file the compose file reads.
+
+```env
+DOMAIN=loans.ftgconsult.com
+
+JWT_SECRET=<generated>
+MSSQL_SA_PASSWORD=<generated>
+DB_PASSWORD=<generated>
+REDIS_PASSWORD=<generated>
+
+# First administrator — created on the first deploy only. Change the password after signing in.
+SEED_ADMIN_EMAIL=it@ftgconsult.com
+SEED_ADMIN_PASSWORD=<a strong password, 12+ characters>
+
+# Optional (defaults shown)
+# MSSQL_PID=Express
+# EOD_CRON="0 30 23 * * *"
+# TZ_BUSINESS=Africa/Accra
+# JWT_EXPIRES_IN=8h
+```
+
+**Save.**
+
+## 4. Domain
+
+**Domains → Add Domain**:
+
+| Field | Value |
+|---|---|
+| Host | `loans.ftgconsult.com` (same as `DOMAIN`) |
+| Service Name | **`web`** |
+| Container Port | **`80`** |
+| HTTPS | **On**, Certificate: **Let's Encrypt** |
+
+Optionally click **Preview Compose** to see the Traefik labels Dokploy adds to `web`.
+
+## 5. Deploy
+
+Click **Deploy**. The first build takes a few minutes. In **Deployments → logs** you should see:
+
+```
+migrate-1 | Database "microcredit" ready; application login "microcredit_app" owns it (no server-level rights).
+migrate-1 | == 20261128000001-initial-schema: migrated
+          … (all migrations)
+migrate-1 | == 20261128000001-base: migrated
+```
+
+Then `api` becomes healthy and `web` and `worker` start. Allow about 10 seconds for the certificate.
+
+Open `https://loans.ftgconsult.com/api/ready`. It should show `{"ok":true}`. Then sign in at `https://loans.ftgconsult.com` with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` and:
+1. **Change the administrator password** (top right → Change password).
+2. Under **Company settings**, check the name and contact details and upload the logo.
+3. Set up **Branches**, **Users**, **Credit products**, **Bank accounts** and this year's movable holidays.
+
+## 6. Backups (do this before real data goes in)
+
+### a. Where backups go
+
+**Settings → S3 Destinations**: add a bucket (AWS S3, Cloudflare R2, Backblaze B2, Wasabi…) in a different location from the server.
+
+### b. Nightly database backup file
+
+**Schedules → Create**:
+- Type: Compose
+- Service: **`mssql`**
+- Schedule: `0 1 * * *` (01:00, after end of day)
+- Command:
+
+```bash
+bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -b -Q "BACKUP DATABASE [microcredit] TO DISK = N'\''/var/opt/mssql/backup/microcredit-$(date +%Y%m%d-%H%M).bak'\'' WITH INIT, CHECKSUM" && find /var/opt/mssql/backup -name "*.bak" -mtime +14 -delete'
+```
+
+This writes a consistent SQL Server backup into the `db-backups` volume and keeps 14 days.
+
+### c. Copy backups and uploaded files off the server
+
+**Volume Backups → Create**, once for each volume, to your S3 destination:
+
+| Name | Service | Volume | Schedule |
+|---|---|---|---|
+| `db-backups` | `mssql` | `…_db-backups` | `30 1 * * *` |
+| `uploads` | `api` | `…_uploads` | `30 1 * * *` |
+
+`uploads` holds customer documents and photos and the company logo.
+
+> Do **not** use Volume Backups on `mssql-data` directly. Copying a live database's files can produce a corrupt copy. Use the `.bak` files from step b.
+
+**Test a restore** on a spare Dokploy project every few months.
+
+### Restoring
+
+1. Stop the `api` and `worker` services. Copy the chosen `.bak` into the `db-backups` volume (from S3, or it may already be there).
+2. Open a terminal into **`mssql`** (Docker → container → Terminal) and run:
+
+   ```bash
+   /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "ALTER DATABASE [microcredit] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; RESTORE DATABASE [microcredit] FROM DISK = N'/var/opt/mssql/backup/microcredit-YYYYMMDD-HHMM.bak' WITH REPLACE, CHECKSUM; ALTER DATABASE [microcredit] SET MULTI_USER;"
+   ```
+
+3. Restore the `uploads` volume from its Volume Backup if needed.
+4. Click **Deploy**. `migrate` re-links the app's login to the restored database and applies any newer migrations.
+
+## 7. Updating
+
+Push to `main` and click **Deploy**. Alternatively, enable **Auto Deploy** (under General) so each push to `main` deploys automatically.
+
+Every deploy:
+1. rebuilds the images,
+2. runs `migrate`, which applies only new migrations,
+3. restarts the app.
+
+Data, uploads and backups live in volumes and are kept.
+
+**Always make sure last night's backup succeeded before deploying a version that contains a database migration.**
+
+## 8. Operating
+
+| Task | Where |
+|---|---|
+| Logs | **Logs** tab, pick the service (`api`, `worker`, `web`, `mssql`, `migrate`) |
+| Health | `https://<domain>/api/ready`; add an uptime monitor |
+| End of day ran? | `worker` logs: look for `end of day completed` |
+| Run end of day manually | Terminal into `api`: `node scripts/run-eod.js 2026-11-28` |
+| Locked-out user | An administrator unlocks them under **Users** |
+| Monitoring | Dokploy's **Monitoring** tab (CPU, memory, disk) |
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Deploy fails in `migrate` | Read its log. A wrong `MSSQL_SA_PASSWORD` gives "Login failed for user 'sa'". If SQL Server was first started with a different SA password, that password stays in the `mssql-data` volume. |
+| `api` unhealthy, log says "Refusing to start in production" | The line names the setting to fix, usually `JWT_SECRET` or `DOMAIN` |
+| 404 or "no available server" at the domain | Domain must point to service **`web`**, port **`80`**; redeploy after adding the domain |
+| Certificate not issued | The A record must resolve to the Dokploy server, and port 80 must be reachable from the internet |
+| `mssql` won't start | The server needs x86-64 and at least 2 GB of free RAM |
+| Bind-mount warnings | Not applicable: this compose file uses named volumes only |
+
+The general server notes in [DEPLOYMENT.md](DEPLOYMENT.md) (go-live checklist, data protection) apply to Dokploy as well.

@@ -10,3 +10,8 @@ playwright-report
 
 # Login credentials sheets: never commit
 docs/*Credentials*
+
+# Production secrets and backups: never commit
+.env.production
+backups/
+.env.dokploy

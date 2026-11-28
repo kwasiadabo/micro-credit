@@ -1,0 +1,183 @@
+# Deploying FTG Micro Credit
+
+This guide takes a fresh Linux server to a running, HTTPS-secured system. Everything runs in Docker containers.
+
+| Container | Job | Reachable from outside? |
+|---|---|---|
+| **web** (Caddy) | Serves the app, gets and renews HTTPS certificates, adds security headers, forwards `/api` | Yes: ports 80 and 443 only |
+| **api** | The application server | No |
+| **worker** | Runs end of day every night at 23:30 (Africa/Accra) | No |
+| **mssql** | SQL Server 2022 database | No |
+| **redis** | Queue for the end-of-day job (password protected) | No |
+
+The database, Redis, API and worker sit on a private Docker network with no published ports.
+
+## 1. What you need
+
+| | Minimum | Recommended |
+|---|---|---|
+| Server | 2 vCPU, 4 GB RAM, 40 GB SSD | 4 vCPU, 8 GB RAM, 80 GB SSD |
+| Processor | **x86-64 (amd64)**. SQL Server does not run on ARM. | |
+| Operating system | Ubuntu 22.04/24.04 LTS (or any Linux with Docker) | |
+| Software | Docker Engine 24+ with the Compose plugin, and git | |
+| Network | Ports **80** and **443** open to users; port 22 (SSH) restricted to administrators | |
+| Domain | A name such as `loans.ftgconsult.com` with an **A record** pointing to the server's IP | |
+
+**SQL Server edition.** The stack uses the free **Express** edition, which allows up to 10 GB per database. That is ample for a long time at microfinance scale. For a licensed edition, set `MSSQL_PID=Standard` (or `Web`) in `.env.production`.
+
+Install Docker on Ubuntu:
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER    # log out and back in afterwards
+```
+
+## 2. First installation
+
+```bash
+sudo mkdir -p /opt/ftg-microcredit && sudo chown $USER /opt/ftg-microcredit
+git clone https://github.com/kwasiadabo/micro-credit.git /opt/ftg-microcredit
+cd /opt/ftg-microcredit
+
+# 1. Create the settings file with strong random secrets (domain, then your email address).
+./deploy/init-env.sh loans.ftgconsult.com it@ftgconsult.com
+#    It prints the first administrator's password. Store it in a password manager now.
+
+# 2. Build and start everything.
+./deploy/deploy.sh
+```
+
+`deploy.sh` does the following:
+1. Builds the images.
+2. Starts SQL Server and Redis.
+3. Creates the database and a dedicated **application login** that owns only that database (no server rights, never `sa`).
+4. Runs the database migrations.
+5. Loads the base data: the administrator, Ghana public holidays and three starter credit products.
+6. Starts the app.
+
+The first HTTPS certificate is issued automatically within a minute of the domain resolving to the server.
+
+Then open `https://loans.ftgconsult.com`. Sign in with the administrator email and printed password, and immediately:
+1. **Change the administrator password** (top right → Change password).
+2. Under **Company settings**, check the name, address and phone, and upload the logo if needed.
+3. Under **Branches**, **Users**, **Credit products**, **Bank accounts** and **Calendar & holidays**, set up the real data. Add this year's movable holidays (Easter, Eid, Farmers' Day).
+
+### Private-network pilot (no domain)
+
+For a trial inside the office only, with no internet exposure:
+
+```bash
+./deploy/init-env.sh --pilot 192.168.1.50   # the server's LAN address
+./deploy/deploy.sh                           # then browse to http://192.168.1.50
+```
+
+This runs on plain HTTP and requires `ALLOW_INSECURE_HTTP=true`, which the script sets. **Never expose a pilot to the internet.** Move to a domain with HTTPS before real customer data goes in.
+
+## 3. Updating to a new version
+
+```bash
+cd /opt/ftg-microcredit
+./deploy/backup.sh          # always back up first
+git pull
+./deploy/deploy.sh          # rebuilds, applies new migrations, restarts with zero data loss
+```
+
+The running version is the git commit shown in `deploy.sh` output and `docker compose ps`.
+
+**Rolling back code:** `git checkout <previous-commit> && ./deploy/deploy.sh`. If the update included a database migration, restore the backup taken before the update (see below).
+
+## 4. Backups
+
+```bash
+./deploy/backup.sh
+```
+
+Writes a full SQL Server backup and an archive of uploaded files (customer documents and photos, the company logo) to `./backups`. Backups older than 14 days are deleted; change this with `KEEP_DAYS`.
+
+Schedule it nightly, after end of day:
+
+```bash
+crontab -e
+15 1 * * *  /opt/ftg-microcredit/deploy/backup.sh >> /var/log/ftg-backup.log 2>&1
+```
+
+> **Copy backups off the server.** A backup on the same disk does not survive a lost server. Sync `./backups` daily to another machine or cloud storage (for example with `rclone`, or `rsync` to an office machine), and keep it encrypted.
+
+### Restoring
+
+```bash
+ls backups/                              # pick a timestamp, e.g. 20261128-011500
+./deploy/restore.sh 20261128-011500      # asks you to type RESTORE to confirm
+```
+
+This stops the app, restores the database and uploaded files, re-links the application login, and starts everything again. **Test a restore every few months** on a spare server.
+
+## 5. Day-to-day operations
+
+```bash
+C="docker compose -f docker-compose.prod.yml --env-file .env.production"
+
+$C ps                       # status and health of every container
+$C logs -f api              # application logs (JSON); also: web, worker, mssql
+$C logs worker | grep "end of day"    # confirm nightly processing ran
+$C restart api worker       # restart the app without touching the database
+$C exec api node scripts/run-eod.js 2026-11-28    # run end of day manually for a date
+```
+
+**Health.**
+- `https://<domain>/api/ready` returns `{"ok":true}` when the app and database are working. Point an uptime monitor at it (UptimeRobot, Better Stack, etc.).
+- Containers restart automatically after a crash or a server reboot.
+
+**Locked-out users.** An administrator unlocks them under **Users**.
+
+**Lost administrator password.** Another administrator resets it under **Users**. If no administrator can sign in, re-run the seed with a new `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `.env.production`. That creates a new administrator only if that email doesn't exist yet:
+
+```bash
+$C run --rm api npx sequelize-cli db:seed --seed 20261128000001-base.cjs
+```
+
+## 6. Configuration reference (`.env.production`)
+
+| Setting | Meaning |
+|---|---|
+| `SITE_ADDRESS` / `WEB_ORIGIN` | Your domain, e.g. `loans.ftgconsult.com` / `https://loans.ftgconsult.com` |
+| `ACME_EMAIL` | Receives certificate expiry notices |
+| `JWT_SECRET` | Signs sign-in sessions. Changing it signs everyone out. |
+| `MSSQL_SA_PASSWORD` | SQL Server administrator. Used only by setup, backup and restore; the app never receives it. |
+| `DB_USER` / `DB_PASSWORD` | The app's own database login (owner of its database only) |
+| `DB_TRUST_SERVER_CERT` | `true` for the bundled database container. For an external SQL Server (e.g. Azure SQL), set `DB_HOST` to it and `false`, so its certificate is verified. |
+| `REDIS_PASSWORD` | Protects the job queue |
+| `EOD_CRON` | End-of-day schedule (default 23:30) |
+| `TZ_BUSINESS` | Business time zone (default Africa/Accra) |
+| `MSSQL_PID` | SQL Server edition: `Express` (free), `Standard` or `Web` |
+
+The file is created with permissions `600` (readable only by its owner) and is git-ignored. Keep a copy of it in your password manager: you need it to restore onto a new server.
+
+The API refuses to start in production if:
+- the signing secret is a placeholder,
+- the database connection is unencrypted,
+- the database login is `sa`,
+- the site isn't HTTPS (unless a private pilot was explicitly allowed).
+
+## 7. Go-live checklist
+
+- [ ] Domain points to the server, and `https://` loads with a valid certificate
+- [ ] Firewall allows only 22 (restricted), 80 and 443 (`sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw enable`)
+- [ ] Administrator password changed; demo/test accounts **not** present (production never loads demo data)
+- [ ] Company details, logo, branches, users, products, bank accounts and this year's holidays set up
+- [ ] Nightly `backup.sh` scheduled **and** copied off the server; one restore tested
+- [ ] Uptime monitor on `/api/ready`
+- [ ] `.env.production` saved in a password manager
+- [ ] Staff trained: sign-in lockout, change password, sign out on shared computers
+- [ ] Data protection: registration with the Data Protection Commission (Act 843) and a retention policy for customer records
+- [ ] Security report section 6 reviewed (`docs/FTG-Micro-Credit-Security-Assessment.pdf`); consider two-step sign-in for administrators next
+
+## 8. Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Site not reachable | `$C ps` shows all containers running; ports 80/443 are open in the firewall and the cloud provider's security group |
+| Certificate not issued | DNS A record resolves to this server (`dig +short <domain>`); port 80 is reachable from the internet; `$C logs web` |
+| `api` unhealthy | `$C logs api`: a "Refusing to start in production" line lists the setting to fix |
+| Database won't start | Server has at least 2 GB free RAM and an x86-64 CPU; `$C logs mssql` |
+| End of day didn't run | `$C logs worker`; run it manually with `run-eod.js` (see section 5) |
