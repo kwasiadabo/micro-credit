@@ -1,0 +1,248 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { Router } from 'express';
+import multer from 'multer';
+import { Op } from 'sequelize';
+import { z } from 'zod';
+import { can, KYC_STATUSES } from '@mc/shared';
+import env from '../../config/env.js';
+import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
+import { validate } from '../../middleware/validate.js';
+import { asyncHandler, created, ok } from '../../lib/response.js';
+import { badRequest, forbidden, notFound } from '../../lib/errors.js';
+import { audit } from '../../lib/audit.js';
+import { nextNumber } from '../../lib/numbering.js';
+import { today } from '../../lib/time.js';
+import { idParam, isoDate, moneyInput, optionalString } from '../../lib/schemas.js';
+import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
+import { sequelize, Account, Branch, CreditProduct, Customer, CustomerDocument, Guarantor, Loan, User } from '../../models/index.js';
+import { openAccount } from '../accounts/accounts.service.js';
+
+const router = Router();
+const uploadDir = path.resolve(env.UPLOAD_DIR, 'customers');
+fs.mkdirSync(uploadDir, { recursive: true });
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: uploadDir,
+    filename: (_req, file, cb) => cb(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase().slice(0, 10)}`),
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => cb(null, /^(image\/(png|jpe?g|webp)|application\/pdf)$/.test(file.mimetype)),
+});
+
+/** Identify an upload by its leading bytes; returns the real MIME type or null. */
+function sniffType(file) {
+  const fd = fs.openSync(file, 'r');
+  const b = Buffer.alloc(12);
+  fs.readSync(fd, b, 0, 12, 0);
+  fs.closeSync(fd);
+  if (b.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+
+const guarantorBody = z.object({
+  name: z.string().trim().min(2).max(150),
+  phone: z.string().trim().min(7).max(40),
+  relationship: optionalString(60),
+  idNumber: optionalString(40),
+  address: optionalString(255),
+  occupation: optionalString(120),
+});
+
+const customerBody = z.object({
+  branchId: z.coerce.number().int().positive(),
+  officerId: z.coerce.number().int().positive().nullable().optional(),
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(80),
+  otherNames: optionalString(80),
+  gender: z.enum(['MALE', 'FEMALE']).optional().nullable(),
+  dateOfBirth: isoDate.optional().nullable(),
+  phone: z.string().trim().min(7).max(40),
+  altPhone: optionalString(40),
+  email: z.string().trim().email().optional().nullable().or(z.literal('').transform(() => null)),
+  idType: z.enum(['GHANA_CARD', 'PASSPORT', 'VOTER_ID', 'DRIVERS_LICENSE', 'SSNIT', 'OTHER']).default('GHANA_CARD'),
+  idNumber: optionalString(40),
+  address: optionalString(255),
+  city: optionalString(80),
+  occupation: optionalString(120),
+  businessName: optionalString(150),
+  businessAddress: optionalString(255),
+  monthlyIncome: moneyInput.optional().nullable(),
+  kycStatus: z.enum(KYC_STATUSES).optional(),
+  status: z.enum(['ACTIVE', 'INACTIVE', 'BLACKLISTED']).optional(),
+  notes: optionalString(4000),
+});
+
+const listInclude = [
+  { model: Branch, as: 'branch', attributes: ['id', 'code', 'name'] },
+  { model: User, as: 'officer', attributes: ['id', 'name'] },
+];
+
+async function loadCustomer(req, id, include = listInclude) {
+  const c = await Customer.findByPk(id, { include });
+  if (!c) throw notFound('Customer');
+  assertInScope(req.user, c);
+  return c;
+}
+
+/** Officers may only work in their own branch; managers may not move customers out of their branch. */
+function enforceOwnership(req, data) {
+  // Segregation of duties: the officer who onboards a customer may not verify KYC or change their standing.
+  if ((data.kycStatus !== undefined || data.status !== undefined) && !can(req.user.role, 'customers.verify')) {
+    throw forbidden('Only a branch manager or administrator can change KYC status or customer standing');
+  }
+  if (req.user.role === 'ADMIN') return;
+  if (data.branchId && data.branchId !== req.user.branchId) throw forbidden('You can only register customers in your branch');
+  if (req.user.role === 'LOAN_OFFICER' && data.officerId && data.officerId !== req.user.id) throw forbidden('Loan officers can only assign customers to themselves');
+}
+
+router.get(
+  '/',
+  validate({ query: z.object({ ...pageQuery, branchId: z.coerce.number().int().optional(), officerId: z.coerce.number().int().optional(), status: z.string().optional(), kycStatus: z.string().optional() }) }),
+  asyncHandler(async (req, res) => {
+    const q = req.validatedQuery;
+    const where = { ...scopeWhere(req.user) };
+    if (q.branchId) where.branchId = where.branchId ?? q.branchId;
+    if (q.officerId) where.officerId = where.officerId ?? q.officerId;
+    if (q.status) where.status = q.status;
+    if (q.kycStatus) where.kycStatus = q.kycStatus;
+    if (q.q) {
+      const like = { [Op.like]: `%${q.q}%` };
+      where[Op.or] = [{ firstName: like }, { lastName: like }, { phone: like }, { customerNo: like }, { idNumber: like }, { businessName: like }];
+    }
+    const { rows, count } = await Customer.findAndCountAll({ where, include: listInclude, order: [['id', 'DESC']], ...pageOpts(q), distinct: true });
+    ok(res, rows, pageMeta(q, count));
+  }),
+);
+
+router.post(
+  '/',
+  requirePermission('customers.manage'),
+  validate({ body: customerBody.extend({ guarantors: z.array(guarantorBody).max(10).default([]), openSavings: z.boolean().default(false) }) }),
+  asyncHandler(async (req, res) => {
+    const { guarantors, openSavings, ...data } = req.body;
+    if (req.user.role === 'LOAN_OFFICER' && !data.officerId) data.officerId = req.user.id;
+    enforceOwnership(req, data);
+    const customer = await sequelize.transaction(async (transaction) => {
+      const customerNo = await nextNumber('customer', { prefix: 'CUS', width: 6, transaction });
+      const c = await Customer.create({ ...data, customerNo, createdBy: req.user.id }, { transaction });
+      for (const g of guarantors) await Guarantor.create({ ...g, customerId: c.id }, { transaction });
+      if (openSavings) await openAccount({ customer: c, type: 'SAVINGS', userId: req.user.id, openedDate: today() }, transaction);
+      await audit(req, 'customer.create', 'Customer', c.id, { customerNo }, transaction);
+      return c;
+    });
+    created(res, await Customer.findByPk(customer.id, { include: listInclude }));
+  }),
+);
+
+router.get(
+  '/:id',
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const c = await loadCustomer(req, req.params.id, [
+      ...listInclude,
+      { model: Guarantor, as: 'guarantors' },
+      { model: CustomerDocument, as: 'documents' },
+      { model: Account, as: 'accounts' },
+      {
+        model: Loan,
+        as: 'loans',
+        attributes: ['id', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue', 'disbursementDate', 'maturityDate', 'isDefaulted'],
+        include: [{ model: CreditProduct, as: 'product', attributes: ['id', 'code', 'name'] }],
+      },
+    ]);
+    ok(res, c);
+  }),
+);
+
+router.put(
+  '/:id',
+  requirePermission('customers.manage'),
+  validate({ params: idParam, body: customerBody.partial() }),
+  asyncHandler(async (req, res) => {
+    const c = await loadCustomer(req, req.params.id);
+    enforceOwnership(req, req.body);
+    await c.update(req.body);
+    await audit(req, 'customer.update', 'Customer', c.id, req.body);
+    ok(res, await Customer.findByPk(c.id, { include: listInclude }));
+  }),
+);
+
+router.post(
+  '/:id/guarantors',
+  requirePermission('customers.manage'),
+  validate({ params: idParam, body: guarantorBody }),
+  asyncHandler(async (req, res) => {
+    const c = await loadCustomer(req, req.params.id);
+    const g = await Guarantor.create({ ...req.body, customerId: c.id });
+    await audit(req, 'guarantor.create', 'Customer', c.id, { guarantorId: g.id });
+    created(res, g);
+  }),
+);
+
+router.put(
+  '/:id/guarantors/:gid',
+  requirePermission('customers.manage'),
+  validate({ params: idParam.extend({ gid: z.coerce.number().int().positive() }), body: guarantorBody.partial() }),
+  asyncHandler(async (req, res) => {
+    const c = await loadCustomer(req, req.params.id);
+    const g = await Guarantor.findOne({ where: { id: req.params.gid, customerId: c.id } });
+    if (!g) throw notFound('Guarantor');
+    await g.update(req.body);
+    ok(res, g);
+  }),
+);
+
+router.post(
+  '/:id/documents',
+  requirePermission('customers.manage'),
+  validate({ params: idParam }),
+  upload.single('file'),
+  asyncHandler(async (req, res) => {
+    const c = await loadCustomer(req, req.params.id).catch((err) => {
+      if (req.file) fs.rmSync(req.file.path, { force: true });
+      throw err;
+    });
+    if (!req.file) throw badRequest('Attach a PDF or image (max 5 MB)');
+    // The browser-supplied MIME type is only a claim: verify the file's real signature and use that.
+    const realType = sniffType(req.file.path);
+    if (!realType) {
+      fs.rmSync(req.file.path, { force: true });
+      throw badRequest('Only PDF, PNG, JPEG or WebP files are accepted');
+    }
+    req.file.mimetype = realType;
+    const docType = z.enum(['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'OTHER']).catch('OTHER').parse(req.body.docType);
+    const doc = await CustomerDocument.create({
+      customerId: c.id,
+      docType,
+      fileName: req.file.originalname.slice(0, 255),
+      storedName: req.file.filename,
+      mimeType: req.file.mimetype,
+      size: req.file.size,
+      uploadedBy: req.user.id,
+    });
+    await audit(req, 'customer.document_upload', 'Customer', c.id, { documentId: doc.id, docType });
+    created(res, doc);
+  }),
+);
+
+router.get(
+  '/:id/documents/:docId',
+  validate({ params: idParam.extend({ docId: z.coerce.number().int().positive() }) }),
+  asyncHandler(async (req, res) => {
+    const c = await loadCustomer(req, req.params.id);
+    const doc = await CustomerDocument.findOne({ where: { id: req.params.docId, customerId: c.id } });
+    if (!doc) throw notFound('Document');
+    res.type(doc.mimeType);
+    // Sandbox the document so even a crafted file cannot run script in the app's origin.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(doc.fileName)}"`);
+    res.sendFile(path.join(uploadDir, path.basename(doc.storedName)));
+  }),
+);
+
+export default router;

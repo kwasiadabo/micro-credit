@@ -1,0 +1,270 @@
+import { useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, FileText, HandCoins, Pencil, Plus, Upload } from 'lucide-react';
+import { api } from '../../lib/api.js';
+import { useAction, useApi } from '../../lib/hooks.js';
+import { useAuth } from '../../lib/auth.jsx';
+import { date, dateTime, fullName, humanize, money } from '../../lib/format.js';
+import { Badge, Button, Card, DescList, Field, Input, Loading, Modal, PageHeader, Select, StatusBadge, Table, ErrorBox } from '../../components/ui.jsx';
+
+export default function CustomerDetailPage() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { can } = useAuth();
+  const { data: c, isLoading, error } = useApi('customer', `/customers/${id}`);
+  const [txn, setTxn] = useState(null); // { account, kind }
+  const [statement, setStatement] = useState(null);
+  const [addGuarantor, setAddGuarantor] = useState(false);
+  const fileRef = useRef(null);
+
+  const openSavings = useAction(() => api.post('/accounts', { customerId: Number(id), type: 'SAVINGS' }), { success: 'Savings account opened', invalidate: ['customer'] });
+  const upload = useAction(
+    ({ file, docType }) => {
+      const fd = new FormData();
+      fd.append('docType', docType);
+      fd.append('file', file);
+      return api.post(`/customers/${id}/documents`, fd);
+    },
+    { success: 'Document uploaded', invalidate: ['customer'] },
+  );
+
+  if (isLoading) return <Loading />;
+  if (error) return <ErrorBox error={error} />;
+  const hasSavings = c.accounts.some((a) => a.type === 'SAVINGS' && a.status === 'ACTIVE');
+
+  return (
+    <>
+      <PageHeader
+        back={<Link to="/customers" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Customers</Link>}
+        title={fullName(c)}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-mono">{c.customerNo}</span> · {c.branch?.name} · <StatusBadge status={c.status} /> <span>KYC</span> <StatusBadge status={c.kycStatus} />
+          </span>
+        }
+        actions={
+          <>
+            {can('customers.manage') && <Button variant="secondary" icon={Pencil} onClick={() => nav(`/customers/${id}/edit`)}>Edit</Button>}
+            {can('loans.apply') && c.status === 'ACTIVE' && <Button icon={HandCoins} onClick={() => nav(`/loans/new?customerId=${id}`)}>New loan</Button>}
+          </>
+        }
+      />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          <Card title="Profile">
+            <DescList
+              cols={3}
+              items={[
+                ['Phone', c.phone],
+                ['Alt. phone', c.altPhone],
+                ['Email', c.email],
+                ['Gender', humanize(c.gender)],
+                ['Date of birth', date(c.dateOfBirth)],
+                [humanize(c.idType), c.idNumber],
+                ['Address', [c.address, c.city].filter(Boolean).join(', ')],
+                ['Occupation', c.occupation],
+                ['Business', [c.businessName, c.businessAddress].filter(Boolean).join(' — ')],
+                ['Monthly income', c.monthlyIncome == null ? '—' : money(c.monthlyIncome)],
+                ['Loan officer', c.officer?.name ?? 'Unassigned'],
+                ['Registered', date(c.createdAt)],
+              ]}
+            />
+            {c.notes && <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{c.notes}</p>}
+          </Card>
+
+          <Card title="Loans" bodyClassName="p-0">
+            <Table
+              onRowClick={(l) => nav(`/loans/${l.id}`)}
+              rows={c.loans}
+              columns={[
+                { key: 'loanNo', label: 'Loan', render: (l) => <span className="font-mono text-xs">{l.loanNo}</span> },
+                { key: 'product', label: 'Product', primary: true, render: (l) => <span className="font-medium">{l.product?.name}</span> },
+                { key: 'principal', label: 'Principal', align: 'right', render: (l) => money(l.principal) },
+                { key: 'out', label: 'Outstanding', align: 'right', emphasis: true, render: (l) => money(l.totalOutstanding) },
+                { key: 'arr', label: 'Arrears', align: 'right', render: (l) => (l.arrearsAmount ? <span className="text-rose-600">{money(l.arrearsAmount)}</span> : '—') },
+                { key: 'dpd', label: 'DPD', align: 'right', render: (l) => l.daysPastDue || '—' },
+                { key: 'disb', label: 'Disbursed', render: (l) => date(l.disbursementDate) },
+                { key: 'status', label: 'Status', render: (l) => <span className="flex gap-1"><StatusBadge status={l.status} />{l.isDefaulted && l.status === 'ACTIVE' && <Badge tone="red">Defaulter</Badge>}</span> },
+              ]}
+              empty={<p className="py-8 text-center text-sm text-slate-500">No loans yet.</p>}
+            />
+          </Card>
+
+          <Card title="Accounts" bodyClassName="p-0" actions={!hasSavings && can('accounts.manage') && <Button size="sm" variant="secondary" icon={Plus} loading={openSavings.isPending} onClick={() => openSavings.mutate()}>Open savings</Button>}>
+            <Table
+              rows={c.accounts}
+              columns={[
+                { key: 'accountNo', label: 'Account', render: (a) => <span className="font-mono text-xs">{a.accountNo}</span> },
+                { key: 'type', label: 'Type', render: (a) => <Badge tone={a.type === 'SAVINGS' ? 'violet' : 'blue'}>{humanize(a.type)}</Badge> },
+                { key: 'balance', label: 'Balance', align: 'right', emphasis: true, render: (a) => money(a.balance) },
+                { key: 'opened', label: 'Opened', render: (a) => date(a.openedDate) },
+                { key: 'status', label: 'Status', render: (a) => <StatusBadge status={a.status} /> },
+                {
+                  key: 'a',
+                  label: '',
+                  align: 'right',
+                  render: (a) => (
+                    <span className="inline-flex gap-1">
+                      {a.type === 'SAVINGS' && can('savings.transact') && (
+                        <>
+                          <Button size="sm" variant="secondary" icon={ArrowDownToLine} onClick={() => setTxn({ account: a, kind: 'deposit' })}>Deposit</Button>
+                          <Button size="sm" variant="secondary" icon={ArrowUpFromLine} onClick={() => setTxn({ account: a, kind: 'withdraw' })}>Withdraw</Button>
+                        </>
+                      )}
+                      <Button size="sm" variant="ghost" icon={FileText} onClick={() => setStatement(a)} title="Statement" aria-label="Statement" />
+                    </span>
+                  ),
+                },
+              ]}
+              empty={<p className="py-8 text-center text-sm text-slate-500">No accounts. A loan account is opened automatically on disbursement.</p>}
+            />
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <Card title="Guarantors" actions={can('customers.manage') && <Button size="sm" variant="secondary" icon={Plus} onClick={() => setAddGuarantor(true)}>Add</Button>}>
+            {c.guarantors.length === 0 ? (
+              <p className="text-sm text-slate-500">No guarantors on file.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {c.guarantors.map((g) => (
+                  <li key={g.id} className="py-2 first:pt-0 last:pb-0">
+                    <p className="text-sm font-medium">{g.name}</p>
+                    <p className="text-xs text-slate-500">{[g.phone, g.relationship, g.idNumber].filter(Boolean).join(' · ')}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          <Card
+            title="Documents"
+            actions={
+              can('customers.manage') && (
+                <>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,application/pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) upload.mutate({ file, docType: fileRef.current.dataset.type || 'OTHER' });
+                      e.target.value = '';
+                    }}
+                  />
+                  <Select
+                    className="w-32 py-1 text-xs"
+                    defaultValue="ID_CARD"
+                    onChange={(e) => (fileRef.current.dataset.type = e.target.value)}
+                    options={['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'OTHER'].map((v) => ({ value: v, label: humanize(v) }))}
+                  />
+                  <Button size="sm" variant="secondary" icon={Upload} loading={upload.isPending} onClick={() => { fileRef.current.dataset.type ||= 'ID_CARD'; fileRef.current.click(); }}>Upload</Button>
+                </>
+              )
+            }
+          >
+            {c.documents.length === 0 ? (
+              <p className="text-sm text-slate-500">No documents uploaded. PDF or image, up to 5 MB.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {c.documents.map((d) => (
+                  <li key={d.id}>
+                    <button className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm hover:bg-slate-50" onClick={() => api.file(`/customers/${id}/documents/${d.id}`)}>
+                      <FileText className="size-4 text-slate-400" />
+                      <span className="min-w-0 flex-1 truncate">{d.fileName}</span>
+                      <Badge>{humanize(d.docType)}</Badge>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      <SavingsTxnModal txn={txn} onClose={() => setTxn(null)} />
+      <StatementModal account={statement} onClose={() => setStatement(null)} />
+      <GuarantorModal open={addGuarantor} customerId={id} onClose={() => setAddGuarantor(false)} />
+    </>
+  );
+}
+
+function SavingsTxnModal({ txn, onClose }) {
+  const [amount, setAmount] = useState('');
+  const [reference, setReference] = useState('');
+  const act = useAction((b) => api.post(`/accounts/${txn.account.id}/${txn.kind}`, b), {
+    success: txn?.kind === 'deposit' ? 'Deposit posted' : 'Withdrawal posted',
+    invalidate: ['customer'],
+    onSuccess: () => {
+      setAmount('');
+      setReference('');
+      onClose();
+    },
+  });
+  return (
+    <Modal
+      open={!!txn}
+      onClose={onClose}
+      title={txn ? `${txn.kind === 'deposit' ? 'Deposit to' : 'Withdraw from'} ${txn.account.accountNo}` : ''}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate({ amount, reference })}>Post</Button></>}
+    >
+      {txn && (
+        <div className="space-y-3">
+          <p className="text-sm text-slate-500">Current balance {money(txn.account.balance)}</p>
+          <Field label="Amount (GH₵)"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
+          <Field label="Reference"><Input value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function StatementModal({ account, onClose }) {
+  const { data, isLoading } = useApi('statement', `/accounts/${account?.id}/statement`, undefined, { enabled: !!account });
+  return (
+    <Modal open={!!account} onClose={onClose} wide title={account ? `Statement — ${account.accountNo}` : ''}>
+      {isLoading || !data ? (
+        <Loading />
+      ) : (
+        <Table
+          dense
+          rows={data.transactions}
+          columns={[
+            { key: 'txnDate', label: 'Date', render: (t) => date(t.txnDate) },
+            { key: 'type', label: 'Type', render: (t) => humanize(t.type) },
+            { key: 'narration', label: 'Details', className: 'max-w-64 truncate' },
+            { key: 'dr', label: 'Debit', align: 'right', render: (t) => (t.direction === 'DEBIT' ? money(t.amount) : '') },
+            { key: 'cr', label: 'Credit', align: 'right', render: (t) => (t.direction === 'CREDIT' ? money(t.amount) : '') },
+            { key: 'bal', label: 'Balance', align: 'right', emphasis: true, render: (t) => money(t.balanceAfter) },
+            { key: 'by', label: 'Posted', render: (t) => <span className="text-xs text-slate-500">{t.poster?.name} · {dateTime(t.createdAt)}</span> },
+          ]}
+          empty={<p className="py-8 text-center text-sm text-slate-500">No transactions yet.</p>}
+        />
+      )}
+    </Modal>
+  );
+}
+
+function GuarantorModal({ open, customerId, onClose }) {
+  const [g, setG] = useState({ name: '', phone: '', relationship: '', idNumber: '', address: '' });
+  const act = useAction((b) => api.post(`/customers/${customerId}/guarantors`, b), {
+    success: 'Guarantor added',
+    invalidate: ['customer'],
+    onSuccess: () => {
+      setG({ name: '', phone: '', relationship: '', idNumber: '', address: '' });
+      onClose();
+    },
+  });
+  const f = (k) => ({ value: g[k], onChange: (e) => setG({ ...g, [k]: e.target.value }) });
+  return (
+    <Modal open={open} onClose={onClose} title="Add guarantor" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate(g)}>Save</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Full name *"><Input {...f('name')} /></Field>
+        <Field label="Phone *"><Input {...f('phone')} /></Field>
+        <Field label="Relationship"><Input {...f('relationship')} /></Field>
+        <Field label="ID number"><Input {...f('idNumber')} /></Field>
+        <Field label="Address" className="sm:col-span-2"><Input {...f('address')} /></Field>
+      </div>
+    </Modal>
+  );
+}

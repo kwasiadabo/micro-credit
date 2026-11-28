@@ -1,0 +1,446 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Ban, Banknote, Check, FileDown, Printer, Receipt, RotateCcw, X } from 'lucide-react';
+import { BANK_DISBURSEMENT_METHODS, DISBURSEMENT_METHODS, PAYMENT_METHODS } from '@mc/shared';
+import { api } from '../../lib/api.js';
+import { useAction, useApi } from '../../lib/hooks.js';
+import { useAuth } from '../../lib/auth.jsx';
+import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
+import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal } from '../cheques/ChequeModals.jsx';
+import { date, dateTime, fullName, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
+import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
+
+const methods = PAYMENT_METHODS.map((m) => ({ value: m, label: humanize(m) }));
+const inv = ['loan', 'loans', 'schedule', 'repayments', 'ledger', 'dashboard', 'customer'];
+
+export default function LoanDetailPage() {
+  const { id } = useParams();
+  const { can } = useAuth();
+  const [tab, setTab] = useState('schedule');
+  const [modal, setModal] = useState(null);
+  const loan = useApi('loan', `/loans/${id}`);
+  const schedule = useApi('schedule', `/loans/${id}/schedule`, undefined, { enabled: !!loan.data?.disbursementDate });
+  const repayments = useApi('repayments', `/loans/${id}/repayments`, undefined, { enabled: !!loan.data?.disbursementDate });
+  const ledger = useApi('ledger', `/loans/${id}/ledger`, undefined, { enabled: tab === 'ledger' && !!loan.data?.accountId });
+
+  if (loan.isLoading) return <Loading />;
+  if (loan.error) return <ErrorBox error={loan.error} />;
+  const l = loan.data;
+  const close = () => setModal(null);
+
+  return (
+    <>
+      <PageHeader
+        back={<Link to="/loans" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Loans</Link>}
+        title={
+          <span className="flex items-center gap-2">
+            {l.loanNo} <StatusBadge status={l.status} />
+            {l.isDefaulted && l.status === 'ACTIVE' && <Badge tone="red">Defaulter</Badge>}
+          </span>
+        }
+        subtitle={
+          <>
+            <Link to={`/customers/${l.customerId}`} className="font-medium text-brand-600 hover:underline">{fullName(l.customer)}</Link> · {l.product.name} · {l.branch.name}
+          </>
+        }
+        actions={
+          <>
+            {l.status === 'PENDING' && can('loans.approve') && (
+              <>
+                <Button variant="secondary" icon={X} onClick={() => setModal('reject')}>Reject</Button>
+                <Button variant="success" icon={Check} onClick={() => setModal('approve')}>Approve</Button>
+              </>
+            )}
+            {l.status === 'APPROVED' && can('loans.disburse') && <Button icon={Banknote} onClick={() => setModal('disburse')}>Disburse</Button>}
+            {l.status === 'ACTIVE' && can('loans.writeoff') && <Button variant="secondary" icon={Ban} onClick={() => setModal('writeoff')}>Write off</Button>}
+            {l.status === 'ACTIVE' && can('repayments.post') && <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>}
+            {l.disbursementDate && <Button variant="secondary" icon={Printer} onClick={() => api.file(`/loans/${id}/schedule`, { format: 'pdf' })}>Schedule PDF</Button>}
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <Stat label="Principal" value={money(l.principal)} sub={`${Number(l.ratePct)}% flat ${humanize(l.rateBasis).toLowerCase()}`} />
+        <Stat label="Total repayable" value={money(l.totalRepayable)} sub={`${l.instalments} × ${l.frequency.toLowerCase()}`} />
+        <Stat label="Paid" value={money(l.totalPaid)} />
+        <Stat label="Outstanding" value={money(l.totalOutstanding)} sub={l.penaltyOutstanding ? `incl. penalty ${money(l.penaltyOutstanding)}` : undefined} />
+        <Stat label="Arrears" value={money(l.arrearsAmount)} tone={l.arrearsAmount ? 'red' : undefined} sub={l.daysPastDue ? `${l.daysPastDue} days past due` : 'Up to date'} />
+        <Stat label="Next due" value={date(l.nextDueDate)} sub={l.maturityDate ? `Matures ${date(l.maturityDate)}` : undefined} />
+      </div>
+
+      <div className="mt-5">
+        <Tabs
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: 'schedule', label: 'Schedule' },
+            { value: 'repayments', label: 'Repayments', count: repayments.data?.length },
+            { value: 'ledger', label: 'Account ledger' },
+            { value: 'details', label: 'Details' },
+          ]}
+        />
+        {tab === 'schedule' && <ScheduleTab loan={l} rows={schedule.data} />}
+        {tab === 'repayments' && <RepaymentsTab rows={repayments.data} canReverse={can('repayments.reverse')} onReverse={(r) => setModal({ reverse: r })} />}
+        {tab === 'ledger' && <LedgerTab rows={ledger.data} loading={ledger.isLoading} hasAccount={!!l.accountId} />}
+        {tab === 'details' && <DetailsTab loan={l} />}
+      </div>
+
+      <DecisionModal open={modal === 'approve' || modal === 'reject'} approve={modal === 'approve'} loan={l} onClose={close} />
+      <DisburseModal open={modal === 'disburse'} loan={l} onClose={close} />
+      <RepayModal open={modal === 'repay'} loan={l} onClose={close} />
+      <WriteOffModal open={modal === 'writeoff'} loan={l} onClose={close} />
+      <ReverseModal repayment={modal?.reverse} onClose={close} />
+    </>
+  );
+}
+
+function ScheduleTab({ loan, rows }) {
+  if (!loan.disbursementDate) {
+    return (
+      <Card>
+        <p className="text-sm text-slate-500">
+          The repayment schedule is generated when the loan is disbursed. Expected at application: {money(loan.totalRepayable)} repayable, net disbursement {money(loan.netDisbursement)}.
+        </p>
+      </Card>
+    );
+  }
+  if (!rows) return <Loading />;
+  const tot = (k) => rows.reduce((a, r) => a + r[k], 0);
+  const due = (r) => r.principalDue + r.interestDue + r.chargesDue + r.penaltyDue;
+  const paid = (r) => r.principalPaid + r.interestPaid + r.chargesPaid + r.penaltyPaid;
+  return (
+    <Card bodyClassName="p-0">
+      <Table
+        dense
+        numbered={false}
+        rows={rows}
+        columns={[
+          { key: 'instalmentNo', label: '#', hideOnMobile: true },
+          { key: 'dueDate', label: 'Due date', primary: true, render: (r) => <span><span className="mr-1.5 text-xs font-normal text-slate-400 lg:hidden">#{r.instalmentNo}</span>{date(r.dueDate)}</span> },
+          { key: 'principalDue', label: 'Principal', align: 'right', hideOnMobile: true, render: (r) => money(r.principalDue) },
+          { key: 'interestDue', label: 'Interest', align: 'right', hideOnMobile: true, render: (r) => money(r.interestDue) },
+          { key: 'chargesDue', label: 'Charges', align: 'right', hideOnMobile: true, render: (r) => money(r.chargesDue) },
+          { key: 'penaltyDue', label: 'Penalty', align: 'right', render: (r) => (r.penaltyDue ? <span className="text-rose-600">{money(r.penaltyDue)}</span> : '—') },
+          { key: 'due', label: 'Total due', align: 'right', emphasis: true, render: (r) => <span className="font-medium">{money(due(r))}</span> },
+          { key: 'paid', label: 'Paid', align: 'right', render: (r) => money(paid(r)) },
+          { key: 'bal', label: 'Balance', align: 'right', render: (r) => money(due(r) - paid(r)) },
+          { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+          { key: 'paidDate', label: 'Paid on', render: (r) => date(r.paidDate) },
+        ]}
+        footer={
+          <tr>
+            <td className="td" colSpan={2}>Total</td>
+            {['principalDue', 'interestDue', 'chargesDue', 'penaltyDue'].map((k) => <td key={k} className="td num">{money(tot(k))}</td>)}
+            <td className="td num">{money(rows.reduce((a, r) => a + due(r), 0))}</td>
+            <td className="td num">{money(rows.reduce((a, r) => a + paid(r), 0))}</td>
+            <td className="td num">{money(loan.totalOutstanding)}</td>
+            <td colSpan={2} />
+          </tr>
+        }
+      />
+    </Card>
+  );
+}
+
+function RepaymentsTab({ rows, canReverse, onReverse }) {
+  if (!rows) return <Card><p className="text-sm text-slate-500">No repayments yet.</p></Card>;
+  return (
+    <Card bodyClassName="p-0">
+      <Table
+        rows={rows}
+        columns={[
+          { key: 'receiptNo', label: 'Receipt', render: (r) => <span className="font-mono text-xs">{r.receiptNo}</span> },
+          { key: 'paymentDate', label: 'Date', render: (r) => date(r.paymentDate) },
+          { key: 'amount', label: 'Amount', align: 'right', emphasis: true, render: (r) => <span className={r.reversed ? 'text-slate-400 line-through' : 'font-medium'}>{money(r.amount)}</span> },
+          { key: 'p', label: 'Principal', align: 'right', render: (r) => money(r.principalPaid) },
+          { key: 'i', label: 'Interest', align: 'right', render: (r) => money(r.interestPaid) },
+          { key: 'c', label: 'Charges', align: 'right', render: (r) => money(r.chargesPaid) },
+          { key: 'pen', label: 'Penalty', align: 'right', render: (r) => money(r.penaltyPaid) },
+          { key: 'method', label: 'Method', render: (r) => humanize(r.method) },
+          { key: 'by', label: 'Received by', render: (r) => r.receiver?.name },
+          { key: 'st', label: '', render: (r) => (r.reversed ? <Badge tone="red" title={r.reversalReason}>Reversed</Badge> : null) },
+          {
+            key: 'a',
+            label: '',
+            align: 'right',
+            render: (r) => (
+              <span className="inline-flex gap-1">
+                <Button size="sm" variant="ghost" icon={FileDown} onClick={() => api.file(`/repayments/${r.id}/receipt`)}>Receipt</Button>
+                {canReverse && !r.reversed && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onReverse(r)}>Reverse</Button>}
+              </span>
+            ),
+          },
+        ]}
+        empty={<p className="py-8 text-center text-sm text-slate-500">No repayments yet.</p>}
+      />
+    </Card>
+  );
+}
+
+function LedgerTab({ rows, loading, hasAccount }) {
+  if (!hasAccount) return <Card><p className="text-sm text-slate-500">The loan account is opened on disbursement.</p></Card>;
+  if (loading) return <Loading />;
+  return (
+    <Card bodyClassName="p-0">
+      <Table
+        dense
+        rows={rows}
+        columns={[
+          { key: 'txnDate', label: 'Date', render: (t) => date(t.txnDate) },
+          { key: 'type', label: 'Type', render: (t) => humanize(t.type) },
+          { key: 'narration', label: 'Details' },
+          { key: 'reference', label: 'Ref.', render: (t) => <span className="font-mono text-xs">{t.reference}</span> },
+          { key: 'dr', label: 'Debit', align: 'right', render: (t) => (t.direction === 'DEBIT' ? money(t.amount) : '') },
+          { key: 'cr', label: 'Credit', align: 'right', render: (t) => (t.direction === 'CREDIT' ? money(t.amount) : '') },
+          { key: 'bal', label: 'Balance', align: 'right', emphasis: true, render: (t) => <span className="font-medium">{money(t.balanceAfter)}</span> },
+          { key: 'by', label: 'Posted', render: (t) => <span className="text-xs text-slate-500">{t.poster?.name ?? 'System'} · {dateTime(t.createdAt)}</span> },
+        ]}
+      />
+    </Card>
+  );
+}
+
+function ChequesCard({ loan }) {
+  const { can } = useAuth();
+  const [clearing, setClearing] = useState(null);
+  const [cancelling, setCancelling] = useState(null);
+  const [reissueFrom, setReissueFrom] = useState(null);
+  const cheques = loan.cheques ?? [];
+  const live = cheques.find((c) => c.status !== 'CANCELLED');
+  const needsReplacement = loan.disbursementMethod === 'CHEQUE' && cheques.length > 0 && !live;
+  return (
+    <Card
+      title="Disbursement cheques"
+      className="lg:col-span-2"
+      bodyClassName="p-0"
+      actions={needsReplacement && can('loans.disburse') && <Button size="sm" onClick={() => setReissueFrom(cheques.at(-1))}>Issue replacement</Button>}
+    >
+      {needsReplacement && <p className="border-b border-rose-100 bg-rose-50 px-4 py-2 text-sm text-rose-700">The cheque for this loan was cancelled and no replacement has been issued — the customer has not been paid.</p>}
+      <Table
+        dense
+        rows={cheques}
+        columns={[
+          { key: 'chequeNumber', label: 'Cheque no.', render: (c) => <span className="font-mono text-xs font-medium">{c.chequeNumber}</span> },
+          { key: 'chequeDate', label: 'Date', render: (c) => date(c.chequeDate) },
+          { key: 'payeeName', label: 'Payee' },
+          { key: 'amount', label: 'Amount', align: 'right', emphasis: true, render: (c) => money(c.amount) },
+          { key: 'bank', label: 'Drawn on', render: (c) => <span className="text-xs">{c.bankAccount.bankName} · {c.bankAccount.accountNumber}</span> },
+          { key: 'issuer', label: 'Issued by', render: (c) => c.issuer?.name },
+          { key: 'status', label: 'Status', render: (c) => <ChequeBadge status={c.status} /> },
+          {
+            key: 'when',
+            label: 'Cleared / cancelled',
+            render: (c) => (c.status === 'ISSUED' ? '—' : <span className="text-xs text-slate-500">{date(c.clearedDate ?? c.cancelledDate)} · {c.statusUser?.name}{c.cancelReason ? ` — ${c.cancelReason}` : ''}</span>),
+          },
+          {
+            key: 'a',
+            label: '',
+            align: 'right',
+            render: (c) =>
+              c.status === 'ISSUED' && (
+                <span className="inline-flex gap-1">
+                  {can('cheques.clear') && <Button size="sm" variant="secondary" onClick={() => setClearing([c])}>Clear</Button>}
+                  {can('cheques.cancel') && <Button size="sm" variant="ghost" onClick={() => setCancelling({ ...c, loan })}>Cancel</Button>}
+                </span>
+              ),
+          },
+        ]}
+      />
+      <ClearChequesModal cheques={clearing} onClose={() => setClearing(null)} />
+      <CancelChequeModal cheque={cancelling} onClose={() => setCancelling(null)} />
+      <ReissueChequeModal loan={loan} last={reissueFrom} onClose={() => setReissueFrom(null)} />
+    </Card>
+  );
+}
+
+function DetailsTab({ loan: l }) {
+  const t = l.terms;
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {l.cheques?.length > 0 && <ChequesCard loan={l} />}
+      <Card title="Application">
+        <DescList
+          items={[
+            ['Applied', date(l.applicationDate)],
+            ['Captured by', l.creator?.name],
+            ['Loan officer', l.officer?.name ?? 'Unassigned'],
+            ['Purpose', l.purpose],
+            ['Guarantor', l.guarantor ? `${l.guarantor.name} (${l.guarantor.phone})` : 'None'],
+            ['Approved', l.approvedAt ? `${dateTime(l.approvedAt)} by ${l.approver?.name}` : null],
+            l.approvalNotes && ['Approval notes', l.approvalNotes],
+            l.rejectionReason && ['Rejection reason', l.rejectionReason],
+            ['Disbursed', l.disbursementDate ? `${date(l.disbursementDate)} · ${humanize(l.disbursementMethod)}` : null],
+            l.disbursementBankAccount && ['Paid from', bankLabel(l.disbursementBankAccount)],
+            l.disbursementMethod !== 'CHEQUE' && l.disbursementReference && ['Disbursement ref.', l.disbursementReference],
+            ['Net disbursed', money(l.netDisbursement)],
+            l.writeOffReason && ['Written off', `${date(l.writtenOffDate)} — ${money(l.writeOffAmount)}: ${l.writeOffReason}`],
+            l.closedDate && ['Closed', date(l.closedDate)],
+          ]}
+        />
+      </Card>
+      <Card title="Terms frozen at application">
+        <DescList
+          items={[
+            ['Interest', `${Number(l.ratePct)}% flat, ${humanize(l.rateBasis).toLowerCase()}`],
+            ['Total interest', money(l.totalInterest)],
+            ['Grace period', `${l.graceDays} days`],
+            ['Penalty', t.penalty.mode === 'NONE' ? 'None' : `${humanize(t.penalty.mode)} ${t.penalty.mode === 'FIXED_ONCE' ? money(t.penalty.amount) : `${t.penalty.ratePct}%`} after ${t.penalty.graceDays} grace days${t.penalty.capPct ? `, capped at ${t.penalty.capPct}%` : ''}`],
+            ['Default threshold', `${t.defaultDpdThreshold} days past due`],
+            ['Payment allocation', t.allocationOrder.map(humanize).join(' → ')],
+          ]}
+        />
+        {t.charges.length > 0 && (
+          <ul className="mt-4 space-y-1 border-t border-slate-100 pt-3 text-sm">
+            {t.charges.map((c) => (
+              <li key={c.code} className="flex justify-between">
+                <span>{c.name} <span className="text-xs text-slate-400">({humanize(c.timing)})</span></span>
+                <span className="tabular-nums">{c.calcType === 'FIXED' ? money(c.amount) : `${c.ratePct}%`}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function DecisionModal({ open, approve, loan, onClose }) {
+  const [notes, setNotes] = useState('');
+  const act = useAction(() => api.post(`/loans/${loan.id}/${approve ? 'approve' : 'reject'}`, { notes: notes || undefined }), {
+    success: approve ? 'Loan approved' : 'Loan rejected',
+    invalidate: inv,
+    onSuccess: onClose,
+  });
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={approve ? `Approve ${loan.loanNo}` : `Reject ${loan.loanNo}`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant={approve ? 'success' : 'danger'} loading={act.isPending} onClick={() => act.mutate()}>{approve ? 'Approve' : 'Reject'}</Button></>}
+    >
+      <p className="mb-3 text-sm text-slate-600">
+        {fullName(loan.customer)} · {money(loan.principal)} over {loan.instalments} {loan.frequency.toLowerCase()} instalments ({money(loan.totalRepayable)} repayable).
+      </p>
+      <Field label={approve ? 'Notes (optional)' : 'Reason for rejection *'}><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+    </Modal>
+  );
+}
+
+function DisburseModal({ open, loan, onClose }) {
+  const bankAccounts = useBankAccounts();
+  const payee = fullName(loan.customer);
+  const [f, setF] = useState({ disbursementDate: todayIso(), firstRepaymentDate: loan.requestedFirstRepaymentDate ?? '', method: 'CHEQUE', reference: '', bankAccountId: '', chequeNumber: '', chequeDate: '', payeeName: payee });
+  const isCheque = f.method === 'CHEQUE';
+  const needsBank = BANK_DISBURSEMENT_METHODS.includes(f.method);
+  // Branch-restricted accounts are offered only to that branch's loans.
+  const accounts = (bankAccounts.data ?? []).filter((a) => !a.branchId || a.branchId === loan.branchId);
+  const act = useAction(
+    () =>
+      api.post(`/loans/${loan.id}/disburse`, {
+        disbursementDate: f.disbursementDate,
+        firstRepaymentDate: f.firstRepaymentDate || null,
+        method: f.method,
+        reference: isCheque ? null : f.reference || null,
+        bankAccountId: needsBank && f.bankAccountId ? Number(f.bankAccountId) : null,
+        cheque: isCheque ? { number: f.chequeNumber.trim(), date: f.chequeDate || f.disbursementDate, payeeName: f.payeeName || payee } : null,
+      }),
+    { success: isCheque ? `Cheque ${f.chequeNumber} recorded — loan disbursed` : 'Loan disbursed — schedule generated', invalidate: inv, onSuccess: onClose },
+  );
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const missing = (needsBank && !f.bankAccountId) || (isCheque && !f.chequeNumber.trim());
+  return (
+    <Modal open={open} onClose={onClose} title={`Disburse ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={missing} onClick={() => act.mutate()}>Disburse {money(loan.netDisbursement)}</Button></>}>
+      <p className="mb-3 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">
+        Pay the customer <strong>{money(loan.netDisbursement)}</strong> (principal {money(loan.principal)} less upfront fees {money(loan.upfrontCharges)} where deducted). Due dates are generated from the disbursement date and moved off weekends and holidays.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Disbursement date"><Input type="date" max={todayIso()} value={f.disbursementDate} onChange={set('disbursementDate')} /></Field>
+        <Field label="First repayment date" hint="Blank = one period later"><Input type="date" value={f.firstRepaymentDate} onChange={set('firstRepaymentDate')} /></Field>
+        <Field label="Method">
+          <Select value={f.method} onChange={set('method')} options={DISBURSEMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? 'Credit savings account' : humanize(m) }))} />
+        </Field>
+        {!isCheque && <Field label="Reference"><Input value={f.reference} onChange={set('reference')} placeholder="MoMo / transfer ref." /></Field>}
+        {needsBank && (
+          <Field label="Paid from (company bank account) *" className="sm:col-span-2" hint={accounts.length === 0 ? 'No active bank accounts — an administrator must add one under Bank accounts.' : undefined}>
+            <Select value={f.bankAccountId} onChange={set('bankAccountId')} placeholder="Select bank account" options={accounts.map((a) => ({ value: a.id, label: bankLabel(a) }))} />
+          </Field>
+        )}
+        {isCheque && (
+          <>
+            <Field label="Cheque number *"><Input value={f.chequeNumber} onChange={set('chequeNumber')} inputMode="numeric" autoFocus /></Field>
+            <Field label="Cheque date" hint="Defaults to the disbursement date"><Input type="date" value={f.chequeDate} onChange={set('chequeDate')} /></Field>
+            <Field label="Payee name" className="sm:col-span-2"><Input value={f.payeeName} onChange={set('payeeName')} /></Field>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function RepayModal({ open, loan, onClose }) {
+  const suggested = loan.arrearsAmount || null;
+  const [f, setF] = useState({ amount: suggested ? moneyPlain(suggested) : '', paymentDate: todayIso(), method: 'CASH', reference: '', notes: '' });
+  const act = useAction(() => api.post(`/loans/${loan.id}/repayments`, f), {
+    success: (r) => `Repayment ${r.receiptNo} posted`,
+    invalidate: inv,
+    onSuccess: (r) => {
+      onClose();
+      setF((x) => ({ ...x, amount: '', reference: '', notes: '' }));
+      api.file(`/repayments/${r.id}/receipt`);
+    },
+  });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  return (
+    <Modal open={open} onClose={onClose} title={`Repayment — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Post & print receipt</Button></>}>
+      <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+        {[
+          ['Arrears', loan.arrearsAmount],
+          ['Next instalment', null],
+          ['Full settlement', loan.totalOutstanding],
+        ].map(([label, v]) =>
+          v != null ? (
+            <button key={label} type="button" onClick={() => setF({ ...f, amount: moneyPlain(v) })} className="rounded-lg border border-slate-200 px-2 py-2 hover:border-brand-300 hover:bg-brand-50">
+              <p className="text-xs text-slate-500">{label}</p>
+              <p className="text-sm font-semibold tabular-nums">{money(v)}</p>
+            </button>
+          ) : (
+            <div key={label} className="rounded-lg border border-dashed border-slate-200 px-2 py-2">
+              <p className="text-xs text-slate-500">{label}</p>
+              <p className="text-sm font-semibold">{date(loan.nextDueDate)}</p>
+            </div>
+          ),
+        )}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Amount (GH₵) *"><Input inputMode="decimal" value={f.amount} onChange={set('amount')} autoFocus /></Field>
+        <Field label="Payment date"><Input type="date" max={todayIso()} value={f.paymentDate} onChange={set('paymentDate')} /></Field>
+        <Field label="Method"><Select value={f.method} onChange={set('method')} options={methods} /></Field>
+        <Field label="Reference"><Input value={f.reference} onChange={set('reference')} /></Field>
+        <Field label="Notes" className="sm:col-span-2"><Input value={f.notes} onChange={set('notes')} /></Field>
+      </div>
+      <p className="mt-3 text-xs text-slate-500">Allocated oldest instalment first: {loan.terms.allocationOrder.map(humanize).join(' → ')}. Amounts above the current dues are applied to future instalments.</p>
+    </Modal>
+  );
+}
+
+function WriteOffModal({ open, loan, onClose }) {
+  const [reason, setReason] = useState('');
+  const act = useAction(() => api.post(`/loans/${loan.id}/write-off`, { reason }), { success: 'Loan written off', invalidate: inv, onSuccess: onClose });
+  return (
+    <Modal open={open} onClose={onClose} title={`Write off ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Write off {money(loan.totalOutstanding)}</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">The full outstanding balance will be credited to the loan account as a write-off and the loan will be closed to further repayments. This cannot be undone.</p>
+      <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+    </Modal>
+  );
+}
+
+function ReverseModal({ repayment, onClose }) {
+  const [reason, setReason] = useState('');
+  const act = useAction(() => api.post(`/repayments/${repayment.id}/reverse`, { reason }), { success: 'Repayment reversed', invalidate: inv, onSuccess: () => { setReason(''); onClose(); } });
+  return (
+    <Modal open={!!repayment} onClose={onClose} title={repayment ? `Reverse ${repayment.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Reverse payment</Button></>}>
+      {repayment && <p className="mb-3 text-sm text-slate-600">{money(repayment.amount)} received on {date(repayment.paymentDate)}. The schedule will be recalculated as if this payment had never been made.</p>}
+      <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+    </Modal>
+  );
+}
