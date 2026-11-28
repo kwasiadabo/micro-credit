@@ -16,7 +16,7 @@ const ID_TYPES = [
 export default function CustomerFormPage() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const existing = useApi('customer', `/customers/${id}`, undefined, { enabled: !!id });
   const branches = useBranches();
   const { register, handleSubmit, reset, watch, control, formState: { errors } } = useForm({
@@ -50,6 +50,10 @@ export default function CustomerFormPage() {
     };
     if (id) {
       for (const k of ['guarantors', 'openSavings', 'id', 'customerNo', 'branch', 'officer', 'documents', 'accounts', 'loans', 'createdAt', 'updatedAt', 'createdBy']) delete body[k];
+      if (!can('customers.verify')) {
+        delete body.kycStatus;
+        delete body.status;
+      }
     }
     save.mutate(body);
   };
@@ -118,8 +122,16 @@ export default function CustomerFormPage() {
               </Field>
               {id && (
                 <>
-                  <Field label="KYC status"><Select {...register('kycStatus')} options={['PENDING', 'VERIFIED', 'REJECTED'].map((v) => ({ value: v, label: v[0] + v.slice(1).toLowerCase() }))} /></Field>
-                  <Field label="Customer status"><Select {...register('status')} options={['ACTIVE', 'INACTIVE', 'BLACKLISTED'].map((v) => ({ value: v, label: v[0] + v.slice(1).toLowerCase() }))} /></Field>
+                  {can('customers.verify') ? (
+                    <>
+                      <Field label="KYC status"><Select {...register('kycStatus')} options={['PENDING', 'VERIFIED', 'REJECTED'].map((v) => ({ value: v, label: v[0] + v.slice(1).toLowerCase() }))} /></Field>
+                      <Field label="Customer status"><Select {...register('status')} options={['ACTIVE', 'INACTIVE', 'BLACKLISTED'].map((v) => ({ value: v, label: v[0] + v.slice(1).toLowerCase() }))} /></Field>
+                    </>
+                  ) : (
+                    <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                      KYC is <strong>{existing.data?.kycStatus?.toLowerCase()}</strong> and the customer is <strong>{existing.data?.status?.toLowerCase()}</strong>. A branch manager verifies KYC and changes customer standing.
+                    </p>
+                  )}
                 </>
               )}
               {!id && (

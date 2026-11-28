@@ -90,9 +90,11 @@ async function loadCustomer(req, id, include = listInclude) {
 }
 
 /** Officers may only work in their own branch; managers may not move customers out of their branch. */
-function enforceOwnership(req, data) {
+function enforceOwnership(req, data, existing) {
   // Segregation of duties: the officer who onboards a customer may not verify KYC or change their standing.
-  if ((data.kycStatus !== undefined || data.status !== undefined) && !can(req.user.role, 'customers.verify')) {
+  // Only an actual change counts — resubmitting the current value with other edits is fine.
+  const changes = (k) => data[k] !== undefined && data[k] !== (existing ? existing[k] : k === 'kycStatus' ? 'PENDING' : 'ACTIVE');
+  if ((changes('kycStatus') || changes('status')) && !can(req.user.role, 'customers.verify')) {
     throw forbidden('Only a branch manager or administrator can change KYC status or customer standing');
   }
   if (req.user.role === 'ADMIN') return;
@@ -165,7 +167,7 @@ router.put(
   validate({ params: idParam, body: customerBody.partial() }),
   asyncHandler(async (req, res) => {
     const c = await loadCustomer(req, req.params.id);
-    enforceOwnership(req, req.body);
+    enforceOwnership(req, req.body, c);
     await c.update(req.body);
     await audit(req, 'customer.update', 'Customer', c.id, req.body);
     ok(res, await Customer.findByPk(c.id, { include: listInclude }));
