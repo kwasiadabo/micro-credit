@@ -15,7 +15,7 @@ function kv(doc, pairs, x, y, width) {
 
 /** Printable repayment schedule for one loan. */
 export function schedulePdf(doc, loan, rows, settings) {
-  letterhead(doc, { companyName: settings?.companyName });
+  letterhead(doc, { companyName: settings?.companyName, logo: settings?.logo });
   doc.font('Helvetica-Bold').fontSize(15).fillColor(BRAND_BLUE).text('Loan Repayment Schedule');
   doc.moveDown(0.5);
   const top = doc.y;
@@ -77,7 +77,7 @@ export function schedulePdf(doc, loan, rows, settings) {
 
 /** Repayment receipt. */
 export function receiptPdf(doc, r, settings) {
-  letterhead(doc, { companyName: settings.companyName });
+  letterhead(doc, { companyName: settings.companyName, logo: settings.logo });
   if (settings.address || settings.phone) doc.font('Helvetica').fontSize(8).fillColor('#555').text([settings.address, settings.phone].filter(Boolean).join(' · '));
   doc.moveDown(0.4).font('Helvetica-Bold').fontSize(13).fillColor(r.reversed ? '#b00' : BRAND_BLUE).text(r.reversed ? 'REPAYMENT RECEIPT — REVERSED' : 'Repayment Receipt');
   doc.moveDown(0.4);

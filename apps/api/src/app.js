@@ -25,6 +25,7 @@ import bankAccountRoutes from './modules/bank-accounts/bank-accounts.routes.js';
 import chequeRoutes from './modules/cheques/cheques.routes.js';
 import collectionRoutes from './modules/collections/collections.routes.js';
 import arrearsRoutes from './modules/arrears/arrears.routes.js';
+import brandingRoutes from './modules/branding/branding.routes.js';
 
 export function createApp() {
   const app = express();
@@ -47,6 +48,7 @@ export function createApp() {
   app.use('/api', rateLimit({ windowMs: 60_000, limit: env.isTest ? 1_000_000 : env.RATE_LIMIT_API, standardHeaders: true, legacyHeaders: false }));
   const v1 = express.Router();
   v1.use('/auth', authRoutes);
+  v1.use('/branding', brandingRoutes); // public reads (sign-in page); writes require an administrator
   v1.use(authenticate);
   v1.use('/users', userRoutes);
   v1.use('/branches', branchRoutes);

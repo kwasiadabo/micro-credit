@@ -12,10 +12,12 @@ import { Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque
 import { applyForLoan, decide, disburse, previewForLoan, previewSchedule, writeOff } from './loans.service.js';
 import { postRepayment } from '../repayments/repayments.service.js';
 import { reissueCheque } from '../cheques/cheques.service.js';
+import { photoIdAttr } from '../customers/customers.routes.js';
 import { replacementBody } from '../cheques/cheques.routes.js';
 import { sendPdf } from '../reports/export.js';
 import { schedulePdf } from '../reports/documents.js';
 import { getSettings } from '../calendar/calendar.service.js';
+import { pdfLogo } from '../branding/branding.service.js';
 
 const router = Router();
 
@@ -42,7 +44,7 @@ const applyBody = z.object({
 export async function loadLoanDetail(req, id) {
   const loan = await Loan.findByPk(id, {
     include: [
-      { model: Customer, as: 'customer' },
+      { model: Customer, as: 'customer', attributes: { include: [photoIdAttr('customer')] } },
       { model: CreditProduct, as: 'product', attributes: ['id', 'code', 'name'] },
       { model: Branch, as: 'branch', attributes: ['id', 'code', 'name'] },
       { model: User, as: 'officer', attributes: ['id', 'name'] },
@@ -124,7 +126,7 @@ router.get(
     const loan = await loadLoanDetail(req, req.params.id);
     const rows = await LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']] });
     if (req.validatedQuery.format === 'pdf') {
-      const settings = await getSettings();
+      const settings = { companyName: (await getSettings()).companyName, logo: await pdfLogo('full') };
       return sendPdf(res, `schedule-${loan.loanNo}.pdf`, (doc) => schedulePdf(doc, loan, rows, settings));
     }
     ok(res, rows);

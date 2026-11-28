@@ -1,13 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Camera, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useBranches, useOfficers, toOptions } from '../../lib/lookups.js';
 import { moneyPlain } from '../../lib/format.js';
 import { Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '../../components/ui.jsx';
+import PhotoCapture from '../../components/PhotoCapture.jsx';
+import CustomerAvatar, { photoIdOf } from './CustomerAvatar.jsx';
 
 const ID_TYPES = [
   ['GHANA_CARD', 'Ghana Card'], ['PASSPORT', 'Passport'], ['VOTER_ID', "Voter's ID"], ['DRIVERS_LICENSE', "Driver's licence"], ['SSNIT', 'SSNIT'], ['OTHER', 'Other'],
@@ -32,7 +34,20 @@ export default function CustomerFormPage() {
     }
   }, [existing.data, reset]);
 
-  const save = useAction((body) => (id ? api.put(`/customers/${id}`, body) : api.post('/customers', body)), {
+  const [photo, setPhoto] = useState(null); // { file, url } captured during registration
+  const [photoOpen, setPhotoOpen] = useState(false);
+  useEffect(() => () => photo && URL.revokeObjectURL(photo.url), [photo]);
+  const save = useAction(async (body) => {
+    if (id) return api.put(`/customers/${id}`, body);
+    const created = await api.post('/customers', body);
+    if (photo) {
+      const fd = new FormData();
+      fd.append('docType', 'PHOTO');
+      fd.append('file', photo.file);
+      await api.post(`/customers/${created.id}/documents`, fd).catch(() => null); // customer is saved even if the photo fails
+    }
+    return created;
+  }, {
     success: id ? 'Customer updated' : 'Customer registered',
     invalidate: ['customers', 'customer'],
     onSuccess: (c) => nav(`/customers/${c.id}`),
@@ -112,6 +127,23 @@ export default function CustomerFormPage() {
           )}
         </div>
         <div className="space-y-4">
+          {id && existing.data && <EditPhotoCard customer={existing.data} />}
+          {!id && (
+            <Card title="Photo">
+              <div className="flex items-center gap-4">
+                {photo ? (
+                  <img src={photo.url} alt="Customer" className="size-20 shrink-0 rounded-full object-cover ring-2 ring-white shadow" />
+                ) : (
+                  <span className="grid size-20 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-400"><Camera className="size-7" /></span>
+                )}
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-500">Optional — can also be added later from the customer page.</p>
+                  <Button size="sm" variant="secondary" icon={Camera} onClick={() => setPhotoOpen(true)}>{photo ? 'Retake photo' : 'Take photo'}</Button>
+                </div>
+              </div>
+              <PhotoCapture open={photoOpen} onClose={() => setPhotoOpen(false)} onCapture={(file) => { setPhoto({ file, url: URL.createObjectURL(file) }); setPhotoOpen(false); }} />
+            </Card>
+          )}
           <Card title="Assignment">
             <div className="space-y-3">
               <Field label="Branch *">
@@ -144,5 +176,32 @@ export default function CustomerFormPage() {
         </div>
       </div>
     </form>
+  );
+}
+
+/** Edit page: the customer's current photo, with the option to retake it. */
+function EditPhotoCard({ customer }) {
+  const [open, setOpen] = useState(false);
+  const save = useAction(
+    (file) => {
+      const fd = new FormData();
+      fd.append('docType', 'PHOTO');
+      fd.append('file', file);
+      return api.post(`/customers/${customer.id}/documents`, fd);
+    },
+    { success: 'Photo updated', invalidate: ['customer', 'customers'], onSuccess: () => setOpen(false) },
+  );
+  const has = !!photoIdOf(customer);
+  return (
+    <Card title="Photo">
+      <div className="flex items-center gap-4">
+        <CustomerAvatar customer={customer} size="size-24" enlarge />
+        <div className="space-y-2">
+          <p className="text-xs text-slate-500">{has ? 'Tap the photo to view it full size.' : 'No photo yet.'}</p>
+          <Button size="sm" variant="secondary" icon={Camera} onClick={() => setOpen(true)}>{has ? 'Change photo' : 'Take photo'}</Button>
+        </div>
+      </div>
+      <PhotoCapture open={open} onClose={() => setOpen(false)} saving={save.isPending} onCapture={(file) => save.mutate(file)} title={`Photo of ${customer.firstName} ${customer.lastName}`} />
+    </Card>
   );
 }

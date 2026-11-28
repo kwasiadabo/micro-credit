@@ -9,5 +9,7 @@ export default defineConfig({
     channel: process.env.PW_CHANNEL || 'chrome',
     screenshot: 'only-on-failure',
     viewport: { width: 1400, height: 900 },
+    // A fake camera so customer-photo capture can be tested without real hardware.
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
 });

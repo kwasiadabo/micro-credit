@@ -6,6 +6,7 @@ import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
+import CustomerAvatar from '../customers/CustomerAvatar.jsx';
 import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal } from '../cheques/ChequeModals.jsx';
 import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
@@ -39,9 +40,12 @@ export default function LoanDetailPage() {
           </span>
         }
         subtitle={
-          <>
-            <Link to={`/customers/${l.customerId}`} className="font-medium text-brand-600 hover:underline">{fullName(l.customer)}</Link> · {l.product.name} · {l.branch.name}
-          </>
+          <span className="mt-1 flex items-center gap-2.5">
+            <CustomerAvatar customer={l.customer} size="size-10" enlarge />
+            <span>
+              <Link to={`/customers/${l.customerId}`} className="font-medium text-brand-600 hover:underline">{fullName(l.customer)}</Link> · {l.product.name} · {l.branch.name}
+            </span>
+          </span>
         }
         actions={
           <>

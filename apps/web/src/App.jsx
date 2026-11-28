@@ -22,6 +22,7 @@ import CalendarPage from './features/admin/CalendarPage.jsx';
 import EodPage from './features/admin/EodPage.jsx';
 import AuditPage from './features/admin/AuditPage.jsx';
 import BankAccountsPage from './features/admin/BankAccountsPage.jsx';
+import CompanyPage from './features/admin/CompanyPage.jsx';
 import ChequesPage from './features/cheques/ChequesPage.jsx';
 import CollectionsPage from './features/collections/CollectionsPage.jsx';
 import ArrearsPage from './features/arrears/ArrearsPage.jsx';
@@ -59,6 +60,7 @@ export default function App() {
         <Route path="admin/branches" element={<Guard perm="branches.manage"><BranchesPage /></Guard>} />
         <Route path="admin/users" element={<Guard perm="users.manage"><UsersPage /></Guard>} />
         <Route path="admin/calendar" element={<Guard perm="calendar.manage"><CalendarPage /></Guard>} />
+        <Route path="admin/company" element={<Guard perm="company.manage"><CompanyPage /></Guard>} />
         <Route path="admin/bank-accounts" element={<Guard perm="bankaccounts.manage"><BankAccountsPage /></Guard>} />
         <Route path="admin/eod" element={<Guard perm="eod.run"><EodPage /></Guard>} />
         <Route path="admin/audit" element={<Guard perm="audit.view"><AuditPage /></Guard>} />

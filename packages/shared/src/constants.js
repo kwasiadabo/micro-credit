@@ -31,6 +31,7 @@ export const PERMISSIONS = {
   'users.manage': ['ADMIN'],
   'branches.manage': ['ADMIN'],
   'calendar.manage': ['ADMIN'],
+  'company.manage': ['ADMIN'],
   'bankaccounts.manage': ['ADMIN'],
   'products.manage': ['ADMIN'],
   'customers.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],

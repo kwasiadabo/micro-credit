@@ -6,6 +6,7 @@ import { validate } from '../../middleware/validate.js';
 import { asyncHandler, ok } from '../../lib/response.js';
 import { isoDate } from '../../lib/schemas.js';
 import { getSettings } from '../calendar/calendar.service.js';
+import { pdfLogo } from '../branding/branding.service.js';
 import { listReports, runReport } from './reports.service.js';
 import { reportPdf, reportXlsx } from './export.js';
 
@@ -45,7 +46,7 @@ router.get(
       .filter(([, v]) => v != null)
       .map(([k, v]) => `${k}: ${/^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? displayDate(v) : v}`)
       .join('  ·  ');
-    if (format === 'pdf') return reportPdf(res, report, { companyName: settings.companyName, filtersText });
+    if (format === 'pdf') return reportPdf(res, report, { companyName: settings.companyName, filtersText, logo: await pdfLogo('compact') });
     return reportXlsx(res, report, { companyName: settings.companyName, filtersText });
   }),
 );

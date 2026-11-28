@@ -12,6 +12,7 @@ import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
+import { sniffType } from '../../lib/files.js';
 import { nextNumber } from '../../lib/numbering.js';
 import { today } from '../../lib/time.js';
 import { idParam, isoDate, moneyInput, optionalString } from '../../lib/schemas.js';
@@ -30,19 +31,6 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => cb(null, /^(image\/(png|jpe?g|webp)|application\/pdf)$/.test(file.mimetype)),
 });
-
-/** Identify an upload by its leading bytes; returns the real MIME type or null. */
-function sniffType(file) {
-  const fd = fs.openSync(file, 'r');
-  const b = Buffer.alloc(12);
-  fs.readSync(fd, b, 0, 12, 0);
-  fs.closeSync(fd);
-  if (b.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
-  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
-  return null;
-}
 
 const guarantorBody = z.object({
   name: z.string().trim().min(2).max(150),
@@ -76,6 +64,15 @@ const customerBody = z.object({
   status: z.enum(['ACTIVE', 'INACTIVE', 'BLACKLISTED']).optional(),
   notes: optionalString(4000),
 });
+
+/**
+ * Latest profile photo id for a customer row (`alias` = the customer table's alias in the query).
+ * Lets lists show photos without loading every document; the id doubles as a cache-busting version.
+ */
+export const photoIdAttr = (alias) => [
+  sequelize.literal(`(SELECT TOP 1 d.id FROM [CustomerDocuments] d WHERE d.customerId = [${alias}].[id] AND d.docType = 'PHOTO' ORDER BY d.id DESC)`),
+  'photoId',
+];
 
 const listInclude = [
   { model: Branch, as: 'branch', attributes: ['id', 'code', 'name'] },
@@ -116,7 +113,7 @@ router.get(
       const like = { [Op.like]: `%${q.q}%` };
       where[Op.or] = [{ firstName: like }, { lastName: like }, { phone: like }, { customerNo: like }, { idNumber: like }, { businessName: like }];
     }
-    const { rows, count } = await Customer.findAndCountAll({ where, include: listInclude, order: [['id', 'DESC']], ...pageOpts(q), distinct: true });
+    const { rows, count } = await Customer.findAndCountAll({ where, include: listInclude, attributes: { include: [photoIdAttr('Customer')] }, order: [['id', 'DESC']], ...pageOpts(q), distinct: true });
     ok(res, rows, pageMeta(q, count));
   }),
 );
@@ -229,6 +226,22 @@ router.post(
     });
     await audit(req, 'customer.document_upload', 'Customer', c.id, { documentId: doc.id, docType });
     created(res, doc);
+  }),
+);
+
+/** The customer's current profile photo (latest PHOTO document). */
+router.get(
+  '/:id/photo',
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const c = await loadCustomer(req, req.params.id);
+    const doc = await CustomerDocument.findOne({ where: { customerId: c.id, docType: 'PHOTO' }, order: [['id', 'DESC']] });
+    if (!doc) throw notFound('Photo');
+    res.type(doc.mimeType);
+    // Private, versioned by photo id in the URL; overrides the API-wide no-store for this image only.
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.sendFile(path.join(uploadDir, path.basename(doc.storedName)));
   }),
 );
 
