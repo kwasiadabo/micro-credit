@@ -1,0 +1,72 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import pinoHttp from 'pino-http';
+import rateLimit from 'express-rate-limit';
+import crypto from 'node:crypto';
+import env from './config/env.js';
+import logger from './lib/logger.js';
+import { authenticate } from './middleware/auth.js';
+import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import authRoutes from './modules/auth/auth.routes.js';
+import userRoutes from './modules/users/users.routes.js';
+import branchRoutes from './modules/branches/branches.routes.js';
+import calendarRoutes from './modules/calendar/calendar.routes.js';
+import productRoutes from './modules/products/products.routes.js';
+import customerRoutes from './modules/customers/customers.routes.js';
+import accountRoutes from './modules/accounts/accounts.routes.js';
+import loanRoutes from './modules/loans/loans.routes.js';
+import repaymentRoutes from './modules/repayments/repayments.routes.js';
+import reportRoutes from './modules/reports/reports.routes.js';
+import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
+import auditRoutes from './modules/audit/audit.routes.js';
+import eodRoutes from './modules/eod/eod.routes.js';
+import bankAccountRoutes from './modules/bank-accounts/bank-accounts.routes.js';
+import chequeRoutes from './modules/cheques/cheques.routes.js';
+import collectionRoutes from './modules/collections/collections.routes.js';
+import arrearsRoutes from './modules/arrears/arrears.routes.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  // Only trusted proxies may supply the client IP; otherwise X-Forwarded-For could be forged to dodge rate limits.
+  app.set('trust proxy', /^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY);
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use(cors({ origin: env.WEB_ORIGIN.split(','), exposedHeaders: ['Content-Disposition'] }));
+  app.use(express.json({ limit: '1mb' }));
+  if (!env.isTest) app.use(pinoHttp({ logger, genReqId: () => crypto.randomUUID(), autoLogging: { ignore: (req) => req.url === '/api/health' } }));
+
+  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  // Financial data must not sit in browser or proxy caches.
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
+  // Coarse per-IP ceiling for every API call (sign-in has its own, stricter limiter).
+  app.use('/api', rateLimit({ windowMs: 60_000, limit: env.isTest ? 1_000_000 : env.RATE_LIMIT_API, standardHeaders: true, legacyHeaders: false }));
+  const v1 = express.Router();
+  v1.use('/auth', authRoutes);
+  v1.use(authenticate);
+  v1.use('/users', userRoutes);
+  v1.use('/branches', branchRoutes);
+  v1.use('/calendar', calendarRoutes);
+  v1.use('/products', productRoutes);
+  v1.use('/customers', customerRoutes);
+  v1.use('/accounts', accountRoutes);
+  v1.use('/loans', loanRoutes);
+  v1.use('/repayments', repaymentRoutes);
+  v1.use('/reports', reportRoutes);
+  v1.use('/dashboard', dashboardRoutes);
+  v1.use('/audit', auditRoutes);
+  v1.use('/eod', eodRoutes);
+  v1.use('/bank-accounts', bankAccountRoutes);
+  v1.use('/cheques', chequeRoutes);
+  v1.use('/collections', collectionRoutes);
+  v1.use('/arrears', arrearsRoutes);
+  app.use('/api/v1', v1);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}

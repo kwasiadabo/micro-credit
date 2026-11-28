@@ -1,0 +1,127 @@
+# FTG Consult — Micro Credit
+
+Built for **First Time Grade Consult Ltd.** ("Your Success, Our Priority"). Brand name, tagline and colours live in `BRAND` (`packages/shared/src/constants.js`); logo files are in `apps/web/public/brand/` and `apps/api/assets/`.
+
+Loan management for a single lending company with branches: credit products, customers and accounts, loan origination with maker-checker approval, disbursement, repayments, penalties, arrears and defaulter tracking, and micro-credit reports (PDF and Excel).
+
+**Stack:** npm workspaces monorepo · Node 22 · Express 4 · Sequelize 6 on SQL Server 2022 · Zod · JWT · pdfkit · exceljs · BullMQ · React 19 · Vite · Tailwind CSS 4 · React Query · Vitest · Playwright.
+
+```
+packages/shared   Pure loan engine (no DB): calendar, flat interest, charges, schedule, allocation, penalties, arrears
+apps/api          REST API, Sequelize models/migrations, end-of-day worker, reports
+apps/web          React front end
+e2e               Playwright browser tests
+```
+
+## Getting started
+
+```bash
+cp .env.example .env              # adjust if ports clash
+docker compose up -d mssql redis  # SQL Server on :1439, Redis on :6393
+npm install
+npm run db:create                 # creates microcredit + microcredit_test
+npm run db:migrate
+npm run db:seed                   # settings, HQ branch, admin, Ghana holidays, 3 sample products
+npm run db:seed:demo              # optional: staff, customers, loans with repayment history
+npm run dev                       # API http://localhost:4100 · web http://localhost:5174
+                                  # phones/tablets on the same Wi-Fi: http://<this computer's IP>:5174 (printed as "Network")
+npm run worker                    # optional: nightly end-of-day job (needs Redis)
+```
+
+Admin login: `admin@microcredit.local` / `Admin@12345` (set `SEED_ADMIN_*` in `.env` before seeding). Demo staff all use `Passw0rd!`: `manager.accra@…`, `kofi@…` (loan officer), `cashier.accra@…`, `auditor@…`.
+
+## How the lending rules work
+
+| Area | Rule |
+|---|---|
+| Money | Stored as integer pesewas (BIGINT). Clients send major units such as `"150.50"`. |
+| Interest | Flat. Total interest = principal × rate × term. The rate basis is per annum, per month, per period or per loan. Principal and interest are split evenly across instalments, and the rounding remainder goes on the last instalment. |
+| Frequencies | Daily: consecutive business days. Weekly, bi-weekly and monthly: each date is computed from the anchor date and then moved off weekends and holidays, so shifts never pile up. Month ends are clamped, so 31 Jan + 1 month = 28/29 Feb. |
+| Calendar | Weekend days, the shift rule (next or previous business day) and the 360- or 365-day year are set under **Calendar & holidays**. Fixed holidays recur every year. Movable holidays (Easter, Eid, Farmers' Day) must be added each year. |
+| Charges | Four timings: deducted from the disbursement, paid upfront, capitalised (spread over the instalments), or charged per instalment. Each charge is either a fixed amount or a percentage. |
+| Penalties | Options: none, a fixed one-off amount, a one-off percentage, a daily percentage, or a monthly percentage of the overdue instalment. Each has grace days and an optional cap. Penalties are accrued by end of day, and re-running it is safe. |
+| Allocation | Oldest instalment first. Within an instalment, payment follows the product's order (default: penalty → charges → interest → principal). Money above the current dues prepays future instalments. Payments above the full balance are rejected. |
+| Reversal | Marks the repayment reversed and re-applies all remaining repayments from scratch, so the schedule ends up exactly as if the payment never happened. |
+| Arrears | Days past due (DPD) is counted from the oldest unpaid due date. PAR buckets are Current, 1–30, 31–60, 61–90 and 90+ days. A loan is a defaulter once DPD reaches its product's threshold. |
+| Disbursement | Cheque and bank-transfer disbursements must name the company bank account the money leaves from (Admin → **Bank accounts**; an account can be limited to one branch). Each cheque disbursement records the cheque number, date and payee in a cheque register. A cheque number can be used only once per bank account. |
+| Cheques | Each cheque is **Issued**, **Cleared** (with the date the bank paid it) or **Cancelled** (with a reason). Clear one or many from the **Cheque register**. A cancelled cheque can be replaced immediately or later from the loan. The replacement keeps the amount and links to the cheque it replaces. Cancelled numbers are never reused. Cheque status changes don't touch the loan balance; a loan with only cancelled cheques is flagged as not yet paid out. Cashiers can clear cheques; only managers and admins can cancel. |
+| Snapshots | A loan freezes its product's rate, charges, penalty rule and allocation order at application. Editing a product never changes existing loans. |
+| Ledger | Each disbursed loan gets its own loan account (balance = amount owed). Savings accounts hold deposits and can fund repayments. Every entry is immutable and records the balance after it. |
+
+### Roles
+
+| Role | Can do |
+|---|---|
+| Admin | Everything |
+| Branch manager | Approve, disburse, write off and reverse within their branch |
+| Loan officer | Register customers and apply for loans within their own portfolio |
+| Cashier | Disburse, take repayments and handle savings transactions within their branch |
+| Auditor | Read-only access to everything, including the audit log |
+
+The person who captures a loan cannot approve it. The full permission list is in `packages/shared/src/constants.js`.
+
+### Reports
+
+All reports are under `GET /api/v1/reports/:key?format=json|pdf|xlsx`:
+
+| Key | Report |
+|---|---|
+| `payment-schedule` | Payment schedule for one loan |
+| `defaulters` | Defaulters list |
+| `par` | Portfolio at risk (by branch, product or officer) |
+| `arrears-aging` | Arrears aging |
+| `disbursements` | Disbursements |
+| `cheques` | Cheques disbursed (filter by status; cancelled cheques are left out of totals) |
+| `collections` | Collections |
+| `expected-vs-actual` | Expected vs actual collections (repayment rate) |
+| `portfolio` | Outstanding loan portfolio |
+| `income` | Interest and fee income |
+| `collection-sheet` | Daily collection sheet: per officer, who to collect from on a day (due that day + arrears), with phone and location |
+| `officer-portfolio` | Loan portfolio performance by officer, branch or product (book size, arrears, PAR, defaulters, disbursements, write-offs) |
+| `officer-collections` | Collection performance by officer, branch or product (due vs collected, on-time rate, arrears recovered, prepayments, cash) |
+| `upcoming-dues` | Upcoming dues |
+| `maturing` | Maturing loans |
+| `written-off` | Written-off loans |
+| `loan-statement` | Loan account statement |
+
+Every table on screen and in report exports numbers its rows (#), continuing across pages. Schedules use the instalment number instead. The disbursements report also shows the source bank account and cheque or reference number for each loan.
+
+Single-loan documents:
+- `GET /loans/:id/schedule?format=pdf`: printable schedule.
+- `GET /repayments/:id/receipt`: repayment receipt.
+
+### Daily collections
+
+The **Collections** page (loan officers see **My collections**) lists everyone to collect from on a date: instalments due that day plus arrears brought forward, the amount collected so far, and what is still outstanding. Payments can be taken straight from the list, and the sheet prints for field visits. Past dates are rebuilt as they stood at the start of that day, so later payments don't hide what was due. The dashboard shows today's total.
+
+### End of day
+
+`POST /api/v1/eod/run` (admin), `npm run eod [-- YYYY-MM-DD]`, or the BullMQ worker on `EOD_CRON` (default 23:30, Africa/Accra). Each run:
+- Marks overdue instalments.
+- Accrues penalties.
+- Updates each loan's outstanding balance, arrears, DPD and PAR bucket.
+- Flags defaulters.
+
+## Tests
+
+```bash
+npm run test:unit   # loan engine (Vitest, no DB)
+npm run test:api    # rebuilds microcredit_test, then runs the full lifecycle through the HTTP API
+npm run test:e2e    # Playwright in Chrome against the running dev servers + demo data
+npm run db:reset    # drop all tables and rebuild the dev database (refuses in production)
+```
+
+Schema changes are versioned: mark a new table or column in `src/models/schema.js` with `addedIn: N` and add a migration that calls `schema.up(queryInterface, Sequelize, N)`, as `20261128000002-cheque-disbursement.cjs` does.
+
+## Security
+
+The full assessment is in [`docs/FTG-Micro-Credit-Security-Assessment.pdf`](docs/FTG-Micro-Credit-Security-Assessment.pdf). Section 6 lists what to do before going live.
+
+| Area | How it works |
+|---|---|
+| Sign-in | The username is the user's email address. An account locks for 15 minutes after 5 wrong passwords, and administrators can unlock it from **Users**. |
+| Passwords | At least 10 characters with letters and numbers (`packages/shared/src/password.js`). |
+| Sessions | Signing out, changing a password, changing a role, branch or email, or disabling a user revokes all of that user's sessions. Each token carries a session version, and the user's role is always read from the database. |
+| Network | In development, SQL Server, Redis and the API listen on `127.0.0.1`. Only the web dev server is reachable on the network. |
+| Production | The API refuses to start with a placeholder `JWT_SECRET`, an unencrypted or unverified database connection, or the `sa` login. |
+| Tests | `apps/api/tests/security.test.js` holds regression tests for every finding. Run `npm audit` and `npm test` on every change. |

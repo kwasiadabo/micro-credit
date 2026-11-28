@@ -1,0 +1,136 @@
+import { useEffect } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useFieldArray, useForm } from 'react-hook-form';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { api } from '../../lib/api.js';
+import { useAction, useApi } from '../../lib/hooks.js';
+import { useAuth } from '../../lib/auth.jsx';
+import { useBranches, useOfficers, toOptions } from '../../lib/lookups.js';
+import { moneyPlain } from '../../lib/format.js';
+import { Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '../../components/ui.jsx';
+
+const ID_TYPES = [
+  ['GHANA_CARD', 'Ghana Card'], ['PASSPORT', 'Passport'], ['VOTER_ID', "Voter's ID"], ['DRIVERS_LICENSE', "Driver's licence"], ['SSNIT', 'SSNIT'], ['OTHER', 'Other'],
+].map(([value, label]) => ({ value, label }));
+
+export default function CustomerFormPage() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { user } = useAuth();
+  const existing = useApi('customer', `/customers/${id}`, undefined, { enabled: !!id });
+  const branches = useBranches();
+  const { register, handleSubmit, reset, watch, control, formState: { errors } } = useForm({
+    defaultValues: { branchId: user.branchId ?? '', idType: 'GHANA_CARD', openSavings: true, guarantors: [], officerId: user.role === 'LOAN_OFFICER' ? user.id : '' },
+  });
+  const guarantors = useFieldArray({ control, name: 'guarantors' });
+  const officers = useOfficers(watch('branchId') || undefined);
+
+  useEffect(() => {
+    if (existing.data) {
+      const c = existing.data;
+      reset({ ...c, monthlyIncome: c.monthlyIncome == null ? '' : moneyPlain(c.monthlyIncome), officerId: c.officerId ?? '', gender: c.gender ?? '', dateOfBirth: c.dateOfBirth ?? '' });
+    }
+  }, [existing.data, reset]);
+
+  const save = useAction((body) => (id ? api.put(`/customers/${id}`, body) : api.post('/customers', body)), {
+    success: id ? 'Customer updated' : 'Customer registered',
+    invalidate: ['customers', 'customer'],
+    onSuccess: (c) => nav(`/customers/${c.id}`),
+  });
+
+  const submit = (v) => {
+    const body = {
+      ...v,
+      // Disabled selects are left out of form values, so fall back to the record / signed-in user.
+      branchId: Number(v.branchId || existing.data?.branchId || user.branchId),
+      officerId: user.role === 'LOAN_OFFICER' ? (existing.data?.officerId ?? user.id) : v.officerId ? Number(v.officerId) : null,
+      gender: v.gender || null,
+      dateOfBirth: v.dateOfBirth || null,
+      monthlyIncome: v.monthlyIncome === '' ? null : v.monthlyIncome,
+    };
+    if (id) {
+      for (const k of ['guarantors', 'openSavings', 'id', 'customerNo', 'branch', 'officer', 'documents', 'accounts', 'loans', 'createdAt', 'updatedAt', 'createdBy']) delete body[k];
+    }
+    save.mutate(body);
+  };
+
+  if (id && existing.isLoading) return <Loading />;
+  const req = { required: 'Required' };
+
+  return (
+    <form onSubmit={handleSubmit(submit)}>
+      <PageHeader
+        back={<Link to={id ? `/customers/${id}` : '/customers'} className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Back</Link>}
+        title={id ? `Edit ${existing.data?.customerNo}` : 'Register customer'}
+        actions={<Button type="submit" loading={save.isPending}>{id ? 'Save changes' : 'Register customer'}</Button>}
+      />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          <Card title="Personal details">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="First name *" error={errors.firstName?.message}><Input {...register('firstName', req)} /></Field>
+              <Field label="Other names"><Input {...register('otherNames')} /></Field>
+              <Field label="Last name *" error={errors.lastName?.message}><Input {...register('lastName', req)} /></Field>
+              <Field label="Gender"><Select {...register('gender')} placeholder="—" options={[{ value: 'FEMALE', label: 'Female' }, { value: 'MALE', label: 'Male' }]} /></Field>
+              <Field label="Date of birth"><Input type="date" {...register('dateOfBirth')} /></Field>
+              <Field label="Phone *" error={errors.phone?.message}><Input {...register('phone', req)} placeholder="024 000 0000" /></Field>
+              <Field label="Alternative phone"><Input {...register('altPhone')} /></Field>
+              <Field label="Email" className="sm:col-span-2"><Input type="email" {...register('email')} /></Field>
+              <Field label="ID type"><Select {...register('idType')} options={ID_TYPES} /></Field>
+              <Field label="ID number" className="sm:col-span-2"><Input {...register('idNumber')} placeholder="GHA-000000000-0" /></Field>
+              <Field label="Residential address" className="sm:col-span-2"><Input {...register('address')} /></Field>
+              <Field label="City / town"><Input {...register('city')} /></Field>
+            </div>
+          </Card>
+          <Card title="Livelihood">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Occupation"><Input {...register('occupation')} /></Field>
+              <Field label="Monthly income (GH₵)"><Input inputMode="decimal" {...register('monthlyIncome')} /></Field>
+              <Field label="Business name"><Input {...register('businessName')} /></Field>
+              <Field label="Business location"><Input {...register('businessAddress')} /></Field>
+              <Field label="Notes" className="sm:col-span-2"><Textarea {...register('notes')} /></Field>
+            </div>
+          </Card>
+          {!id && (
+            <Card title="Guarantors" actions={<Button size="sm" variant="secondary" icon={Plus} onClick={() => guarantors.append({ name: '', phone: '', relationship: '' })}>Add guarantor</Button>}>
+              {guarantors.fields.length === 0 && <p className="text-sm text-slate-500">No guarantors added. Some products require one before a loan can be applied for.</p>}
+              <div className="space-y-3">
+                {guarantors.fields.map((f, i) => (
+                  <div key={f.id} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                    <Field label="Name"><Input {...register(`guarantors.${i}.name`, req)} /></Field>
+                    <Field label="Phone"><Input {...register(`guarantors.${i}.phone`, req)} /></Field>
+                    <Field label="Relationship"><Input {...register(`guarantors.${i}.relationship`)} /></Field>
+                    <Button variant="ghost" icon={Trash2} onClick={() => guarantors.remove(i)} aria-label="Remove guarantor" />
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
+        <div className="space-y-4">
+          <Card title="Assignment">
+            <div className="space-y-3">
+              <Field label="Branch *">
+                <Select {...register('branchId', req)} placeholder="Select branch" options={toOptions(branches.data)} disabled={user.role !== 'ADMIN'} />
+              </Field>
+              <Field label="Loan officer">
+                <Select {...register('officerId')} placeholder="Unassigned" options={toOptions(officers.data)} disabled={user.role === 'LOAN_OFFICER'} />
+              </Field>
+              {id && (
+                <>
+                  <Field label="KYC status"><Select {...register('kycStatus')} options={['PENDING', 'VERIFIED', 'REJECTED'].map((v) => ({ value: v, label: v[0] + v.slice(1).toLowerCase() }))} /></Field>
+                  <Field label="Customer status"><Select {...register('status')} options={['ACTIVE', 'INACTIVE', 'BLACKLISTED'].map((v) => ({ value: v, label: v[0] + v.slice(1).toLowerCase() }))} /></Field>
+                </>
+              )}
+              {!id && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" {...register('openSavings')} className="size-4 rounded border-slate-300" /> Open a savings account
+                </label>
+              )}
+            </div>
+          </Card>
+        </div>
+      </div>
+    </form>
+  );
+}

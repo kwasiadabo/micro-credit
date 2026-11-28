@@ -1,0 +1,53 @@
+/** Lender identity shown in the app and on documents. */
+export const BRAND = Object.freeze({
+  name: 'First Time Grade Consult Ltd.',
+  shortName: 'FTG Consult',
+  tagline: 'Your Success, Our Priority',
+  colors: { blue: '#012891', green: '#06770d', gold: '#f9ac06' },
+});
+
+export const ROLES = ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'AUDITOR'];
+
+export const ROLE_LABELS = {
+  ADMIN: 'Administrator',
+  BRANCH_MANAGER: 'Branch manager',
+  LOAN_OFFICER: 'Loan officer',
+  CASHIER: 'Cashier',
+  AUDITOR: 'Auditor',
+};
+
+export const LOAN_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'ACTIVE', 'CLOSED', 'WRITTEN_OFF'];
+export const INSTALMENT_STATUSES = ['PENDING', 'PARTIAL', 'PAID', 'OVERDUE'];
+export const ACCOUNT_TYPES = ['LOAN', 'SAVINGS'];
+export const PAYMENT_METHODS = ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE', 'SAVINGS'];
+/** Disbursement channels; CHEQUE and BANK_TRANSFER must name the company bank account the money leaves from. */
+export const DISBURSEMENT_METHODS = ['CHEQUE', 'CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'SAVINGS'];
+export const BANK_DISBURSEMENT_METHODS = ['CHEQUE', 'BANK_TRANSFER'];
+export const CHEQUE_STATUSES = ['ISSUED', 'CLEARED', 'CANCELLED'];
+export const KYC_STATUSES = ['PENDING', 'VERIFIED', 'REJECTED'];
+
+/** What each role can do. Checked by the API (`requirePermission`) and used by the web app to hide actions. */
+export const PERMISSIONS = {
+  'users.manage': ['ADMIN'],
+  'branches.manage': ['ADMIN'],
+  'calendar.manage': ['ADMIN'],
+  'bankaccounts.manage': ['ADMIN'],
+  'products.manage': ['ADMIN'],
+  'customers.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
+  'customers.verify': ['ADMIN', 'BRANCH_MANAGER'], // KYC decisions and blacklisting: not the officer who onboarded
+  'accounts.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
+  'savings.transact': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
+  'loans.apply': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
+  'loans.approve': ['ADMIN', 'BRANCH_MANAGER'],
+  'loans.disburse': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
+  'loans.writeoff': ['ADMIN', 'BRANCH_MANAGER'],
+  'cheques.clear': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
+  'cheques.cancel': ['ADMIN', 'BRANCH_MANAGER'],
+  'repayments.post': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
+  'repayments.reverse': ['ADMIN', 'BRANCH_MANAGER'],
+  'reports.view': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'AUDITOR'],
+  'audit.view': ['ADMIN', 'AUDITOR'],
+  'eod.run': ['ADMIN'],
+};
+
+export const can = (role, permission) => (PERMISSIONS[permission] ?? []).includes(role);

@@ -1,0 +1,89 @@
+const TOKEN_KEY = 'mc.token';
+
+let memoryToken = null; // fallback when browser storage is blocked
+
+/**
+ * "Remember me" keeps the token in localStorage (survives closing the browser); otherwise it lives in
+ * sessionStorage and ends with the tab — safer on shared branch computers.
+ */
+export const tokenStore = {
+  get() {
+    try {
+      return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY) ?? memoryToken;
+    } catch {
+      return memoryToken;
+    }
+  },
+  set(t, { remember = false } = {}) {
+    memoryToken = t;
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+      if (t) (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, t);
+    } catch {
+      /* storage unavailable: session lasts for this page only */
+    }
+  },
+};
+
+export class ApiError extends Error {
+  constructor(status, body) {
+    super(body?.error?.message ?? `Request failed (${status})`);
+    this.status = status;
+    this.code = body?.error?.code;
+    this.details = body?.error?.details;
+  }
+}
+
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (fn) => (onUnauthorized = fn);
+
+function qs(params) {
+  if (!params) return '';
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') p.set(k, v);
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
+async function request(method, path, { body, params, raw } = {}) {
+  const headers = {};
+  const token = tokenStore.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let payload;
+  if (body instanceof FormData) payload = body;
+  else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+  const res = await fetch(`/api/v1${path}${qs(params)}`, { method, headers, body: payload });
+  if (raw && res.ok) return res;
+  const json = await res.json().catch(() => null);
+  if (res.status === 401 && !path.startsWith('/auth/login')) onUnauthorized();
+  if (!res.ok) throw new ApiError(res.status, json);
+  return params?.withMeta ? json : json.data;
+}
+
+export const api = {
+  get: (path, params) => request('GET', path, { params }),
+  list: (path, params) => request('GET', path, { params: { ...params, withMeta: 1 } }),
+  post: (path, body) => request('POST', path, { body }),
+  put: (path, body) => request('PUT', path, { body }),
+  del: (path) => request('DELETE', path),
+  /** Download (or open) a PDF/Excel file served by the API. */
+  async file(path, params, { download = false } = {}) {
+    const res = await request('GET', path, { params, raw: true });
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'download';
+    if (download || !blob.type.includes('pdf')) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+    } else {
+      window.open(url, '_blank', 'noopener');
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
+};

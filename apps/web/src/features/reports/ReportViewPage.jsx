@@ -1,0 +1,176 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, FileSpreadsheet, FileText, Search } from 'lucide-react';
+import { api } from '../../lib/api.js';
+import { useApi } from '../../lib/hooks.js';
+import { useAuth } from '../../lib/auth.jsx';
+import { useBankAccounts, useBranches, useOfficers, useProducts, toOptions } from '../../lib/lookups.js';
+import { date, fullName, money, pct, todayIso } from '../../lib/format.js';
+import { Button, Card, ErrorBox, Field, Input, Loading, PageHeader, Select, Spinner, Table } from '../../components/ui.jsx';
+
+const fmt = (v, type) => {
+  if (v == null || v === '') return '';
+  if (type === 'money') return money(v);
+  if (type === 'pct') return pct(v);
+  if (type === 'date') return /^\d{4}-\d{2}-\d{2}/.test(v) ? date(v) : v;
+  return String(v);
+};
+
+function LoanPicker({ value, onChange }) {
+  const [q, setQ] = useState('');
+  const { data } = useQuery({ queryKey: ['loan-search', q], queryFn: () => api.list('/loans', { q, pageSize: 8 }), enabled: q.length >= 2 });
+  const selected = useApi('loan', `/loans/${value}`, undefined, { enabled: !!value });
+  if (value && selected.data) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm">
+        <span className="font-mono text-xs">{selected.data.loanNo}</span> {fullName(selected.data.customer)}
+        <button className="ml-auto text-xs text-brand-600" onClick={() => onChange('')}>Change</button>
+      </div>
+    );
+  }
+  return (
+    <div className="relative">
+      <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
+      <Input className="pl-9" placeholder="Search loan no. or customer" value={q} onChange={(e) => setQ(e.target.value)} />
+      {q.length >= 2 && data && (
+        <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+          {data.data.map((l) => (
+            <li key={l.id}>
+              <button className="w-full px-3 py-2 text-left text-sm hover:bg-brand-50" onClick={() => onChange(String(l.id))}>
+                <span className="font-mono text-xs">{l.loanNo}</span> {fullName(l.customer)} <span className="text-xs text-slate-400">{l.status.toLowerCase()}</span>
+              </button>
+            </li>
+          ))}
+          {data.data.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No loans found</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export default function ReportViewPage() {
+  const { key } = useParams();
+  const [sp, setSp] = useSearchParams();
+  const { user } = useAuth();
+  const list = useApi('reports', '/reports');
+  const meta = list.data?.find((r) => r.key === key);
+  const branches = useBranches();
+  const officers = useOfficers();
+  const products = useProducts('');
+  const bankAccounts = useBankAccounts('');
+  const [filters, setFilters] = useState(() => Object.fromEntries(sp.entries()));
+  const [applied, setApplied] = useState(filters);
+  useEffect(() => setSp(applied, { replace: true }), [applied, setSp]);
+
+  const needsLoan = meta?.filters.includes('loanId');
+  const report = useQuery({
+    queryKey: ['report', key, applied],
+    queryFn: () => api.get(`/reports/${key}`, applied),
+    enabled: !!meta && (!needsLoan || !!applied.loanId),
+    retry: false,
+  });
+
+  if (!meta) return list.isLoading ? <Loading /> : <ErrorBox error={{ message: 'Report not found' }} />;
+  const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
+  const has = (f) => meta.filters.includes(f);
+  const isAdmin = ['ADMIN', 'AUDITOR'].includes(user.role);
+  const r = report.data;
+
+  const run = () => setApplied(Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '' && v != null)));
+
+  return (
+    <>
+      <PageHeader
+        back={<Link to="/reports" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Reports</Link>}
+        title={r?.title ?? meta.title}
+        subtitle={meta.description}
+        actions={
+          <>
+            <Button variant="secondary" icon={FileText} disabled={!r} onClick={() => api.file(`/reports/${key}`, { ...applied, format: 'pdf' })}>PDF</Button>
+            <Button variant="secondary" icon={FileSpreadsheet} disabled={!r} onClick={() => api.file(`/reports/${key}`, { ...applied, format: 'xlsx' }, { download: true })}>Excel</Button>
+          </>
+        }
+      />
+      <Card className="mb-4">
+        <div className="filter-bar flex flex-wrap items-end gap-3">
+          {has('loanId') && <Field label="Loan" className="w-80"><LoanPicker value={filters.loanId} onChange={(v) => { set('loanId')(v); setApplied((a) => ({ ...a, loanId: v })); }} /></Field>}
+          {has('date') && <Field label="Collection date"><Input type="date" max={todayIso()} value={filters.date ?? todayIso()} onChange={set('date')} /></Field>}
+          {has('from') && <Field label="From"><Input type="date" value={filters.from ?? ''} onChange={set('from')} /></Field>}
+          {has('to') && <Field label="To"><Input type="date" value={filters.to ?? ''} onChange={set('to')} /></Field>}
+          {has('days') && <Field label="Next (days)"><Input type="number" min={1} max={365} className="w-24" value={filters.days ?? '7'} onChange={set('days')} /></Field>}
+          {has('chequeStatus') && (
+            <Field label="Cheque status">
+              <Select className="w-36" value={filters.chequeStatus ?? ''} onChange={set('chequeStatus')} placeholder="Any status" options={[{ value: 'ISSUED', label: 'Issued' }, { value: 'CLEARED', label: 'Cleared' }, { value: 'CANCELLED', label: 'Cancelled' }]} />
+            </Field>
+          )}
+          {has('bankAccountId') && (
+            <Field label="Bank account">
+              <Select className="w-56" value={filters.bankAccountId ?? ''} onChange={set('bankAccountId')} placeholder="All bank accounts" options={toOptions(bankAccounts.data, (b) => `${b.bankName} — ${b.accountNumber}`)} />
+            </Field>
+          )}
+          {has('branchId') && isAdmin && <Field label="Branch"><Select className="w-44" value={filters.branchId ?? ''} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+          {has('officerId') && user.role !== 'LOAN_OFFICER' && <Field label="Loan officer"><Select className="w-44" value={filters.officerId ?? ''} onChange={set('officerId')} placeholder="All officers" options={toOptions(officers.data)} /></Field>}
+          {has('productId') && <Field label="Product"><Select className="w-44" value={filters.productId ?? ''} onChange={set('productId')} placeholder="All products" options={toOptions(products.data, (p) => p.code)} /></Field>}
+          {has('bucket') && (
+            <Field label="Days late">
+              <Select className="w-36" value={filters.bucket ?? ''} onChange={set('bucket')} placeholder="Any" options={[{ value: 'PAR_1_30', label: '1–30 days' }, { value: 'PAR_31_60', label: '31–60 days' }, { value: 'PAR_61_90', label: '61–90 days' }, { value: 'PAR_90_PLUS', label: 'Over 90 days' }]} />
+            </Field>
+          )}
+          {has('minDpd') && <Field label="Min DPD"><Input type="number" min={0} className="w-24" value={filters.minDpd ?? ''} onChange={set('minDpd')} placeholder="auto" /></Field>}
+          {has('maxDpd') && <Field label="Max DPD"><Input type="number" min={0} className="w-24" value={filters.maxDpd ?? ''} onChange={set('maxDpd')} /></Field>}
+          {has('groupBy') && (
+            <Field label="Group by">
+              <Select className="w-36" value={filters.groupBy ?? meta.defaultGroupBy} onChange={set('groupBy')} options={[{ value: 'branch', label: 'Branch' }, { value: 'product', label: 'Product' }, { value: 'officer', label: 'Loan officer' }]} />
+            </Field>
+          )}
+          {!needsLoan && <Button onClick={run}>Run report</Button>}
+          {report.isFetching && <Spinner />}
+        </div>
+        {has('minDpd') && <p className="mt-2 text-xs text-slate-400">Leave DPD blank to list loans past each product&apos;s default threshold.</p>}
+      </Card>
+
+      {report.error && <ErrorBox error={report.error} />}
+      {needsLoan && !applied.loanId && <Card><p className="text-sm text-slate-500">Choose a loan to view this report.</p></Card>}
+      {r && (
+        <>
+          {r.summary?.length > 0 && (
+            <div className="mb-3 flex flex-wrap gap-2">
+              {r.summary.map((s) => (
+                <div key={s.label} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm">
+                  <span className="text-slate-500">{s.label}:</span> <span className="font-semibold tabular-nums">{fmt(s.value, s.type)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <Card bodyClassName="p-0">
+            <Table
+              dense
+              numbered={false}
+              mobile="scroll"
+              rows={r.rows.map((row, i) => ({ ...row, __i: i }))}
+              rowKey="__i"
+              columns={r.columns.map((c) => ({
+                key: c.key,
+                label: c.label,
+                align: ['money', 'int', 'pct'].includes(c.type) ? 'right' : undefined,
+                render: (row) => fmt(row[c.key], c.type),
+              }))}
+              empty={<p className="py-10 text-center text-sm text-slate-500">No records match the selected filters.</p>}
+              footer={
+                r.totals && r.rows.length > 0 && (
+                  <tr>
+                    {r.columns.map((c) => (
+                      <td key={c.key} className={`td ${['money', 'int', 'pct'].includes(c.type) ? 'num' : ''}`}>{fmt(r.totals[c.key], c.type)}</td>
+                    ))}
+                  </tr>
+                )
+              }
+            />
+            <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">{r.rows.length} row(s)</p>
+          </Card>
+        </>
+      )}
+    </>
+  );
+}

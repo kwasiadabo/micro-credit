@@ -1,0 +1,83 @@
+import { DataTypes } from 'sequelize';
+import { sequelize } from '../config/database.js';
+import { defineSchema } from './schema.js';
+
+const models = {};
+for (const def of defineSchema(DataTypes)) {
+  // `addedIn` is migration metadata, not a Sequelize option.
+  const attributes = Object.fromEntries(Object.entries(def.attributes).map(([k, { addedIn, ...a }]) => [k, a]));
+  models[def.model] = sequelize.define(def.model, attributes, {
+    tableName: def.table,
+    timestamps: def.timestamps !== false,
+    updatedAt: def.updatedAt === false ? false : 'updatedAt',
+    // Secrets and security counters never leave the server unless explicitly requested.
+    defaultScope: def.model === 'User' ? { attributes: { exclude: ['passwordHash', 'sessionVersion', 'failedLoginCount'] } } : undefined,
+    scopes: def.model === 'User' ? { withPassword: { attributes: { include: ['passwordHash', 'sessionVersion', 'failedLoginCount'] } }, withSession: { attributes: { include: ['sessionVersion'] } } } : undefined,
+  });
+}
+
+const {
+  Branch, User, CreditProduct, ProductCharge, Customer, Guarantor, CustomerDocument, Account, Loan, LoanSchedule,
+  Repayment, RepaymentAllocation, AccountTransaction, AuditLog, EodRun, CompanyBankAccount, DisbursementCheque,
+} = models;
+
+CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Loan.belongsTo(CompanyBankAccount, { as: 'disbursementBankAccount', foreignKey: 'disbursementBankAccountId' });
+Loan.hasMany(DisbursementCheque, { as: 'cheques', foreignKey: 'loanId' });
+DisbursementCheque.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+DisbursementCheque.belongsTo(CompanyBankAccount, { as: 'bankAccount', foreignKey: 'bankAccountId' });
+DisbursementCheque.belongsTo(User, { as: 'issuer', foreignKey: 'issuedBy' });
+DisbursementCheque.belongsTo(User, { as: 'statusUser', foreignKey: 'statusBy' });
+DisbursementCheque.belongsTo(DisbursementCheque, { as: 'replaces', foreignKey: 'replacesChequeId' });
+
+User.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Branch.hasMany(User, { as: 'users', foreignKey: 'branchId' });
+
+CreditProduct.hasMany(ProductCharge, { as: 'charges', foreignKey: 'productId' });
+ProductCharge.belongsTo(CreditProduct, { as: 'product', foreignKey: 'productId' });
+
+Customer.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Customer.belongsTo(User, { as: 'officer', foreignKey: 'officerId' });
+Customer.hasMany(Guarantor, { as: 'guarantors', foreignKey: 'customerId' });
+Customer.hasMany(CustomerDocument, { as: 'documents', foreignKey: 'customerId' });
+Customer.hasMany(Account, { as: 'accounts', foreignKey: 'customerId' });
+Customer.hasMany(Loan, { as: 'loans', foreignKey: 'customerId' });
+Guarantor.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+CustomerDocument.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+
+Account.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+Account.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Account.hasMany(AccountTransaction, { as: 'transactions', foreignKey: 'accountId' });
+AccountTransaction.belongsTo(Account, { as: 'account', foreignKey: 'accountId' });
+AccountTransaction.belongsTo(User, { as: 'poster', foreignKey: 'postedBy' });
+
+Loan.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+Loan.belongsTo(Account, { as: 'account', foreignKey: 'accountId' });
+Loan.belongsTo(CreditProduct, { as: 'product', foreignKey: 'productId' });
+Loan.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Loan.belongsTo(User, { as: 'officer', foreignKey: 'officerId' });
+Loan.belongsTo(Guarantor, { as: 'guarantor', foreignKey: 'guarantorId' });
+Loan.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+Loan.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
+Loan.hasMany(LoanSchedule, { as: 'schedule', foreignKey: 'loanId' });
+Loan.hasMany(Repayment, { as: 'repayments', foreignKey: 'loanId' });
+LoanSchedule.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+
+Repayment.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+Repayment.belongsTo(User, { as: 'receiver', foreignKey: 'receivedBy' });
+Repayment.hasMany(RepaymentAllocation, { as: 'allocations', foreignKey: 'repaymentId' });
+RepaymentAllocation.belongsTo(Repayment, { as: 'repayment', foreignKey: 'repaymentId' });
+RepaymentAllocation.belongsTo(LoanSchedule, { as: 'schedule', foreignKey: 'scheduleId' });
+
+AuditLog.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+EodRun.belongsTo(User, { as: 'user', foreignKey: 'triggeredBy' });
+
+export { sequelize };
+export default models;
+export const {
+  Counter, Setting, Holiday,
+} = models;
+export {
+  Branch, User, CreditProduct, ProductCharge, Customer, Guarantor, CustomerDocument, Account, Loan, LoanSchedule,
+  Repayment, RepaymentAllocation, AccountTransaction, AuditLog, EodRun, CompanyBankAccount, DisbursementCheque,
+};

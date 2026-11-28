@@ -1,0 +1,345 @@
+import { BANK_DISBURSEMENT_METHODS, buildSchedule, instalmentStatus, isDefaulter, loanPosition, toIso } from '@mc/shared';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
+import { audit } from '../../lib/audit.js';
+import { findForUpdate } from '../../lib/locking.js';
+import { nextNumber } from '../../lib/numbering.js';
+import { today } from '../../lib/time.js';
+import { assertBackdateAllowed, assertInScope } from '../../middleware/auth.js';
+import {
+  sequelize, Account, CreditProduct, Customer, Guarantor, Loan, LoanSchedule, ProductCharge, User,
+} from '../../models/index.js';
+import { loadCalendar } from '../calendar/calendar.service.js';
+import { openAccount } from '../accounts/accounts.service.js';
+import { post } from '../accounts/ledger.service.js';
+import { issueCheque, resolveBankAccount } from '../cheques/cheques.service.js';
+
+/** Terms frozen onto the loan at application so later product edits never change an existing loan. */
+export function snapshotProduct(product) {
+  return {
+    productCode: product.code,
+    productName: product.name,
+    charges: (product.charges ?? [])
+      .filter((c) => c.active)
+      .map((c) => ({ code: c.code, name: c.name, calcType: c.calcType, amount: c.amount, ratePct: c.ratePct == null ? null : String(c.ratePct), timing: c.timing })),
+    penalty: {
+      mode: product.penaltyMode,
+      amount: product.penaltyAmount,
+      ratePct: product.penaltyRatePct == null ? null : String(product.penaltyRatePct),
+      graceDays: product.penaltyGraceDays,
+      capPct: product.penaltyCapPct == null ? null : String(product.penaltyCapPct),
+    },
+    allocationOrder: product.allocationOrder.split(','),
+    defaultDpdThreshold: product.defaultDpdThreshold,
+  };
+}
+
+export async function loadProduct(id, transaction) {
+  const product = await CreditProduct.findByPk(id, {
+    include: [{ model: ProductCharge, as: 'charges', required: false, where: { active: true } }],
+    transaction,
+  });
+  if (!product) throw notFound('Credit product');
+  return product;
+}
+
+export function checkAgainstProduct(product, { principal, instalments, frequency }) {
+  if (!product.active) throw badRequest('This credit product is not active');
+  if (principal < product.minPrincipal || principal > product.maxPrincipal) {
+    throw badRequest(`Principal must be between ${(product.minPrincipal / 100).toFixed(2)} and ${(product.maxPrincipal / 100).toFixed(2)}`);
+  }
+  if (instalments < product.minInstalments || instalments > product.maxInstalments) {
+    throw badRequest(`Number of instalments must be between ${product.minInstalments} and ${product.maxInstalments}`);
+  }
+  if (!product.frequencies.split(',').includes(frequency)) throw badRequest(`${frequency} repayment is not allowed on this product`);
+}
+
+/** Engine terms from a loan (or a draft) plus its snapshot. */
+export function engineTerms(loan, { disbursementDate, firstRepaymentDate }, calendar) {
+  return {
+    principal: loan.principal,
+    ratePct: String(loan.ratePct),
+    rateBasis: loan.rateBasis,
+    interestMethod: loan.interestMethod,
+    frequency: loan.frequency,
+    instalments: loan.instalments,
+    graceDays: loan.graceDays,
+    daysInYear: calendar.daysInYear,
+    charges: loan.terms.charges,
+    disbursementDate,
+    firstRepaymentDate: firstRepaymentDate || undefined,
+  };
+}
+
+export async function previewSchedule(input) {
+  const product = await loadProduct(input.productId);
+  checkAgainstProduct(product, input);
+  const calendar = await loadCalendar();
+  const draft = {
+    principal: input.principal,
+    ratePct: product.ratePct,
+    rateBasis: product.rateBasis,
+    interestMethod: product.interestMethod,
+    frequency: input.frequency,
+    instalments: input.instalments,
+    graceDays: product.graceDays,
+    terms: snapshotProduct(product),
+  };
+  return buildSchedule(
+    engineTerms(draft, { disbursementDate: input.disbursementDate ?? today(), firstRepaymentDate: input.firstRepaymentDate }, calendar),
+    calendar,
+  );
+}
+
+export async function applyForLoan(req, input) {
+  return sequelize.transaction(async (transaction) => {
+    const customer = await Customer.findByPk(input.customerId, { transaction });
+    if (!customer) throw notFound('Customer');
+    assertInScope(req.user, customer);
+    if (customer.status !== 'ACTIVE') throw badRequest('Customer is not active');
+    const product = await loadProduct(input.productId, transaction);
+    checkAgainstProduct(product, input);
+    if (input.guarantorId) {
+      const g = await Guarantor.findOne({ where: { id: input.guarantorId, customerId: customer.id }, transaction });
+      if (!g) throw badRequest('Guarantor does not belong to this customer');
+    } else if (product.requireGuarantor) {
+      throw badRequest('This product requires a guarantor');
+    }
+
+    // Validate the terms now so a bad application fails early (the schedule is rebuilt at disbursement).
+    const calendar = await loadCalendar(transaction);
+    const terms = snapshotProduct(product);
+    const draft = {
+      principal: input.principal,
+      ratePct: product.ratePct,
+      rateBasis: product.rateBasis,
+      interestMethod: product.interestMethod,
+      frequency: input.frequency,
+      instalments: input.instalments,
+      graceDays: product.graceDays,
+      terms,
+    };
+    const preview = buildSchedule(engineTerms(draft, { disbursementDate: today(), firstRepaymentDate: input.firstRepaymentDate }, calendar), calendar);
+
+    // Who may own the loan: officers only themselves; managers an officer of the customer's branch.
+    let officerId = input.officerId ?? customer.officerId ?? (req.user.role === 'LOAN_OFFICER' ? req.user.id : null);
+    if (req.user.role === 'LOAN_OFFICER' && input.officerId && input.officerId !== req.user.id) throw forbidden('Loan officers can only capture loans for themselves');
+    if (req.user.role === 'LOAN_OFFICER') officerId = req.user.id;
+    if (officerId && officerId !== req.user.id) {
+      const officer = await User.findByPk(officerId, { transaction });
+      if (!officer || !officer.active || officer.role !== 'LOAN_OFFICER') throw badRequest('Assigned officer must be an active loan officer');
+      if (req.user.role !== 'ADMIN' && officer.branchId !== customer.branchId) throw forbidden('Assigned officer must work in the customer\'s branch');
+    }
+
+    const loanNo = await nextNumber('loan', { prefix: 'LN', width: 7, transaction });
+    const loan = await Loan.create(
+      {
+        ...draft,
+        loanNo,
+        customerId: customer.id,
+        productId: product.id,
+        branchId: customer.branchId,
+        officerId,
+        guarantorId: input.guarantorId ?? null,
+        purpose: input.purpose ?? null,
+        applicationDate: today(),
+        requestedFirstRepaymentDate: input.firstRepaymentDate ?? null,
+        status: 'PENDING',
+        totalInterest: preview.totals.interest,
+        totalCharges: preview.totals.instalmentCharges,
+        upfrontCharges: preview.totals.upfrontCharges,
+        totalRepayable: preview.totals.repayable,
+        netDisbursement: preview.netDisbursement,
+        createdBy: req.user.id,
+      },
+      { transaction },
+    );
+    await audit(req, 'loan.apply', 'Loan', loan.id, { loanNo, principal: input.principal }, transaction);
+    return loan;
+  });
+}
+
+async function lockLoan(req, id, transaction) {
+  const loan = await findForUpdate(Loan, { id }, { transaction });
+  if (!loan) throw notFound('Loan');
+  assertInScope(req.user, loan);
+  return loan;
+}
+
+export async function decide(req, id, { approve, notes }) {
+  return sequelize.transaction(async (transaction) => {
+    const loan = await lockLoan(req, id, transaction);
+    if (loan.status !== 'PENDING') throw conflict(`Loan is ${loan.status}, not pending`, 'INVALID_STATUS');
+    if (loan.createdBy === req.user.id) throw forbidden('A loan must be approved or rejected by someone other than the person who captured it');
+    const now = new Date();
+    if (approve) await loan.update({ status: 'APPROVED', approvedAt: now, approvedBy: req.user.id, approvalNotes: notes ?? null }, { transaction });
+    else await loan.update({ status: 'REJECTED', rejectedAt: now, rejectedBy: req.user.id, rejectionReason: notes }, { transaction });
+    await audit(req, approve ? 'loan.approve' : 'loan.reject', 'Loan', loan.id, { notes }, transaction);
+    return loan;
+  });
+}
+
+export async function disburse(req, id, input) {
+  return sequelize.transaction(async (transaction) => {
+    const loan = await lockLoan(req, id, transaction);
+    if (loan.status !== 'APPROVED') throw conflict(`Loan is ${loan.status}; only approved loans can be disbursed`, 'INVALID_STATUS');
+    const disbursementDate = toIso(input.disbursementDate ?? today());
+    if (disbursementDate > today()) throw badRequest('Disbursement date cannot be in the future');
+    if (disbursementDate < loan.applicationDate) throw badRequest('Disbursement date cannot be before the application date');
+    assertBackdateAllowed(req.user, disbursementDate, today(), 'A disbursement dated'); 
+
+    // Bank-paid disbursements must name the company account the money leaves from; cheques need their details.
+    const bankAccount = BANK_DISBURSEMENT_METHODS.includes(input.method) ? await resolveBankAccount(input.bankAccountId, transaction, loan) : null;
+    if (input.method === 'CHEQUE' && !input.cheque?.number) throw badRequest('Cheque number is required');
+
+    const calendar = await loadCalendar(transaction);
+    const schedule = buildSchedule(
+      engineTerms(loan, { disbursementDate, firstRepaymentDate: input.firstRepaymentDate ?? loan.requestedFirstRepaymentDate }, calendar),
+      calendar,
+    );
+    const customer = await Customer.findByPk(loan.customerId, { transaction });
+    if (input.method === 'CHEQUE') {
+      await issueCheque(
+        { loan, bankAccount, cheque: { ...input.cheque, date: input.cheque.date ?? disbursementDate }, amount: schedule.netDisbursement, userId: req.user.id, minDate: loan.applicationDate },
+        transaction,
+      );
+    }
+    const account = await openAccount({ customer, type: 'LOAN', userId: req.user.id, openedDate: disbursementDate }, transaction);
+
+    await LoanSchedule.bulkCreate(
+      schedule.rows.map((r) => ({
+        loanId: loan.id,
+        instalmentNo: r.instalmentNo,
+        dueDate: r.dueDate,
+        principalDue: r.principalDue,
+        interestDue: r.interestDue,
+        chargesDue: r.chargesDue,
+        status: 'PENDING',
+      })),
+      { transaction },
+    );
+
+    // Loan account ledger: what the customer owes, booked up front (flat method).
+    const base = { loanId: loan.id, txnDate: disbursementDate, userId: req.user.id, reference: loan.loanNo };
+    const via = input.method === 'CHEQUE' ? ` by cheque ${input.cheque.number} (${bankAccount.bankName})` : bankAccount ? ` by transfer from ${bankAccount.bankName}` : '';
+    await post(account, { ...base, type: 'DISBURSEMENT', direction: 'DEBIT', amount: loan.principal, narration: `Loan principal disbursed${via}` }, transaction);
+    if (schedule.totals.interest > 0) {
+      await post(account, { ...base, type: 'INTEREST', direction: 'DEBIT', amount: schedule.totals.interest, narration: 'Flat interest for the loan term' }, transaction);
+    }
+    if (schedule.totals.instalmentCharges > 0) {
+      await post(account, { ...base, type: 'CHARGE', direction: 'DEBIT', amount: schedule.totals.instalmentCharges, narration: 'Charges payable with instalments' }, transaction);
+    }
+    for (const line of schedule.charges.lines.filter((l) => l.timing.startsWith('UPFRONT') && l.total > 0)) {
+      await post(account, { ...base, type: 'FEE', direction: 'DEBIT', amount: line.total, narration: line.name }, transaction);
+      const how = line.timing === 'UPFRONT_DEDUCTED' ? 'deducted from disbursement' : 'paid at disbursement';
+      await post(account, { ...base, type: 'FEE_PAYMENT', direction: 'CREDIT', amount: line.total, narration: `${line.name} ${how}` }, transaction);
+    }
+
+    // Net cash to the customer: credit their savings account if that is the chosen channel.
+    if (input.method === 'SAVINGS') {
+      const savings = await Account.findOne({ where: { customerId: loan.customerId, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
+      if (!savings) throw badRequest('Customer has no active savings account to receive the funds');
+      const locked = await findForUpdate(Account, { id: savings.id }, { transaction });
+      await post(locked, { ...base, type: 'LOAN_DISBURSEMENT', direction: 'CREDIT', amount: schedule.netDisbursement, narration: `Loan ${loan.loanNo} proceeds` }, transaction);
+    }
+
+    await loan.update(
+      {
+        status: 'ACTIVE',
+        accountId: account.id,
+        disbursementDate,
+        disbursedBy: req.user.id,
+        disbursementMethod: input.method,
+        disbursementReference: input.method === 'CHEQUE' ? input.cheque.number : input.reference ?? null,
+        disbursementBankAccountId: bankAccount?.id ?? null,
+        netDisbursement: schedule.netDisbursement,
+        firstRepaymentDate: schedule.firstDueDate,
+        maturityDate: schedule.maturityDate,
+        totalInterest: schedule.totals.interest,
+        totalCharges: schedule.totals.instalmentCharges,
+        upfrontCharges: schedule.totals.upfrontCharges,
+        totalRepayable: schedule.totals.repayable,
+      },
+      { transaction },
+    );
+    await refreshLoan(loan, today(), transaction);
+    await audit(req, 'loan.disburse', 'Loan', loan.id, { disbursementDate, net: schedule.netDisbursement, method: input.method, bankAccountId: bankAccount?.id, cheque: input.cheque?.number }, transaction);
+    return loan;
+  });
+}
+
+export const toEngine = (row) => ({
+  id: row.id,
+  instalmentNo: row.instalmentNo,
+  dueDate: row.dueDate,
+  principalDue: row.principalDue,
+  interestDue: row.interestDue,
+  chargesDue: row.chargesDue,
+  penaltyDue: row.penaltyDue,
+  principalPaid: row.principalPaid,
+  interestPaid: row.interestPaid,
+  chargesPaid: row.chargesPaid,
+  penaltyPaid: row.penaltyPaid,
+  penaltyLastDate: row.penaltyLastDate,
+});
+
+/**
+ * Recompute instalment statuses and the loan's denormalised position (outstanding, arrears, DPD,
+ * PAR bucket, defaulter flag) as of a date. Closes the loan when nothing is outstanding.
+ * Returns { position, becameDefaulted }.
+ */
+export async function refreshLoan(loan, asOf, transaction, rows) {
+  const schedule = rows ?? (await LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']], transaction }));
+  for (const row of schedule) {
+    const status = instalmentStatus(toEngine(row), asOf);
+    if (status !== row.status) {
+      row.status = status;
+      await row.save({ transaction, fields: ['status'] });
+    }
+  }
+  const pos = loanPosition(schedule.map(toEngine), asOf);
+  const threshold = loan.terms?.defaultDpdThreshold ?? 30;
+  const defaulted = isDefaulter(pos.daysPastDue, threshold);
+  const becameDefaulted = defaulted && !loan.isDefaulted;
+  const update = {
+    principalOutstanding: pos.outstanding.principal,
+    interestOutstanding: pos.outstanding.interest,
+    chargesOutstanding: pos.outstanding.charges,
+    penaltyOutstanding: pos.outstanding.penalty,
+    totalOutstanding: pos.outstanding.total,
+    arrearsAmount: pos.arrears.total,
+    totalPaid: pos.paid.total,
+    daysPastDue: pos.daysPastDue,
+    parBucket: pos.parBucket,
+    isDefaulted: defaulted,
+    nextDueDate: pos.nextDue?.dueDate ?? pos.oldestArrearsDate ?? null,
+  };
+  if (becameDefaulted) update.defaultedDate = asOf;
+  if (loan.status === 'ACTIVE' && pos.outstanding.total === 0) {
+    update.status = 'CLOSED';
+    update.closedDate = asOf;
+    update.isDefaulted = false;
+    update.parBucket = 'CURRENT';
+    update.nextDueDate = null;
+  } else if (loan.status === 'CLOSED' && pos.outstanding.total > 0) {
+    update.status = 'ACTIVE';
+    update.closedDate = null;
+  }
+  await loan.update(update, { transaction });
+  return { position: pos, becameDefaulted };
+}
+
+export async function writeOff(req, id, { reason }) {
+  return sequelize.transaction(async (transaction) => {
+    const loan = await lockLoan(req, id, transaction);
+    if (loan.status !== 'ACTIVE') throw conflict('Only active loans can be written off', 'INVALID_STATUS');
+    await refreshLoan(loan, today(), transaction);
+    const amount = loan.totalOutstanding;
+    if (amount > 0) {
+      const account = await findForUpdate(Account, { id: loan.accountId }, { transaction });
+      await post(account, { loanId: loan.id, txnDate: today(), userId: req.user.id, reference: loan.loanNo, type: 'WRITE_OFF', direction: 'CREDIT', amount, narration: `Written off: ${reason}` }, transaction);
+    }
+    await loan.update({ status: 'WRITTEN_OFF', writtenOffDate: today(), writtenOffBy: req.user.id, writeOffReason: reason, writeOffAmount: amount }, { transaction });
+    await audit(req, 'loan.write_off', 'Loan', loan.id, { amount, reason }, transaction);
+    return loan;
+  });
+}

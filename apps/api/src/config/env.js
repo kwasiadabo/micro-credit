@@ -1,0 +1,56 @@
+import './load-env.js';
+import { z } from 'zod';
+
+const bool = (fallback) => z.enum(['true', 'false']).default(fallback ? 'true' : 'false').transform((v) => v === 'true');
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
+  PORT: z.coerce.number().int().default(4100),
+  // Interface to listen on. 127.0.0.1 in development (phones reach the API through the web dev server);
+  // 0.0.0.0 inside a container behind a reverse proxy.
+  HOST: z.string().default('127.0.0.1'),
+  // Express 'trust proxy': which hops may set X-Forwarded-For. 'loopback' = only the local web server/proxy.
+  TRUST_PROXY: z.string().default('loopback'),
+  WEB_ORIGIN: z.string().default('http://localhost:5174'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_EXPIRES_IN: z.string().default('8h'),
+  DB_HOST: z.string(),
+  DB_PORT: z.coerce.number().int().default(1433),
+  DB_NAME: z.string(),
+  DB_USER: z.string(),
+  DB_PASSWORD: z.string(),
+  DB_ENCRYPT: bool(true),
+  DB_TRUST_SERVER_CERT: bool(false),
+  DB_LOGGING: bool(false),
+  REDIS_URL: z.string().default('redis://localhost:6379'),
+  EOD_CRON: z.string().default('0 30 23 * * *'),
+  TZ_BUSINESS: z.string().default('Africa/Accra'),
+  UPLOAD_DIR: z.string().default('uploads'),
+  RATE_LIMIT_AUTH: z.coerce.number().int().positive().default(20),
+  RATE_LIMIT_API: z.coerce.number().int().positive().default(600), // per IP per minute
+});
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  console.error('Invalid environment configuration', parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+const env = { ...parsed.data };
+env.isProd = env.NODE_ENV === 'production';
+env.isTest = env.NODE_ENV === 'test';
+
+// Production must not run with development shortcuts.
+if (env.isProd) {
+  const problems = [];
+  if (/change-me|secret|password|example|generate|openssl/i.test(env.JWT_SECRET) || new Set(env.JWT_SECRET).size < 16) problems.push('JWT_SECRET looks like a placeholder; generate one with `openssl rand -base64 48`');
+  if (!env.DB_ENCRYPT) problems.push('DB_ENCRYPT must be true (encrypt database traffic)');
+  if (env.DB_TRUST_SERVER_CERT) problems.push('DB_TRUST_SERVER_CERT must be false (verify the database certificate)');
+  if (env.DB_USER.toLowerCase() === 'sa') problems.push('DB_USER must be a least-privilege application login, not sa');
+  if (problems.length) {
+    console.error('Refusing to start in production:\n - ' + problems.join('\n - '));
+    process.exit(1);
+  }
+}
+export default env;
