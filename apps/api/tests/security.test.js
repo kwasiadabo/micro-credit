@@ -208,8 +208,13 @@ describe('authorization', () => {
     expect(c2.body.data.customerNo).not.toBe('HACK1');
     expect(c2.body.data.id).not.toBe(99999);
     expect((await offA.put(`/customers/${c2.body.data.id}`, { kycStatus: 'VERIFIED' })).status).toBe(403);
-    expect((await offA.put(`/customers/${c2.body.data.id}`, { status: 'ACTIVE' })).status).toBe(403);
+    expect((await offA.put(`/customers/${c2.body.data.id}`, { status: 'BLACKLISTED' })).status).toBe(403);
     expect((await mgrA.put(`/customers/${c2.body.data.id}`, { kycStatus: 'VERIFIED' })).status).toBe(200);
+    // Officers can still edit everything else, even when the form resubmits the unchanged KYC/status.
+    const ed = await offA.put(`/customers/${c2.body.data.id}`, { phone: '0240000100', kycStatus: 'VERIFIED', status: 'ACTIVE' });
+    expect(ed.status, JSON.stringify(ed.body)).toBe(200);
+    expect(ed.body.data.phone).toBe('0240000100');
+    expect((await offA.put(`/customers/${c2.body.data.id}`, { kycStatus: 'REJECTED' })).status).toBe(403);
     expect((await offA.put(`/customers/${c2.body.data.id}`, { branchId: branchB })).status).toBe(403);
     // Partial update must not reset other fields to schema defaults.
     const before = (await admin.get(`/products/${productId}`)).body.data;

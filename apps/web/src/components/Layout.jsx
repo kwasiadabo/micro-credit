@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  AlertTriangle, BarChart3, Building2, KeyRound, Landmark, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, LogOut, Menu, Package, Receipt, Users, UserCog, X, Moon,
+  AlertTriangle, BarChart3, Building2, Landmark, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Users, UserCog, X, Moon,
 } from 'lucide-react';
-import { BRAND, ROLE_LABELS } from '@mc/shared';
+import { BRAND } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
 import { cx } from './ui.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
+import UserMenu from './UserMenu.jsx';
 
 const NAV = [
   { section: 'Operations' },
@@ -74,7 +75,7 @@ function BottomNav({ onMore }) {
 }
 
 export default function Layout() {
-  const { user, logout, can } = useAuth();
+  const { can } = useAuth();
   const [open, setOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const loc = useLocation();
@@ -117,21 +118,6 @@ export default function Layout() {
         </span>
       </div>
       {nav}
-      <div className="border-t border-white/10 p-3">
-        <div className="mb-2 px-2">
-          <p className="truncate text-sm font-medium text-white">{user.name}</p>
-          <p className="truncate text-xs text-brand-200/80">
-            {ROLE_LABELS[user.role]}
-            {user.branch ? ` · ${user.branch.name}` : ''}
-          </p>
-        </div>
-        <button onClick={() => { setOpen(false); setPwOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-brand-100/80 hover:bg-white/6 hover:text-white">
-          <KeyRound className="size-4" /> Change password
-        </button>
-        <button onClick={logout} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-brand-100/80 hover:bg-white/6 hover:text-white">
-          <LogOut className="size-4" /> Sign out
-        </button>
-      </div>
     </div>
   );
 
@@ -147,13 +133,15 @@ export default function Layout() {
           </button>
         </div>
       )}
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur lg:hidden">
-        <button onClick={() => setOpen(true)} className="-ml-1.5 grid size-11 place-items-center rounded-lg hover:bg-slate-100" aria-label="Open menu">
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 lg:h-16 lg:px-8">
+        <button onClick={() => setOpen(true)} className="-ml-1.5 grid size-11 place-items-center rounded-lg hover:bg-slate-100 lg:hidden" aria-label="Open menu">
           <Menu className="size-5" />
         </button>
-        <img src="/brand/ftg-emblem.png" alt="" className="size-8 rounded-md bg-white" />
-        <span className="font-semibold">{BRAND.shortName}</span>
-        <span className="ml-auto max-w-[45%] truncate text-xs text-slate-500">{user.branch?.name ?? ROLE_LABELS[user.role]}</span>
+        <img src="/brand/ftg-emblem.png" alt="" className="size-8 rounded-md bg-white lg:hidden" />
+        <span className="font-semibold lg:hidden">{BRAND.shortName}</span>
+        <div className="ml-auto">
+          <UserMenu onChangePassword={() => setPwOpen(true)} />
+        </div>
       </header>
       <main key={loc.pathname.split('/')[1]} className="mx-auto max-w-7xl px-4 pt-5 pb-28 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
         <Outlet />
