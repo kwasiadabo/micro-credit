@@ -1,0 +1,50 @@
+# FTG Micro Credit — production web server.
+# SITE_ADDRESS: your domain (e.g. loans.ftgconsult.com) for automatic HTTPS via Let's Encrypt,
+# or ":80" for a private-network pilot without a domain.
+{
+	email {$ACME_EMAIL:admin@example.com}
+	servers {
+		# Only Caddy talks to the API; clients can't forge their IP through it.
+		trusted_proxies static private_ranges
+	}
+}
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+	request_body {
+		max_size 10MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+		# Default policy; responses that already set a stricter one (API documents) keep theirs.
+		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:4100 {
+			health_uri /api/ready
+			health_interval 30s
+		}
+	}
+
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@html path / /index.html
+		header @html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

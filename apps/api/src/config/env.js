@@ -29,6 +29,8 @@ const schema = z.object({
   UPLOAD_DIR: z.string().default('uploads'),
   RATE_LIMIT_AUTH: z.coerce.number().int().positive().default(20),
   RATE_LIMIT_API: z.coerce.number().int().positive().default(600), // per IP per minute
+  // Only for an in-house pilot on a private network without a domain/HTTPS. Never on the internet.
+  ALLOW_INSECURE_HTTP: bool(false),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -46,7 +48,11 @@ if (env.isProd) {
   const problems = [];
   if (/change-me|secret|password|example|generate|openssl/i.test(env.JWT_SECRET) || new Set(env.JWT_SECRET).size < 16) problems.push('JWT_SECRET looks like a placeholder; generate one with `openssl rand -base64 48`');
   if (!env.DB_ENCRYPT) problems.push('DB_ENCRYPT must be true (encrypt database traffic)');
-  if (env.DB_TRUST_SERVER_CERT) problems.push('DB_TRUST_SERVER_CERT must be false (verify the database certificate)');
+  // A self-signed database certificate is acceptable only for a database container on the same private
+  // Docker network (bare service name such as "mssql"); any other host must present a verifiable certificate.
+  const containerDb = /^[a-z0-9_-]+$/i.test(env.DB_HOST) && env.DB_HOST !== 'localhost';
+  if (env.DB_TRUST_SERVER_CERT && !containerDb) problems.push('DB_TRUST_SERVER_CERT must be false for a database outside this Docker network (verify its certificate)');
+  if (!env.WEB_ORIGIN.split(',').every((o) => o.startsWith('https://')) && !env.ALLOW_INSECURE_HTTP) problems.push('WEB_ORIGIN must be https:// (set ALLOW_INSECURE_HTTP=true only for a private-network pilot)');
   if (env.DB_USER.toLowerCase() === 'sa') problems.push('DB_USER must be a least-privilege application login, not sa');
   if (problems.length) {
     console.error('Refusing to start in production:\n - ' + problems.join('\n - '));
