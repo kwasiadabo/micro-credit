@@ -26,6 +26,7 @@ import CompanyPage from './features/admin/CompanyPage.jsx';
 import ChequesPage from './features/cheques/ChequesPage.jsx';
 import CollectionsPage from './features/collections/CollectionsPage.jsx';
 import ArrearsPage from './features/arrears/ArrearsPage.jsx';
+import AskPage from './features/insights/AskPage.jsx';
 
 function Guard({ perm, children }) {
   const { can } = useAuth();
@@ -40,6 +41,7 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<DashboardPage />} />
+        <Route path="ask" element={<Guard perm="insights.ask"><AskPage /></Guard>} />
         <Route path="customers" element={<CustomersPage />} />
         <Route path="customers/new" element={<Guard perm="customers.manage"><CustomerFormPage /></Guard>} />
         <Route path="customers/:id" element={<CustomerDetailPage />} />

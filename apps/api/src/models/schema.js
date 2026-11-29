@@ -450,6 +450,40 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ unique: true, fields: ['runDate'] }],
     },
+    // "Ask FTG" analytics assistant (natural-language questions answered from the reports).
+    {
+      model: 'AiConversation',
+      table: 'AiConversations',
+      addedIn: 7,
+      attributes: {
+        id,
+        userId: fk('Users'),
+        title: str(200, false),
+        messages: json('messages'), // Claude API turns, replayed unchanged (thinking blocks, tool results)
+        display: json('display'), // what the chat page shows: questions, answers, charts, tables
+        questionCount: int(0),
+      },
+      indexes: [{ fields: ['userId', 'updatedAt'], name: 'ix_ai_conversations_user' }],
+    },
+    {
+      model: 'AiUsage',
+      table: 'AiUsages',
+      addedIn: 7,
+      updatedAt: false,
+      attributes: {
+        id,
+        userId: fk('Users'),
+        conversationId: fk('AiConversations', true),
+        model: str(60, false),
+        inputTokens: int(0),
+        outputTokens: int(0),
+        cacheReadTokens: int(0),
+        cacheWriteTokens: int(0),
+        costMicroUsd: { type: DataTypes.BIGINT, allowNull: false, defaultValue: 0, get() { return Number(this.getDataValue('costMicroUsd') ?? 0); } },
+        status: str(20, false), // ok | refused | error | limit
+      },
+      indexes: [{ fields: ['createdAt'], name: 'ix_ai_usages_created' }, { fields: ['userId', 'createdAt'], name: 'ix_ai_usages_user' }],
+    },
     {
       model: 'AuditLog',
       table: 'AuditLogs',

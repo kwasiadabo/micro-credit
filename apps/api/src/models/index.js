@@ -19,6 +19,7 @@ for (const def of defineSchema(DataTypes)) {
 const {
   Branch, User, CreditProduct, ProductCharge, Customer, Guarantor, CustomerDocument, Account, Loan, LoanSchedule,
   Repayment, RepaymentAllocation, AccountTransaction, AuditLog, EodRun, CompanyBankAccount, DisbursementCheque,
+  AiConversation, AiUsage,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -71,6 +72,8 @@ RepaymentAllocation.belongsTo(LoanSchedule, { as: 'schedule', foreignKey: 'sched
 
 AuditLog.belongsTo(User, { as: 'user', foreignKey: 'userId' });
 EodRun.belongsTo(User, { as: 'user', foreignKey: 'triggeredBy' });
+AiConversation.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+AiUsage.belongsTo(User, { as: 'user', foreignKey: 'userId' });
 
 export { sequelize };
 export default models;
@@ -80,4 +83,5 @@ export const {
 export {
   Branch, User, CreditProduct, ProductCharge, Customer, Guarantor, CustomerDocument, Account, Loan, LoanSchedule,
   Repayment, RepaymentAllocation, AccountTransaction, AuditLog, EodRun, CompanyBankAccount, DisbursementCheque,
+  AiConversation, AiUsage,
 };

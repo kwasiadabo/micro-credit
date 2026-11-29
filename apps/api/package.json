@@ -18,6 +18,7 @@
     "db:seed:demo": "node scripts/seed-demo.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@mc/shared": "0.1.0",
     "argon2": "^0.41.1",
     "bullmq": "^5.34.0",

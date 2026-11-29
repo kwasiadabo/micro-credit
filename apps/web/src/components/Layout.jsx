@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  AlertTriangle, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Users, UserCog, X, Moon,
+  AlertTriangle, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Sparkles, Users, UserCog, X, Moon,
 } from 'lucide-react';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -13,6 +13,7 @@ import { useBranding } from '../lib/branding.js';
 const NAV = [
   { section: 'Operations' },
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/ask', label: 'Ask FTG', icon: Sparkles, perm: 'insights.ask' },
   { to: '/collections', label: 'Collections', icon: Wallet, perm: 'reports.view' },
   { to: '/arrears', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view' },
   { to: '/customers', label: 'Customers', icon: Users, perm: 'reports.view' },
@@ -39,15 +40,17 @@ const TABS = [
   { to: '/arrears', label: 'Arrears', icon: AlertTriangle },
   { to: '/loans', label: 'Loans', icon: HandCoins },
 ];
+// Managers and the CEO get the assistant in the tab bar instead of Arrears (still under "More").
+const MANAGER_TABS = [TABS[0], { to: '/ask', label: 'Ask', icon: Sparkles }, TABS[1], TABS[3]];
 
-function BottomNav({ onMore }) {
+function BottomNav({ onMore, tabs }) {
   return (
     <nav
       aria-label="Quick navigation"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
       <ul className="mx-auto grid max-w-xl grid-cols-5">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <li key={t.to}>
             <NavLink
               to={t.to}
@@ -149,7 +152,7 @@ export default function Layout() {
       <main key={loc.pathname.split('/')[1]} className="mx-auto max-w-7xl px-4 pt-5 pb-28 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
         <Outlet />
       </main>
-      <BottomNav onMore={() => setOpen(true)} />
+      <BottomNav onMore={() => setOpen(true)} tabs={can('insights.ask') ? MANAGER_TABS : TABS} />
       <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
     </div>
   );

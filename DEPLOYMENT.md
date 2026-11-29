@@ -150,6 +150,9 @@ $C run --rm api npx sequelize-cli db:seed --seed 20261128000001-base.cjs
 | `EOD_CRON` | End-of-day schedule (default 23:30) |
 | `TZ_BUSINESS` | Business time zone (default Africa/Accra) |
 | `MSSQL_PID` | SQL Server edition: `Express` (free), `Standard` or `Web` |
+| `ANTHROPIC_API_KEY` | Switches on **Ask FTG**, the plain-English analytics assistant. Empty = off. |
+| `AI_MONTHLY_BUDGET_USD` / `AI_DAILY_QUESTIONS` | Company-wide monthly spend cap (default 100) and questions per user per day (default 80) |
+| `AI_MODEL` / `AI_EFFORT` | Claude model (default `claude-opus-5-5`) and reasoning effort (default `medium`) |
 
 The file is created with permissions `600` (readable only by its owner) and is git-ignored. Keep a copy of it in your password manager: you need it to restore onto a new server.
 

@@ -46,7 +46,7 @@ function qs(params) {
   return s ? `?${s}` : '';
 }
 
-async function request(method, path, { body, params, raw } = {}) {
+async function request(method, path, { body, params, raw, signal } = {}) {
   const headers = {};
   const token = tokenStore.get();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -56,7 +56,7 @@ async function request(method, path, { body, params, raw } = {}) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const res = await fetch(`/api/v1${path}${qs(params)}`, { method, headers, body: payload });
+  const res = await fetch(`/api/v1${path}${qs(params)}`, { method, headers, body: payload, signal });
   if (raw && res.ok) return res;
   const json = await res.json().catch(() => null);
   if (res.status === 401 && !path.startsWith('/auth/login')) onUnauthorized();
@@ -74,6 +74,27 @@ export const api = {
   async blob(path) {
     const res = await request('GET', path, { raw: true });
     return res.blob();
+  },
+  /**
+   * POST and read a Server-Sent Events reply, calling onEvent for each `data:` JSON object.
+   * Errors before the stream starts (validation, limits) throw ApiError like any other call.
+   */
+  async stream(path, body, onEvent, { signal } = {}) {
+    const res = await request('POST', path, { body, raw: true, signal });
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buffer.indexOf('\n\n')) >= 0) {
+        const chunk = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        for (const line of chunk.split('\n')) if (line.startsWith('data: ')) onEvent(JSON.parse(line.slice(6)));
+      }
+    }
   },
   /** Download (or open) a PDF/Excel file served by the API. */
   async file(path, params, { download = false } = {}) {

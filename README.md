@@ -92,6 +92,19 @@ Single-loan documents:
 - `GET /loans/:id/schedule?format=pdf`: printable schedule.
 - `GET /repayments/:id/receipt`: repayment receipt.
 
+### Ask FTG (plain-English analytics)
+
+Administrators (the CEO) and branch managers can type questions such as *"How are we doing this month compared with last month?"* or *"Which officers have the worst PAR in Kumasi?"* on the **Ask FTG** page. The answer comes back in plain English, with headline figures, charts and tables that can be downloaded.
+
+How it works (`apps/api/src/modules/insights/`):
+- Claude (Anthropic API, default model `claude-opus-5-5`) receives the question and a fixed set of **read-only tools**: the management overview, every standard report above (except single-loan ones), trends over time, and a list of branches, products and officers. It cannot write SQL or change anything.
+- Every tool runs the same report code as the Reports screens **with the asker's permissions**. A branch manager only gets their own branch.
+- Before results go to Claude, money is converted to GHS and phone numbers, guarantors and locations are removed. Customer names appear only in lists such as defaulters.
+- Answers stream to the browser as they are written. Conversations are saved per user (`AiConversations`), and follow-up questions keep the context. Each question is recorded in the audit log, and its token use and cost go to `AiUsages`.
+- Limits: `AI_DAILY_QUESTIONS` per user per day and a company-wide `AI_MONTHLY_BUDGET_USD`. Administrators see this month's spend under the question box.
+
+To switch it on, set `ANTHROPIC_API_KEY` (see [DEPLOYMENT.md](DEPLOYMENT.md)). Without a key the page explains how to switch it on. **Data protection:** report figures, and customer names in lists, are sent to Anthropic to produce answers. Record Anthropic as a data processor.
+
 ### Daily collections
 
 The **Collections** page (loan officers see **My collections**) lists everyone to collect from on a date: instalments due that day plus arrears brought forward, the amount collected so far, and what is still outstanding. Payments can be taken straight from the list, and the sheet prints for field visits. Past dates are rebuilt as they stood at the start of that day, so later payments don't hide what was due. The dashboard shows today's total.
