@@ -57,6 +57,11 @@ REDIS_PASSWORD=<generated>
 SEED_ADMIN_EMAIL=it@ftgconsult.com
 SEED_ADMIN_PASSWORD=<a strong password, 12+ characters>
 
+# "Ask FTG" analytics assistant — optional; stays off without a key (see README → Ask FTG)
+# ANTHROPIC_API_KEY=sk-ant-...
+# AI_MONTHLY_BUDGET_USD=100
+# AI_DAILY_QUESTIONS=80
+
 # Optional (defaults shown)
 # MSSQL_PID=Express
 # EOD_CRON="0 30 23 * * *"

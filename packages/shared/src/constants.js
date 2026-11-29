@@ -49,6 +49,7 @@ export const PERMISSIONS = {
   'reports.view': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'AUDITOR'],
   'audit.view': ['ADMIN', 'AUDITOR'],
   'eod.run': ['ADMIN'],
+  'insights.ask': ['ADMIN', 'BRANCH_MANAGER'], // "Ask FTG" analytics assistant; managers see their branch only
 };
 
 export const can = (role, permission) => (PERMISSIONS[permission] ?? []).includes(role);
