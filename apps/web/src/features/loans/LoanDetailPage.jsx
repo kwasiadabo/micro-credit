@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Ban, Banknote, Check, FileDown, Printer, Receipt, RotateCcw, X } from 'lucide-react';
-import { BANK_DISBURSEMENT_METHODS, DISBURSEMENT_METHODS, PAYMENT_METHODS } from '@mc/shared';
+import { ArrowLeft, Ban, Banknote, Check, FileDown, Lock, Printer, Receipt, RotateCcw, ShieldCheck, Wallet, X } from 'lucide-react';
+import { BANK_DISBURSEMENT_METHODS, DISBURSEMENT_METHODS, PAYMENT_METHODS, UPFRONT_PAYMENT_METHODS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -16,7 +16,7 @@ const inv = ['loan', 'loans', 'schedule', 'repayments', 'ledger', 'dashboard', '
 
 export default function LoanDetailPage() {
   const { id } = useParams();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [tab, setTab] = useState('schedule');
   const [modal, setModal] = useState(null);
   const loan = useApi('loan', `/loans/${id}`);
@@ -49,13 +49,15 @@ export default function LoanDetailPage() {
         }
         actions={
           <>
-            {l.status === 'PENDING' && can('loans.approve') && (
+            {l.status === 'PENDING' && can('loans.approve') && !l.groupLoan && (l.createdBy === user.id ? (
+              <span className="max-w-64 text-right text-xs text-slate-500">You submitted this application, so someone else must approve or reject it.</span>
+            ) : (
               <>
                 <Button variant="secondary" icon={X} onClick={() => setModal('reject')}>Reject</Button>
-                <Button variant="success" icon={Check} onClick={() => setModal('approve')}>Approve</Button>
+                <Button variant="success" icon={Check} disabled={l.upfront.required && !l.upfront.paid} title={l.upfront.required && !l.upfront.paid ? 'The processing fee and collateral must be paid first' : undefined} onClick={() => setModal('approve')}>Approve</Button>
               </>
-            )}
-            {l.status === 'APPROVED' && can('loans.disburse') && <Button icon={Banknote} onClick={() => setModal('disburse')}>Disburse</Button>}
+            ))}
+            {l.status === 'APPROVED' && can('loans.disburse') && !l.groupLoan && <Button icon={Banknote} onClick={() => setModal('disburse')}>Disburse</Button>}
             {l.status === 'ACTIVE' && can('loans.writeoff') && <Button variant="secondary" icon={Ban} onClick={() => setModal('writeoff')}>Write off</Button>}
             {l.status === 'ACTIVE' && can('repayments.post') && <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>}
             {l.disbursementDate && <Button variant="secondary" icon={Printer} onClick={() => api.file(`/loans/${id}/schedule`, { format: 'pdf' })}>Schedule PDF</Button>}
@@ -63,6 +65,13 @@ export default function LoanDetailPage() {
         }
       />
 
+      {l.groupLoan && (
+        <p className="mb-4 rounded-lg bg-brand-50 px-4 py-2.5 text-sm text-brand-900 ring-1 ring-brand-100">
+          Part of group loan <Link to={`/group-loans/${l.groupLoan.id}`} className="font-semibold underline">{l.groupLoan.groupLoanNo}</Link> to <Link to={`/groups/${l.groupLoan.group.id}`} className="font-semibold underline">{l.groupLoan.group.name}</Link>.
+          {['PENDING', 'APPROVED'].includes(l.status) ? ' It is approved and disbursed together with the other members, on the group loan.' : ' The group usually pays at its meeting; this member can also pay on their own here.'}
+        </p>
+      )}
+      <UpfrontPanel loan={l} onPay={() => setModal('upfront')} onApply={() => setModal('collateral')} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Stat label="Principal" value={money(l.principal)} sub={`${Number(l.ratePct)}% flat ${humanize(l.rateBasis).toLowerCase()}`} />
         <Stat label="Total repayable" value={money(l.totalRepayable)} sub={`${l.instalments} × ${l.frequency.toLowerCase()}`} />
@@ -94,7 +103,107 @@ export default function LoanDetailPage() {
       <RepayModal open={modal === 'repay'} loan={l} onClose={close} />
       <WriteOffModal open={modal === 'writeoff'} loan={l} onClose={close} />
       <ReverseModal repayment={modal?.reverse} onClose={close} />
+      <UpfrontModal open={modal === 'upfront'} loan={l} onClose={close} />
+      <ApplyCollateralModal open={modal === 'collateral'} loan={l} onClose={close} />
     </>
+  );
+}
+
+/** Processing fee + collateral: what is due before approval, then what was paid and what collateral is held. */
+function UpfrontPanel({ loan: l, onPay, onApply }) {
+  const { can } = useAuth();
+  const u = l.upfront;
+  if (!u || (!u.required && !u.paid)) return null;
+  const parts = <>processing fee <strong>{money(u.fee)}</strong>{u.paid ? '' : ` (${u.processingFeePct}%)`} + cash collateral <strong>{money(u.collateral)}</strong>{u.paid ? '' : ` (${u.collateralPct}%)`}</>;
+  if (!u.paid) {
+    if (l.status !== 'PENDING') return null;
+    return (
+      <div className="mb-4 flex flex-col gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 sm:flex-row sm:items-center sm:justify-between">
+        <p className="flex gap-2.5">
+          <Wallet className="mt-0.5 size-4 shrink-0" />
+          <span>Before this loan can be approved the customer must pay the {parts} = <strong>{money(u.total)}</strong>. Not paid yet.</span>
+        </p>
+        {can('repayments.post') && <Button size="sm" className="shrink-0" icon={Receipt} onClick={onPay}>Record fee &amp; collateral</Button>}
+      </div>
+    );
+  }
+  const collateralText = u.collateralHeld > 0
+    ? <><Lock className="mr-1 inline size-3.5 align-[-2px]" />{money(u.collateralHeld)} held in savings{u.collateralApplied ? `, ${money(u.collateralApplied)} applied to the loan` : ''}</>
+    : u.collateralApplied ? `${money(u.collateralApplied)} applied to the loan${u.collateralReleasedDate ? `; rest released ${date(u.collateralReleasedDate)}` : ''}`
+    : u.collateralReleasedDate ? `Collateral released ${date(u.collateralReleasedDate)}` : null;
+  return (
+    <div className="mb-4 flex flex-col gap-3 rounded-lg bg-emerald-50/70 px-4 py-3 text-sm text-emerald-900 ring-1 ring-emerald-200 sm:flex-row sm:items-center sm:justify-between">
+      <p className="flex gap-2.5">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0" />
+        <span>
+          Paid {parts} on {date(u.paidDate)} ({humanize(u.method)}), receipt <span className="font-mono text-xs">{u.receiptNo}</span>.
+          {collateralText && <span className="block text-xs text-emerald-800">{collateralText}</span>}
+        </span>
+      </p>
+      <span className="flex shrink-0 gap-2">
+        <Button size="sm" variant="secondary" icon={FileDown} onClick={() => api.file(`/loans/${l.id}/upfront-receipt`)}>Receipt</Button>
+        {l.status === 'ACTIVE' && u.collateralHeld > 0 && can('loans.writeoff') && <Button size="sm" variant="secondary" icon={Wallet} onClick={onApply}>Apply collateral</Button>}
+      </span>
+    </div>
+  );
+}
+
+function UpfrontModal({ open, loan, onClose }) {
+  const u = loan.upfront;
+  const [f, setF] = useState({ method: 'CASH', paymentDate: todayIso(), reference: '' });
+  const act = useAction(() => api.post(`/loans/${loan.id}/upfront-payment`, { ...f, reference: f.reference || null }), {
+    success: (l) => `Receipt ${l.upfront.receiptNo}: fee and collateral recorded — the loan can now be approved`,
+    invalidate: [...inv, 'accounts'],
+    onSuccess: () => {
+      onClose();
+      api.file(`/loans/${loan.id}/upfront-receipt`);
+    },
+  });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  if (!u) return null;
+  return (
+    <Modal open={open} onClose={onClose} title={`Fee & collateral — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record {money(u.total)} & print receipt</Button></>}>
+      <dl className="mb-4 divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
+        <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Processing fee ({u.processingFeePct}%) · not refundable</dt><dd className="tabular-nums">{money(u.fee)}</dd></div>
+        <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Cash collateral ({u.collateralPct}%) · held in savings</dt><dd className="tabular-nums">{money(u.collateral)}</dd></div>
+        <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>Total to receive</dt><dd className="tabular-nums">{money(u.total)}</dd></div>
+      </dl>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Method"><Select value={f.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From the customer's savings" : humanize(m) }))} /></Field>
+        <Field label="Payment date"><Input type="date" max={todayIso()} min={loan.applicationDate} value={f.paymentDate} onChange={set('paymentDate')} /></Field>
+        {f.method !== 'CASH' && f.method !== 'SAVINGS' && <Field label="Reference" className="sm:col-span-2"><Input value={f.reference} onChange={set('reference')} placeholder="MoMo / transfer / cheque ref." /></Field>}
+      </div>
+      <p className="mt-3 text-xs text-slate-500">
+        {f.method === 'SAVINGS'
+          ? 'The fee is taken from the savings balance and the collateral amount is locked where it is. The customer needs at least the total available (not already held for another loan).'
+          : 'The collateral is deposited into the customer\'s savings account (opened automatically if they have none) and locked until the loan is fully repaid.'}
+      </p>
+    </Modal>
+  );
+}
+
+function ApplyCollateralModal({ open, loan, onClose }) {
+  const held = loan.upfront?.collateralHeld ?? 0;
+  const suggest = Math.min(held, loan.arrearsAmount || loan.totalOutstanding);
+  const [f, setF] = useState({ amount: '', notes: '' });
+  const act = useAction(() => api.post(`/loans/${loan.id}/apply-collateral`, { amount: f.amount || moneyPlain(suggest), notes: f.notes || null }), {
+    success: (r) => `${money(r.amount)} of collateral applied — receipt ${r.receiptNo}`,
+    invalidate: [...inv, 'accounts'],
+    onSuccess: () => {
+      onClose();
+      setF({ amount: '', notes: '' });
+    },
+  });
+  return (
+    <Modal open={open} onClose={onClose} title={`Apply collateral — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Apply to loan</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">
+        {money(held)} of cash collateral is held in {fullName(loan.customer)}'s savings. The amount you apply is taken from it and paid into the loan like a repayment (oldest instalment first). Arrears: {money(loan.arrearsAmount)}; outstanding: {money(loan.totalOutstanding)}.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Amount (GH₵)" hint={`Up to ${money(Math.min(held, loan.totalOutstanding))}`}><Input inputMode="decimal" placeholder={moneyPlain(suggest)} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} autoFocus /></Field>
+        <Field label="Notes"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="e.g. Three weeks in arrears" /></Field>
+      </div>
+    </Modal>
   );
 }
 
@@ -162,7 +271,7 @@ function RepaymentsTab({ rows, canReverse, onReverse }) {
           { key: 'pen', label: 'Penalty', align: 'right', render: (r) => money(r.penaltyPaid) },
           { key: 'method', label: 'Method', render: (r) => humanize(r.method) },
           { key: 'by', label: 'Received by', render: (r) => r.receiver?.name },
-          { key: 'st', label: '', render: (r) => (r.reversed ? <Badge tone="red" title={r.reversalReason}>Reversed</Badge> : null) },
+          { key: 'st', label: '', render: (r) => (r.reversed ? <Badge tone="red" title={r.reversalReason}>Reversed</Badge> : r.groupRepaymentId ? <Badge tone="violet">Group payment</Badge> : null) },
           {
             key: 'a',
             label: '',
@@ -170,7 +279,7 @@ function RepaymentsTab({ rows, canReverse, onReverse }) {
             render: (r) => (
               <span className="inline-flex gap-1">
                 <Button size="sm" variant="ghost" icon={FileDown} onClick={() => api.file(`/repayments/${r.id}/receipt`)}>Receipt</Button>
-                {canReverse && !r.reversed && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onReverse(r)}>Reverse</Button>}
+                {canReverse && !r.reversed && !r.groupRepaymentId && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onReverse(r)}>Reverse</Button>}
               </span>
             ),
           },
@@ -182,7 +291,7 @@ function RepaymentsTab({ rows, canReverse, onReverse }) {
 }
 
 function LedgerTab({ rows, loading, hasAccount }) {
-  if (!hasAccount) return <Card><p className="text-sm text-slate-500">The loan account is opened on disbursement.</p></Card>;
+  if (!hasAccount) return <Card><p className="text-sm text-slate-500">The loan account is opened when the processing fee is paid or the loan is disbursed.</p></Card>;
   if (loading) return <Loading />;
   return (
     <Card bodyClassName="p-0">
@@ -455,8 +564,11 @@ function WriteOffModal({ open, loan, onClose }) {
   const [reason, setReason] = useState('');
   const act = useAction(() => api.post(`/loans/${loan.id}/write-off`, { reason }), { success: 'Loan written off', invalidate: inv, onSuccess: onClose });
   return (
-    <Modal open={open} onClose={onClose} title={`Write off ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Write off {money(loan.totalOutstanding)}</Button></>}>
-      <p className="mb-3 text-sm text-slate-600">The full outstanding balance will be credited to the loan account as a write-off and the loan will be closed to further repayments. This cannot be undone.</p>
+    <Modal open={open} onClose={onClose} title={`Write off ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Write off {money(Math.max(0, loan.totalOutstanding - (loan.upfront?.collateralHeld ?? 0)))}</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">
+        {loan.upfront?.collateralHeld > 0 && <>The {money(loan.upfront.collateralHeld)} of cash collateral held is applied to the loan first. </>}
+        The remaining outstanding balance will be credited to the loan account as a write-off and the loan will be closed to further repayments. This cannot be undone.
+      </p>
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );

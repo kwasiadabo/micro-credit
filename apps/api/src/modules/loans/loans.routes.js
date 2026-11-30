@@ -1,21 +1,23 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { DISBURSEMENT_METHODS, FREQUENCIES, LOAN_STATUSES, PAYMENT_METHODS } from '@mc/shared';
+import { DISBURSEMENT_METHODS, FREQUENCIES, LOAN_STATUSES, PAYMENT_METHODS, UPFRONT_PAYMENT_METHODS } from '@mc/shared';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
-import { notFound } from '../../lib/errors.js';
+import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { idParam, isoDate, optionalString, positiveMoney } from '../../lib/schemas.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
-import { Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Guarantor, Loan, LoanSchedule, Repayment, User, AccountTransaction } from '../../models/index.js';
+import { sequelize, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment, User, AccountTransaction } from '../../models/index.js';
 import { applyForLoan, decide, disburse, previewForLoan, previewSchedule, writeOff } from './loans.service.js';
 import { postRepayment } from '../repayments/repayments.service.js';
 import { reissueCheque } from '../cheques/cheques.service.js';
 import { photoIdAttr } from '../customers/customers.routes.js';
 import { replacementBody } from '../cheques/cheques.routes.js';
 import { sendPdf } from '../reports/export.js';
-import { schedulePdf } from '../reports/documents.js';
+import { schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
+import { payUpfront, requirementFor, upfrontInfo } from './upfront.service.js';
+import { findForUpdate } from '../../lib/locking.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { pdfLogo } from '../branding/branding.service.js';
 
@@ -27,6 +29,7 @@ const listInclude = [
   { model: CreditProduct, as: 'product', attributes: ['id', 'code', 'name'] },
   { model: Branch, as: 'branch', attributes: ['id', 'code', 'name'] },
   { model: User, as: 'officer', attributes: ['id', 'name'] },
+  { model: GroupLoan, as: 'groupLoan', attributes: ['id', 'groupLoanNo'], include: [{ model: Group, as: 'group', attributes: ['id', 'name'] }] },
 ];
 
 const applyBody = z.object({
@@ -52,6 +55,7 @@ export async function loadLoanDetail(req, id) {
       { model: User, as: 'approver', attributes: ['id', 'name'] },
       { model: Guarantor, as: 'guarantor' },
       { model: CompanyBankAccount, as: 'disbursementBankAccount' },
+      { model: GroupLoan, as: 'groupLoan', attributes: ['id', 'groupLoanNo', 'status'], include: [{ model: Group, as: 'group', attributes: ['id', 'groupNo', 'name'] }] },
       {
         model: DisbursementCheque,
         as: 'cheques',
@@ -67,6 +71,7 @@ export async function loadLoanDetail(req, id) {
   });
   if (!loan) throw notFound('Loan');
   assertInScope(req.user, loan);
+  loan.dataValues.upfront = await upfrontInfo(loan, await getSettings());
   return loan;
 }
 
@@ -96,6 +101,12 @@ router.get(
       where[Op.or] = [{ loanNo: like }, { '$customer.firstName$': like }, { '$customer.lastName$': like }, { '$customer.customerNo$': like }, { '$customer.phone$': like }];
     }
     const { rows, count } = await Loan.findAndCountAll({ where, include, order: [['id', 'DESC']], ...pageOpts(q), subQuery: false });
+    const settings = await getSettings();
+    for (const l of rows) {
+      if (l.status !== 'PENDING') continue;
+      const due = requirementFor(l, settings);
+      l.dataValues.upfront = { required: due.total > 0, paid: !!l.upfrontPaidDate, total: due.total };
+    }
     ok(res, rows, pageMeta(q, count));
   }),
 );
@@ -209,8 +220,54 @@ router.post(
   }),
 );
 
+// Processing fee + collateral, paid before approval (any product). Returns the loan; the receipt is a PDF.
+router.post(
+  '/:id/upfront-payment',
+  requirePermission('repayments.post'),
+  validate({ params: idParam, body: z.object({ method: z.enum(UPFRONT_PAYMENT_METHODS), paymentDate: isoDate.optional(), reference: optionalString(100) }) }),
+  asyncHandler(async (req, res) => {
+    await payUpfront(req, req.params.id, req.body);
+    created(res, await loadLoanDetail(req, req.params.id));
+  }),
+);
+
+router.get(
+  '/:id/upfront-receipt',
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const loan = await loadLoanDetail(req, req.params.id);
+    if (!loan.upfrontReceiptNo) throw notFound('Receipt');
+    const receiver = loan.upfrontReceivedBy ? await User.findByPk(loan.upfrontReceivedBy, { attributes: ['id', 'name'] }) : null;
+    const s = await getSettings();
+    const settings = { companyName: s.companyName, address: s.address, phone: s.phone, logo: await pdfLogo('full') };
+    sendPdf(res, `receipt-${loan.upfrontReceiptNo}.pdf`, (doc) => upfrontReceiptPdf(doc, loan, receiver, settings));
+  }),
+);
+
+/** Use some or all of the held collateral to pay the loan (customer behind or defaulting). */
+router.post(
+  '/:id/apply-collateral',
+  requirePermission('loans.writeoff'),
+  validate({ params: idParam, body: z.object({ amount: positiveMoney, notes: optionalString(500) }) }),
+  asyncHandler(async (req, res) => {
+    const loan = await loadLoanDetail(req, req.params.id);
+    if (loan.status !== 'ACTIVE') throw conflict('Collateral can only be applied to an active loan', 'INVALID_STATUS');
+    if (req.body.amount > loan.collateralHeld) throw badRequest(`Only ${(loan.collateralHeld / 100).toFixed(2)} of collateral is held for this loan`);
+    const r = await postRepayment(req, loan.id, { amount: req.body.amount, method: 'COLLATERAL', notes: req.body.notes ?? 'Cash collateral applied to the loan' });
+    created(res, r);
+  }),
+);
+
+// Any collateral still held is applied to the balance first; only the rest is written off.
 router.post('/:id/write-off', requirePermission('loans.writeoff'), validate({ params: idParam, body: z.object({ reason: z.string().trim().min(5).max(500) }) }), asyncHandler(async (req, res) => {
-  await writeOff(req, req.params.id, req.body);
+  await loadLoanDetail(req, req.params.id);
+  await sequelize.transaction(async (transaction) => {
+    const loan = await findForUpdate(Loan, { id: req.params.id }, { transaction });
+    const use = loan.status === 'ACTIVE' ? Math.min(loan.collateralHeld, loan.totalOutstanding) : 0;
+    if (use > 0) await postRepayment(req, loan.id, { amount: use, method: 'COLLATERAL', notes: 'Cash collateral applied before write-off' }, { transaction });
+    // Collateral that covers the whole balance closes the loan: nothing is left to write off.
+    if ((await Loan.findByPk(loan.id, { transaction })).status === 'ACTIVE') await writeOff(req, loan.id, req.body, { transaction });
+  });
   ok(res, await loadLoanDetail(req, req.params.id));
 }));
 

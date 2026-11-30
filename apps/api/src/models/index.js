@@ -19,7 +19,7 @@ for (const def of defineSchema(DataTypes)) {
 const {
   Branch, User, CreditProduct, ProductCharge, Customer, Guarantor, CustomerDocument, Account, Loan, LoanSchedule,
   Repayment, RepaymentAllocation, AccountTransaction, AuditLog, EodRun, CompanyBankAccount, DisbursementCheque,
-  AiConversation, AiUsage,
+  AiConversation, AiUsage, Group, GroupMember, GroupLoan, GroupRepayment,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -73,6 +73,26 @@ RepaymentAllocation.belongsTo(LoanSchedule, { as: 'schedule', foreignKey: 'sched
 AuditLog.belongsTo(User, { as: 'user', foreignKey: 'userId' });
 EodRun.belongsTo(User, { as: 'user', foreignKey: 'triggeredBy' });
 AiConversation.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+
+Group.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Group.belongsTo(User, { as: 'officer', foreignKey: 'officerId' });
+Group.hasMany(GroupMember, { as: 'members', foreignKey: 'groupId' });
+Group.hasMany(GroupLoan, { as: 'loans', foreignKey: 'groupId' });
+GroupMember.belongsTo(Group, { as: 'group', foreignKey: 'groupId' });
+GroupMember.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+Customer.hasMany(GroupMember, { as: 'memberships', foreignKey: 'customerId' });
+GroupLoan.belongsTo(Group, { as: 'group', foreignKey: 'groupId' });
+GroupLoan.belongsTo(CreditProduct, { as: 'product', foreignKey: 'productId' });
+GroupLoan.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+GroupLoan.belongsTo(User, { as: 'officer', foreignKey: 'officerId' });
+GroupLoan.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+GroupLoan.hasMany(Loan, { as: 'memberLoans', foreignKey: 'groupLoanId' });
+GroupLoan.hasMany(GroupRepayment, { as: 'repayments', foreignKey: 'groupLoanId' });
+Loan.belongsTo(GroupLoan, { as: 'groupLoan', foreignKey: 'groupLoanId' });
+GroupRepayment.belongsTo(GroupLoan, { as: 'groupLoan', foreignKey: 'groupLoanId' });
+GroupRepayment.belongsTo(User, { as: 'receiver', foreignKey: 'receivedBy' });
+GroupRepayment.hasMany(Repayment, { as: 'memberRepayments', foreignKey: 'groupRepaymentId' });
+Repayment.belongsTo(GroupRepayment, { as: 'groupRepayment', foreignKey: 'groupRepaymentId' });
 AiUsage.belongsTo(User, { as: 'user', foreignKey: 'userId' });
 
 export { sequelize };
@@ -83,5 +103,5 @@ export const {
 export {
   Branch, User, CreditProduct, ProductCharge, Customer, Guarantor, CustomerDocument, Account, Loan, LoanSchedule,
   Repayment, RepaymentAllocation, AccountTransaction, AuditLog, EodRun, CompanyBankAccount, DisbursementCheque,
-  AiConversation, AiUsage,
+  AiConversation, AiUsage, Group, GroupMember, GroupLoan, GroupRepayment,
 };

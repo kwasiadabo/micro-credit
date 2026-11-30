@@ -150,10 +150,16 @@ router.get(
       {
         model: Loan,
         as: 'loans',
-        attributes: ['id', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue', 'disbursementDate', 'maturityDate', 'isDefaulted'],
+        attributes: ['id', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue', 'disbursementDate', 'maturityDate', 'isDefaulted', 'collateralHeld'],
         include: [{ model: CreditProduct, as: 'product', attributes: ['id', 'code', 'name'] }],
       },
     ]);
+    // Savings locked as loan collateral cannot be withdrawn.
+    const held = c.loans.reduce((a, l) => a + (l.collateralHeld ?? 0), 0);
+    for (const a of c.accounts.filter((x) => x.type === 'SAVINGS')) {
+      a.dataValues.collateralHeld = a.status === 'ACTIVE' ? held : 0;
+      a.dataValues.available = Math.max(0, a.balance - a.dataValues.collateralHeld);
+    }
     ok(res, c);
   }),
 );

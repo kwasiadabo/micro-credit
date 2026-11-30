@@ -75,6 +75,9 @@ export function defineSchema(DataTypes) {
         logoFile: { ...str(255), addedIn: 6 },
         logoMime: { ...str(50), addedIn: 6 },
         logoUpdatedAt: { ...ts(), addedIn: 6 },
+        // v9: paid by every applicant before approval, as % of the principal (see shared loan/upfront.js)
+        processingFeePct: { type: DataTypes.DECIMAL(12, 6), allowNull: false, defaultValue: 0, addedIn: 9 },
+        collateralPct: { type: DataTypes.DECIMAL(12, 6), allowNull: false, defaultValue: 0, addedIn: 9 },
       },
     },
     {
@@ -259,6 +262,87 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ unique: true, fields: ['bankName', 'accountNumber'] }],
     },
+    // Group lending (solidarity groups). Defined before Loans: Loans.groupLoanId references GroupLoans.
+    {
+      model: 'Group',
+      table: 'Groups',
+      addedIn: 8,
+      attributes: {
+        id,
+        groupNo: str(20, false),
+        name: str(120, false),
+        branchId: fk('Branches'),
+        officerId: fk('Users', true),
+        meetingDay: str(10), // MONDAY … SUNDAY
+        meetingFrequency: str(10), // WEEKLY, BIWEEKLY, MONTHLY
+        meetingPlace: str(200),
+        formedDate: date(),
+        status: str(10, false, { defaultValue: 'ACTIVE' }), // ACTIVE | INACTIVE
+        notes: str(500),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ unique: true, fields: ['groupNo'], name: 'ux_groups_no' }, { fields: ['branchId'], name: 'ix_groups_branch' }, { fields: ['officerId'], name: 'ix_groups_officer' }],
+    },
+    {
+      model: 'GroupMember',
+      table: 'GroupMembers',
+      addedIn: 8,
+      attributes: {
+        id,
+        groupId: fk('Groups'),
+        customerId: fk('Customers'),
+        role: str(12, false, { defaultValue: 'MEMBER' }), // LEADER | SECRETARY | TREASURER | MEMBER
+        joinedDate: date(false),
+        leftDate: date(),
+        active: bool(true),
+      },
+      indexes: [{ fields: ['groupId'], name: 'ix_group_members_group' }, { fields: ['customerId'], name: 'ix_group_members_customer' }],
+    },
+    {
+      model: 'GroupLoan',
+      table: 'GroupLoans',
+      addedIn: 8,
+      attributes: {
+        id,
+        groupLoanNo: str(20, false),
+        groupId: fk('Groups'),
+        productId: fk('CreditProducts'),
+        branchId: fk('Branches'),
+        officerId: fk('Users', true),
+        frequency: str(10, false),
+        instalments: int(1),
+        purpose: str(255),
+        applicationDate: date(false),
+        requestedFirstRepaymentDate: date(),
+        status: str(20, false, { defaultValue: 'PENDING' }), // follows the member loans
+        principal: money('principal'),
+        memberCount: int(0),
+        disbursementDate: date(),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ unique: true, fields: ['groupLoanNo'], name: 'ux_group_loans_no' }, { fields: ['groupId'], name: 'ix_group_loans_group' }, { fields: ['status'], name: 'ix_group_loans_status' }],
+    },
+    {
+      model: 'GroupRepayment',
+      table: 'GroupRepayments',
+      addedIn: 8,
+      attributes: {
+        id,
+        receiptNo: str(20, false),
+        groupLoanId: fk('GroupLoans'),
+        amount: money('amount'),
+        paymentDate: date(false),
+        method: str(20, false),
+        reference: str(100),
+        notes: str(500),
+        receivedBy: fk('Users', true),
+        reversed: bool(false),
+        reversedAt: ts(),
+        reversedBy: fk('Users', true),
+        reversalReason: str(500),
+      },
+      indexes: [{ unique: true, fields: ['receiptNo'], name: 'ux_group_repayments_receipt' }, { fields: ['groupLoanId'], name: 'ix_group_repayments_loan' }],
+    },
     {
       model: 'Loan',
       table: 'Loans',
@@ -271,6 +355,7 @@ export function defineSchema(DataTypes) {
         branchId: fk('Branches'),
         officerId: fk('Users', true),
         guarantorId: fk('Guarantors', true),
+        groupLoanId: { ...fk('GroupLoans', true), addedIn: 8 },
         principal: money('principal'),
         ratePct: rate(false),
         rateBasis: str(20, false),
@@ -324,6 +409,17 @@ export function defineSchema(DataTypes) {
         writtenOffBy: fk('Users', true),
         writeOffReason: str(500),
         createdBy: fk('Users', true),
+        // v9: processing fee + cash collateral paid before approval. collateralHeld is the part still
+        // locked in the customer's savings account (reduced when applied to the loan, 0 once released).
+        processingFee: { ...money('processingFee'), addedIn: 9 },
+        collateralAmount: { ...money('collateralAmount'), addedIn: 9 },
+        collateralHeld: { ...money('collateralHeld'), addedIn: 9 },
+        collateralReleasedDate: { ...date(), addedIn: 9 },
+        upfrontReceiptNo: { ...str(20), addedIn: 9 },
+        upfrontPaidDate: { ...date(), addedIn: 9 },
+        upfrontMethod: { ...str(20), addedIn: 9 },
+        upfrontReference: { ...str(100), addedIn: 9 },
+        upfrontReceivedBy: { ...fk('Users', true), addedIn: 9 },
       },
       indexes: [
         { unique: true, fields: ['loanNo'] },
@@ -331,6 +427,8 @@ export function defineSchema(DataTypes) {
         { fields: ['branchId', 'status'] },
         { fields: ['officerId', 'status'] },
         { fields: ['status', 'daysPastDue'] },
+        { fields: ['groupLoanId'], addedIn: 8, name: 'ix_loans_group_loan' },
+        { fields: ['customerId', 'collateralHeld'], addedIn: 9, name: 'ix_loans_collateral' },
       ],
     },
     {
@@ -366,8 +464,9 @@ export function defineSchema(DataTypes) {
         reversedAt: ts(),
         reversedBy: fk('Users', true),
         reversalReason: str(500),
+        groupRepaymentId: { ...fk('GroupRepayments', true), addedIn: 8 },
       },
-      indexes: [{ unique: true, fields: ['receiptNo'] }, { fields: ['loanId'] }, { fields: ['paymentDate'] }],
+      indexes: [{ unique: true, fields: ['receiptNo'] }, { fields: ['loanId'] }, { fields: ['paymentDate'] }, { fields: ['groupRepaymentId'], addedIn: 8, name: 'ix_repayments_group' }],
     },
     {
       model: 'RepaymentAllocation',

@@ -27,6 +27,10 @@ import ChequesPage from './features/cheques/ChequesPage.jsx';
 import CollectionsPage from './features/collections/CollectionsPage.jsx';
 import ArrearsPage from './features/arrears/ArrearsPage.jsx';
 import AskPage from './features/insights/AskPage.jsx';
+import GroupsPage from './features/groups/GroupsPage.jsx';
+import GroupDetailPage from './features/groups/GroupDetailPage.jsx';
+import NewGroupLoanPage from './features/groups/NewGroupLoanPage.jsx';
+import GroupLoanDetailPage from './features/groups/GroupLoanDetailPage.jsx';
 
 function Guard({ perm, children }) {
   const { can } = useAuth();
@@ -46,6 +50,10 @@ export default function App() {
         <Route path="customers/new" element={<Guard perm="customers.manage"><CustomerFormPage /></Guard>} />
         <Route path="customers/:id" element={<CustomerDetailPage />} />
         <Route path="customers/:id/edit" element={<Guard perm="customers.manage"><CustomerFormPage /></Guard>} />
+        <Route path="groups" element={<GroupsPage />} />
+        <Route path="groups/:id" element={<GroupDetailPage />} />
+        <Route path="groups/:id/loans/new" element={<Guard perm="loans.apply"><NewGroupLoanPage /></Guard>} />
+        <Route path="group-loans/:id" element={<GroupLoanDetailPage />} />
         <Route path="loans" element={<LoansPage />} />
         <Route path="loans/new" element={<Guard perm="loans.apply"><NewLoanPage /></Guard>} />
         <Route path="loans/:id" element={<LoanDetailPage />} />

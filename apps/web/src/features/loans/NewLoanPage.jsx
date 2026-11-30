@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Search } from 'lucide-react';
+import { ArrowLeft, Search, Wallet } from 'lucide-react';
+import { upfrontDue } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useProducts, toOptions } from '../../lib/lookups.js';
 import { date, fullName, graceText, humanize, money, todayIso } from '../../lib/format.js';
 import { Button, Card, DescList, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table } from '../../components/ui.jsx';
 
-function useDebounced(value, ms = 400) {
+export function useDebounced(value, ms = 400) {
   const [v, setV] = useState(value);
   useEffect(() => {
     const t = setTimeout(() => setV(value), ms);
@@ -17,10 +18,11 @@ function useDebounced(value, ms = 400) {
   return v;
 }
 
-function CustomerPicker({ value, onChange }) {
+/** `params` narrows the search (e.g. { branchId }); `exclude` hides customers already chosen. */
+export function CustomerPicker({ value, onChange, params, exclude = [], autoFocus = true }) {
   const [q, setQ] = useState('');
   const dq = useDebounced(q, 250);
-  const { data } = useQuery({ queryKey: ['customer-search', dq], queryFn: () => api.list('/customers', { q: dq, pageSize: 8, status: 'ACTIVE' }), enabled: dq.length >= 2 });
+  const { data } = useQuery({ queryKey: ['customer-search', dq, params], queryFn: () => api.list('/customers', { q: dq, pageSize: 8, status: 'ACTIVE', ...params }), enabled: dq.length >= 2 });
   if (value) {
     return (
       <div className="flex items-center justify-between rounded-lg border border-slate-300 bg-slate-50 px-3 py-2">
@@ -35,11 +37,11 @@ function CustomerPicker({ value, onChange }) {
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
-      <Input className="pl-9" placeholder="Type at least 2 letters of name, phone or customer no." value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      <Input className="pl-9" placeholder="Type at least 2 letters of name, phone or customer no." value={q} onChange={(e) => setQ(e.target.value)} autoFocus={autoFocus} />
       {dq.length >= 2 && data && (
         <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
-          {data.data.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No active customer found</li>}
-          {data.data.map((c) => (
+          {data.data.filter((c) => !exclude.includes(c.id)).length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No active customer found</li>}
+          {data.data.filter((c) => !exclude.includes(c.id)).map((c) => (
             <li key={c.id}>
               <button type="button" className="w-full px-3 py-2 text-left hover:bg-brand-50" onClick={() => onChange(c)}>
                 <span className="text-sm font-medium">{fullName(c)}</span> <span className="text-xs text-slate-500">{c.customerNo} · {c.phone}</span>
@@ -71,6 +73,7 @@ export default function NewLoanPage() {
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const terms = useDebounced({ productId: Number(f.productId), principal: f.principal, instalments: Number(f.instalments), frequency: f.frequency, firstRepaymentDate: f.firstRepaymentDate || undefined });
   const ready = terms.productId && Number(terms.principal) > 0 && terms.instalments > 0 && terms.frequency;
+  const settings = useApi('settings', '/calendar/settings');
   const preview = useQuery({
     queryKey: ['preview', terms],
     queryFn: () => api.post('/loans/preview-schedule', { ...terms, disbursementDate: todayIso() }),
@@ -84,6 +87,7 @@ export default function NewLoanPage() {
   );
 
   const s = preview.data;
+  const upfront = s && settings.data ? upfrontDue(s.totals.principal, settings.data) : null;
   return (
     <>
       <PageHeader
@@ -145,6 +149,12 @@ export default function NewLoanPage() {
                       ['Maturity', date(s.maturityDate)],
                     ]}
                   />
+                  {upfront?.total > 0 && (
+                    <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                      <Wallet className="mt-0.5 size-4 shrink-0" />
+                      <span>Before approval the customer pays a processing fee of <strong>{money(upfront.fee)}</strong> and cash collateral of <strong>{money(upfront.collateral)}</strong> (total {money(upfront.total)}). The collateral is held in their savings until the loan is repaid.</span>
+                    </p>
+                  )}
                 </div>
                 <div className="max-h-[28rem] overflow-y-auto">
                   <Table

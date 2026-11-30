@@ -47,6 +47,7 @@ Admin login: `admin@microcredit.local` / `Admin@12345` (set `SEED_ADMIN_*` in `.
 | Arrears | Days past due (DPD) is counted from the oldest unpaid due date. PAR buckets are Current, 1–30, 31–60, 61–90 and 90+ days. A loan is a defaulter once DPD reaches its product's threshold. |
 | Disbursement | Cheque and bank-transfer disbursements must name the company bank account the money leaves from (Admin → **Bank accounts**; an account can be limited to one branch). Each cheque disbursement records the cheque number, date and payee in a cheque register. A cheque number can be used only once per bank account. |
 | Cheques | Each cheque is **Issued**, **Cleared** (with the date the bank paid it) or **Cancelled** (with a reason). Clear one or many from the **Cheque register**. A cancelled cheque can be replaced immediately or later from the loan. The replacement keeps the amount and links to the cheque it replaces. Cancelled numbers are never reused. Cheque status changes don't touch the loan balance; a loan with only cancelled cheques is flagged as not yet paid out. Cashiers can clear cheques; only managers and admins can cancel. |
+| Fee & collateral | Before **any** loan can be approved, whatever its product, the applicant pays a processing fee and a cash collateral. Both are company-wide percentages of the amount applied for, set by an admin under **Company settings** (0 = not required). One payment records both and prints a receipt (`UP…`). The fee is income (in the **Interest and fee income** report) and is not refunded if the application is rejected. The collateral goes into the customer's savings account (opened automatically) and is locked: withdrawals and savings-funded payments can't touch it. It is released when the loan is fully repaid or the application is rejected. A manager can **apply collateral** to the loan when the customer falls behind, and any collateral still held is applied automatically before a write-off. For a group loan every member pays, and **Record fees & collateral** on the group loan does it for all unpaid members at once. |
 | Snapshots | A loan freezes its product's rate, charges, penalty rule and allocation order at application. Editing a product never changes existing loans. |
 | Ledger | Each disbursed loan gets its own loan account (balance = amount owed). Savings accounts hold deposits and can fund repayments. Every entry is immutable and records the balance after it. |
 
@@ -84,6 +85,7 @@ All reports are under `GET /api/v1/reports/:key?format=json|pdf|xlsx`:
 | `upcoming-dues` | Upcoming dues |
 | `maturing` | Maturing loans |
 | `written-off` | Written-off loans |
+| `group-portfolio` | Group loans portfolio: each active group loan with members, outstanding, arrears, members behind, worst DPD and PAR>30 |
 | `loan-statement` | Loan account statement |
 
 Every table on screen and in report exports numbers its rows (#), continuing across pages. Schedules use the instalment number instead. The disbursements report also shows the source bank account and cheque or reference number for each loan.
@@ -91,6 +93,21 @@ Every table on screen and in report exports numbers its rows (#), continuing acr
 Single-loan documents:
 - `GET /loans/:id/schedule?format=pdf`: printable schedule.
 - `GET /repayments/:id/receipt`: repayment receipt.
+
+### Group lending
+
+Customers can form **solidarity groups** (sidebar → **Groups**) that borrow together and guarantee each other.
+
+| Step | How it works |
+|---|---|
+| Group | Name, branch, loan officer, meeting day, frequency and place. Members must be active customers of the group's branch. A customer belongs to one group at a time. Leader, secretary and treasurer are held by one member each; giving the role to someone else moves it. |
+| Application | A group with at least 3 members applies once, with an amount per member (at least 2 must take part). Each member gets their **own loan** on the same product and terms, linked to the group loan, so every member keeps their own schedule, ledger and credit history. Each amount must be within the product's limits. No individual guarantor is needed. A group has one loan in progress at a time. |
+| Approval and disbursement | The group loan is approved, rejected and disbursed as a whole, on the group loan page (it also appears on **Approvals & disbursement**). Members' loans can't be approved or disbursed one by one. Everyone is paid on the same day and repays on the same dates. Cheque disbursements take one cheque per member (numbers can be filled in sequence). |
+| Group payment | At the meeting the group pays one amount, which gets one group receipt (`GR…`). It is shared among the members: first what each has due (in proportion if the money is short), then any extra over their balances. The cashier can change any member's share. Each share is posted to the member's loan as a normal repayment. A member can still pay on their own loan. |
+| Reversal | A group receipt is reversed as a whole (managers and admins). Its members' shares can't be reversed one by one. |
+| Leaving | A member with a group loan in progress can't leave until it is repaid. |
+
+The **Group loans portfolio** report lists each active group loan with outstanding, arrears, members behind on payments, worst days past due and PAR>30.
 
 ### Ask FTG (plain-English analytics)
 

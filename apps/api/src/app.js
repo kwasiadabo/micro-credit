@@ -28,6 +28,7 @@ import collectionRoutes from './modules/collections/collections.routes.js';
 import arrearsRoutes from './modules/arrears/arrears.routes.js';
 import brandingRoutes from './modules/branding/branding.routes.js';
 import insightRoutes from './modules/insights/insights.routes.js';
+import { groupLoansRouter, groupsRouter } from './modules/groups/groups.routes.js';
 
 export function createApp() {
   const app = express();
@@ -78,6 +79,8 @@ export function createApp() {
   v1.use('/collections', collectionRoutes);
   v1.use('/arrears', arrearsRoutes);
   v1.use('/insights', insightRoutes);
+  v1.use('/groups', groupsRouter);
+  v1.use('/group-loans', groupLoansRouter);
   app.use('/api/v1', v1);
 
   app.use(notFoundHandler);

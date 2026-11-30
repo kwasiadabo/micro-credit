@@ -14,6 +14,7 @@ export default function CustomerDetailPage() {
   const nav = useNavigate();
   const { can } = useAuth();
   const { data: c, isLoading, error } = useApi('customer', `/customers/${id}`);
+  const groups = useApi('groups', '/groups', { customerId: id });
   const [txn, setTxn] = useState(null); // { account, kind }
   const [statement, setStatement] = useState(null);
   const [addGuarantor, setAddGuarantor] = useState(false);
@@ -126,7 +127,18 @@ export default function CustomerDetailPage() {
               columns={[
                 { key: 'accountNo', label: 'Account', render: (a) => <span className="font-mono text-xs">{a.accountNo}</span> },
                 { key: 'type', label: 'Type', render: (a) => <Badge tone={a.type === 'SAVINGS' ? 'violet' : 'blue'}>{humanize(a.type)}</Badge> },
-                { key: 'balance', label: 'Balance', align: 'right', emphasis: true, render: (a) => money(a.balance) },
+                {
+                  key: 'balance',
+                  label: 'Balance',
+                  align: 'right',
+                  emphasis: true,
+                  render: (a) => (
+                    <span>
+                      {money(a.balance)}
+                      {a.collateralHeld > 0 && <span className="block text-xs font-normal text-amber-700">{money(a.collateralHeld)} held as collateral · {money(a.available)} available</span>}
+                    </span>
+                  ),
+                },
                 { key: 'opened', label: 'Opened', render: (a) => date(a.openedDate) },
                 { key: 'status', label: 'Status', render: (a) => <StatusBadge status={a.status} /> },
                 {
@@ -146,12 +158,25 @@ export default function CustomerDetailPage() {
                   ),
                 },
               ]}
-              empty={<p className="py-8 text-center text-sm text-slate-500">No accounts. A loan account is opened automatically on disbursement.</p>}
+              empty={<p className="py-8 text-center text-sm text-slate-500">No accounts. A loan account is opened automatically when the processing fee is paid or the loan is disbursed.</p>}
             />
           </Card>
         </div>
 
         <div className="space-y-4">
+          {groups.data?.length > 0 && (
+            <Card title="Group">
+              {groups.data.map((g) => (
+                <Link key={g.id} to={`/groups/${g.id}`} className="flex items-center justify-between rounded-lg px-1 py-1 hover:bg-slate-50">
+                  <span>
+                    <span className="block text-sm font-medium text-brand-700">{g.name}</span>
+                    <span className="block text-xs text-slate-500">{g.groupNo} · {g.memberCount} members{g.meetingDay ? ` · meets ${humanize(g.meetingDay)}s` : ''}</span>
+                  </span>
+                  {g.currentLoan && <StatusBadge status={g.currentLoan.status} />}
+                </Link>
+              ))}
+            </Card>
+          )}
           <Card title="Guarantors" actions={can('customers.manage') && <Button size="sm" variant="secondary" icon={Plus} onClick={() => setAddGuarantor(true)}>Add</Button>}>
             {c.guarantors.length === 0 ? (
               <p className="text-sm text-slate-500">No guarantors on file.</p>
@@ -241,7 +266,10 @@ function SavingsTxnModal({ txn, onClose }) {
     >
       {txn && (
         <div className="space-y-3">
-          <p className="text-sm text-slate-500">Current balance {money(txn.account.balance)}</p>
+          <p className="text-sm text-slate-500">
+            Current balance {money(txn.account.balance)}
+            {txn.account.collateralHeld > 0 && <> · <span className="text-amber-700">{money(txn.account.collateralHeld)} held as loan collateral; {money(txn.account.available)} can be withdrawn</span></>}
+          </p>
           <Field label="Amount (GH₵)"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
           <Field label="Reference"><Input value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
         </div>

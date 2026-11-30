@@ -2,6 +2,7 @@ import { allocatePayment, instalmentOutstanding, sum } from '@mc/shared';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
+import { withTx } from '../../lib/tx.js';
 import { nextNumber } from '../../lib/numbering.js';
 import { today } from '../../lib/time.js';
 import { assertBackdateAllowed, assertInScope } from '../../middleware/auth.js';
@@ -43,8 +44,9 @@ async function applyAllocations(repayment, rows, result, transaction) {
   await repayment.save({ transaction });
 }
 
-export async function postRepayment(req, loanId, input) {
-  return sequelize.transaction(async (transaction) => {
+/** `groupRepaymentId` (set by the group repayment flow) links the member's share to the group receipt. */
+export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null } = {}) {
+  return withTx(outer, async (transaction) => {
     const loan = await findForUpdate(Loan, { id: loanId }, { transaction });
     if (!loan) throw notFound('Loan');
     assertInScope(req.user, loan);
@@ -63,11 +65,20 @@ export async function postRepayment(req, loanId, input) {
     const result = allocatePayment(input.amount, rows.map(toEngine), loan.terms.allocationOrder);
     const receiptNo = await nextNumber('receipt', { prefix: 'RC', width: 8, transaction });
     const repayment = await Repayment.create(
-      { receiptNo, loanId: loan.id, amount: input.amount, paymentDate, method: input.method, reference: input.reference ?? null, notes: input.notes ?? null, receivedBy: req.user.id },
+      { receiptNo, loanId: loan.id, amount: input.amount, paymentDate, method: input.method, reference: input.reference ?? null, notes: input.notes ?? null, receivedBy: req.user.id, groupRepaymentId },
       { transaction },
     );
     await applyAllocations(repayment, rows, result, transaction);
 
+    // Collateral applied to the loan: comes out of the locked part of savings and reduces the lien.
+    if (input.method === 'COLLATERAL') {
+      if (input.amount > loan.collateralHeld) throw badRequest(`Only ${(loan.collateralHeld / 100).toFixed(2)} of collateral is held for this loan`);
+      const savings = await Account.findOne({ where: { customerId: loan.customerId, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
+      if (!savings) throw badRequest('Customer has no active savings account');
+      const locked = await findForUpdate(Account, { id: savings.id }, { transaction });
+      await post(locked, { type: 'COLLATERAL_APPLIED', direction: 'DEBIT', amount: input.amount, loanId: loan.id, repaymentId: repayment.id, txnDate: paymentDate, reference: receiptNo, narration: `Collateral applied to ${loan.loanNo}`, userId: req.user.id, fromCollateral: true }, transaction);
+      await loan.update({ collateralHeld: loan.collateralHeld - input.amount }, { transaction });
+    }
     // Funds from savings: debit the customer's savings first (fails on insufficient balance).
     if (input.method === 'SAVINGS') {
       const savings = await Account.findOne({ where: { customerId: loan.customerId, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
@@ -76,7 +87,8 @@ export async function postRepayment(req, loanId, input) {
       await post(locked, { type: 'LOAN_REPAYMENT', direction: 'DEBIT', amount: input.amount, loanId: loan.id, repaymentId: repayment.id, txnDate: paymentDate, reference: receiptNo, narration: `Repayment of ${loan.loanNo}`, userId: req.user.id }, transaction);
     }
     const account = await findForUpdate(Account, { id: loan.accountId }, { transaction });
-    await post(account, { type: 'REPAYMENT', direction: 'CREDIT', amount: input.amount, loanId: loan.id, repaymentId: repayment.id, txnDate: paymentDate, reference: receiptNo, narration: `Repayment (${input.method.replace('_', ' ').toLowerCase()})`, userId: req.user.id }, transaction);
+    const narration = input.method === 'COLLATERAL' ? 'Repayment from cash collateral' : `Repayment (${input.method.replace('_', ' ').toLowerCase()})`;
+    await post(account, { type: 'REPAYMENT', direction: 'CREDIT', amount: input.amount, loanId: loan.id, repaymentId: repayment.id, txnDate: paymentDate, reference: receiptNo, narration, userId: req.user.id }, transaction);
 
     const lastRepaymentDate = loan.lastRepaymentDate && loan.lastRepaymentDate > paymentDate ? loan.lastRepaymentDate : paymentDate;
     await loan.update({ lastRepaymentDate }, { transaction });
@@ -91,10 +103,11 @@ export async function postRepayment(req, loanId, input) {
  * repayment is re-allocated in payment order, so the schedule ends up exactly as if the reversed
  * payment had never been received. Penalties already accrued are kept.
  */
-export async function reverseRepayment(req, repaymentId, { reason }) {
-  return sequelize.transaction(async (transaction) => {
+export async function reverseRepayment(req, repaymentId, { reason }, { transaction: outer, fromGroup = false } = {}) {
+  return withTx(outer, async (transaction) => {
     const target = await Repayment.findByPk(repaymentId, { transaction });
     if (!target) throw notFound('Repayment');
+    if (target.groupRepaymentId && !fromGroup) throw conflict('This payment is part of a group receipt. Reverse the group receipt instead.', 'GROUP_REPAYMENT');
     const loan = await findForUpdate(Loan, { id: target.loanId }, { transaction });
     assertInScope(req.user, loan);
     if (!['ACTIVE', 'CLOSED'].includes(loan.status)) throw conflict(`Cannot reverse repayments on a ${loan.status} loan`, 'INVALID_STATUS');
@@ -120,10 +133,12 @@ export async function reverseRepayment(req, repaymentId, { reason }) {
     const account = await findForUpdate(Account, { id: loan.accountId }, { transaction });
     const original = { loanId: loan.id, repaymentId: repayment.id, txnDate: today(), reference: repayment.receiptNo, userId: req.user.id };
     await post(account, { ...original, type: 'REVERSAL', direction: 'DEBIT', amount: repayment.amount, narration: `Reversal of ${repayment.receiptNo}: ${reason}` }, transaction);
-    if (repayment.method === 'SAVINGS') {
+    if (repayment.method === 'SAVINGS' || repayment.method === 'COLLATERAL') {
       const savings = await Account.findOne({ where: { customerId: loan.customerId, type: 'SAVINGS' }, transaction });
       const locked = await findForUpdate(Account, { id: savings.id }, { transaction });
       await post(locked, { ...original, type: 'REVERSAL', direction: 'CREDIT', amount: repayment.amount, narration: `Reversal of ${repayment.receiptNo}` }, transaction);
+      // Collateral put back is locked again (a closed loan re-locks it when it reopens, in refreshLoan).
+      if (repayment.method === 'COLLATERAL' && loan.status === 'ACTIVE') await loan.update({ collateralHeld: loan.collateralHeld + repayment.amount }, { transaction });
     }
 
     await loan.update({ lastRepaymentDate: remaining.length ? remaining[remaining.length - 1].paymentDate : null }, { transaction });

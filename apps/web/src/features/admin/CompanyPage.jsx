@@ -3,7 +3,34 @@ import { ImageUp, RotateCcw } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useBranding } from '../../lib/branding.js';
+import { upfrontDue } from '@mc/shared';
+import { money } from '../../lib/format.js';
 import { Button, Card, Field, Input, Loading, PageHeader } from '../../components/ui.jsx';
+
+/** Processing fee and collateral every applicant pays before approval, as % of the amount applied for. */
+function UpfrontCard({ settings }) {
+  const [r, setR] = useState({ processingFeePct: String(Number(settings.processingFeePct ?? 0)), collateralPct: String(Number(settings.collateralPct ?? 0)) });
+  const save = useAction(() => api.put('/calendar/settings', { processingFeePct: Number(r.processingFeePct || 0), collateralPct: Number(r.collateralPct || 0) }), {
+    success: 'Loan requirements saved',
+    invalidate: ['settings'],
+  });
+  const valid = (v) => v === '' || (/^\d+(\.\d{1,4})?$/.test(v) && Number(v) <= 100);
+  const example = valid(r.processingFeePct) && valid(r.collateralPct) ? upfrontDue(100_000, { processingFeePct: r.processingFeePct || '0', collateralPct: r.collateralPct || '0' }) : null;
+  return (
+    <Card title="Before a loan is approved" className="lg:col-span-2" actions={<Button size="sm" disabled={!example} loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}>
+      <p className="mb-4 text-sm text-slate-600">
+        Every applicant pays a processing fee and a cash collateral before their loan can be approved, whatever the product. The fee is income and is not refunded. The collateral is kept in the customer's savings account, locked until the loan is fully repaid (or the application is rejected); a manager can use it to pay the loan if the customer falls behind.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Processing fee (% of loan)"><Input inputMode="decimal" value={r.processingFeePct} onChange={(e) => setR({ ...r, processingFeePct: e.target.value })} aria-invalid={!valid(r.processingFeePct)} /></Field>
+        <Field label="Cash collateral (% of loan)"><Input inputMode="decimal" value={r.collateralPct} onChange={(e) => setR({ ...r, collateralPct: e.target.value })} aria-invalid={!valid(r.collateralPct)} /></Field>
+        <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 sm:self-end">
+          {example ? (example.total ? <>On a {money(100_000)} loan: fee <b className="text-slate-900">{money(example.fee)}</b> + collateral <b className="text-slate-900">{money(example.collateral)}</b></> : 'Set to 0: nothing is required before approval.') : 'Enter percentages between 0 and 100.'}
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 export default function CompanyPage() {
   const settings = useApi('settings', '/calendar/settings');
@@ -87,6 +114,7 @@ export default function CompanyPage() {
             </div>
           </div>
         </Card>
+        <UpfrontCard settings={settings.data} />
       </div>
     </>
   );

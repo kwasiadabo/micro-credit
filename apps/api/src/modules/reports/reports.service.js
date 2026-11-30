@@ -6,7 +6,7 @@ import { assertInScope, scopeWhere } from '../../middleware/auth.js';
 import { collectionSheet } from '../collections/collections.service.js';
 import { arrearsList } from '../arrears/arrears.service.js';
 import {
-  AccountTransaction, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Guarantor, Loan, LoanSchedule, Repayment,
+  AccountTransaction, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment,
   RepaymentAllocation, User,
 } from '../../models/index.js';
 
@@ -459,7 +459,7 @@ export const REPORTS = {
 
   income: {
     title: 'Interest and fee income',
-    description: 'Income collected in a period: interest, instalment charges and penalties from repayments, plus upfront fees on disbursement.',
+    description: 'Income collected in a period: interest, instalment charges and penalties from repayments, processing fees paid with applications, plus upfront fees on disbursement.',
     filters: ['from', 'to', 'branchId', 'officerId', 'productId', 'groupBy'],
     async run(user, f) {
       const reps = await Repayment.findAll({
@@ -470,7 +470,7 @@ export const REPORTS = {
       const groups = new Map();
       const g = (l) => {
         const k = groupKey(l, f.groupBy);
-        if (!groups.has(k)) groups.set(k, { group: k, interest: 0, charges: 0, penalty: 0, fees: 0 });
+        if (!groups.has(k)) groups.set(k, { group: k, interest: 0, charges: 0, penalty: 0, fees: 0, processing: 0 });
         return groups.get(k);
       };
       for (const r of reps) {
@@ -480,12 +480,16 @@ export const REPORTS = {
         row.penalty += r.penaltyPaid;
       }
       for (const l of disbursed) g(l).fees += l.upfrontCharges;
-      const rows = [...groups.values()].map((r) => ({ ...r, total: r.interest + r.charges + r.penalty + r.fees }));
+      // Processing fees are earned when paid (before approval), whatever happened to the application after.
+      const feePaid = await Loan.findAll({ where: loanWhere(user, f, { upfrontPaidDate: { [Op.ne]: null, ...range(f.from, f.to) }, processingFee: { [Op.gt]: 0 } }), include: loanInclude });
+      for (const l of feePaid) g(l).processing += l.processingFee;
+      const rows = [...groups.values()].map((r) => ({ ...r, total: r.interest + r.charges + r.penalty + r.fees + r.processing }));
       const columns = [
         { key: 'group', label: f.groupBy === 'product' ? 'Product' : f.groupBy === 'officer' ? 'Loan officer' : 'Branch', type: 'text' },
         { key: 'interest', label: 'Interest', type: 'money' },
         { key: 'charges', label: 'Instalment charges', type: 'money' },
         { key: 'penalty', label: 'Penalties', type: 'money' },
+        { key: 'processing', label: 'Processing fees', type: 'money' },
         { key: 'fees', label: 'Upfront fees', type: 'money' },
         { key: 'total', label: 'Total income', type: 'money' },
       ];
@@ -760,6 +764,68 @@ export const REPORTS = {
       ];
       const rows = loans.map((l) => ({ date: l.writtenOffDate, ...loanBase(l), principal: l.principal, amount: l.writeOffAmount, reason: l.writeOffReason }));
       return { columns, rows, totals: totalsFor(rows, columns) };
+    },
+  },
+
+  'group-portfolio': {
+    title: 'Group loans portfolio',
+    description: 'Each group loan in progress: group, members borrowing, amount lent, outstanding, arrears, members behind on payments, worst days past due and PAR>30.',
+    filters: ['branchId', 'officerId', 'productId'],
+    async run(user, f) {
+      const where = { status: 'ACTIVE', ...scopeWhere(user) };
+      if (f.branchId && !where.branchId) where.branchId = f.branchId;
+      if (f.officerId && !where.officerId) where.officerId = f.officerId;
+      if (f.productId) where.productId = f.productId;
+      const gls = await GroupLoan.findAll({
+        where,
+        include: [
+          { model: Group, as: 'group', attributes: ['groupNo', 'name'] },
+          { model: CreditProduct, as: 'product', attributes: ['code'] },
+          { model: Branch, as: 'branch', attributes: ['name'] },
+          { model: User, as: 'officer', attributes: ['name'] },
+          { model: Loan, as: 'memberLoans', attributes: ['status', 'principal', 'principalOutstanding', 'totalOutstanding', 'arrearsAmount', 'daysPastDue', 'maturityDate'] },
+        ],
+        order: [['disbursementDate', 'ASC']],
+      });
+      const columns = [
+        { key: 'group', label: 'Group', type: 'text', width: 1.8 },
+        { key: 'groupLoanNo', label: 'Group loan', type: 'text', width: 1.2 },
+        { key: 'branch', label: 'Branch', type: 'text', width: 1.2 },
+        { key: 'officer', label: 'Officer', type: 'text', width: 1.3 },
+        { key: 'product', label: 'Product', type: 'text', width: 0.9 },
+        { key: 'members', label: 'Members', type: 'int', sum: true, width: 0.7 },
+        { key: 'disbursed', label: 'Disbursed', type: 'date' },
+        { key: 'maturity', label: 'Maturity', type: 'date' },
+        { key: 'principal', label: 'Principal', type: 'money' },
+        { key: 'outstanding', label: 'Outstanding', type: 'money' },
+        { key: 'arrears', label: 'Arrears', type: 'money' },
+        { key: 'inArrears', label: 'Members behind', type: 'int', sum: true, width: 0.8 },
+        { key: 'dpd', label: 'Worst DPD', type: 'int', width: 0.7 },
+        { key: 'par30', label: 'PAR>30', type: 'pct', width: 0.7 },
+      ];
+      const rows = gls.map((g) => {
+        const ls = g.memberLoans.filter((l) => l.status !== 'REJECTED');
+        const pOs = sum(ls.map((l) => l.principalOutstanding));
+        return {
+          group: `${g.group.name} (${g.group.groupNo})`,
+          groupLoanNo: g.groupLoanNo,
+          branch: g.branch?.name,
+          officer: g.officer?.name ?? '',
+          product: g.product?.code,
+          members: ls.length,
+          disbursed: g.disbursementDate,
+          maturity: ls.map((l) => l.maturityDate).filter(Boolean).sort().at(-1) ?? null,
+          principal: sum(ls.map((l) => l.principal)),
+          outstanding: sum(ls.map((l) => l.totalOutstanding)),
+          arrears: sum(ls.map((l) => l.arrearsAmount)),
+          inArrears: ls.filter((l) => l.arrearsAmount > 0).length,
+          dpd: Math.max(0, ...ls.map((l) => l.daysPastDue)),
+          par30: pct(sum(ls.filter((l) => l.daysPastDue > 30).map((l) => l.principalOutstanding)), pOs),
+        };
+      });
+      const totals = totalsFor(rows, columns);
+      totals.par30 = pct(sum(gls.flatMap((g) => g.memberLoans.filter((l) => l.daysPastDue > 30).map((l) => l.principalOutstanding))), sum(gls.flatMap((g) => g.memberLoans.map((l) => l.principalOutstanding))));
+      return { columns, rows, totals, summary: [{ label: 'Active group loans', value: rows.length, type: 'int' }, { label: 'Groups with members behind', value: rows.filter((r) => r.inArrears > 0).length, type: 'int' }] };
     },
   },
 
