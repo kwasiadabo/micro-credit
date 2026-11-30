@@ -49,6 +49,7 @@ export const PERMISSIONS = {
   'reports.view': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'AUDITOR'],
   'audit.view': ['ADMIN', 'AUDITOR'],
   'eod.run': ['ADMIN'],
+  'groups.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'], // form groups, add and remove members
   'insights.ask': ['ADMIN', 'BRANCH_MANAGER'], // "Ask FTG" analytics assistant; managers see their branch only
 };
 

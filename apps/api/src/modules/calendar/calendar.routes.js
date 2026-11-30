@@ -27,6 +27,9 @@ router.put(
       address: optionalString(255),
       phone: optionalString(40),
       email: optionalString(150),
+      // Paid by every applicant before approval, as % of the amount applied for (0 = not required).
+      processingFeePct: z.coerce.number().min(0).max(50).optional(),
+      collateralPct: z.coerce.number().min(0).max(100).optional(),
     }),
   }),
   asyncHandler(async (req, res) => {

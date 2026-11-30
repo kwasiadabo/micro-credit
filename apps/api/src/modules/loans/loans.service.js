@@ -2,16 +2,19 @@ import { BANK_DISBURSEMENT_METHODS, buildSchedule, instalmentStatus, isDefaulter
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
+import { withTx } from '../../lib/tx.js';
 import { nextNumber } from '../../lib/numbering.js';
 import { today } from '../../lib/time.js';
 import { assertBackdateAllowed, assertInScope } from '../../middleware/auth.js';
 import {
-  sequelize, Account, CreditProduct, Customer, Guarantor, Loan, LoanSchedule, ProductCharge, User,
+  Account, CreditProduct, Customer, Guarantor, Loan, LoanSchedule, ProductCharge, User,
 } from '../../models/index.js';
-import { loadCalendar } from '../calendar/calendar.service.js';
+import { getSettings, loadCalendar } from '../calendar/calendar.service.js';
 import { openAccount } from '../accounts/accounts.service.js';
 import { post } from '../accounts/ledger.service.js';
 import { issueCheque, resolveBankAccount } from '../cheques/cheques.service.js';
+import { syncGroupLoanStatus } from '../groups/group-status.js';
+import { assertUpfrontPaid, releaseCollateral, relockCollateral } from './upfront.service.js';
 
 /** Terms frozen onto the loan at application so later product edits never change an existing loan. */
 export function snapshotProduct(product) {
@@ -92,8 +95,9 @@ export async function previewSchedule(input) {
   );
 }
 
-export async function applyForLoan(req, input) {
-  return sequelize.transaction(async (transaction) => {
+/** `groupLoanId` (set by the group-loan flow) links a member's loan to its group application. */
+export async function applyForLoan(req, input, { transaction: outer } = {}) {
+  return withTx(outer, async (transaction) => {
     const customer = await Customer.findByPk(input.customerId, { transaction });
     if (!customer) throw notFound('Customer');
     assertInScope(req.user, customer);
@@ -103,7 +107,8 @@ export async function applyForLoan(req, input) {
     if (input.guarantorId) {
       const g = await Guarantor.findOne({ where: { id: input.guarantorId, customerId: customer.id }, transaction });
       if (!g) throw badRequest('Guarantor does not belong to this customer');
-    } else if (product.requireGuarantor) {
+    } else if (product.requireGuarantor && !input.groupLoanId) {
+      // Group members guarantee each other (joint liability), so no individual guarantor is needed.
       throw badRequest('This product requires a guarantor');
     }
 
@@ -143,6 +148,7 @@ export async function applyForLoan(req, input) {
         branchId: customer.branchId,
         officerId,
         guarantorId: input.guarantorId ?? null,
+        groupLoanId: input.groupLoanId ?? null,
         purpose: input.purpose ?? null,
         applicationDate: today(),
         requestedFirstRepaymentDate: input.firstRepaymentDate ?? null,
@@ -156,34 +162,40 @@ export async function applyForLoan(req, input) {
       },
       { transaction },
     );
-    await audit(req, 'loan.apply', 'Loan', loan.id, { loanNo, principal: input.principal }, transaction);
+    await audit(req, 'loan.apply', 'Loan', loan.id, { loanNo, principal: input.principal, ...(input.groupLoanId && { groupLoanId: input.groupLoanId }) }, transaction);
     return loan;
   });
 }
 
-async function lockLoan(req, id, transaction) {
+async function lockLoan(req, id, transaction, { fromGroup = false } = {}) {
   const loan = await findForUpdate(Loan, { id }, { transaction });
   if (!loan) throw notFound('Loan');
   assertInScope(req.user, loan);
+  // A member's loan is approved and disbursed together with the rest of its group.
+  if (loan.groupLoanId && !fromGroup) throw conflict('This loan is part of a group loan. Approve or disburse it from the group loan.', 'GROUP_LOAN');
   return loan;
 }
 
-export async function decide(req, id, { approve, notes }) {
-  return sequelize.transaction(async (transaction) => {
-    const loan = await lockLoan(req, id, transaction);
+export async function decide(req, id, { approve, notes }, { transaction: outer, fromGroup } = {}) {
+  return withTx(outer, async (transaction) => {
+    const loan = await lockLoan(req, id, transaction, { fromGroup });
     if (loan.status !== 'PENDING') throw conflict(`Loan is ${loan.status}, not pending`, 'INVALID_STATUS');
     if (loan.createdBy === req.user.id) throw forbidden('A loan must be approved or rejected by someone other than the person who captured it');
+    if (approve) assertUpfrontPaid(loan, await getSettings(transaction)); // processing fee + collateral first, whatever the product
     const now = new Date();
     if (approve) await loan.update({ status: 'APPROVED', approvedAt: now, approvedBy: req.user.id, approvalNotes: notes ?? null }, { transaction });
-    else await loan.update({ status: 'REJECTED', rejectedAt: now, rejectedBy: req.user.id, rejectionReason: notes }, { transaction });
+    else {
+      await loan.update({ status: 'REJECTED', rejectedAt: now, rejectedBy: req.user.id, rejectionReason: notes }, { transaction });
+      await releaseCollateral(loan, today(), transaction); // the fee is kept; the collateral can be withdrawn
+    }
     await audit(req, approve ? 'loan.approve' : 'loan.reject', 'Loan', loan.id, { notes }, transaction);
     return loan;
   });
 }
 
-export async function disburse(req, id, input) {
-  return sequelize.transaction(async (transaction) => {
-    const loan = await lockLoan(req, id, transaction);
+export async function disburse(req, id, input, { transaction: outer, fromGroup } = {}) {
+  return withTx(outer, async (transaction) => {
+    const loan = await lockLoan(req, id, transaction, { fromGroup });
     if (loan.status !== 'APPROVED') throw conflict(`Loan is ${loan.status}; only approved loans can be disbursed`, 'INVALID_STATUS');
     const disbursementDate = toIso(input.disbursementDate ?? today());
     if (disbursementDate > today()) throw badRequest('Disbursement date cannot be in the future');
@@ -206,7 +218,10 @@ export async function disburse(req, id, input) {
         transaction,
       );
     }
-    const account = await openAccount({ customer, type: 'LOAN', userId: req.user.id, openedDate: disbursementDate }, transaction);
+    // The loan account may already exist: it is opened when the processing fee is paid.
+    const account = loan.accountId
+      ? await findForUpdate(Account, { id: loan.accountId }, { transaction })
+      : await openAccount({ customer, type: 'LOAN', userId: req.user.id, openedDate: disbursementDate }, transaction);
 
     await LoanSchedule.bulkCreate(
       schedule.rows.map((r) => ({
@@ -337,13 +352,17 @@ export async function refreshLoan(loan, asOf, transaction, rows) {
     update.status = 'ACTIVE';
     update.closedDate = null;
   }
+  const statusChanged = update.status && update.status !== loan.status;
   await loan.update(update, { transaction });
+  if (statusChanged && update.status === 'CLOSED') await releaseCollateral(loan, asOf, transaction);
+  if (statusChanged && update.status === 'ACTIVE') await relockCollateral(loan, transaction);
+  if (statusChanged && loan.groupLoanId) await syncGroupLoanStatus(loan.groupLoanId, transaction);
   return { position: pos, becameDefaulted };
 }
 
-export async function writeOff(req, id, { reason }) {
-  return sequelize.transaction(async (transaction) => {
-    const loan = await lockLoan(req, id, transaction);
+export async function writeOff(req, id, { reason }, { transaction: outer } = {}) {
+  return withTx(outer, async (transaction) => {
+    const loan = await lockLoan(req, id, transaction, { fromGroup: true }); // a single member's loan may be written off
     if (loan.status !== 'ACTIVE') throw conflict('Only active loans can be written off', 'INVALID_STATUS');
     await refreshLoan(loan, today(), transaction);
     const amount = loan.totalOutstanding;
@@ -352,6 +371,8 @@ export async function writeOff(req, id, { reason }) {
       await post(account, { loanId: loan.id, txnDate: today(), userId: req.user.id, reference: loan.loanNo, type: 'WRITE_OFF', direction: 'CREDIT', amount, narration: `Written off: ${reason}` }, transaction);
     }
     await loan.update({ status: 'WRITTEN_OFF', writtenOffDate: today(), writtenOffBy: req.user.id, writeOffReason: reason, writeOffAmount: amount }, { transaction });
+    await releaseCollateral(loan, today(), transaction);
+    if (loan.groupLoanId) await syncGroupLoanStatus(loan.groupLoanId, transaction);
     await audit(req, 'loan.write_off', 'Loan', loan.id, { amount, reason }, transaction);
     return loan;
   });

@@ -98,3 +98,74 @@ export function receiptPdf(doc, r, settings) {
   ], 36, doc.y, 320);
   if (r.reversed) doc.font('Helvetica-Bold').fillColor('#b00').text(`Reversed: ${r.reversalReason}`, 36, end + 6);
 }
+
+/** Receipt for the processing fee and cash collateral paid before a loan is approved. */
+export function upfrontReceiptPdf(doc, loan, receiver, settings) {
+  letterhead(doc, { companyName: settings.companyName, logo: settings.logo });
+  if (settings.address || settings.phone) doc.font('Helvetica').fontSize(8).fillColor('#555').text([settings.address, settings.phone].filter(Boolean).join(' · '));
+  doc.moveDown(0.4).font('Helvetica-Bold').fontSize(13).fillColor(BRAND_BLUE).text('Processing Fee & Collateral Receipt');
+  doc.moveDown(0.4);
+  const end = kv(doc, [
+    ['Receipt number', loan.upfrontReceiptNo],
+    ['Payment date', displayDate(loan.upfrontPaidDate)],
+    ['Customer', `${name(loan.customer)} (${loan.customer.customerNo})`],
+    ['Loan application', `${loan.loanNo} — ${loan.product?.name ?? ''}`],
+    ['Amount applied for', money(loan.principal)],
+    ['Method', loan.upfrontMethod.replace('_', ' ')],
+    ['Reference', loan.upfrontReference],
+    ['Processing fee', money(loan.processingFee)],
+    ['Cash collateral', money(loan.collateralAmount)],
+    ['Total received', money(loan.processingFee + loan.collateralAmount)],
+    ['Received by', receiver?.name],
+  ], 36, doc.y, 320);
+  doc.font('Helvetica').fontSize(8).fillColor('#555').text(
+    'The processing fee is not refundable. The cash collateral is held in the customer\'s savings account until the loan is fully repaid (or the application is declined), and may be applied to the loan if repayments fall behind.',
+    36, end + 8, { width: 320 },
+  );
+}
+
+/** Group repayment receipt: one amount received from the group, with each member's share. */
+export function groupReceiptPdf(doc, gr, settings) {
+  letterhead(doc, { companyName: settings.companyName, logo: settings.logo });
+  if (settings.address || settings.phone) doc.font('Helvetica').fontSize(8).fillColor('#555').text([settings.address, settings.phone].filter(Boolean).join(' · '));
+  doc.moveDown(0.4).font('Helvetica-Bold').fontSize(13).fillColor(gr.reversed ? '#b00' : BRAND_BLUE).text(gr.reversed ? 'GROUP REPAYMENT RECEIPT — REVERSED' : 'Group Repayment Receipt');
+  doc.moveDown(0.4);
+  const gl = gr.groupLoan;
+  const end = kv(doc, [
+    ['Receipt number', gr.receiptNo],
+    ['Payment date', displayDate(gr.paymentDate)],
+    ['Group', `${gl.group.name} (${gl.group.groupNo})`],
+    ['Group loan', `${gl.groupLoanNo} — ${gl.product?.name ?? ''}`],
+    ['Method', gr.method.replace('_', ' ')],
+    ['Reference', gr.reference],
+    ['Amount received', money(gr.amount)],
+    ['Received by', gr.receiver?.name],
+  ], 36, doc.y, 320);
+  doc.y = end + 10;
+  doc.x = 36;
+  doc.font('Helvetica-Bold').fontSize(9).fillColor('#111').text('Shared among members');
+  doc.moveDown(0.3);
+  const rows = gr.memberRepayments.map((r) => ({
+    member: name(r.loan.customer),
+    loanNo: r.loan.loanNo,
+    receiptNo: r.receiptNo,
+    amount: r.amount,
+    principal: r.principalPaid,
+    interest: r.interestPaid,
+    other: r.chargesPaid + r.penaltyPaid,
+    balance: r.loan.totalOutstanding,
+  }));
+  const columns = [
+    { key: 'member', label: 'Member', type: 'text', width: 2.2 },
+    { key: 'loanNo', label: 'Loan', type: 'text', width: 1.3 },
+    { key: 'receiptNo', label: 'Receipt', type: 'text', width: 1.3 },
+    { key: 'amount', label: 'Paid', type: 'money' },
+    { key: 'principal', label: 'Principal', type: 'money' },
+    { key: 'interest', label: 'Interest', type: 'money' },
+    { key: 'other', label: 'Chg. + pen.', type: 'money' },
+    { key: 'balance', label: 'Balance now', type: 'money' },
+  ];
+  const sumOf = (k) => rows.reduce((a, r) => a + Number(r[k] ?? 0), 0);
+  drawTable(doc, columns, rows, { member: 'Total', amount: sumOf('amount'), principal: sumOf('principal'), interest: sumOf('interest'), other: sumOf('other'), balance: sumOf('balance') });
+  if (gr.reversed) doc.moveDown(0.6).font('Helvetica-Bold').fontSize(9).fillColor('#b00').text(`Reversed: ${gr.reversalReason}`, 36);
+}

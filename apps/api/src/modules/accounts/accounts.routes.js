@@ -11,7 +11,8 @@ import { idParam, isoDate, optionalString, positiveMoney } from '../../lib/schem
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { sequelize, Account, AccountTransaction, Customer, User } from '../../models/index.js';
 import { openAccount } from './accounts.service.js';
-import { post } from './ledger.service.js';
+import { collateralHeld, post } from './ledger.service.js';
+import { heldFor } from '../loans/upfront.service.js';
 
 const router = Router();
 const custInclude = { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone', 'branchId', 'officerId'] };
@@ -20,6 +21,12 @@ async function loadAccount(req, id) {
   const account = await Account.findByPk(id, { include: [custInclude] });
   if (!account) throw notFound('Account');
   assertInScope(req.user, account.customer);
+  if (account.type === 'SAVINGS') {
+    const held = await collateralHeld(account.customerId);
+    account.dataValues.collateralHeld = held;
+    account.dataValues.available = Math.max(0, account.balance - held);
+    account.dataValues.collateralLoans = await heldFor(account.customerId);
+  }
   return account;
 }
 
@@ -37,6 +44,11 @@ router.get(
       order: [['id', 'DESC']],
       ...pageOpts(q),
     });
+    for (const a of rows.filter((x) => x.type === 'SAVINGS')) {
+      const held = await collateralHeld(a.customerId);
+      a.dataValues.collateralHeld = held;
+      a.dataValues.available = Math.max(0, a.balance - held);
+    }
     ok(res, rows, pageMeta(q, count));
   }),
 );

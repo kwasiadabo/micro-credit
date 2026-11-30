@@ -107,6 +107,20 @@ describe('loan lifecycle', () => {
     expect((await officer.post('/loans', { ...base, principal: '1000', guarantorId: undefined })).status).toBe(400);
   });
 
+  it('whoever submits an application cannot approve or reject it, even a manager', async () => {
+    const r = await manager.post('/loans', { customerId, productId, principal: '1000', instalments: 3, frequency: 'MONTHLY', guarantorId });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const own = r.body.data.id;
+    for (const action of ['approve', 'reject']) {
+      const res = await manager.post(`/loans/${own}/${action}`, { notes: 'Self check' });
+      expect(res.status).toBe(403);
+      expect(res.body.error.message).toMatch(/someone other than the person who captured it/);
+    }
+    expect((await manager.get(`/loans/${own}`)).body.data.status).toBe('PENDING');
+    const rej = await admin.post(`/loans/${own}/reject`, { notes: 'Test application' });
+    expect(rej.status, JSON.stringify(rej.body)).toBe(200);
+  });
+
   it('officer applies; maker-checker approval by manager', async () => {
     const r = await officer.post('/loans', { customerId, productId, principal: '1000', instalments: 3, frequency: 'MONTHLY', guarantorId, purpose: 'Stock' });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
@@ -209,7 +223,7 @@ describe('loan lifecycle', () => {
     expect(rep.rows.map((x) => [x.chequeNumber, x.status])).toEqual([['000123', 'Cleared'], ['000124', 'Cancelled'], ['000125', 'Cancelled'], ['000127', 'Issued']]);
     expect(rep.totals.amount).toBe(980_00 + 490_00); // cancelled cheques excluded
     expect(rep.rows[3].note).toBe('Replaces 000125');
-    const uncleared = (await auditor.get('/reports/cheques?chequeStatus=ISSUED')).body.data;
+    const uncleared = (await auditor.get(`/reports/cheques?chequeStatus=ISSUED&bankAccountId=${bankAccountId}`)).body.data; // other test files may leave cheques on their own accounts
     expect(uncleared.rows.map((x) => x.chequeNumber)).toEqual(['000127']);
   });
 

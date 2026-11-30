@@ -1,0 +1,185 @@
+/**
+ * Processing fee + cash collateral before approval (company-wide rates, every product):
+ * approval gate, payment and receipt, collateral lock on savings, applying it, release on close /
+ * rejection / write-off, group loans.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { as, login } from './helpers.js';
+
+const PASS = 'Upfront-pass-2026';
+let admin, manager, officer, cashier;
+let branchId, productId;
+
+async function customer(first) {
+  const r = await officer.post('/customers', { branchId, firstName: first, lastName: 'Upfront', gender: 'MALE', phone: `020${String(Math.floor(1000000 + Math.random() * 8999999))}`, occupation: 'Trader' });
+  expect(r.status, JSON.stringify(r.body)).toBe(201);
+  return r.body.data.id;
+}
+const apply = async (customerId, principal = '1000') => {
+  const r = await officer.post('/loans', { customerId, productId, principal, instalments: 4, frequency: 'WEEKLY' });
+  expect(r.status, JSON.stringify(r.body)).toBe(201);
+  return r.body.data;
+};
+const savingsOf = async (customerId) => (await cashier.get(`/accounts?type=SAVINGS&customerId=${customerId}`)).body.data[0];
+
+beforeAll(async () => {
+  admin = as(await login('admin@microcredit.local', 'Admin@12345'));
+  branchId = (await admin.post('/branches', { code: 'UPF', name: 'Upfront Branch' })).body.data.id;
+  const mk = async (name, email, role) => {
+    const r = await admin.post('/users', { name, email, role, branchId, password: PASS });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    return as(await login(email, PASS));
+  };
+  manager = await mk('Uma Manager', 'u.manager@test.local', 'BRANCH_MANAGER');
+  officer = await mk('Uriel Officer', 'u.officer@test.local', 'LOAN_OFFICER');
+  cashier = await mk('Ursula Cashier', 'u.cashier@test.local', 'CASHIER');
+  const p = await admin.post('/products', {
+    code: 'UPF-W', name: 'Upfront Weekly', minPrincipal: '100', maxPrincipal: '5000', minInstalments: 2, maxInstalments: 12,
+    frequencies: ['WEEKLY'], ratePct: '5', rateBasis: 'PER_MONTH', requireGuarantor: false, defaultDpdThreshold: 30,
+  });
+  expect(p.status, JSON.stringify(p.body)).toBe(201);
+  productId = p.body.data.id;
+  const s = await admin.put('/calendar/settings', { processingFeePct: 2, collateralPct: 10 });
+  expect(s.status, JSON.stringify(s.body)).toBe(200);
+  expect((await manager.put('/calendar/settings', { processingFeePct: 0 })).status).toBe(403);
+});
+
+afterAll(async () => {
+  await admin.put('/calendar/settings', { processingFeePct: 0, collateralPct: 0 }); // other suites expect none
+});
+
+describe('processing fee and collateral before approval', () => {
+  let custId, loan;
+
+  it('an application shows what must be paid, and cannot be approved before it is paid', async () => {
+    custId = await customer('Kwame');
+    loan = await apply(custId);
+    expect(loan.upfront).toMatchObject({ required: true, paid: false, fee: 2_000, collateral: 10_000, total: 12_000, processingFeePct: 2, collateralPct: 10 });
+    const pending = (await manager.get(`/loans?status=PENDING&customerId=${custId}`)).body.data[0];
+    expect(pending.upfront).toEqual({ required: true, paid: false, total: 12_000 });
+    const r = await manager.post(`/loans/${loan.id}/approve`);
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatchObject({ code: 'UPFRONT_UNPAID' });
+    expect(r.body.error.message).toMatch(/processing fee of 20\.00 and collateral of 100\.00/);
+  });
+
+  it('the cashier records both in one payment; collateral goes to savings and is locked', async () => {
+    const r = await cashier.post(`/loans/${loan.id}/upfront-payment`, { method: 'CASH' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    loan = r.body.data;
+    expect(loan.upfront).toMatchObject({ paid: true, fee: 2_000, collateral: 10_000, receiptNo: expect.stringMatching(/^UP\d{7}$/), method: 'CASH', collateralHeld: 10_000 });
+    expect((await cashier.post(`/loans/${loan.id}/upfront-payment`, { method: 'CASH' })).body.error.code).toBe('ALREADY_PAID');
+
+    const ledger = (await cashier.get(`/loans/${loan.id}/ledger`)).body.data;
+    expect(ledger.map((t) => [t.type, t.amount])).toEqual([['FEE', 2_000], ['FEE_PAYMENT', 2_000]]);
+    const sav = await savingsOf(custId);
+    expect(sav).toMatchObject({ balance: 10_000, collateralHeld: 10_000, available: 0 });
+
+    const w = await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '1' });
+    expect(w.status).toBe(400);
+    expect(w.body.error.message).toMatch(/held as loan collateral/);
+    expect((await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '50' })).status).toBe(201);
+    expect((await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '50' })).status).toBe(201); // only the free part
+
+    const pdf = await cashier.get(`/loans/${loan.id}/upfront-receipt`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-type']).toMatch(/pdf/);
+  });
+
+  it('is then approved and disbursed on the same loan account', async () => {
+    expect((await manager.post(`/loans/${loan.id}/approve`)).status).toBe(200);
+    const d = await cashier.post(`/loans/${loan.id}/disburse`, { method: 'CASH' });
+    expect(d.status, JSON.stringify(d.body)).toBe(200);
+    expect(d.body.data.accountId).toBe(loan.accountId);
+    const types = (await cashier.get(`/loans/${loan.id}/ledger`)).body.data.map((t) => t.type);
+    expect(types.slice(0, 3)).toEqual(['FEE', 'FEE_PAYMENT', 'DISBURSEMENT']);
+    loan = d.body.data;
+  });
+
+  it('a manager can apply collateral to the loan; reversing it locks it again', async () => {
+    expect((await cashier.post(`/loans/${loan.id}/apply-collateral`, { amount: '30' })).status).toBe(403);
+    expect((await manager.post(`/loans/${loan.id}/apply-collateral`, { amount: '101' })).status).toBe(400);
+    const r = await manager.post(`/loans/${loan.id}/apply-collateral`, { amount: '30' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.data).toMatchObject({ method: 'COLLATERAL', amount: 3_000 });
+    let l = (await manager.get(`/loans/${loan.id}`)).body.data;
+    expect(l.upfront).toMatchObject({ collateralHeld: 7_000, collateralApplied: 3_000 });
+    expect(await savingsOf(custId)).toMatchObject({ balance: 7_000, collateralHeld: 7_000, available: 0 });
+
+    expect((await manager.post(`/repayments/${r.body.data.id}/reverse`, { reason: 'Applied in error' })).status).toBe(200);
+    l = (await manager.get(`/loans/${loan.id}`)).body.data;
+    expect(l.upfront).toMatchObject({ collateralHeld: 10_000, collateralApplied: 0 });
+    expect(await savingsOf(custId)).toMatchObject({ balance: 10_000, available: 0 });
+  });
+
+  it('is released when the loan is fully repaid', async () => {
+    const l = (await cashier.get(`/loans/${loan.id}`)).body.data;
+    const r = await cashier.post(`/loans/${loan.id}/repayments`, { amount: (l.totalOutstanding / 100).toFixed(2), method: 'CASH' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const closed = (await cashier.get(`/loans/${loan.id}`)).body.data;
+    expect(closed.status).toBe('CLOSED');
+    expect(closed.upfront).toMatchObject({ collateralHeld: 0, collateralReleasedDate: expect.any(String) });
+    const sav = await savingsOf(custId);
+    expect(sav).toMatchObject({ balance: 10_000, available: 10_000 });
+    expect((await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '100' })).status).toBe(201);
+  });
+
+  it('can be paid from savings; on rejection the collateral is released and the fee kept', async () => {
+    const id = await customer('Yaa');
+    const sav = (await cashier.post('/accounts', { customerId: id, type: 'SAVINGS' })).body.data;
+    await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '110' });
+    const l = await apply(id);
+    const short = await cashier.post(`/loans/${l.id}/upfront-payment`, { method: 'SAVINGS' });
+    expect(short.status).toBe(400); // 110 available, 120 needed
+    await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '90' });
+    expect((await cashier.post(`/loans/${l.id}/upfront-payment`, { method: 'SAVINGS' })).status).toBe(201);
+    expect(await savingsOf(id)).toMatchObject({ balance: 18_000, collateralHeld: 10_000, available: 8_000 });
+
+    const rej = await manager.post(`/loans/${l.id}/reject`, { notes: 'Business not viable' });
+    expect(rej.status).toBe(200);
+    expect(rej.body.data.upfront).toMatchObject({ collateralHeld: 0, fee: 2_000 });
+    expect(await savingsOf(id)).toMatchObject({ balance: 18_000, collateralHeld: 0, available: 18_000 });
+
+    const income = (await manager.get(`/reports/income?branchId=${branchId}`)).body.data;
+    expect(income.totals.processing).toBe(4_000); // both applications' fees, rejected or not
+  });
+
+  it('on write-off the held collateral pays the loan first', async () => {
+    const id = await customer('Kojo');
+    const l = await apply(id);
+    await cashier.post(`/loans/${l.id}/upfront-payment`, { method: 'MOBILE_MONEY', reference: 'MM-7781' });
+    await manager.post(`/loans/${l.id}/approve`);
+    const d = (await cashier.post(`/loans/${l.id}/disburse`, { method: 'CASH' })).body.data;
+    const w = await manager.post(`/loans/${l.id}/write-off`, { reason: 'Customer relocated, unreachable' });
+    expect(w.status, JSON.stringify(w.body)).toBe(200);
+    expect(w.body.data).toMatchObject({ status: 'WRITTEN_OFF', writeOffAmount: d.totalOutstanding - 10_000 });
+    expect(w.body.data.upfront).toMatchObject({ collateralHeld: 0, collateralApplied: 10_000 });
+    expect(await savingsOf(id)).toMatchObject({ balance: 0 });
+  });
+
+  it('every member of a group loan pays before the group loan can be approved', async () => {
+    const ids = [await customer('Adjoa'), await customer('Esi'), await customer('Afia')];
+    const g = (await officer.post('/groups', { name: 'Upfront Traders' })).body.data;
+    for (const c of ids) expect((await officer.post(`/groups/${g.id}/members`, { customerId: c })).status).toBe(201);
+    const gl = (await officer.post(`/groups/${g.id}/loans`, { productId, frequency: 'WEEKLY', instalments: 4, members: ids.map((customerId) => ({ customerId, principal: '500' })) })).body.data;
+    expect(gl.upfront).toMatchObject({ fee: 3_000, collateral: 15_000, unpaid: 3 });
+    const r = await manager.post(`/group-loans/${gl.id}/approve`);
+    expect(r.status).toBe(409);
+    expect(r.body.error.message).toMatch(/still unpaid for Adjoa Upfront, Esi Upfront, Afia Upfront/);
+
+    const p = await cashier.post(`/group-loans/${gl.id}/upfront-payments`, { method: 'CASH' });
+    expect(p.status, JSON.stringify(p.body)).toBe(201);
+    expect(p.body.data.receipts).toHaveLength(3);
+    expect(p.body.data.groupLoan.upfront.unpaid).toBe(0);
+    expect(p.body.data.groupLoan.members.every((m) => m.upfront.paid && m.upfront.collateralHeld === 5_000)).toBe(true);
+    expect((await manager.post(`/group-loans/${gl.id}/approve`)).status).toBe(200);
+  });
+
+  it('with both rates at zero nothing is required', async () => {
+    await admin.put('/calendar/settings', { processingFeePct: 0, collateralPct: 0 });
+    const l = await apply(await customer('Fiifi'));
+    expect(l.upfront).toMatchObject({ required: false, total: 0 });
+    expect((await cashier.post(`/loans/${l.id}/upfront-payment`, { method: 'CASH' })).status).toBe(400);
+    expect((await manager.post(`/loans/${l.id}/approve`)).status).toBe(200);
+  });
+});

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  AlertTriangle, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Sparkles, Users, UserCog, X, Moon,
+  AlertTriangle, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
 } from 'lucide-react';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -17,6 +17,7 @@ const NAV = [
   { to: '/collections', label: 'Collections', icon: Wallet, perm: 'reports.view' },
   { to: '/arrears', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view' },
   { to: '/customers', label: 'Customers', icon: Users, perm: 'reports.view' },
+  { to: '/groups', label: 'Groups', icon: UsersRound, perm: 'reports.view' },
   { to: '/loans', label: 'Loans', icon: HandCoins, perm: 'reports.view' },
   { to: '/approvals', label: 'Approvals & disbursement', icon: ClipboardCheck, anyPerm: ['loans.approve', 'loans.disburse'] },
   { to: '/repayments', label: 'Repayments', icon: Receipt, perm: 'reports.view' },
