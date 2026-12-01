@@ -89,12 +89,14 @@ services:
     build: *app-build
     image: ftg-microcredit-api:latest
     restart: "no"
-    command: ["sh", "-c", "node scripts/db-provision.js && npx sequelize-cli db:migrate && npx sequelize-cli db:seed:all"]
+    # ensure-admin.js: only acts when ADMIN_PASSWORD_RESET is set (break-glass admin password reset).
+    command: ["sh", "-c", "node scripts/db-provision.js && npx sequelize-cli db:migrate && npx sequelize-cli db:seed:all && (node scripts/ensure-admin.js || echo 'Admin password NOT reset - see the message above')"]
     environment:
       <<: *app-env
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD}
+      ADMIN_PASSWORD_RESET: ${ADMIN_PASSWORD_RESET:-}
     healthcheck:
       disable: true
     depends_on:
