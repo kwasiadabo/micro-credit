@@ -1,6 +1,6 @@
 # FTG Consult — Micro Credit
 
-Authored by **Kwasi Adabo Boakye** for **Variable-x Solutions**, with Claude's assistance.
+Authored by **Variable-x Solutions** (0500008001), with Claude's assistance.
 
 Built for **First Time Grade Consult Ltd.** ("Your Success, Our Priority"). Brand name, tagline and colours live in `BRAND` (`packages/shared/src/constants.js`); logo files are in `apps/web/public/brand/` and `apps/api/assets/`.
 
