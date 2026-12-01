@@ -79,7 +79,6 @@ module.exports = {
         ratePct: 5, rateBasis: 'PER_MONTH', graceDays: 0, penaltyMode: 'PERCENT_ONCE', penaltyRatePct: 5, penaltyGraceDays: 3,
         defaultDpdThreshold: 30, requireGuarantor: true,
         charges: [
-          { code: 'PROC', name: 'Processing fee', calcType: 'PERCENT', ratePct: 2, amount: 0, timing: 'UPFRONT_DEDUCTED' },
           { code: 'INS', name: 'Credit life insurance', calcType: 'PERCENT', ratePct: 1, amount: 0, timing: 'UPFRONT_DEDUCTED' },
         ],
       },
