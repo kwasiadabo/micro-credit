@@ -111,7 +111,12 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-    networks: [backend, frontend]
+    networks:
+      backend: {}
+      frontend:
+        # Unique name for the web proxy to reach the API. Dokploy also attaches "web" to its shared
+        # network, where another project's container may answer to plain "api".
+        aliases: [ftg-microcredit-api]
 
   worker:
     build: *app-build
@@ -133,6 +138,7 @@ services:
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ":80" # plain HTTP inside Docker; Traefik terminates HTTPS
+      API_UPSTREAM: ftg-microcredit-api:4100
     ports:
       - 80 # container port only — Traefik routes the domain here; never bind host 80/443
     depends_on:

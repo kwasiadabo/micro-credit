@@ -144,7 +144,7 @@ export default function LoginPage() {
         </section>
       </main>
       <footer className="text-center text-xs text-slate-500">
-        Authored by <span className="font-medium text-slate-700">Kwasi Adabo Boakye</span> for <span className="font-medium text-slate-700">Variable-x Solutions</span>, with Claude&apos;s assistance
+        Authored by <span className="font-medium text-slate-700">Variable-x Solutions</span> (<a href="tel:0500008001" className="font-medium text-slate-700 hover:text-brand-700 hover:underline">0500008001</a>), with Claude&apos;s assistance
       </footer>
     </div>
   );
