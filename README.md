@@ -1,5 +1,7 @@
 # FTG Consult — Micro Credit
 
+Authored by **Kwasi Adabo Boakye** for **Variable-x Solutions**, with Claude's assistance.
+
 Built for **First Time Grade Consult Ltd.** ("Your Success, Our Priority"). Brand name, tagline and colours live in `BRAND` (`packages/shared/src/constants.js`); logo files are in `apps/web/public/brand/` and `apps/api/assets/`.
 
 Loan management for a single lending company with branches: credit products, customers and accounts, loan origination with maker-checker approval, disbursement, repayments, penalties, arrears and defaulter tracking, and micro-credit reports (PDF and Excel).
