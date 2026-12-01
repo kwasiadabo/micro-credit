@@ -65,7 +65,7 @@ export default function LoginPage() {
   const input = 'block w-full bg-transparent p-0 text-[15px] font-medium text-slate-800 placeholder:font-normal placeholder:text-slate-400 focus:outline-none';
 
   return (
-    <div className="relative grid min-h-screen place-items-center bg-white px-4 py-10">
+    <div className="relative flex min-h-screen flex-col items-center justify-center gap-6 bg-white px-4 py-10">
       <main className="relative grid w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-[0_24px_60px_-28px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 md:grid-cols-[1.05fr_1fr]">
         {/* Welcome panel */}
         <section className="relative flex flex-col justify-between overflow-hidden bg-[linear-gradient(170deg,#2a55d1_0%,#0f37a8_30%,#012891_58%,#011650_100%)] p-8 text-white sm:p-10 md:min-h-120">
@@ -143,6 +143,9 @@ export default function LoginPage() {
           </form>
         </section>
       </main>
+      <footer className="text-center text-xs text-slate-500">
+        Authored by <span className="font-medium text-slate-700">Kwasi Adabo Boakye</span> for <span className="font-medium text-slate-700">Variable-x Solutions</span>, with Claude&apos;s assistance
+      </footer>
     </div>
   );
 }
