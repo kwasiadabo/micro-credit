@@ -180,6 +180,7 @@ Data, uploads and backups live in volumes and are kept.
 | Deploy fails in `migrate` | Read its log. A wrong `MSSQL_SA_PASSWORD` gives "Login failed for user 'sa'". If SQL Server was first started with a different SA password, that password stays in the `mssql-data` volume. |
 | `api` unhealthy, log says "Refusing to start in production" | The line names the setting to fix, usually `JWT_SECRET` or `DOMAIN` |
 | 404 or "no available server" at the domain | Domain must point to service **`web`**, port **`80`**; redeploy after adding the domain |
+| Can't sign in as the administrator ("Username or password is incorrect") | The admin is created only on the first deploy, so later changes to `SEED_ADMIN_PASSWORD` don't apply. In **Environment**, set `SEED_ADMIN_EMAIL` to the admin email and add `ADMIN_PASSWORD_RESET=<new strong password>` (12+ characters, letters and numbers, not containing the part of the email before @). **Deploy**. The `migrate` log shows "password reset from ADMIN_PASSWORD_RESET". Sign in, then delete `ADMIN_PASSWORD_RESET` from Environment. |
 | Certificate not issued | The A record must resolve to the Dokploy server, and port 80 must be reachable from the internet |
 | `mssql` won't start | The server needs x86-64 and at least 2 GB of free RAM |
 | Bind-mount warnings | Not applicable: this compose file uses named volumes only |
