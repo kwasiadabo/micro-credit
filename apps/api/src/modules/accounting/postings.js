@@ -8,7 +8,7 @@
  *   Repayment           Dr Cash/bank/savings/collateral  Cr Loan portfolio, Interest, Charges, Penalty income
  *   Repayment reversal  the mirror of the repayment as it stood
  *   Reallocation        when a reversal re-applies the remaining repayments, the change in their split
- *   Fee & collateral    Dr Cash/bank (or Savings)  Cr Processing fee income, Cr Cash collateral held
+ *   Fee & collateral    Dr Cash/bank (or Savings)  Cr Registration fee income, Cr Software support fees payable, Cr Cash collateral held
  *   Collateral release  Dr Cash collateral held  Cr Customer savings (and back again when re-locked)
  *   Write-off           Dr Allowance for loan losses  Cr Loan portfolio (principal outstanding)
  *   Savings deposit     Dr Cash  Cr Customer savings (withdrawal: the reverse)
@@ -69,13 +69,15 @@ export async function postReallocation(loan, diff, { date, userId }, t) {
   return postJournal({ date, branchId: loan.branchId, sourceType: 'REALLOCATION', sourceId: loan.id, narration: `Re-allocation of ${loan.loanNo} repayments after a reversal`, lines, userId }, t);
 }
 
-export async function postUpfront(loan, { fee, collateral, method, date, receiptNo, userId }, t) {
+/** Registration fee (income), software support fee (owed to the vendor) and cash collateral (held). */
+export async function postUpfront(loan, { fee, supportFee = 0, collateral, method, date, receiptNo, userId }, t) {
   const lines = [
-    { account: await paymentAccount(method, { branchId: loan.branchId }, t), debit: fee + collateral },
+    { account: await paymentAccount(method, { branchId: loan.branchId }, t), debit: fee + supportFee + collateral },
     { account: await systemAccount('PROCESSING_FEE_INCOME', t), credit: fee },
+    { account: await systemAccount('SOFTWARE_FEES_PAYABLE', t), credit: supportFee },
     { account: await systemAccount('COLLATERAL_HELD', t), credit: collateral },
   ];
-  return postJournal({ date, branchId: loan.branchId, sourceType: 'UPFRONT', sourceId: loan.id, narration: `Processing fee and collateral for ${loan.loanNo} (${receiptNo})`, reference: receiptNo, lines, userId }, t);
+  return postJournal({ date, branchId: loan.branchId, sourceType: 'UPFRONT', sourceId: loan.id, narration: `Registration fee and collateral for ${loan.loanNo} (${receiptNo})`, reference: receiptNo, lines, userId }, t);
 }
 
 /** Collateral unlocked (amount > 0) or locked again (amount < 0): moves between held and free savings. */
@@ -94,7 +96,7 @@ export async function postWriteOff(loan, principal, { date, userId, reason }, t)
 
 export async function postSavings(account, { kind, amount, date, userId, reference }, t) {
   const cash = await cashAccount(account.branchId, t);
-  const savings = await systemAccount('SAVINGS', t);
+  const savings = await systemAccount(account.type === 'SUSU' ? 'SUSU_DEPOSITS' : 'SAVINGS', t);
   const lines = kind === 'deposit' ? [{ account: cash, debit: amount }, { account: savings, credit: amount }] : [{ account: savings, debit: amount }, { account: cash, credit: amount }];
   return postJournal({ date, branchId: account.branchId, sourceType: 'SAVINGS', sourceId: account.id, narration: `Savings ${kind} – ${account.accountNo}`, reference, lines, userId }, t);
 }

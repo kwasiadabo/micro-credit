@@ -1,0 +1,210 @@
+import { useState } from 'react';
+import { AlertTriangle, BadgeCheck, Flag, Plus, ScanSearch, ShieldAlert } from 'lucide-react';
+import { BUREAU_LABELS, BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, ghanaCardProblem } from '@mc/shared';
+import { api } from '../../lib/api.js';
+import { useAuth } from '../../lib/auth.jsx';
+import { useAction, useApi } from '../../lib/hooks.js';
+import { date, dateTime, humanize, money, todayIso } from '../../lib/format.js';
+import { Badge, Button, Card, Field, Input, Modal, Select, StatusBadge, Textarea } from '../../components/ui.jsx';
+
+const AML_TONE = { CLEAR: 'green', NOT_CHECKED: 'slate', POSSIBLE_MATCH: 'amber', CONFIRMED_MATCH: 'red' };
+const RESULT_TONE = { CLEAR: 'green', NO_RECORD: 'slate', MINOR_ISSUES: 'amber', ADVERSE: 'red' };
+const METHOD_LABEL = { NIA_VERIFIER: 'NIA card verifier', NIA_ONLINE: 'NIA online check', IN_PERSON: 'Card seen in person' };
+const opts = (list, label = humanize) => list.map((v) => ({ value: v, label: label(v) }));
+
+/** Ghana Card verification, sanctions / PEP screening, risk rating, and reporting a suspicion. */
+export function IdentityCard({ customer: c }) {
+  const { can } = useAuth();
+  const [modal, setModal] = useState(null);
+  const screen = useAction(() => api.post(`/compliance/customers/${c.id}/screen`), { success: (r) => (r.amlStatus === 'CLEAR' ? 'No match on the sanctions and PEP lists' : 'Possible match: compliance will review it'), invalidate: ['customer'] });
+  const v = c.idVerification;
+  const cardProblem = c.idType === 'GHANA_CARD' && c.idNumber ? ghanaCardProblem(c.idNumber) : null;
+  return (
+    <Card title="Identity & screening">
+      <dl className="space-y-3 text-sm">
+        <div className="flex items-start justify-between gap-3">
+          <dt className="text-slate-600">{humanize(c.idType)}</dt>
+          <dd className="text-right">
+            {c.idVerifiedAt ? <Badge tone="green"><BadgeCheck className="mr-1 size-3" />Verified</Badge> : v?.result === 'MISMATCH' ? <Badge tone="red">Did not match</Badge> : <Badge tone="amber">Not verified</Badge>}
+            {v && <span className="mt-0.5 block text-xs text-slate-500">{METHOD_LABEL[v.method] ?? humanize(v.method)} · {v.by} · {date(v.at)}</span>}
+            {cardProblem && <span className="mt-0.5 block text-xs text-rose-600">{cardProblem}</span>}
+          </dd>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="text-slate-600">Sanctions / PEP lists</dt>
+          <dd className="text-right"><Badge tone={AML_TONE[c.amlStatus]}>{humanize(c.amlStatus)}</Badge>{c.amlCheckedAt && <span className="mt-0.5 block text-xs text-slate-500">Checked {dateTime(c.amlCheckedAt)}</span>}</dd>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-slate-600">Risk rating</dt>
+          <dd className="flex gap-1"><Badge tone={c.riskRating === 'HIGH' ? 'red' : c.riskRating === 'MEDIUM' ? 'amber' : 'slate'}>{humanize(c.riskRating)}</Badge>{c.isPep && <Badge tone="violet">PEP</Badge>}</dd>
+        </div>
+      </dl>
+      {c.amlStatus === 'POSSIBLE_MATCH' && <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200"><ShieldAlert className="size-4 shrink-0" />The name is similar to one on a sanctions or PEP list. No loan can be given until compliance reviews it.</p>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {can('customers.verify') && c.idNumber && <Button size="sm" variant="secondary" icon={BadgeCheck} onClick={() => setModal('verify')}>Verify ID</Button>}
+        {can('customers.manage') && <Button size="sm" variant="secondary" icon={ScanSearch} loading={screen.isPending} onClick={() => screen.mutate()}>Screen now</Button>}
+        {can('aml.raise') && <Button size="sm" variant="ghost" icon={Flag} onClick={() => setModal('str')}>Report suspicion</Button>}
+      </div>
+      <VerifyIdModal open={modal === 'verify'} customer={c} onClose={() => setModal(null)} />
+      <SuspicionModal open={modal === 'str'} customer={c} onClose={() => setModal(null)} />
+    </Card>
+  );
+}
+
+function VerifyIdModal({ open, customer: c, onClose }) {
+  const [f, setF] = useState({ method: 'NIA_VERIFIER', result: 'MATCH', reference: '', nameOnId: '', notes: '' });
+  const act = useAction(() => api.post(`/compliance/customers/${c.id}/verify-id`, { ...f, reference: f.reference || null, nameOnId: f.nameOnId || null, notes: f.notes || null }), { success: 'Verification recorded', invalidate: ['customer'], onSuccess: onClose });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  return (
+    <Modal open={open} onClose={onClose} title={`Verify ${humanize(c.idType)} ${c.idNumber ?? ''}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">Check the card against the customer in person and with the National Identification Authority (NIA). The person who registered the customer can&apos;t verify them.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="How it was checked"><Select value={f.method} onChange={set('method')} options={[{ value: 'NIA_VERIFIER', label: 'NIA card verifier / biometric' }, { value: 'NIA_ONLINE', label: 'NIA online check' }, { value: 'IN_PERSON', label: 'Card seen in person only' }]} /></Field>
+        <Field label="Result"><Select value={f.result} onChange={set('result')} options={[{ value: 'MATCH', label: 'Matches the customer' }, { value: 'MISMATCH', label: 'Does not match' }]} /></Field>
+        <Field label="NIA reference"><Input value={f.reference} onChange={set('reference')} /></Field>
+        <Field label="Name on the card"><Input value={f.nameOnId} onChange={set('nameOnId')} /></Field>
+        <Field label="Notes" className="sm:col-span-2"><Textarea rows={2} value={f.notes} onChange={set('notes')} /></Field>
+      </div>
+      {f.result === 'MISMATCH' && <p className="mt-2 text-xs text-rose-600">KYC will be marked rejected and the customer rated high risk.</p>}
+    </Modal>
+  );
+}
+
+function SuspicionModal({ open, customer: c, onClose }) {
+  const [f, setF] = useState({ grounds: '', amount: '' });
+  const act = useAction(() => api.post('/compliance/suspicious', { customerId: c.id, grounds: f.grounds, amount: f.amount || null }), { success: (r) => `Report ${r.reportNo} sent to compliance`, onSuccess: () => { setF({ grounds: '', amount: '' }); onClose(); } });
+  return (
+    <Modal open={open} onClose={onClose} title="Report a suspicion" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={f.grounds.trim().length < 20} onClick={() => act.mutate()}>Send to compliance</Button></>}>
+      <p className="mb-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200"><AlertTriangle className="size-4 shrink-0" />Do not tell the customer. Warning a customer that they are being reported (tipping off) is an offence under the Anti-Money Laundering Act.</p>
+      <Field label="What made you suspicious? *" hint="At least 20 characters: what happened, when, amounts"><Textarea rows={4} value={f.grounds} onChange={(e) => setF({ ...f, grounds: e.target.value })} /></Field>
+      <Field label="Amount involved (GH₵)" className="mt-3"><Input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+    </Modal>
+  );
+}
+
+/** Credit bureau checks, newest first, and recording a new one. */
+export function CreditChecksCard({ customer: c }) {
+  const { can } = useAuth();
+  const { data } = useApi('credit-checks', `/compliance/customers/${c.id}/credit-checks`);
+  const [open, setOpen] = useState(false);
+  return (
+    <Card title="Credit bureau" actions={can('creditcheck.record') && <Button size="sm" variant="secondary" icon={Plus} onClick={() => setOpen(true)}>Record check</Button>}>
+      {!data?.length ? <p className="text-sm text-slate-500">No credit bureau check yet.</p> : (
+        <ul className="divide-y divide-slate-100 text-sm">
+          {data.slice(0, 5).map((k) => (
+            <li key={k.id} className="py-2">
+              <div className="flex items-center justify-between gap-2"><span className="font-medium">{BUREAU_LABELS[k.bureau]}</span><Badge tone={RESULT_TONE[k.result]}>{humanize(k.result)}</Badge></div>
+              <p className="text-xs text-slate-500">{date(k.checkedDate)}{k.bureauScore != null ? ` · score ${k.bureauScore}` : ''}{k.activeLoans != null ? ` · ${k.activeLoans} other loan(s)` : ''}{k.monthlyRepayments ? ` · ${money(k.monthlyRepayments)}/month` : ''}{k.loan ? ` · for ${k.loan.loanNo}` : ''}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <CreditCheckModal open={open} customer={c} onClose={() => setOpen(false)} />
+    </Card>
+  );
+}
+
+function CreditCheckModal({ open, customer: c, onClose }) {
+  const blank = { bureau: 'XDS', checkedDate: todayIso(), reference: '', consentGiven: false, result: 'CLEAR', bureauScore: '', activeLoans: '', outstandingBalance: '', monthlyRepayments: '', worstStatus: '', notes: '', loanId: '' };
+  const [f, setF] = useState(blank);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const pending = (c.loans ?? []).filter((l) => ['PENDING', 'APPROVED'].includes(l.status));
+  const nul = (v) => (v === '' ? null : v);
+  const act = useAction(() => api.post(`/compliance/customers/${c.id}/credit-checks`, { ...f, reference: nul(f.reference), bureauScore: nul(f.bureauScore), activeLoans: nul(f.activeLoans), outstandingBalance: nul(f.outstandingBalance), monthlyRepayments: nul(f.monthlyRepayments), worstStatus: nul(f.worstStatus), notes: nul(f.notes), loanId: nul(f.loanId) }), {
+    success: 'Credit check recorded',
+    invalidate: ['credit-checks', 'loan', 'customer'],
+    onSuccess: () => { setF(blank); onClose(); },
+  });
+  return (
+    <Modal open={open} onClose={onClose} wide title="Record a credit bureau check" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={!f.consentGiven} onClick={() => act.mutate()}>Save</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Bureau"><Select value={f.bureau} onChange={set('bureau')} options={opts(BUREAUS, (b) => BUREAU_LABELS[b])} /></Field>
+        <Field label="Date of the report"><Input type="date" max={todayIso()} value={f.checkedDate} onChange={set('checkedDate')} /></Field>
+        <Field label="Report reference"><Input value={f.reference} onChange={set('reference')} /></Field>
+        <Field label="Overall result"><Select value={f.result} onChange={set('result')} options={opts(BUREAU_RESULTS)} /></Field>
+        <Field label="Bureau score"><Input inputMode="numeric" value={f.bureauScore} onChange={set('bureauScore')} /></Field>
+        <Field label="Loans with other lenders"><Input inputMode="numeric" value={f.activeLoans} onChange={set('activeLoans')} /></Field>
+        <Field label="Owed to other lenders (GH₵)"><Input inputMode="decimal" value={f.outstandingBalance} onChange={set('outstandingBalance')} /></Field>
+        <Field label="Their repayments a month (GH₵)" hint="Used in the affordability check"><Input inputMode="decimal" value={f.monthlyRepayments} onChange={set('monthlyRepayments')} /></Field>
+        <Field label="Worst status shown"><Input value={f.worstStatus} onChange={set('worstStatus')} placeholder="e.g. 60 days late in 2025" /></Field>
+        {pending.length > 0 && <Field label="For loan application"><Select value={f.loanId} onChange={set('loanId')} placeholder="—" options={pending.map((l) => ({ value: l.id, label: l.loanNo }))} /></Field>}
+        <Field label="Notes" className="sm:col-span-3"><Textarea rows={2} value={f.notes} onChange={set('notes')} /></Field>
+      </div>
+      <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.consentGiven} onChange={set('consentGiven')} />The customer gave written consent for this credit search (Credit Reporting Act, 2007).</label>
+    </Modal>
+  );
+}
+
+/** Non-cash collateral pledged by the customer, and adding / releasing it. */
+export function CollateralCard({ customerId, loanId, loans = [], title = 'Collateral' }) {
+  const { can } = useAuth();
+  const { data } = useApi('collateral', '/compliance/collateral', loanId ? { loanId } : { customerId });
+  const [add, setAdd] = useState(false);
+  const [close, setClose] = useState(null);
+  return (
+    <Card title={title} actions={can('collateral.manage') && <Button size="sm" variant="secondary" icon={Plus} onClick={() => setAdd(true)}>Add</Button>}>
+      {!data?.length ? <p className="text-sm text-slate-500">No collateral recorded.</p> : (
+        <ul className="divide-y divide-slate-100 text-sm">
+          {data.map((k) => (
+            <li key={k.id} className="py-2">
+              <div className="flex items-start justify-between gap-2">
+                <span><span className="font-medium">{k.description}</span><span className="block text-xs text-slate-500">{k.collateralNo} · {humanize(k.type)}{k.identifier ? ` · ${k.identifier}` : ''}{k.loan ? ` · ${k.loan.loanNo}` : ''}</span></span>
+                <StatusBadge status={k.status} />
+              </div>
+              <p className="mt-0.5 text-xs text-slate-600">Market {money(k.marketValue)} · forced sale {money(k.forcedSaleValue)}{k.storageLocation ? ` · kept at ${k.storageLocation}` : ''}</p>
+              {k.documentsHeld && <p className="text-xs text-slate-500">Documents: {k.documentsHeld}</p>}
+              {k.status === 'HELD' && can('collateral.release') && <div className="mt-1 flex gap-2"><Button size="sm" variant="ghost" onClick={() => setClose({ item: k, action: 'RELEASE' })}>Release</Button><Button size="sm" variant="ghost" onClick={() => setClose({ item: k, action: 'REALISE' })}>Sold to recover</Button></div>}
+              {k.status !== 'HELD' && <p className="text-xs text-slate-500">{humanize(k.status)} {date(k.releasedDate)} by {k.releaser?.name}{k.releaseNotes ? `: ${k.releaseNotes}` : ''}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <AddCollateralModal open={add} customerId={customerId} loanId={loanId} loans={loans} onClose={() => setAdd(false)} />
+      <CloseCollateralModal state={close} onClose={() => setClose(null)} />
+    </Card>
+  );
+}
+
+function AddCollateralModal({ open, customerId, loanId, loans, onClose }) {
+  const blank = { type: 'VEHICLE', description: '', ownerName: '', identifier: '', documentsHeld: '', storageLocation: '', marketValue: '', forcedSaleValue: '', valuationDate: '', valuer: '', insuredUntil: '', loanId: loanId ?? '', notes: '' };
+  const [f, setF] = useState(blank);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const nul = (v) => (v === '' ? null : v);
+  const act = useAction(() => api.post('/compliance/collateral', { customerId, ...Object.fromEntries(Object.entries(f).map(([k, v]) => [k, nul(v)])), forcedSaleValue: f.forcedSaleValue || '0' }), {
+    success: (r) => `Collateral ${r.collateralNo} recorded`,
+    invalidate: ['collateral', 'security'],
+    onSuccess: () => { setF(blank); onClose(); },
+  });
+  const open_ = loans.filter((l) => ['PENDING', 'APPROVED', 'ACTIVE'].includes(l.status));
+  return (
+    <Modal open={open} onClose={onClose} wide title="Record collateral" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={!f.description || !f.marketValue} onClick={() => act.mutate()}>Save</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Type"><Select value={f.type} onChange={set('type')} options={opts(COLLATERAL_TYPES)} /></Field>
+        <Field label="Description *" className="sm:col-span-2"><Input value={f.description} onChange={set('description')} placeholder="e.g. Toyota Corolla 2012, silver" /></Field>
+        <Field label="Registration / plot / serial no."><Input value={f.identifier} onChange={set('identifier')} /></Field>
+        <Field label="Owner (if not the customer)"><Input value={f.ownerName} onChange={set('ownerName')} /></Field>
+        {!loanId && open_.length > 0 && <Field label="Secures loan"><Select value={f.loanId} onChange={set('loanId')} placeholder="Not linked" options={open_.map((l) => ({ value: l.id, label: l.loanNo }))} /></Field>}
+        <Field label="Market value (GH₵) *"><Input inputMode="decimal" value={f.marketValue} onChange={set('marketValue')} /></Field>
+        <Field label="Forced-sale value (GH₵)" hint="What it would fetch if sold quickly"><Input inputMode="decimal" value={f.forcedSaleValue} onChange={set('forcedSaleValue')} /></Field>
+        <Field label="Valued on"><Input type="date" max={todayIso()} value={f.valuationDate} onChange={set('valuationDate')} /></Field>
+        <Field label="Valuer"><Input value={f.valuer} onChange={set('valuer')} /></Field>
+        <Field label="Insured until"><Input type="date" value={f.insuredUntil} onChange={set('insuredUntil')} /></Field>
+        <Field label="Documents held" className="sm:col-span-2"><Input value={f.documentsHeld} onChange={set('documentsHeld')} placeholder="e.g. Original DVLA registration, spare key" /></Field>
+        <Field label="Kept at"><Input value={f.storageLocation} onChange={set('storageLocation')} placeholder="e.g. Branch safe, box 4" /></Field>
+        <Field label="Notes" className="sm:col-span-3"><Textarea rows={2} value={f.notes} onChange={set('notes')} /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+function CloseCollateralModal({ state, onClose }) {
+  const [notes, setNotes] = useState('');
+  const act = useAction(() => api.post(`/compliance/collateral/${state.item.id}/close`, { action: state.action, notes: notes || null }), { success: state?.action === 'RELEASE' ? 'Collateral released' : 'Collateral marked as sold', invalidate: ['collateral', 'security'], onSuccess: () => { setNotes(''); onClose(); } });
+  if (!state) return null;
+  return (
+    <Modal open onClose={onClose} title={`${state.action === 'RELEASE' ? 'Release' : 'Sold to recover'} — ${state.item.collateralNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Confirm</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">{state.action === 'RELEASE' ? 'Return the item and its documents to the owner, and have them sign for it.' : 'Record that the item was sold to recover the debt. Post the money received as a repayment or recovery on the loan.'}</p>
+      <Field label="Notes" hint={state.item.loan && ['ACTIVE', 'APPROVED'].includes(state.item.loan.status) ? 'The loan is still running: say why (at least 10 characters)' : undefined}><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+    </Modal>
+  );
+}

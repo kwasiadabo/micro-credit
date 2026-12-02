@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
-import { CHARGE_TIMINGS, COMPONENTS, DEFAULT_CALENDAR, FREQUENCIES, GRACE_LIMITS, GRACE_UNITS, PENALTY_MODES, RATE_BASES, firstPaymentDate, graceEndDate } from '@mc/shared';
+import { CHARGE_TIMINGS, COMPONENTS, DEFAULT_CALENDAR, FREQUENCIES, GRACE_LIMITS, GRACE_UNITS, INTEREST_METHODS, INTEREST_METHOD_LABELS, PENALTY_MODES, RATE_BASES, firstPaymentDate, graceEndDate, codeFromName, companyFeeChargeProblem } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { date, graceText, humanize, moneyPlain, todayIso } from '../../lib/format.js';
@@ -16,6 +16,12 @@ const BASIS_HELP = {
   PER_LOAN: 'One flat rate for the whole loan',
 };
 
+const METHOD_HELP = {
+  FLAT: 'Interest on the full amount borrowed for the whole term; every instalment is the same',
+  REDUCING: 'Interest only on what is still owed; equal instalments, cheaper for the customer at the same rate',
+  REDUCING_PRINCIPAL: 'Interest only on what is still owed; the same principal each time, so instalments fall',
+};
+
 export default function ProductFormPage() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -23,8 +29,8 @@ export default function ProductFormPage() {
   const { register, handleSubmit, reset, watch, control } = useForm({
     defaultValues: {
       code: '', name: '', description: '', minPrincipal: '', maxPrincipal: '', minInstalments: 1, maxInstalments: 12,
-      frequencies: ['MONTHLY'], ratePct: '', rateBasis: 'PER_MONTH', graceDays: 0, graceUnit: 'DAYS', penaltyMode: 'NONE', penaltyAmount: '', penaltyRatePct: '',
-      penaltyGraceDays: 0, penaltyCapPct: '', defaultDpdThreshold: 30, allocationOrder: ['PENALTY', 'CHARGES', 'INTEREST', 'PRINCIPAL'], requireGuarantor: false, active: true, charges: [],
+      frequencies: ['MONTHLY'], interestMethod: 'FLAT', ratePct: '', rateBasis: 'PER_MONTH', graceDays: 0, graceUnit: 'DAYS', penaltyMode: 'NONE', penaltyAmount: '', penaltyRatePct: '',
+      penaltyGraceDays: 0, penaltyCapPct: '', collateralPct: '0', defaultDpdThreshold: 30, allocationOrder: ['PENALTY', 'CHARGES', 'INTEREST', 'PRINCIPAL'], requireGuarantor: false, active: true, charges: [],
     },
   });
   const charges = useFieldArray({ control, name: 'charges' });
@@ -41,6 +47,7 @@ export default function ProductFormPage() {
       penaltyAmount: p.penaltyAmount ? moneyPlain(p.penaltyAmount) : '',
       penaltyRatePct: p.penaltyRatePct == null ? '' : String(Number(p.penaltyRatePct)),
       penaltyCapPct: p.penaltyCapPct == null ? '' : String(Number(p.penaltyCapPct)),
+      collateralPct: String(Number(p.collateralPct ?? 0)),
       frequencies: p.frequencies.split(','),
       allocationOrder: p.allocationOrder.split(','),
       charges: (p.charges ?? []).map((c) => ({ ...c, amount: c.amount ? moneyPlain(c.amount) : '', ratePct: c.ratePct == null ? '' : String(Number(c.ratePct)) })),
@@ -48,7 +55,7 @@ export default function ProductFormPage() {
   }, [existing.data, reset]);
 
   const save = useAction((b) => (id ? api.put(`/products/${id}`, b) : api.post('/products', b)), {
-    success: 'Product saved',
+    success: (p) => `Product ${p.code} saved`,
     invalidate: ['products', 'product'],
     onSuccess: () => nav('/products'),
   });
@@ -57,9 +64,9 @@ export default function ProductFormPage() {
     const nul = (x) => (x === '' || x == null ? null : String(x));
     save.mutate({
       code: v.code, name: v.name, description: v.description || null, minPrincipal: v.minPrincipal, maxPrincipal: v.maxPrincipal,
-      minInstalments: Number(v.minInstalments), maxInstalments: Number(v.maxInstalments), frequencies: v.frequencies, ratePct: String(v.ratePct), rateBasis: v.rateBasis,
+      minInstalments: Number(v.minInstalments), maxInstalments: Number(v.maxInstalments), frequencies: v.frequencies, interestMethod: v.interestMethod, ratePct: String(v.ratePct), rateBasis: v.rateBasis,
       graceDays: Number(v.graceDays || 0), graceUnit: v.graceUnit, penaltyMode: v.penaltyMode, penaltyAmount: v.penaltyAmount || '0', penaltyRatePct: nul(v.penaltyRatePct), penaltyGraceDays: Number(v.penaltyGraceDays),
-      penaltyCapPct: nul(v.penaltyCapPct), defaultDpdThreshold: Number(v.defaultDpdThreshold), allocationOrder: v.allocationOrder, requireGuarantor: !!v.requireGuarantor, active: !!v.active,
+      penaltyCapPct: nul(v.penaltyCapPct), collateralPct: Number(v.collateralPct || 0), defaultDpdThreshold: Number(v.defaultDpdThreshold), allocationOrder: v.allocationOrder, requireGuarantor: !!v.requireGuarantor, active: !!v.active,
       charges: v.charges.map((c) => ({ code: c.code, name: c.name, calcType: c.calcType, timing: c.timing, amount: c.calcType === 'FIXED' ? c.amount : '0', ratePct: c.calcType === 'PERCENT' ? String(c.ratePct) : null })),
     });
   };
@@ -67,6 +74,8 @@ export default function ProductFormPage() {
   if (id && existing.isLoading) return <Loading />;
   const mode = watch('penaltyMode');
   const basis = watch('rateBasis');
+  const method = watch('interestMethod');
+  const feeCharge = (watch('charges') ?? []).some((c) => companyFeeChargeProblem(c.name));
   const order = watch('allocationOrder');
 
   return (
@@ -74,12 +83,12 @@ export default function ProductFormPage() {
       <PageHeader
         back={<Link to="/products" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Products</Link>}
         title={id ? `Edit ${existing.data?.name}` : 'New credit product'}
-        actions={<Button type="submit" loading={save.isPending}>Save product</Button>}
+        actions={<Button type="submit" loading={save.isPending} disabled={feeCharge} title={feeCharge ? 'Remove the registration / software support fee charge first' : undefined}>Save product</Button>}
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Product">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Code *"><Input {...register('code', { required: true })} className="uppercase" /></Field>
+            <Field label="Code" hint={id ? 'Used on reports and imports' : 'Leave blank: made from the name'}><Input {...register('code')} readOnly={!!id} placeholder={codeFromName(watch('name')) || 'Automatic'} className="uppercase read-only:bg-slate-50" /></Field>
             <Field label="Name *" className="sm:col-span-2"><Input {...register('name', { required: true })} /></Field>
             <Field label="Description" className="sm:col-span-3"><Textarea {...register('description')} /></Field>
             <Field label="Min principal (GH₵) *"><Input inputMode="decimal" {...register('minPrincipal', { required: true })} /></Field>
@@ -106,11 +115,15 @@ export default function ProductFormPage() {
         </Card>
 
         <div className="space-y-4">
-          <Card title="Interest (flat rate)">
+          <Card title="Interest">
             <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Method" hint={METHOD_HELP[method]} className="sm:col-span-2"><Select {...register('interestMethod')} options={INTEREST_METHODS.map((m) => ({ value: m, label: INTEREST_METHOD_LABELS[m] }))} /></Field>
               <Field label="Rate (%) *"><Input inputMode="decimal" {...register('ratePct', { required: true })} /></Field>
-              <Field label="Rate basis" hint={BASIS_HELP[basis]}><Select {...register('rateBasis')} options={opts(RATE_BASES)} /></Field>
+              <Field label="Rate basis" hint={method !== 'FLAT' && basis === 'PER_LOAN' ? 'Reducing balance needs a rate per year, month or period' : BASIS_HELP[basis]}><Select {...register('rateBasis')} options={opts(RATE_BASES)} /></Field>
             </div>
+          </Card>
+          <Card title="Cash collateral">
+            <Field label="Collateral (% of the loan)" hint="Paid into the customer's savings and locked before approval — only when the company settings require collateral"><Input inputMode="decimal" {...register('collateralPct')} /></Field>
           </Card>
           <GraceCard register={register} watch={watch} />
           <Card title="Late payment & default">
@@ -138,14 +151,13 @@ export default function ProductFormPage() {
           className="lg:col-span-2"
           actions={<Button size="sm" variant="secondary" icon={Plus} onClick={() => charges.append({ code: '', name: '', calcType: 'PERCENT', ratePct: '', amount: '', timing: 'UPFRONT_DEDUCTED' })}>Add charge</Button>}
         >
-          {charges.fields.length === 0 && <p className="text-sm text-slate-500">No charges. Add processing fees, insurance, admin or collection fees here.</p>}
+          {charges.fields.length === 0 && <p className="text-sm text-slate-500">No charges. Add insurance, admin or collection fees here. The registration and software support fees are set in Company settings and apply to every loan, so they don't go here.</p>}
           <div className="space-y-2">
             {charges.fields.map((f, i) => {
               const calc = watch(`charges.${i}.calcType`);
               return (
-                <div key={f.id} className="grid items-end gap-2 sm:grid-cols-[7rem_1fr_8rem_8rem_12rem_auto]">
-                  <Field label="Code"><Input {...register(`charges.${i}.code`, { required: true })} className="uppercase" /></Field>
-                  <Field label="Name"><Input {...register(`charges.${i}.name`, { required: true })} /></Field>
+                <div key={f.id} className="grid items-start gap-2 sm:grid-cols-[1fr_8rem_8rem_12rem_auto]">
+                  <Field label="Name" error={companyFeeChargeProblem(watch(`charges.${i}.name`)) ?? undefined}><Input {...register(`charges.${i}.name`, { required: true })} /></Field>
                   <Field label="Type"><Select {...register(`charges.${i}.calcType`)} options={[{ value: 'PERCENT', label: '% of principal' }, { value: 'FIXED', label: 'Fixed amount' }]} /></Field>
                   {calc === 'FIXED' ? (
                     <Field label="Amount (GH₵)"><Input inputMode="decimal" {...register(`charges.${i}.amount`)} /></Field>
@@ -153,7 +165,7 @@ export default function ProductFormPage() {
                     <Field label="Rate (%)"><Input inputMode="decimal" {...register(`charges.${i}.ratePct`)} /></Field>
                   )}
                   <Field label="When charged"><Select {...register(`charges.${i}.timing`)} options={opts(CHARGE_TIMINGS)} /></Field>
-                  <Button variant="ghost" icon={Trash2} onClick={() => charges.remove(i)} aria-label="Remove charge" />
+                  <Button variant="ghost" icon={Trash2} className="sm:mt-6" onClick={() => charges.remove(i)} aria-label="Remove charge" />
                 </div>
               );
             })}

@@ -183,7 +183,7 @@ export async function restructure(req, loanId, { instalments, frequency, firstRe
     await LoanSchedule.bulkCreate(schedule.rows.map((r) => ({ loanId: loan.id, instalmentNo: r.instalmentNo, dueDate: r.dueDate, principalDue: r.principalDue, interestDue: r.interestDue, chargesDue: r.chargesDue, status: 'PENDING' })), { transaction });
     const base = { loanId: loan.id, txnDate: asOf, userId: req.user.id, reference: old.loanNo };
     await post(account, { ...base, type: 'RESTRUCTURE', direction: 'DEBIT', amount: principal, narration: `Principal brought from ${old.loanNo}` }, transaction);
-    if (schedule.totals.interest) await post(account, { ...base, type: 'INTEREST', direction: 'DEBIT', amount: schedule.totals.interest, narration: 'Flat interest for the new term' }, transaction);
+    if (schedule.totals.interest) await post(account, { ...base, type: 'INTEREST', direction: 'DEBIT', amount: schedule.totals.interest, narration: old.interestMethod === 'FLAT' ? 'Flat interest for the new term' : 'Interest for the new term (reducing balance)' }, transaction);
     if (schedule.totals.instalmentCharges) await post(account, { ...base, type: 'CHARGE', direction: 'DEBIT', amount: schedule.totals.instalmentCharges, narration: carried ? 'Charges, including arrears carried' : 'Charges payable with instalments' }, transaction);
     await refreshLoan(loan, asOf, transaction);
 

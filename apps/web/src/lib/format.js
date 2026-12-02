@@ -1,4 +1,4 @@
-import { displayDate, formatMoney } from '@mc/shared';
+import { upfrontDue, displayDate, formatMoney } from '@mc/shared';
 
 export const money = (minor) => (minor == null ? '—' : formatMoney(Number(minor)));
 export const moneyPlain = (minor) => (minor == null ? '' : (Number(minor) / 100).toFixed(2));
@@ -17,3 +17,11 @@ export const graceText = (length, unit = 'DAYS') => {
   const n = Number(length) || 0;
   return n === 0 ? 'No grace' : `${n} ${GRACE_WORD[unit ?? 'DAYS'][n === 1 ? 0 : 1]}`;
 };
+
+/** "5% flat per month" / "24% reducing balance per annum". */
+export const rateText = (ratePct, rateBasis, method = 'FLAT') =>
+  ratePct == null ? '—' : `${Number(ratePct)}% ${method && method !== 'FLAT' ? 'reducing balance' : 'flat'} ${humanize(rateBasis).toLowerCase()}`;
+
+/** What an application must pay before approval, from the company settings and the chosen product. */
+export const upfrontFor = (principal, settings, product) =>
+  upfrontDue(principal, { registrationFee: settings?.registrationFee ?? 0, supportFee: settings?.softwareSupportFee ?? 0, collateralPct: String(product?.collateralPct ?? 0), enforceCollateral: !!settings?.enforceCollateral });

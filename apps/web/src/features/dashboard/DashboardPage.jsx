@@ -6,6 +6,7 @@ import { useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { date, money, pct } from '../../lib/format.js';
 import { Card, Loading, PageHeader, Stat, ErrorBox } from '../../components/ui.jsx';
+import { VendorBillBanner } from '../vendor/VendorPage.jsx';
 import ManagementOverview from './ManagementOverview.jsx';
 
 const short = (minor) => {
@@ -30,6 +31,7 @@ export default function DashboardPage() {
         title={`Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${user.name.split(' ')[0]}`}
         subtitle={`Portfolio position as of ${date(data.asOf)}${data.lastEodDate ? ` · last end-of-day run ${date(data.lastEodDate)}` : ' · end of day has not run yet'}`}
       />
+      <VendorBillBanner />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Outstanding portfolio" value={money(data.portfolio)} sub={`${data.activeLoans} active loans`} icon={Wallet} />
         <Stat label="PAR > 30 days" value={pct(data.par30Pct)} tone={data.par30Pct > 5 ? 'red' : 'green'} sub={`Arrears ${money(data.arrears)}`} icon={AlertTriangle} />

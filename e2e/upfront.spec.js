@@ -1,8 +1,8 @@
 /**
- * Processing fee + collateral before approval: the administrator sets the company-wide rates, an
- * application cannot be approved until the fee and collateral are recorded, and the collateral then
- * shows as held on the customer's savings. Rates are reset to 0 afterwards so the other specs are
- * unaffected. Requires the dev servers and demo data (see loan-flow.spec.js).
+ * Registration fee + software support fee + collateral before approval: the administrator sets the fees
+ * and turns collateral on (the % is on the product), an application cannot be approved until they are
+ * recorded, and the collateral then shows as held on the customer's savings. Everything is reset
+ * afterwards so the other specs are unaffected. Requires the dev servers and demo data.
  */
 import { expect, test } from '@playwright/test';
 
@@ -29,15 +29,25 @@ test.describe.configure({ mode: 'serial' });
 
 test.afterAll(async ({ request }) => {
   const { token: t } = await token(request, 'admin@microcredit.local', 'Admin@12345');
-  await request.put('/api/v1/calendar/settings', { headers: { Authorization: `Bearer ${t}` }, data: { processingFeePct: 0, collateralPct: 0 } });
+  const headers = { Authorization: `Bearer ${t}` };
+  await request.put('/api/v1/calendar/settings', { headers, data: { registrationFee: '0', softwareSupportFee: null, enforceCollateral: false } });
+  const product = (await (await request.get('/api/v1/products', { headers })).json()).data.find((p) => p.code === 'MKT-W');
+  await request.put(`/api/v1/products/${product.id}`, { headers, data: { collateralPct: 0 } });
 });
 
-test('administrator sets the processing fee and collateral rates', async ({ page }) => {
+test('administrator sets the registration and software support fees and requires collateral', async ({ page, request }) => {
+  const { token: t } = await token(request, 'admin@microcredit.local', 'Admin@12345');
+  const headers = { Authorization: `Bearer ${t}` };
+  const product = (await (await request.get('/api/v1/products', { headers })).json()).data.find((p) => p.code === 'MKT-W');
+  expect((await request.put(`/api/v1/products/${product.id}`, { headers, data: { collateralPct: 10 } })).status()).toBe(200);
   await login(page, 'admin@microcredit.local', 'Admin@12345');
   await page.goto('/admin/company');
-  await page.getByLabel('Processing fee (% of loan)').fill('2');
-  await page.getByLabel('Cash collateral (% of loan)').fill('10');
-  await expect(page.getByText(/On a GH₵1,000\.00 loan: fee GH₵20\.00 \+ collateral GH₵100\.00/)).toBeVisible();
+  await page.getByLabel('Registration fee (GH₵)').fill('20');
+  await page.getByLabel('Software support fee (GH₵)').fill('5');
+  await expect(page.getByText('Cannot be less than GH₵10.00')).toBeVisible();
+  await page.getByLabel('Software support fee (GH₵)').fill('10');
+  await page.getByLabel('Require cash collateral on every application').check();
+  await expect(page.getByText('Each applicant pays GH₵30.00 in fees before approval.')).toBeVisible();
   await shot(page, 'u1-company-rates');
   await page.getByRole('button', { name: 'Save' }).last().click();
   await expect(page.getByText('Loan requirements saved')).toBeVisible();
@@ -60,7 +70,7 @@ test('an application cannot be approved until its fee and collateral are paid', 
   await expect(page.getByRole('row', { name: new RegExp(`Upfront${stamp}`) }).getByText(/Unpaid · GH₵180\.00/)).toBeVisible();
   await page.goto(loanUrl);
   await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
-  await expect(page.getByText(/must pay the processing fee GH₵30\.00 \(2%\) \+ cash collateral GH₵150\.00 \(10%\)/)).toBeVisible();
+  await expect(page.getByText(/must pay the registration fee GH₵20\.00 \+ software support fee GH₵10\.00 \+ cash collateral GH₵150\.00 \(10%\)/)).toBeVisible();
   await shot(page, 'u2-unpaid');
 
   await page.getByRole('button', { name: 'Record fee & collateral' }).click();

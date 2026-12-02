@@ -8,7 +8,14 @@ import { assertMinor, divRoundHalfUp, rateToScaled, RATE_SCALE, splitEvenly } fr
  * - PER_LOAN:   rate charged once for the whole loan (e.g. "20% flat").
  */
 export const RATE_BASES = ['PER_ANNUM', 'PER_MONTH', 'PER_PERIOD', 'PER_LOAN'];
-export const INTEREST_METHODS = ['FLAT'];
+/**
+ * FLAT:               interest on the original principal for the whole term, split evenly.
+ * REDUCING:           reducing (declining) balance, equal instalments (annuity): each period's interest
+ *                     is the periodic rate on the principal still owed, so later instalments carry more principal.
+ * REDUCING_PRINCIPAL: reducing balance with equal principal parts: instalments start higher and fall.
+ */
+export const INTEREST_METHODS = ['FLAT', 'REDUCING', 'REDUCING_PRINCIPAL'];
+export const INTEREST_METHOD_LABELS = { FLAT: 'Flat', REDUCING: 'Reducing balance (equal instalments)', REDUCING_PRINCIPAL: 'Reducing balance (equal principal)' };
 
 /**
  * Length of one repayment period expressed as a fraction of a year { num, den }.
@@ -70,8 +77,72 @@ export const flat = {
   },
 };
 
-/** Method registry — add reducing-balance methods here without touching the scheduler. */
-export const interestMethods = { FLAT: flat };
+/**
+ * Interest rate for one repayment period as a fraction (0.05 = 5%), for reducing-balance methods.
+ * A per-loan rate has no period equivalent, so it can only be used with flat interest.
+ */
+export function periodicRate({ ratePct, rateBasis, frequency, daysInYear = 365 }) {
+  const r = Number(ratePct) / 100;
+  if (!Number.isFinite(r) || r < 0) throw new RangeError('Interest rate must be zero or more');
+  const { num, den } = periodYearFraction(frequency, daysInYear);
+  const f = Number(num) / Number(den);
+  switch (rateBasis) {
+    case 'PER_PERIOD':
+      return r;
+    case 'PER_MONTH':
+      return r * 12 * f;
+    case 'PER_ANNUM':
+      return r * f;
+    case 'PER_LOAN':
+      throw new RangeError('A rate for the whole loan can only be used with flat interest; choose a rate per year, month or period');
+    default:
+      throw new RangeError(`Unsupported rate basis: ${rateBasis}`);
+  }
+}
+
+const roundMinor = (x) => Math.round(x + Number.EPSILON * Math.sign(x)); // half away from zero (amounts are positive)
+
+/** Interest on the balance still owed each period. `principalFor(i, balance, interest)` gives that period's principal. */
+function reducingSplit(terms, principalFor) {
+  assertMinor(terms.principal, 'principal');
+  const n = terms.instalments;
+  const i = periodicRate(terms);
+  let balance = terms.principal;
+  const principalParts = [];
+  const interestParts = [];
+  for (let k = 0; k < n; k += 1) {
+    const interest = roundMinor(balance * i);
+    const principal = k === n - 1 ? balance : Math.min(balance, Math.max(0, principalFor(k, balance, interest)));
+    principalParts.push(principal);
+    interestParts.push(interest);
+    balance -= principal;
+  }
+  return { totalInterest: interestParts.reduce((a, b) => a + b, 0), principalParts, interestParts };
+}
+
+/** Equal instalments (annuity): A = P·i / (1 − (1 + i)^−n), rounded to the minor unit; the last one absorbs rounding. */
+export const reducing = {
+  name: 'REDUCING',
+  split(terms) {
+    const { principal: P, instalments: n } = terms;
+    const i = periodicRate(terms);
+    const A = i === 0 ? P / n : (P * i) / (1 - (1 + i) ** -n);
+    const instalment = roundMinor(A);
+    return reducingSplit(terms, (_k, _balance, interest) => instalment - interest);
+  },
+};
+
+/** Equal principal parts; interest falls as the balance does. */
+export const reducingPrincipal = {
+  name: 'REDUCING_PRINCIPAL',
+  split(terms) {
+    const parts = splitEvenly(terms.principal, terms.instalments);
+    return reducingSplit(terms, (k) => parts[k]);
+  },
+};
+
+/** Method registry: the scheduler looks methods up here. */
+export const interestMethods = { FLAT: flat, REDUCING: reducing, REDUCING_PRINCIPAL: reducingPrincipal };
 
 export function getInterestMethod(name) {
   const m = interestMethods[name];

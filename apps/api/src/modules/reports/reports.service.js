@@ -461,7 +461,7 @@ export const REPORTS = {
 
   income: {
     title: 'Interest and fee income',
-    description: 'Income collected in a period: interest, instalment charges and penalties from repayments, processing fees paid with applications, plus upfront fees on disbursement.',
+    description: 'Income collected in a period: interest, instalment charges and penalties from repayments, registration fees paid with applications (the software support fee is not income), plus upfront fees on disbursement.',
     filters: ['from', 'to', 'branchId', 'officerId', 'productId', 'groupBy'],
     async run(user, f) {
       const reps = await Repayment.findAll({
@@ -482,7 +482,7 @@ export const REPORTS = {
         row.penalty += r.penaltyPaid;
       }
       for (const l of disbursed) g(l).fees += l.upfrontCharges;
-      // Processing fees are earned when paid (before approval), whatever happened to the application after.
+      // Registration fees are earned when paid (before approval), whatever happened to the application after.
       const feePaid = await Loan.findAll({ where: loanWhere(user, f, { upfrontPaidDate: { [Op.ne]: null, ...range(f.from, f.to) }, processingFee: { [Op.gt]: 0 } }), include: loanInclude });
       for (const l of feePaid) g(l).processing += l.processingFee;
       const rows = [...groups.values()].map((r) => ({ ...r, total: r.interest + r.charges + r.penalty + r.fees + r.processing }));
@@ -491,7 +491,7 @@ export const REPORTS = {
         { key: 'interest', label: 'Interest', type: 'money' },
         { key: 'charges', label: 'Instalment charges', type: 'money' },
         { key: 'penalty', label: 'Penalties', type: 'money' },
-        { key: 'processing', label: 'Processing fees', type: 'money' },
+        { key: 'processing', label: 'Registration fees', type: 'money' },
         { key: 'fees', label: 'Upfront fees', type: 'money' },
         { key: 'total', label: 'Total income', type: 'money' },
       ];

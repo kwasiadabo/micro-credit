@@ -15,7 +15,7 @@ function AccountModal({ account, onClose }) {
   const [f, setF] = useState({ code: account?.code ?? '', name: account?.name ?? '', type: account?.type ?? 'EXPENSE', description: account?.description ?? '', isCash: !!account?.isCash });
   const save = useAction(
     () => (editing ? api.put(`/accounting/accounts/${account.id}`, { name: f.name, description: f.description || null }) : api.post('/accounting/accounts', { ...f, description: f.description || null })),
-    { success: editing ? 'Account updated' : 'Account added', invalidate: inv, onSuccess: onClose },
+    { success: editing ? 'Account updated' : (a) => `Account ${a.code} added`, invalidate: inv, onSuccess: onClose },
   );
   const deactivate = useAction(() => api.put(`/accounting/accounts/${account.id}`, { active: !account.active }), { success: account?.active ? 'Account deactivated' : 'Account re-activated', invalidate: inv, onSuccess: onClose });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -28,14 +28,14 @@ function AccountModal({ account, onClose }) {
         <>
           {editing && !account.system && <Button variant="ghost" className="mr-auto" loading={deactivate.isPending} onClick={() => deactivate.mutate()}>{account.active ? 'Deactivate' : 'Re-activate'}</Button>}
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button loading={save.isPending} disabled={!f.name.trim() || (!editing && !f.code.trim())} onClick={() => save.mutate()}>Save</Button>
+          <Button loading={save.isPending} disabled={!f.name.trim()} onClick={() => save.mutate()}>Save</Button>
         </>
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Code *" hint="Assets 1xxx, liabilities 2xxx, equity 3xxx, income 4xxx, expenses 5xxx"><Input value={f.code} onChange={set('code')} disabled={editing} autoFocus={!editing} /></Field>
+        <Field label="Code" hint={editing ? undefined : `Blank: the next free ${TYPE_LABEL[f.type]?.replace(/s$/, '').toLowerCase() ?? ''} number (assets 1xxx, liabilities 2xxx, equity 3xxx, income 4xxx, expenses 5xxx)`}><Input value={f.code} onChange={set('code')} disabled={editing} placeholder="Automatic" /></Field>
         <Field label="Type *"><Select value={f.type} onChange={set('type')} disabled={editing} options={Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label: label.replace(/s$/, '') }))} /></Field>
-        <Field label="Name *" className="sm:col-span-2"><Input value={f.name} onChange={set('name')} autoFocus={editing} /></Field>
+        <Field label="Name *" className="sm:col-span-2"><Input value={f.name} onChange={set('name')} autoFocus /></Field>
         <Field label="Description" className="sm:col-span-2"><Input value={f.description} onChange={set('description')} /></Field>
         {!editing && f.type === 'ASSET' && (
           <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">

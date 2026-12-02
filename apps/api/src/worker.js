@@ -10,6 +10,7 @@ import { sequelize } from './models/index.js';
 import { runEod } from './modules/eod/eod.service.js';
 import { dailyReminders, dispatch } from './modules/sms/sms.service.js';
 import { pollPending } from './modules/momo/momo.service.js';
+import { vendorDaily } from './modules/vendor/vendor.service.js';
 
 const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
 const queue = new Queue('eod', { connection });
@@ -27,6 +28,8 @@ const worker = new Worker(
     if (job.name === 'minute') return { sms: await dispatch(), momo: await pollPending() };
     if (job.name === 'reminders') {
       const r = await dailyReminders();
+      // Software vendor: raise last month's bill on the 1st and remind the administrators.
+      await vendorDaily().catch((err) => logger.error({ err }, 'vendor bill job failed'));
       await dispatch();
       return r;
     }

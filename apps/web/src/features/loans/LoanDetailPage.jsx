@@ -9,7 +9,9 @@ import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
 import CustomerAvatar from '../customers/CustomerAvatar.jsx';
 import { FollowUpTab, LoanLinks, LoanOpsActions } from './LoanOps.jsx';
 import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal } from '../cheques/ChequeModals.jsx';
-import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
+import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso, rateText } from '../../lib/format.js';
+import DisclosureTab from './DisclosureTab.jsx';
+import { AssessmentTab, SecurityTab } from './LoanRisk.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 
 const methods = PAYMENT_METHODS.map((m) => ({ value: m, label: humanize(m) }));
@@ -55,7 +57,7 @@ export default function LoanDetailPage() {
             ) : (
               <>
                 <Button variant="secondary" icon={X} onClick={() => setModal('reject')}>Reject</Button>
-                <Button variant="success" icon={Check} disabled={l.upfront.required && !l.upfront.paid} title={l.upfront.required && !l.upfront.paid ? 'The processing fee and collateral must be paid first' : undefined} onClick={() => setModal('approve')}>Approve</Button>
+                <Button variant="success" icon={Check} disabled={l.upfront.required && !l.upfront.paid} title={l.upfront.required && !l.upfront.paid ? 'The registration fee and collateral must be paid first' : undefined} onClick={() => setModal('approve')}>Approve</Button>
               </>
             ))}
             {l.status === 'APPROVED' && can('loans.disburse') && !l.groupLoan && <Button icon={Banknote} onClick={() => setModal('disburse')}>Disburse</Button>}
@@ -81,7 +83,7 @@ export default function LoanDetailPage() {
       )}
       <UpfrontPanel loan={l} onPay={() => setModal('upfront')} onApply={() => setModal('collateral')} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <Stat label="Principal" value={money(l.principal)} sub={`${Number(l.ratePct)}% flat ${humanize(l.rateBasis).toLowerCase()}`} />
+        <Stat label="Principal" value={money(l.principal)} sub={rateText(l.ratePct, l.rateBasis, l.interestMethod)} />
         <Stat label="Total repayable" value={money(l.totalRepayable)} sub={`${l.instalments} × ${l.frequency.toLowerCase()}`} />
         <Stat label="Paid" value={money(l.totalPaid)} />
         <Stat label="Outstanding" value={money(l.totalOutstanding)} sub={l.penaltyOutstanding ? `incl. penalty ${money(l.penaltyOutstanding)}` : undefined} />
@@ -99,12 +101,18 @@ export default function LoanDetailPage() {
             { value: 'ledger', label: 'Account ledger' },
             { value: 'followup', label: 'Follow-up' },
             { value: 'details', label: 'Details' },
+            { value: 'assessment', label: 'Assessment' },
+            { value: 'security', label: 'Security' },
+            { value: 'cost', label: 'Cost & documents' },
           ]}
         />
         {tab === 'schedule' && <ScheduleTab loan={l} rows={schedule.data} />}
         {tab === 'repayments' && <RepaymentsTab rows={repayments.data} canReverse={can('repayments.reverse')} onReverse={(r) => setModal({ reverse: r })} />}
         {tab === 'ledger' && <LedgerTab rows={ledger.data} loading={ledger.isLoading} hasAccount={!!l.accountId} />}
         {tab === 'details' && <DetailsTab loan={l} />}
+        {tab === 'cost' && <DisclosureTab loan={l} />}
+        {tab === 'assessment' && <AssessmentTab loan={l} />}
+        {tab === 'security' && <SecurityTab loan={l} />}
         {tab === 'followup' && <FollowUpTab loan={l} />}
       </div>
 
@@ -119,12 +127,12 @@ export default function LoanDetailPage() {
   );
 }
 
-/** Processing fee + collateral: what is due before approval, then what was paid and what collateral is held. */
+/** Registration fee + collateral: what is due before approval, then what was paid and what collateral is held. */
 function UpfrontPanel({ loan: l, onPay, onApply }) {
   const { can } = useAuth();
   const u = l.upfront;
   if (!u || (!u.required && !u.paid)) return null;
-  const parts = <>processing fee <strong>{money(u.fee)}</strong>{u.paid ? '' : ` (${u.processingFeePct}%)`} + cash collateral <strong>{money(u.collateral)}</strong>{u.paid ? '' : ` (${u.collateralPct}%)`}</>;
+  const parts = <>registration fee <strong>{money(u.registrationFee)}</strong>{u.supportFee ? <> + software support fee <strong>{money(u.supportFee)}</strong></> : null}{u.collateral ? <> + cash collateral <strong>{money(u.collateral)}</strong>{u.paid ? '' : ` (${u.collateralPct}%)`}</> : null}</>;
   if (!u.paid) {
     if (l.status !== 'PENDING') return null;
     return (
@@ -185,8 +193,9 @@ function UpfrontModal({ open, loan, onClose }) {
   return (
     <Modal open={open} onClose={onClose} title={`Fee & collateral — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record {money(u.total)} & print receipt</Button></>}>
       <dl className="mb-4 divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
-        <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Processing fee ({u.processingFeePct}%) · not refundable</dt><dd className="tabular-nums">{money(u.fee)}</dd></div>
-        <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Cash collateral ({u.collateralPct}%) · held in savings</dt><dd className="tabular-nums">{money(u.collateral)}</dd></div>
+        <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Registration fee · not refundable</dt><dd className="tabular-nums">{money(u.registrationFee)}</dd></div>
+        {u.supportFee > 0 && <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Software support fee · not refundable</dt><dd className="tabular-nums">{money(u.supportFee)}</dd></div>}
+        {u.collateral > 0 && <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Cash collateral ({u.collateralPct}%) · held in savings</dt><dd className="tabular-nums">{money(u.collateral)}</dd></div>}
         <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>Total to receive</dt><dd className="tabular-nums">{money(u.total)}</dd></div>
       </dl>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -312,7 +321,7 @@ function RepaymentsTab({ rows, canReverse, onReverse }) {
 }
 
 function LedgerTab({ rows, loading, hasAccount }) {
-  if (!hasAccount) return <Card><p className="text-sm text-slate-500">The loan account is opened when the processing fee is paid or the loan is disbursed.</p></Card>;
+  if (!hasAccount) return <Card><p className="text-sm text-slate-500">The loan account is opened when the registration fee is paid or the loan is disbursed.</p></Card>;
   if (loading) return <Loading />;
   return (
     <Card bodyClassName="p-0">
@@ -415,7 +424,7 @@ function DetailsTab({ loan: l }) {
       <Card title="Terms frozen at application">
         <DescList
           items={[
-            ['Interest', `${Number(l.ratePct)}% flat, ${humanize(l.rateBasis).toLowerCase()}`],
+            ['Interest', `${rateText(l.ratePct, l.rateBasis, l.interestMethod)}${l.interestMethod === 'REDUCING_PRINCIPAL' ? ' (equal principal)' : ''}`],
             ['Total interest', money(l.totalInterest)],
             ['Grace period', l.graceDays ? `${graceText(l.graceDays, l.graceUnit)}${l.graceEndDate ? ` (to ${date(l.graceEndDate)})` : ''}` : 'None'],
             ['First payment', date(l.firstRepaymentDate)],

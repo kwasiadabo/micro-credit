@@ -42,6 +42,36 @@ export async function queueSms({ customer, loan = null, event, values = {}, body
 /** Loan-related values for the templates. */
 export const loanValues = (loan, extra = {}) => ({ loanNo: loan.loanNo, balance: ghs(loan.totalOutstanding), arrears: ghs(loan.arrearsAmount), days: loan.daysPastDue, ...extra });
 
+/** Nalo Solutions error codes (the API returns 1701 for a message accepted). */
+const NALO_ERRORS = {
+  1702: 'a required parameter was missing', 1703: 'wrong username or password', 1704: 'invalid type', 1705: 'invalid message', 1706: 'invalid destination number',
+  1707: 'sender ID not approved', 1708: 'invalid dlr value', 1709: 'user validation failed', 1710: 'Nalo internal error', 1025: 'insufficient credit', 1026: 'insufficient credit (reseller)',
+};
+
+/** Nalo Solutions JSON API: POST {base}/send-message/ with an auth key, or username and password. */
+async function sendNalo(to, body) {
+  if (!env.NALO_AUTH_KEY && !(env.NALO_USERNAME && env.NALO_PASSWORD)) throw new Error('Nalo: set NALO_AUTH_KEY, or NALO_USERNAME and NALO_PASSWORD');
+  const auth = env.NALO_AUTH_KEY ? { key: env.NALO_AUTH_KEY } : { username: env.NALO_USERNAME, password: env.NALO_PASSWORD };
+  const res = await fetch(`${env.NALO_BASE_URL.replace(/\/$/, '')}/send-message/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...auth, msisdn: to, message: body, sender_id: env.SMS_SENDER_ID }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const text = (await res.text()).trim();
+  let status;
+  let ref = null;
+  try {
+    const j = JSON.parse(text);
+    status = String(j.status ?? j.code ?? '');
+    ref = j.job_id ?? null;
+  } catch {
+    [status, , ref] = text.split('|'); // plain form: 1701|233XXXXXXXXX|job id
+  }
+  if (status !== '1701') throw new Error(`Nalo ${status || res.status}: ${NALO_ERRORS[status] ?? text.slice(0, 160)}`);
+  return { providerRef: ref ? String(ref).slice(0, 120) : 'nalo' };
+}
+
 async function send(msg) {
   const to = msg.phone;
   if (env.SMS_PROVIDER === 'log') {
@@ -50,6 +80,7 @@ async function send(msg) {
   }
   const post = (url, body, headers = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
   let res;
+  if (env.SMS_PROVIDER === 'nalo') return sendNalo(to, msg.body);
   if (env.SMS_PROVIDER === 'hubtel') {
     const q = new URLSearchParams({ clientid: env.SMS_API_KEY ?? '', clientsecret: env.SMS_API_SECRET ?? '', from: env.SMS_SENDER_ID, to, content: msg.body });
     res = await fetch(`https://smsc.hubtel.com/v1/messages/send?${q}`, { signal: AbortSignal.timeout(15_000) });

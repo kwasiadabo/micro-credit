@@ -132,8 +132,8 @@ function parseCsv(text) {
 }
 
 /** File (xlsx or csv) → [{ _row, key: value }] using the template headings (order free, case/spaces ignored). */
-export async function parseFile(kind, { buffer, originalname }) {
-  const t = TEMPLATES[kind];
+export async function parseFile(kind, { buffer, originalname }, template = TEMPLATES[kind]) {
+  const t = template;
   if (!t) throw badRequest('Unknown import');
   let grid;
   if (/\.xlsx$/i.test(originalname)) {

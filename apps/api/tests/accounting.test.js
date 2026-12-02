@@ -48,17 +48,17 @@ beforeAll(async () => {
   cashier = await mk('Lydia Cashier', 'l.cashier@test.local', 'CASHIER');
   const p = await admin.post('/products', {
     code: 'LDG-W', name: 'Ledger Weekly', minPrincipal: '100', maxPrincipal: '5000', minInstalments: 2, maxInstalments: 12,
-    frequencies: ['WEEKLY'], ratePct: '5', rateBasis: 'PER_MONTH', requireGuarantor: false, defaultDpdThreshold: 30,
+    frequencies: ['WEEKLY'], ratePct: '5', rateBasis: 'PER_MONTH', requireGuarantor: false, defaultDpdThreshold: 30, collateralPct: 10,
     charges: [{ code: 'ADM', name: 'Admin fee', calcType: 'PERCENT', ratePct: '2', timing: 'UPFRONT_DEDUCTED' }],
   });
   expect(p.status, JSON.stringify(p.body)).toBe(201);
   productId = p.body.data.id;
   bankAccountId = (await admin.post('/bank-accounts', { bankName: 'Fidelity Bank', accountName: 'FTG Ledger Test', accountNumber: '2400112233445' })).body.data.id;
-  expect((await admin.put('/calendar/settings', { processingFeePct: 2, collateralPct: 10 })).status).toBe(200);
+  expect((await admin.put('/calendar/settings', { registrationFee: '20', enforceCollateral: true })).status).toBe(200);
 });
 
 afterAll(async () => {
-  await admin.put('/calendar/settings', { processingFeePct: 0, collateralPct: 0 });
+  await admin.put('/calendar/settings', { registrationFee: '0', enforceCollateral: false });
 });
 
 describe('before the books are opened', () => {

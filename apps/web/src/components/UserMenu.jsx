@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, KeyRound, LogOut } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronDown, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
 import { ROLE_LABELS } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
 import { cx } from './ui.jsx';
@@ -87,6 +88,10 @@ export default function UserMenu({ onChangePassword }) {
             >
               <KeyRound className="size-4 text-slate-400" /> Change password
             </button>
+            <Link to="/security" role="menuitem" onClick={() => setOpen(false)} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-100">
+              <ShieldCheck className="size-4 text-slate-400" /> Two-step sign-in
+              <span className={`ml-auto rounded-full px-1.5 py-px text-[10px] font-semibold ${user.totpEnabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{user.totpEnabled ? 'On' : 'Off'}</span>
+            </Link>
             <button type="button" role="menuitem" onClick={logout} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-rose-700 hover:bg-rose-50">
               <LogOut className="size-4" /> Sign out
             </button>

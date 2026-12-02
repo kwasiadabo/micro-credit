@@ -7,12 +7,12 @@ import { badRequest, conflict } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { today } from '../../lib/time.js';
-import { sequelize, Account, DisbursementCheque, GlAccount, Loan, Setting } from '../../models/index.js';
+import { sequelize, Account, DisbursementCheque, FixedDeposit, GlAccount, Loan, Setting } from '../../models/index.js';
 import { accountTotals, bookSettings, ensureChart, postJournal, signedBalance, systemAccount } from './gl.service.js';
 import { payablesOutstanding } from '../finance/payables.service.js';
 
 /** Keys whose opening balance the system works out from its own records (the accountant can't type them). */
-export const SYSTEM_COMPUTED = ['LOAN_PORTFOLIO', 'SAVINGS', 'COLLATERAL_HELD', 'DISBURSEMENT_PAYABLE', 'ACCOUNTS_PAYABLE', 'OPENING_BALANCE'];
+export const SYSTEM_COMPUTED = ['LOAN_PORTFOLIO', 'SAVINGS', 'COLLATERAL_HELD', 'DISBURSEMENT_PAYABLE', 'ACCOUNTS_PAYABLE', 'OPENING_BALANCE', 'SUSU_DEPOSITS', 'FIXED_DEPOSITS'];
 
 const byBranch = (rows, key = 'branchId', val = 'total') => new Map(rows.map((r) => [r[key], Number(r[val] ?? 0)]));
 
@@ -51,6 +51,13 @@ export async function systemOpeningLines(transaction) {
     if (free) lines.push({ account: S, branchId: b, credit: free, memo: 'Free customer savings' });
   }
   for (const [branchId, v] of payable) if (v) lines.push({ account: D, branchId, credit: v, memo: 'Cancelled cheques not yet replaced' });
+  const susu = byBranch(await Account.findAll({ attributes: ['branchId', [fn('SUM', col('balance')), 'total']], where: { type: 'SUSU' }, group: ['branchId'], raw: true, transaction }));
+  const fds = byBranch(await FixedDeposit.findAll({ attributes: ['branchId', [fn('SUM', col('amount')), 'total']], where: { status: 'ACTIVE' }, group: ['branchId'], raw: true, transaction }));
+  if (susu.size || fds.size) {
+    const [U, F] = await Promise.all(['SUSU_DEPOSITS', 'FIXED_DEPOSITS'].map((k) => systemAccount(k, transaction)));
+    for (const [branchId, v] of susu) if (v) lines.push({ account: U, branchId, credit: v, memo: 'Susu account balances' });
+    for (const [branchId, v] of fds) if (v) lines.push({ account: F, branchId, credit: v, memo: 'Fixed deposits not yet paid out' });
+  }
   return lines;
 }
 
@@ -109,6 +116,8 @@ export async function controlCheck() {
     { key: 'collateral', label: 'Cash collateral held = collateral locked on loans', ledger: await keyBal('COLLATERAL_HELD'), records: total(held) },
     { key: 'payable', label: 'Disbursements payable = cancelled cheques not yet replaced', ledger: await keyBal('DISBURSEMENT_PAYABLE'), records: total(payable) },
     { key: 'suppliers', label: 'Accounts payable = unpaid supplier bills', ledger: await keyBal('ACCOUNTS_PAYABLE'), records: await payablesOutstanding() },
+    { key: 'susu', label: 'Susu deposits = susu account balances', ledger: await keyBal('SUSU_DEPOSITS'), records: Number((await Account.sum('balance', { where: { type: 'SUSU' } })) ?? 0) },
+    { key: 'deposits', label: 'Fixed deposits = deposits not yet paid out', ledger: await keyBal('FIXED_DEPOSITS'), records: Number((await FixedDeposit.sum('amount', { where: { status: 'ACTIVE' } })) ?? 0) },
   ].map((c) => ({ ...c, difference: c.ledger - c.records, ok: c.ledger === c.records }));
   return { open: true, openedDate: settings.booksOpenedDate, checks, ok: checks.every((c) => c.ok) };
 }

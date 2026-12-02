@@ -8,7 +8,7 @@ import { useList } from '../../lib/hooks.js';
 import { date, money } from '../../lib/format.js';
 import { Badge, Card, PageHeader, Table } from '../../components/ui.jsx';
 
-/** Processing fee + collateral: paid, unpaid, or not required. */
+/** Registration fee + collateral: paid, unpaid, or not required. */
 export const UpfrontBadge = ({ u }) => (!u || !u.required ? <span className="text-xs text-slate-400">Not required</span> : u.paid ? <Badge tone="green">Paid</Badge> : <Badge tone="amber" title={`${money(u.total)} to pay before approval`}>Unpaid · {money(u.total)}</Badge>);
 import { LoanTable } from './LoanTable.jsx';
 
@@ -41,7 +41,7 @@ export default function ApprovalsPage() {
   );
   return (
     <>
-      <PageHeader title="Approvals & disbursement" subtitle="An application can be approved once its processing fee and collateral are paid, by someone other than the person who captured it." />
+      <PageHeader title="Approvals & disbursement" subtitle="An application can be approved once its registration fee and collateral are paid, by someone other than the person who captured it." />
       <div className="space-y-5">
         <Card title={`Awaiting approval (${individual(pending)?.length ?? 0})`} bodyClassName="p-0">
           <LoanTable rows={individual(pending)} onRowClick={(l) => nav(`/loans/${l.id}`)} extra={[{ key: 'upfront', label: 'Fee & collateral', render: (l) => <UpfrontBadge u={l.upfront} /> }]} />

@@ -77,7 +77,6 @@ test('payroll is prepared, approved by a second person and paid', async ({ page 
   await page.goto('/finance/payroll?tab=employees');
   await page.getByRole('button', { name: 'Employee', exact: true }).click();
   const dlg = page.getByRole('dialog');
-  await dlg.getByLabel('Staff no. *').fill(`S${stamp}`);
   await dlg.getByLabel('First name *').fill('Yaw');
   await dlg.getByLabel('Last name *').fill(`Mensah${stamp}`);
   await dlg.getByLabel('Basic salary (GH₵ a month) *').fill('2500');

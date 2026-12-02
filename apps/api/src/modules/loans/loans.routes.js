@@ -6,7 +6,7 @@ import { assertInScope, requirePermission, scopeWhere } from '../../middleware/a
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
-import { idParam, isoDate, optionalString, positiveMoney, rateInput } from '../../lib/schemas.js';
+import { idParam, isoDate, moneyInput, optionalString, positiveMoney, rateInput } from '../../lib/schemas.js';
 import { today } from '../../lib/time.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { sequelize, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment, User, AccountTransaction } from '../../models/index.js';
@@ -17,6 +17,8 @@ import { photoIdAttr } from '../customers/customers.routes.js';
 import { replacementBody } from '../cheques/cheques.routes.js';
 import { sendPdf } from '../reports/export.js';
 import { schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
+import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
+import { loanDisclosure } from './disclosure.service.js';
 import { payUpfront, requirementFor, upfrontInfo } from './upfront.service.js';
 import { decideWaiver, recordRecovery, requestWaiver, restructure, settleEarly, settlementQuote } from './modify.service.js';
 import { Waiver } from '../../models/index.js';
@@ -46,6 +48,10 @@ const applyBody = z.object({
   officerId: z.coerce.number().int().positive().optional().nullable(),
   purpose: optionalString(255),
   topUpOfLoanId: z.coerce.number().int().positive().optional().nullable(),
+  // Affordability, a month (GH₵). Saved on the customer as their latest declared figures.
+  monthlyIncome: moneyInput.optional().nullable(),
+  monthlyExpenses: moneyInput.optional().nullable(),
+  otherDebts: moneyInput.optional().nullable(), // repayments to other lenders
 });
 
 export async function loadLoanDetail(req, id) {
@@ -165,6 +171,38 @@ router.get(
   }),
 );
 
+/** Affordability and credit score: worked out again while the loan is pending, as stored afterwards. */
+router.get('/:id/assessment', validate({ params: idParam }), asyncHandler(async (req, res) => {
+  const loan = await loadLoanDetail(req, req.params.id);
+  if (loan.status === 'PENDING') {
+    const { reassess } = await import('./loans.service.js');
+    await reassess(loan);
+  }
+  ok(res, { affordability: loan.affordability, score: loan.scoreDetails, creditScore: loan.creditScore });
+}));
+
+/** APR and total cost of credit (estimated from today until the loan is paid out). */
+router.get('/:id/disclosure', validate({ params: idParam }), asyncHandler(async (req, res) => {
+  const loan = await loadLoanDetail(req, req.params.id);
+  const d = await loanDisclosure(loan);
+  ok(res, { ...d.cost, estimated: d.estimated, disbursementDate: d.disbursementDate, collateral: d.collateral, rebatePct: d.rebatePct });
+}));
+
+const DOCUMENTS = { 'key-facts': ['key-facts', keyFactsPdf], offer: ['offer-letter', offerLetterPdf], agreement: ['loan-agreement', agreementPdf] };
+
+/** Key facts statement, offer letter and loan agreement (PDF). */
+router.get(
+  '/:id/documents/:kind',
+  validate({ params: z.object({ id: z.coerce.number().int().positive(), kind: z.enum(Object.keys(DOCUMENTS)) }) }),
+  asyncHandler(async (req, res) => {
+    const loan = await loadLoanDetail(req, req.params.id);
+    const d = await loanDisclosure(loan);
+    d.settings = { companyName: d.settings.companyName, address: d.settings.address, phone: d.settings.phone, email: d.settings.email, logo: await pdfLogo('full') };
+    const [file, draw] = DOCUMENTS[req.params.kind];
+    sendPdf(res, `${file}-${loan.loanNo}.pdf`, (doc) => draw(doc, loan, d));
+  }),
+);
+
 router.get(
   '/:id/repayments',
   validate({ params: idParam }),
@@ -241,7 +279,7 @@ router.post(
   }),
 );
 
-// Processing fee + collateral, paid before approval (any product). Returns the loan; the receipt is a PDF.
+// Registration fee + collateral, paid before approval (any product). Returns the loan; the receipt is a PDF.
 router.post(
   '/:id/upfront-payment',
   requirePermission('repayments.post'),

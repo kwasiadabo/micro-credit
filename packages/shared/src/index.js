@@ -10,5 +10,8 @@ export * from './loan/penalty.js';
 export * from './loan/arrears.js';
 export * from './loan/group.js';
 export * from './loan/upfront.js';
+export * from './loan/apr.js';
 export * from './finance.js';
 export * from './ops.js';
+export * from './compliance.js';
+export * from './codes.js';

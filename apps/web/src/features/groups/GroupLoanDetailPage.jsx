@@ -7,7 +7,7 @@ import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
-import { date, dateTime, fullName, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
+import { date, dateTime, fullName, humanize, money, moneyPlain, todayIso, rateText } from '../../lib/format.js';
 import CustomerAvatar from '../customers/CustomerAvatar.jsx';
 import { useDebounced } from '../loans/NewLoanPage.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
@@ -46,7 +46,7 @@ export default function GroupLoanDetailPage() {
             ) : (
               <>
                 <Button variant="secondary" icon={X} onClick={() => setModal('reject')}>Reject</Button>
-                <Button variant="success" icon={Check} disabled={gl.upfront.unpaid > 0} title={gl.upfront.unpaid ? 'Every member must pay the processing fee and collateral first' : undefined} onClick={() => setModal('approve')}>Approve all</Button>
+                <Button variant="success" icon={Check} disabled={gl.upfront.unpaid > 0} title={gl.upfront.unpaid ? 'Every member must pay the registration fee and collateral first' : undefined} onClick={() => setModal('approve')}>Approve all</Button>
               </>
             ))}
             {gl.status === 'APPROVED' && can('loans.disburse') && <Button icon={Banknote} onClick={() => setModal('disburse')}>Disburse to members</Button>}
@@ -60,7 +60,7 @@ export default function GroupLoanDetailPage() {
           <p className="flex gap-2.5">
             <Wallet className="mt-0.5 size-4 shrink-0" />
             <span>
-              {gl.upfront.unpaid} of {gl.members.length} members still have to pay their processing fee and cash collateral (<strong>{money(gl.upfront.unpaidTotal)}</strong> in all). The group loan can be approved once everyone has paid.
+              {gl.upfront.unpaid} of {gl.members.length} members still have to pay their registration fee and cash collateral (<strong>{money(gl.upfront.unpaidTotal)}</strong> in all). The group loan can be approved once everyone has paid.
             </span>
           </p>
           {can('repayments.post') && <Button size="sm" className="shrink-0" icon={Receipt} onClick={() => setModal('upfront')}>Record fees &amp; collateral</Button>}
@@ -168,7 +168,7 @@ function GroupUpfrontModal({ gl, onClose }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
     <Modal open onClose={onClose} wide title={`Fees & collateral — ${gl.groupLoanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record {money(gl.upfront.unpaidTotal)}</Button></>}>
-      <p className="mb-3 text-sm text-slate-600">Every member pays a processing fee (not refundable) and a cash collateral, which is held in their own savings account until their loan is repaid.</p>
+      <p className="mb-3 text-sm text-slate-600">Every member pays a registration fee (not refundable) and a cash collateral, which is held in their own savings account until their loan is repaid.</p>
       <div className="mb-4 overflow-hidden rounded-lg border border-slate-200">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
@@ -235,7 +235,7 @@ function DetailsTab({ gl }) {
         items={[
           ['Applied', `${date(gl.applicationDate)} by ${gl.creator?.name ?? '—'}`],
           ['Loan officer', gl.officer?.name ?? 'Unassigned'],
-          ['Interest', gl.ratePct != null ? `${Number(gl.ratePct)}% flat, ${humanize(gl.rateBasis).toLowerCase()}` : '—'],
+          ['Interest', rateText(gl.ratePct, gl.rateBasis, gl.interestMethod)],
           ['Repayment', `${gl.instalments} × ${gl.frequency.toLowerCase()}`],
           ['Purpose', gl.purpose],
           ['Disbursed', date(gl.disbursementDate)],

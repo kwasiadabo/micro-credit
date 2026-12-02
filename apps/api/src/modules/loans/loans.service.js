@@ -18,6 +18,8 @@ import { assertUpfrontPaid, releaseCollateral, relockCollateral } from './upfron
 import { postDisbursement, postWriteOff } from '../accounting/postings.js';
 import { recordApproval } from '../ops/settings.js';
 import { dmy, ghs, loanValues, queueSms } from '../sms/sms.service.js';
+import { assertApprovable, assess } from '../risk/risk.service.js';
+import { assertNotUnderReview } from '../compliance/screening.service.js';
 
 /** Terms frozen onto the loan at application so later product edits never change an existing loan. */
 export function snapshotProduct(product) {
@@ -36,6 +38,7 @@ export function snapshotProduct(product) {
     },
     allocationOrder: product.allocationOrder.split(','),
     defaultDpdThreshold: product.defaultDpdThreshold,
+    collateralPct: String(product.collateralPct ?? 0), // cash collateral, required when the company enforces it
   };
 }
 
@@ -92,10 +95,23 @@ export async function previewSchedule(input) {
     graceUnit: product.graceUnit,
     terms: snapshotProduct(product),
   };
-  return buildSchedule(
+  const schedule = buildSchedule(
     engineTerms(draft, { disbursementDate: input.disbursementDate ?? today(), firstRepaymentDate: input.firstRepaymentDate }, calendar),
     calendar,
   );
+  const { draftDisclosure } = await import('./disclosure.service.js');
+  return { ...schedule, interestMethod: product.interestMethod, disclosure: await draftDisclosure(schedule, { principal: input.principal, frequency: input.frequency, disbursementDate: input.disbursementDate, collateralPct: String(product.collateralPct ?? 0) }) };
+}
+
+/** Work the assessment out again for a pending loan (new bureau check, verified ID, savings ...). */
+export async function reassess(loan, transaction) {
+  const customer = await Customer.findByPk(loan.customerId, { transaction });
+  const calendar = await loadCalendar(transaction);
+  const preview = buildSchedule(engineTerms(loan, { disbursementDate: today(), firstRepaymentDate: loan.requestedFirstRepaymentDate }, calendar), calendar);
+  const prev = loan.affordability ?? {};
+  const a = await assess({ customer, principal: loan.principal, frequency: loan.frequency, firstInstalment: preview.rows[0].totalDue, input: { otherDebts: prev.declaredOtherDebts ?? undefined }, loanId: loan.id, topUpOfLoanId: loan.topUpOfLoanId }, transaction);
+  await loan.update({ affordability: a.affordability, creditScore: a.score.score, scoreDetails: { ...a.score, creditCheck: a.creditCheck, at: today() } }, { transaction });
+  return a;
 }
 
 /** `groupLoanId` (set by the group-loan flow) links a member's loan to its group application. */
@@ -105,6 +121,7 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
     if (!customer) throw notFound('Customer');
     assertInScope(req.user, customer);
     if (customer.status !== 'ACTIVE') throw badRequest('Customer is not active');
+    assertNotUnderReview(customer); // sanctions / PEP possible match waiting for compliance
     const product = await loadProduct(input.productId, transaction);
     checkAgainstProduct(product, input);
     if (input.guarantorId) {
@@ -139,6 +156,13 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
     };
     const preview = buildSchedule(engineTerms(draft, { disbursementDate: today(), firstRepaymentDate: input.firstRepaymentDate }, calendar), calendar);
 
+    // Affordability and credit score. Declared income / expenses become the customer's latest figures.
+    const declared = {};
+    if (input.monthlyIncome != null) declared.monthlyIncome = input.monthlyIncome;
+    if (input.monthlyExpenses != null) declared.monthlyExpenses = input.monthlyExpenses;
+    if (Object.keys(declared).length) await customer.update(declared, { transaction });
+    const assessment = await assess({ customer, principal: input.principal, frequency: input.frequency, firstInstalment: preview.rows[0].totalDue, input: { otherDebts: input.otherDebts ?? undefined }, topUpOfLoanId: input.topUpOfLoanId }, transaction);
+
     // Who may own the loan: officers only themselves; managers an officer of the customer's branch.
     let officerId = input.officerId ?? customer.officerId ?? (req.user.role === 'LOAN_OFFICER' ? req.user.id : null);
     if (req.user.role === 'LOAN_OFFICER' && input.officerId && input.officerId !== req.user.id) throw forbidden('Loan officers can only capture loans for themselves');
@@ -170,6 +194,9 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
         upfrontCharges: preview.totals.upfrontCharges,
         totalRepayable: preview.totals.repayable,
         netDisbursement: preview.netDisbursement,
+        affordability: assessment.affordability,
+        creditScore: assessment.score.score,
+        scoreDetails: { ...assessment.score, creditCheck: assessment.creditCheck, at: today() },
         createdBy: req.user.id,
       },
       { transaction },
@@ -193,7 +220,12 @@ export async function decide(req, id, { approve, notes }, { transaction: outer, 
     const loan = await lockLoan(req, id, transaction, { fromGroup });
     if (loan.status !== 'PENDING') throw conflict(`Loan is ${loan.status}, not pending`, 'INVALID_STATUS');
     if (loan.createdBy === req.user.id) throw forbidden('A loan must be approved or rejected by someone other than the person who captured it');
-    if (approve) assertUpfrontPaid(loan, await getSettings(transaction)); // processing fee + collateral first, whatever the product
+    if (approve) assertUpfrontPaid(loan, await getSettings(transaction)); // registration fee + collateral first, whatever the product
+    if (approve) {
+      assertNotUnderReview(await Customer.findByPk(loan.customerId, { transaction }));
+      await reassess(loan, transaction); // up-to-date score (a bureau check or ID verification may have been added)
+      await assertApprovable(loan, notes, transaction); // credit check for larger loans; affordability limit
+    }
     const now = new Date();
     if (approve && !fromGroup) {
       // Amount bands: above the approver's limit → head office; committee loans need two different approvers.
@@ -249,7 +281,7 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
         transaction,
       );
     }
-    // The loan account may already exist: it is opened when the processing fee is paid.
+    // The loan account may already exist: it is opened when the registration fee is paid.
     const account = loan.accountId
       ? await findForUpdate(Account, { id: loan.accountId }, { transaction })
       : await openAccount({ customer, type: 'LOAN', userId: req.user.id, openedDate: disbursementDate }, transaction);
@@ -272,7 +304,7 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
     const via = input.method === 'CHEQUE' ? ` by cheque ${input.cheque.number} (${bankAccount.bankName})` : bankAccount ? ` by transfer from ${bankAccount.bankName}` : '';
     await post(account, { ...base, type: 'DISBURSEMENT', direction: 'DEBIT', amount: loan.principal, narration: `Loan principal disbursed${via}` }, transaction);
     if (schedule.totals.interest > 0) {
-      await post(account, { ...base, type: 'INTEREST', direction: 'DEBIT', amount: schedule.totals.interest, narration: 'Flat interest for the loan term' }, transaction);
+      await post(account, { ...base, type: 'INTEREST', direction: 'DEBIT', amount: schedule.totals.interest, narration: loan.interestMethod === 'FLAT' ? 'Flat interest for the loan term' : 'Interest for the loan term (reducing balance)' }, transaction);
     }
     if (schedule.totals.instalmentCharges > 0) {
       await post(account, { ...base, type: 'CHARGE', direction: 'DEBIT', amount: schedule.totals.instalmentCharges, narration: 'Charges payable with instalments' }, transaction);

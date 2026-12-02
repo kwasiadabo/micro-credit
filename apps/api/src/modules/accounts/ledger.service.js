@@ -25,7 +25,7 @@ export async function post(account, entry, transaction) {
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error(`Ledger amount must be positive, got ${amount}`);
   const sign = account.type === 'LOAN' ? (direction === 'DEBIT' ? 1 : -1) : direction === 'CREDIT' ? 1 : -1;
   const balanceAfter = account.balance + sign * amount;
-  if (account.type === 'SAVINGS' && balanceAfter < 0) throw badRequest('Insufficient savings balance');
+  if ((account.type === 'SAVINGS' || account.type === 'SUSU') && balanceAfter < 0) throw badRequest('Insufficient savings balance');
   // Collateral is locked: only an entry that applies the collateral itself (`fromCollateral`) may dip into it.
   if (account.type === 'SAVINGS' && sign < 0 && !entry.fromCollateral) {
     const held = await collateralHeld(account.customerId, transaction);

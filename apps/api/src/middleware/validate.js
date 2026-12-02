@@ -1,4 +1,5 @@
 import { validationError } from '../lib/errors.js';
+import logger from '../lib/logger.js';
 
 /**
  * Validate request parts with Zod schemas. Parsed values replace the originals (query -> req.validatedQuery).
@@ -25,7 +26,11 @@ export function validate(schemas) {
         req[part] = result.data;
       }
     }
-    if (details.length) return next(validationError(details));
+    if (details.length) {
+      // Which fields were refused and why (never the values sent), so a rejected form can be diagnosed.
+      logger.warn({ method: req.method, path: req.originalUrl.split('?')[0], fields: details }, 'request refused: invalid fields');
+      return next(validationError(details));
+    }
     return next();
   };
 }

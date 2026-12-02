@@ -18,6 +18,18 @@ export function signToken(user) {
   return jwt.sign({ sub: String(user.id), sv: user.sessionVersion ?? 0 }, env.JWT_SECRET, { ...JWT_OPTS, expiresIn: env.JWT_EXPIRES_IN });
 }
 
+/** Short-lived ticket between the password and the code step (or the forced authenticator set-up). */
+const MFA_OPTS = { algorithm: 'HS256', issuer: JWT_OPTS.issuer, audience: 'ftg-microcredit-mfa' };
+export const signMfaTicket = (user) => jwt.sign({ sub: String(user.id), sv: user.sessionVersion ?? 0 }, env.JWT_SECRET, { ...MFA_OPTS, expiresIn: '10m' });
+export function readMfaTicket(token) {
+  try {
+    const p = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'], issuer: MFA_OPTS.issuer, audience: MFA_OPTS.audience });
+    return { sub: Number(p.sub), sv: p.sv ?? 0 };
+  } catch {
+    return null;
+  }
+}
+
 export async function authenticate(req, _res, next) {
   try {
     const header = req.headers.authorization ?? '';
