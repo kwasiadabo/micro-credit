@@ -7,6 +7,7 @@ import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
 import CustomerAvatar from '../customers/CustomerAvatar.jsx';
+import { FollowUpTab, LoanLinks, LoanOpsActions } from './LoanOps.jsx';
 import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal } from '../cheques/ChequeModals.jsx';
 import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
@@ -49,8 +50,8 @@ export default function LoanDetailPage() {
         }
         actions={
           <>
-            {l.status === 'PENDING' && can('loans.approve') && !l.groupLoan && (l.createdBy === user.id ? (
-              <span className="max-w-64 text-right text-xs text-slate-500">You submitted this application, so someone else must approve or reject it.</span>
+            {l.status === 'PENDING' && can('loans.approve') && !l.groupLoan && (l.createdBy === user.id || l.approvals?.some((a) => a.userId === user.id) ? (
+              <span className="max-w-64 text-right text-xs text-slate-500">{l.createdBy === user.id ? 'You submitted this application, so someone else must approve or reject it.' : 'You have approved it; a second approver is needed.'}</span>
             ) : (
               <>
                 <Button variant="secondary" icon={X} onClick={() => setModal('reject')}>Reject</Button>
@@ -60,6 +61,7 @@ export default function LoanDetailPage() {
             {l.status === 'APPROVED' && can('loans.disburse') && !l.groupLoan && <Button icon={Banknote} onClick={() => setModal('disburse')}>Disburse</Button>}
             {l.status === 'ACTIVE' && can('loans.writeoff') && <Button variant="secondary" icon={Ban} onClick={() => setModal('writeoff')}>Write off</Button>}
             {l.status === 'ACTIVE' && can('repayments.post') && <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>}
+            <LoanOpsActions loan={l} />
             {l.disbursementDate && <Button variant="secondary" icon={Printer} onClick={() => api.file(`/loans/${id}/schedule`, { format: 'pdf' })}>Schedule PDF</Button>}
           </>
         }
@@ -71,6 +73,7 @@ export default function LoanDetailPage() {
           {['PENDING', 'APPROVED'].includes(l.status) ? ' It is approved and disbursed together with the other members, on the group loan.' : ' The group usually pays at its meeting; this member can also pay on their own here.'}
         </p>
       )}
+      <LoanLinks loan={l} />
       {l.migratedAt && (
         <p className="mb-4 rounded-lg bg-slate-50 px-4 py-2.5 text-sm text-slate-700 ring-1 ring-slate-200">
           Brought over from the previous system{l.externalRef ? <> (old loan <strong>{l.externalRef}</strong>)</> : ''}: the schedule was rebuilt from the original terms and what had been repaid there is shown as paid on the import date.
@@ -94,6 +97,7 @@ export default function LoanDetailPage() {
             { value: 'schedule', label: 'Schedule' },
             { value: 'repayments', label: 'Repayments', count: repayments.data?.length },
             { value: 'ledger', label: 'Account ledger' },
+            { value: 'followup', label: 'Follow-up' },
             { value: 'details', label: 'Details' },
           ]}
         />
@@ -101,6 +105,7 @@ export default function LoanDetailPage() {
         {tab === 'repayments' && <RepaymentsTab rows={repayments.data} canReverse={can('repayments.reverse')} onReverse={(r) => setModal({ reverse: r })} />}
         {tab === 'ledger' && <LedgerTab rows={ledger.data} loading={ledger.isLoading} hasAccount={!!l.accountId} />}
         {tab === 'details' && <DetailsTab loan={l} />}
+        {tab === 'followup' && <FollowUpTab loan={l} />}
       </div>
 
       <DecisionModal open={modal === 'approve' || modal === 'reject'} approve={modal === 'approve'} loan={l} onClose={close} />

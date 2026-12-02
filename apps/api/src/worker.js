@@ -8,6 +8,8 @@ import env from './config/env.js';
 import logger from './lib/logger.js';
 import { sequelize } from './models/index.js';
 import { runEod } from './modules/eod/eod.service.js';
+import { dailyReminders, dispatch } from './modules/sms/sms.service.js';
+import { pollPending } from './modules/momo/momo.service.js';
 
 const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
 const queue = new Queue('eod', { connection });
@@ -15,7 +17,23 @@ const queue = new Queue('eod', { connection });
 await sequelize.authenticate();
 await queue.upsertJobScheduler('daily-eod', { pattern: env.EOD_CRON, tz: env.TZ_BUSINESS }, { name: 'run-eod', opts: { attempts: 3, backoff: { type: 'exponential', delay: 60_000 } } });
 
-const worker = new Worker('eod', async () => runEod(), { connection, concurrency: 1 });
+// Every minute: send queued text messages and check pending MTN MoMo transactions. Daily at 07:00: reminders.
+await queue.upsertJobScheduler('every-minute', { pattern: '0 * * * * *', tz: env.TZ_BUSINESS }, { name: 'minute' });
+await queue.upsertJobScheduler('daily-reminders', { pattern: '0 0 7 * * *', tz: env.TZ_BUSINESS }, { name: 'reminders' });
+
+const worker = new Worker(
+  'eod',
+  async (job) => {
+    if (job.name === 'minute') return { sms: await dispatch(), momo: await pollPending() };
+    if (job.name === 'reminders') {
+      const r = await dailyReminders();
+      await dispatch();
+      return r;
+    }
+    return runEod();
+  },
+  { connection, concurrency: 1 },
+);
 worker.on('completed', (job, run) => logger.info({ jobId: job.id, runDate: run?.runDate }, 'EOD job completed'));
 worker.on('failed', (job, err) => logger.error({ jobId: job?.id, err }, 'EOD job failed'));
 logger.info({ cron: env.EOD_CRON, tz: env.TZ_BUSINESS }, 'EOD worker started');

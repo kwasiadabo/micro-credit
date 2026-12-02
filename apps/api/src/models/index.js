@@ -22,6 +22,7 @@ const {
   AiConversation, AiUsage, Group, GroupMember, GroupLoan, GroupRepayment,
   GlAccount, Journal, JournalLine, CashCount, BankStatementLine,
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
+  SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -137,6 +138,23 @@ SupplierPayment.belongsTo(Supplier, { as: 'supplier', foreignKey: 'supplierId' }
 SupplierPayment.belongsTo(GlAccount, { as: 'cashAccount', foreignKey: 'cashAccountId' });
 SupplierPayment.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 
+SmsMessage.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+SmsMessage.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+MomoTransaction.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+MomoTransaction.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+MomoTransaction.belongsTo(User, { as: 'initiator', foreignKey: 'initiatedBy' });
+CollectionAction.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+CollectionAction.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+Loan.hasMany(CollectionAction, { as: 'actions', foreignKey: 'loanId' });
+Loan.belongsTo(User, { as: 'recoveryOfficer', foreignKey: 'recoveryOfficerId' });
+Loan.belongsTo(Loan, { as: 'restructuredFrom', foreignKey: 'restructuredFromId' });
+Loan.belongsTo(Loan, { as: 'topUpOf', foreignKey: 'topUpOfLoanId' });
+Waiver.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+Waiver.belongsTo(User, { as: 'requester', foreignKey: 'requestedBy' });
+Waiver.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
+CommissionRun.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+CommissionRun.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
+
 export { sequelize };
 export default models;
 export const {
@@ -148,4 +166,5 @@ export {
   AiConversation, AiUsage, Group, GroupMember, GroupLoan, GroupRepayment,
   GlAccount, Journal, JournalLine, CashCount, BankStatementLine,
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
+  SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
 };

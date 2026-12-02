@@ -6,7 +6,7 @@
 |---|---|---|
 | `web` | Serves the app; forwards `/api` to the API | Through your domain (Dokploy/Traefik, HTTPS) |
 | `api` | Application server | No |
-| `worker` | Runs end of day nightly at 23:30 | No |
+| `worker` | End of day nightly at 23:30; payment reminders at 07:00; sends queued text messages and checks pending MoMo payments every minute | No |
 | `mssql` | SQL Server 2022 (Express by default) | No |
 | `redis` | Job queue (password protected) | No |
 | `migrate` | Runs on **every deploy** before the API: creates the app's own database login (never `sa`), applies migrations, loads base data, then exits | No |
@@ -61,6 +61,22 @@ SEED_ADMIN_PASSWORD=<a strong password, 12+ characters>
 # ANTHROPIC_API_KEY=sk-ant-...
 # AI_MONTHLY_BUDGET_USD=100
 # AI_DAILY_QUESTIONS=80
+
+# Customer text messages — optional; without a provider messages are recorded, not sent (README → Operations)
+# SMS_PROVIDER=hubtel            # hubtel, mnotify or arkesel
+# SMS_SENDER_ID=FTG              # registered with the provider, 11 characters max
+# SMS_API_KEY=...                # Hubtel client id, or the mNotify / Arkesel key
+# SMS_API_SECRET=...             # Hubtel client secret
+
+# MTN MoMo — optional; off without these (README → Operations)
+# MOMO_MODE=production           # off, mock, sandbox or production
+# MOMO_COLLECTION_KEY=...        # subscription key, API user and API key from the MTN MoMo partner portal
+# MOMO_COLLECTION_USER=...
+# MOMO_COLLECTION_API_KEY=...
+# MOMO_DISBURSEMENT_KEY=...
+# MOMO_DISBURSEMENT_USER=...
+# MOMO_DISBURSEMENT_API_KEY=...
+# MOMO_CALLBACK_URL=https://loans.ftgconsult.com/api/v1/momo/callback
 
 # Optional (defaults shown)
 # MSSQL_PID=Express

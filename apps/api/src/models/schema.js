@@ -87,6 +87,8 @@ export function defineSchema(DataTypes) {
         provisionRates: { ...json('provisionRates'), addedIn: 10 },
         // v11: tax rates (VAT, levies, withholding), payroll statutory rates and PAYE bands, prudential minimums
         financeSettings: { ...json('financeSettings'), addedIn: 11 },
+        // v13: SMS templates and schedule, approval limits, early-settlement rebate, commission rules
+        opsSettings: { ...json('opsSettings'), addedIn: 13 },
       },
     },
     {
@@ -207,6 +209,7 @@ export function defineSchema(DataTypes) {
         notes: text(),
         createdBy: fk('Users', true),
         externalRef: { ...str(60), addedIn: 12 }, // id in the system the customer was imported from
+        smsOptOut: { ...bool(false), addedIn: 13 }, // the customer asked not to receive text messages
       },
       indexes: [{ unique: true, fields: ['customerNo'] }, { fields: ['branchId'] }, { fields: ['officerId'] }, { fields: ['phone'] }, { fields: ['externalRef'], addedIn: 12, name: 'ix_customers_external_ref' }],
     },
@@ -433,6 +436,12 @@ export function defineSchema(DataTypes) {
         // v12: loans in progress brought over from the previous system
         externalRef: { ...str(60), addedIn: 12 },
         migratedAt: { ...ts(), addedIn: 12 },
+        // v13: amount-based approvals (committee loans need two), arrears follow-up, restructure and top-up
+        approvals: { ...json('approvals'), addedIn: 13 }, // [{ userId, name, role, at, notes }]
+        recoveryOfficerId: { ...fk('Users', true), addedIn: 13 },
+        restructuredFromId: { ...fk('Loans', true), addedIn: 13 },
+        topUpOfLoanId: { ...fk('Loans', true), addedIn: 13 },
+        recoveredAmount: { ...money('recoveredAmount'), addedIn: 13 },
       },
       indexes: [
         { unique: true, fields: ['loanNo'] },
@@ -478,8 +487,10 @@ export function defineSchema(DataTypes) {
         reversedBy: fk('Users', true),
         reversalReason: str(500),
         groupRepaymentId: { ...fk('GroupRepayments', true), addedIn: 8 },
+        clientRef: { ...str(60), addedIn: 13 }, // set by the offline field app so a synced payment is never posted twice
+        isRecovery: { ...bool(false), addedIn: 13 }, // money recovered on a written-off loan (not allocated to the schedule)
       },
-      indexes: [{ unique: true, fields: ['receiptNo'] }, { fields: ['loanId'] }, { fields: ['paymentDate'] }, { fields: ['groupRepaymentId'], addedIn: 8, name: 'ix_repayments_group' }],
+      indexes: [{ unique: true, fields: ['receiptNo'] }, { fields: ['loanId'] }, { fields: ['paymentDate'] }, { fields: ['groupRepaymentId'], addedIn: 8, name: 'ix_repayments_group' }, { fields: ['clientRef'], addedIn: 13, name: 'ix_repayments_client_ref' }],
     },
     {
       model: 'RepaymentAllocation',
@@ -879,6 +890,111 @@ export function defineSchema(DataTypes) {
         voidReason: str(255),
       },
       indexes: [{ unique: true, fields: ['billNo'], name: 'ux_bills_no' }, { fields: ['supplierId', 'status'], name: 'ix_bills_supplier' }],
+    },
+    // --- v13: SMS, mobile money, arrears follow-up, waivers, commission -------------------------------------
+    {
+      model: 'SmsMessage',
+      table: 'SmsMessages',
+      addedIn: 13,
+      attributes: {
+        id,
+        customerId: fk('Customers', true),
+        loanId: fk('Loans', true),
+        phone: str(40, false),
+        event: str(30, false), // REPAYMENT, DISBURSEMENT, DUE_REMINDER, ARREARS, PROMISE, CUSTOM
+        body: str(640, false),
+        status: str(12, false, { defaultValue: 'QUEUED' }), // QUEUED | SENT | FAILED | SKIPPED
+        provider: str(20),
+        providerRef: str(120),
+        error: str(255),
+        attempts: int(0),
+        dedupeKey: str(120), // one reminder per loan, event and day
+        sentAt: ts(),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ fields: ['status', 'id'], name: 'ix_sms_status' }, { fields: ['dedupeKey'], name: 'ix_sms_dedupe' }, { fields: ['customerId'], name: 'ix_sms_customer' }],
+    },
+    {
+      model: 'MomoTransaction',
+      table: 'MomoTransactions',
+      addedIn: 13,
+      attributes: {
+        id,
+        kind: str(12, false), // COLLECTION | DISBURSEMENT
+        referenceId: str(40, false), // X-Reference-Id (UUID) sent to MTN
+        externalId: str(60),
+        loanId: fk('Loans', true),
+        customerId: fk('Customers', true),
+        phone: str(20, false),
+        amount: money('amount'),
+        currency: str(3, false, { defaultValue: 'GHS' }),
+        status: str(12, false, { defaultValue: 'PENDING' }), // PENDING | SUCCESSFUL | FAILED
+        reason: str(255),
+        financialTransactionId: str(60),
+        payload: json('payload'), // what to do on success (disbursement terms)
+        repaymentId: fk('Repayments', true),
+        initiatedBy: fk('Users', true),
+        completedAt: ts(),
+        lastCheckedAt: ts(),
+      },
+      indexes: [{ unique: true, fields: ['referenceId'], name: 'ux_momo_reference' }, { fields: ['status'], name: 'ix_momo_status' }, { fields: ['loanId'], name: 'ix_momo_loan' }],
+    },
+    {
+      model: 'CollectionAction',
+      table: 'CollectionActions',
+      addedIn: 13,
+      attributes: {
+        id,
+        loanId: fk('Loans'),
+        branchId: fk('Branches', true),
+        type: str(12, false), // CALL | VISIT | SMS | LETTER | NOTE | PROMISE
+        outcome: str(30), // REACHED, NO_ANSWER, WRONG_NUMBER, PROMISED, PAID, REFUSED, NOT_FOUND ...
+        note: str(1000),
+        promiseDate: date(),
+        promiseAmount: money('promiseAmount', { allowNull: true }),
+        promiseStatus: str(10), // OPEN | KEPT | BROKEN
+        nextActionDate: date(),
+        latitude: { type: DataTypes.DECIMAL(9, 6), allowNull: true },
+        longitude: { type: DataTypes.DECIMAL(9, 6), allowNull: true },
+        clientRef: str(60),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ fields: ['loanId'], name: 'ix_collection_actions_loan' }, { fields: ['promiseStatus', 'promiseDate'], name: 'ix_collection_actions_promise' }, { fields: ['clientRef'], name: 'ix_collection_actions_client_ref' }],
+    },
+    {
+      model: 'Waiver',
+      table: 'Waivers',
+      addedIn: 13,
+      attributes: {
+        id,
+        loanId: fk('Loans'),
+        kind: str(20, false), // PENALTY | INTEREST | CHARGES | EARLY_SETTLEMENT
+        amount: money('amount'),
+        reason: str(500, false),
+        status: str(12, false, { defaultValue: 'PENDING' }), // PENDING | APPROVED | REJECTED
+        details: json('details'),
+        requestedBy: fk('Users', true),
+        approvedBy: fk('Users', true),
+        approvedAt: ts(),
+      },
+      indexes: [{ fields: ['loanId'], name: 'ix_waivers_loan' }, { fields: ['status'], name: 'ix_waivers_status' }],
+    },
+    {
+      model: 'CommissionRun',
+      table: 'CommissionRuns',
+      addedIn: 13,
+      attributes: {
+        id,
+        period: str(7, false),
+        status: str(12, false, { defaultValue: 'DRAFT' }), // DRAFT | APPROVED
+        lines: json('lines'),
+        total: money('total'),
+        rules: json('rules'),
+        createdBy: fk('Users', true),
+        approvedBy: fk('Users', true),
+        approvedAt: ts(),
+      },
+      indexes: [{ unique: true, fields: ['period'], name: 'ux_commission_period' }],
     },
     {
       model: 'SupplierPayment',

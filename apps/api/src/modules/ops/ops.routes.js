@@ -1,0 +1,184 @@
+import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { Op } from 'sequelize';
+import { z } from 'zod';
+import { COMPANY_WIDE_ROLES, can } from '@mc/shared';
+import { assertInScope, requirePermission } from '../../middleware/auth.js';
+import { validate } from '../../middleware/validate.js';
+import { asyncHandler, created, ok } from '../../lib/response.js';
+import { badRequest, forbidden, notFound } from '../../lib/errors.js';
+import { audit } from '../../lib/audit.js';
+import { idParam, isoDate, moneyInput, optionalString, positiveMoney } from '../../lib/schemas.js';
+import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
+import { today } from '../../lib/time.js';
+import { CollectionAction, CommissionRun, Customer, Loan, MomoTransaction, SmsMessage, User } from '../../models/index.js';
+import { opsSettings, updateOpsSettings } from './settings.js';
+import { dailyReminders, dispatch, queueSms } from '../sms/sms.service.js';
+import { checkTransaction, startCollection, startPayout } from '../momo/momo.service.js';
+import { momoEnabled } from '../momo/momo.client.js';
+import { ACTION_TYPES, OUTCOMES, assignRecovery, followupQueue, logAction } from '../followup/followup.service.js';
+import { approveCommissionRun, createCommissionRun, officerPerformance } from '../performance/performance.service.js';
+import { collectionSheet } from '../collections/collections.service.js';
+import { postRepayment } from '../repayments/repayments.service.js';
+import env from '../../config/env.js';
+
+const router = Router();
+const id = z.coerce.number().int().positive();
+const period = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
+
+// --- Settings ----------------------------------------------------------------------------------------
+router.get('/settings', asyncHandler(async (_req, res) => ok(res, { ...(await opsSettings()), smsProvider: env.SMS_PROVIDER, momoMode: env.MOMO_MODE })));
+router.put(
+  '/settings',
+  requirePermission('ops.settings'),
+  validate({
+    body: z.object({
+      sms: z.object({
+        enabled: z.boolean().optional(),
+        templates: z.record(z.enum(['REPAYMENT', 'DISBURSEMENT', 'DUE_REMINDER', 'ARREARS', 'PROMISE']), z.string().trim().min(5).max(480)).optional(),
+        reminderDaysBefore: z.coerce.number().int().min(0).max(7).optional(),
+        arrearsDays: z.array(z.coerce.number().int().min(1).max(365)).max(10).optional(),
+      }).optional(),
+      approvals: z.object({ limits: z.record(z.string(), moneyInput.nullable()).optional(), committeeFrom: moneyInput.nullable().optional() }).optional(),
+      settlement: z.object({ rebatePct: z.coerce.number().min(0).max(100) }).optional(),
+      commission: z.object({ ratePct: z.coerce.number().min(0).max(100).optional(), par30FullUpTo: z.coerce.number().min(0).max(100).optional(), par30ZeroFrom: z.coerce.number().min(0).max(100).optional() }).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => ok(res, await updateOpsSettings(req, req.body))),
+);
+
+// --- SMS ---------------------------------------------------------------------------------------------
+router.get('/sms', requirePermission('sms.manage'), validate({ query: z.object({ ...pageQuery, status: z.enum(['QUEUED', 'SENT', 'FAILED', 'SKIPPED']).optional(), customerId: id.optional() }) }), asyncHandler(async (req, res) => {
+  const q = req.validatedQuery;
+  const where = { ...(q.status && { status: q.status }), ...(q.customerId && { customerId: q.customerId }) };
+  if (q.q) where[Op.or] = [{ phone: { [Op.like]: `%${q.q}%` } }, { body: { [Op.like]: `%${q.q}%` } }];
+  const branchScope = COMPANY_WIDE_ROLES.includes(req.user.role) ? {} : { branchId: req.user.branchId };
+  const { rows, count } = await SmsMessage.findAndCountAll({ where, include: [{ model: Customer, as: 'customer', where: branchScope, required: !!branchScope.branchId, attributes: ['id', 'customerNo', 'firstName', 'lastName'] }], order: [['id', 'DESC']], ...pageOpts(q) });
+  ok(res, rows, pageMeta(q, count));
+}));
+router.post('/sms', requirePermission('sms.manage'), validate({ body: z.object({ customerId: id, loanId: id.optional().nullable(), message: z.string().trim().min(3).max(480) }) }), asyncHandler(async (req, res) => {
+  const c = await Customer.findByPk(req.body.customerId);
+  if (!c) throw notFound('Customer');
+  assertInScope(req.user, c);
+  const loan = req.body.loanId ? await Loan.findByPk(req.body.loanId) : null;
+  const m = await queueSms({ customer: c, loan, event: 'CUSTOM', body: req.body.message, createdBy: req.user.id });
+  await audit(req, 'sms.send', 'Customer', c.id, { messageId: m.id });
+  created(res, m);
+}));
+router.post('/sms/dispatch', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await dispatch())));
+router.post('/sms/reminders', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await dailyReminders())));
+
+// --- MTN MoMo ----------------------------------------------------------------------------------------
+router.get('/momo', requirePermission('momo.use'), validate({ query: z.object({ ...pageQuery, loanId: id.optional(), status: z.enum(['PENDING', 'SUCCESSFUL', 'FAILED']).optional() }) }), asyncHandler(async (req, res) => {
+  const q = req.validatedQuery;
+  const scope = COMPANY_WIDE_ROLES.includes(req.user.role) ? {} : req.user.role === 'LOAN_OFFICER' ? { officerId: req.user.id } : { branchId: req.user.branchId };
+  const { rows, count } = await MomoTransaction.findAndCountAll({
+    where: { ...(q.loanId && { loanId: q.loanId }), ...(q.status && { status: q.status }) },
+    include: [{ model: Loan, as: 'loan', where: scope, attributes: ['id', 'loanNo'] }, { model: Customer, as: 'customer', attributes: ['id', 'firstName', 'lastName'] }, { model: User, as: 'initiator', attributes: ['id', 'name'] }],
+    order: [['id', 'DESC']],
+    ...pageOpts(q),
+  });
+  ok(res, rows, { ...pageMeta(q, count), enabled: momoEnabled(), mode: env.MOMO_MODE });
+}));
+router.post('/momo/collect', requirePermission('momo.use'), validate({ body: z.object({ loanId: id, amount: positiveMoney, phone: optionalString(20) }) }), asyncHandler(async (req, res) => created(res, await startCollection(req, req.body.loanId, req.body))));
+router.post('/momo/payout', requirePermission('loans.disburse'), validate({ body: z.object({ loanId: id, phone: optionalString(20), disbursementDate: isoDate.optional(), firstRepaymentDate: isoDate.optional().nullable() }) }), asyncHandler(async (req, res) => created(res, await startPayout(req, req.body.loanId, req.body))));
+router.post('/momo/:referenceId/check', requirePermission('momo.use'), validate({ params: z.object({ referenceId: z.string().uuid() }) }), asyncHandler(async (req, res) => {
+  const tx = await MomoTransaction.findOne({ where: { referenceId: req.params.referenceId }, include: [{ model: Loan, as: 'loan' }] });
+  if (!tx) throw notFound('Mobile money transaction');
+  assertInScope(req.user, tx.loan);
+  ok(res, await checkTransaction(req.params.referenceId));
+}));
+
+// --- Arrears follow-up -------------------------------------------------------------------------------
+router.get('/followup', requirePermission('followup.log'), validate({ query: z.object({ due: z.enum(['today', 'none', 'all']).default('all'), mine: z.enum(['true']).optional(), branchId: id.optional(), officerId: id.optional(), minDpd: z.coerce.number().int().min(1).default(1) }) }), asyncHandler(async (req, res) => {
+  const q = req.validatedQuery;
+  ok(res, await followupQueue(req.user, { ...q, mine: q.mine === 'true' }));
+}));
+router.get('/loans/:id/actions', validate({ params: idParam }), asyncHandler(async (req, res) => {
+  const loan = await Loan.findByPk(req.params.id);
+  if (!loan) throw notFound('Loan');
+  if (loan.recoveryOfficerId !== req.user.id) assertInScope(req.user, loan);
+  ok(res, await CollectionAction.findAll({ where: { loanId: loan.id }, include: [{ model: User, as: 'creator', attributes: ['id', 'name'] }], order: [['id', 'DESC']] }));
+}));
+const actionBody = z.object({
+  type: z.enum(ACTION_TYPES),
+  outcome: z.enum(OUTCOMES).optional().nullable(),
+  note: optionalString(1000),
+  promiseDate: isoDate.optional().nullable(),
+  promiseAmount: moneyInput.optional().nullable(),
+  nextActionDate: isoDate.optional().nullable(),
+  latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
+  longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+  clientRef: optionalString(60),
+});
+router.post('/loans/:id/actions', requirePermission('followup.log'), validate({ params: idParam, body: actionBody }), asyncHandler(async (req, res) => created(res, await logAction(req, req.params.id, req.body))));
+router.put('/loans/:id/recovery-officer', requirePermission('followup.assign'), validate({ params: idParam, body: z.object({ userId: id.nullable() }) }), asyncHandler(async (req, res) => ok(res, await assignRecovery(req, req.params.id, req.body))));
+
+// --- Staff performance and commission ----------------------------------------------------------------
+router.get('/performance', requirePermission('performance.view'), validate({ query: z.object({ from: isoDate.optional(), to: isoDate.optional(), branchId: id.optional() }) }), asyncHandler(async (req, res) => {
+  const to = req.validatedQuery.to ?? today();
+  const from = req.validatedQuery.from ?? `${to.slice(0, 7)}-01`;
+  ok(res, { from, to, rows: await officerPerformance(req.user, { from, to, branchId: req.validatedQuery.branchId }) });
+}));
+router.get('/commission', requirePermission('commission.manage'), asyncHandler(async (_req, res) => ok(res, await CommissionRun.findAll({ include: [{ model: User, as: 'creator', attributes: ['id', 'name'] }, { model: User, as: 'approver', attributes: ['id', 'name'] }], order: [['period', 'DESC']] }))));
+router.post('/commission', requirePermission('commission.manage'), validate({ body: z.object({ period }) }), asyncHandler(async (req, res) => created(res, await createCommissionRun(req, req.body))));
+router.post('/commission/:id/approve', requirePermission('commission.manage'), validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await approveCommissionRun(req, req.params.id))));
+router.delete('/commission/:id', requirePermission('commission.manage'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+  const run = await CommissionRun.findByPk(req.params.id);
+  if (!run) throw notFound('Commission');
+  if (run.status !== 'DRAFT') throw badRequest('Only a draft can be discarded');
+  await run.destroy();
+  await audit(req, 'commission.discard', 'CommissionRun', run.id, { period: run.period });
+  ok(res, { deleted: true });
+}));
+
+// --- Field app (works offline; syncs when there is signal) -------------------------------------------
+router.get('/field/bundle', requirePermission('repayments.post'), asyncHandler(async (req, res) => {
+  const date = today();
+  const sheet = await collectionSheet(req.user, { date, ...(req.user.role === 'LOAN_OFFICER' ? { officerId: req.user.id } : {}) });
+  ok(res, { date, downloadedAt: new Date().toISOString(), user: { id: req.user.id, name: req.user.name }, rows: sheet.rows });
+}));
+const syncItem = z.object({
+  clientRef: z.string().trim().min(8).max(60),
+  type: z.enum(['PAYMENT', 'ACTION']),
+  loanId: id,
+  capturedAt: z.string().datetime({ offset: true }).optional(),
+  amount: positiveMoney.optional(),
+  method: z.enum(['CASH', 'MOBILE_MONEY']).optional(),
+  reference: optionalString(100),
+  action: actionBody.omit({ clientRef: true }).optional(),
+});
+router.post('/field/sync', requirePermission('repayments.post'), validate({ body: z.object({ items: z.array(syncItem).min(1).max(200) }) }), asyncHandler(async (req, res) => {
+  const results = [];
+  for (const item of req.body.items) {
+    try {
+      const day = item.capturedAt ? new Intl.DateTimeFormat('en-CA', { timeZone: env.TZ_BUSINESS }).format(new Date(item.capturedAt)) : today();
+      if (item.type === 'PAYMENT') {
+        if (!item.amount) throw badRequest('Amount missing');
+        const r = await postRepayment(req, item.loanId, { amount: item.amount, method: item.method ?? 'CASH', paymentDate: day > today() ? today() : day, reference: item.reference ?? null, notes: 'Collected in the field (offline app)', clientRef: item.clientRef });
+        results.push({ clientRef: item.clientRef, ok: true, receiptNo: r.receiptNo });
+      } else {
+        if (!can(req.user.role, 'followup.log')) throw forbidden();
+        if (!item.action) throw badRequest('Action details missing');
+        await logAction(req, item.loanId, { ...item.action, clientRef: item.clientRef });
+        results.push({ clientRef: item.clientRef, ok: true });
+      }
+    } catch (err) {
+      results.push({ clientRef: item.clientRef, ok: false, error: err.expose ? err.message : 'Could not be saved' });
+    }
+  }
+  await audit(req, 'field.sync', 'User', req.user.id, { items: results.length, failed: results.filter((r) => !r.ok).length });
+  ok(res, { results });
+}));
+
+export default router;
+
+/** MTN calls this (no sign-in). The payload isn't trusted: it only triggers a status check with MTN. */
+export const momoCallbackRouter = Router();
+momoCallbackRouter.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
+momoCallbackRouter.all('/', asyncHandler(async (req, res) => {
+  const ref = req.body?.referenceId ?? req.body?.externalId ?? req.query?.referenceId;
+  if (typeof ref === 'string' && /^[0-9a-f-]{36}$/i.test(ref)) await checkTransaction(ref).catch(() => null);
+  res.status(200).json({ ok: true });
+}));
+

@@ -27,11 +27,13 @@ async function componentLines(parts, side, t) {
   return lines;
 }
 
-export async function postDisbursement(loan, schedule, { method, bankAccountId, date, userId, chequeNumber }, t) {
+export async function postDisbursement(loan, schedule, { method, bankAccountId, date, userId, chequeNumber, settlement = 0 }, t) {
   const lines = [
     { account: await systemAccount('LOAN_PORTFOLIO', t), debit: loan.principal },
-    { account: await paymentAccount(method, { branchId: loan.branchId, bankAccountId }, t), credit: schedule.netDisbursement, memo: chequeNumber ? `Cheque ${chequeNumber}` : undefined },
+    { account: await paymentAccount(method, { branchId: loan.branchId, bankAccountId }, t), credit: schedule.netDisbursement - settlement, memo: chequeNumber ? `Cheque ${chequeNumber}` : undefined },
   ];
+  // Top-up: part of the proceeds settled the old loan (its repayment journal debited the clearing account).
+  if (settlement) lines.push({ account: await systemAccount('TOPUP_CLEARING', t), credit: settlement, memo: 'Old loan settled' });
   const charges = await systemAccount('CHARGES_INCOME', t);
   for (const line of schedule.charges.lines.filter((l) => l.timing === 'UPFRONT_DEDUCTED' && l.total > 0)) lines.push({ account: charges, credit: line.total, memo: line.name });
   const paid = schedule.charges.lines.filter((l) => l.timing === 'UPFRONT_PAID' && l.total > 0);

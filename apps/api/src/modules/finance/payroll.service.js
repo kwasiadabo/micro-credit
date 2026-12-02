@@ -16,6 +16,7 @@ import { today } from '../../lib/time.js';
 import { sequelize, Employee, GlAccount, PayrollRun, Payslip } from '../../models/index.js';
 import { postJournal, systemAccount } from '../accounting/gl.service.js';
 import { financeSettings } from './settings.js';
+import { commissionFor } from '../performance/performance.service.js';
 
 const periodEnd = (period) => new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)), 0)).toISOString().slice(0, 10);
 
@@ -33,9 +34,11 @@ export async function createRun(req, { period }) {
     if (!employees.length) throw badRequest('No active employees for this month');
     const { payroll } = await financeSettings(transaction);
     const run = await PayrollRun.create({ period, status: 'DRAFT', rates: payroll, createdBy: req.user.id }, { transaction });
+    const commission = await commissionFor(period, transaction); // approved officer commission for the month
     const slips = employees.map((e) => {
-      const p = computePayslip({ basicSalary: e.basicSalary, allowances: e.allowances ?? [], deductions: e.deductions ?? [], ssnitExempt: e.ssnitExempt }, payroll);
-      return { runId: run.id, employeeId: e.id, branchId: e.branchId, allowances: e.allowances ?? [], deductions: e.deductions ?? [], ...p };
+      const allowances = [...(e.allowances ?? []), ...(e.userId && commission.get(e.userId) ? [{ name: 'Commission', amount: commission.get(e.userId), taxable: true }] : [])];
+      const p = computePayslip({ basicSalary: e.basicSalary, allowances, deductions: e.deductions ?? [], ssnitExempt: e.ssnitExempt }, payroll);
+      return { runId: run.id, employeeId: e.id, branchId: e.branchId, allowances, deductions: e.deductions ?? [], ...p };
     });
     await Payslip.bulkCreate(slips, { transaction });
     const sum = (k) => slips.reduce((a, s) => a + s[k], 0);

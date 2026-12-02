@@ -32,6 +32,7 @@ import { groupLoansRouter, groupsRouter } from './modules/groups/groups.routes.j
 import accountingRoutes from './modules/accounting/accounting.routes.js';
 import financeRoutes from './modules/finance/finance.routes.js';
 import migrationRoutes from './modules/migration/migration.routes.js';
+import opsRoutes, { momoCallbackRouter } from './modules/ops/ops.routes.js';
 
 export function createApp() {
   const app = express();
@@ -64,6 +65,7 @@ export function createApp() {
   const v1 = express.Router();
   v1.use('/auth', authRoutes);
   v1.use('/branding', brandingRoutes); // public reads (sign-in page); writes require an administrator
+  v1.use('/momo/callback', momoCallbackRouter); // MTN MoMo callbacks: only trigger a status check with MTN
   v1.use(authenticate);
   v1.use('/users', userRoutes);
   v1.use('/branches', branchRoutes);
@@ -87,6 +89,7 @@ export function createApp() {
   v1.use('/accounting', accountingRoutes);
   v1.use('/finance', financeRoutes);
   v1.use('/migration', migrationRoutes);
+  v1.use('/ops', opsRoutes);
   app.use('/api/v1', v1);
 
   app.use(notFoundHandler);

@@ -23,6 +23,7 @@ export const CHART = [
   // Assets (1xxx). Cash on hand is one account per branch (1010-<branch code>), banks one per company bank account.
   { code: '1050', name: 'Mobile money wallet', type: 'ASSET', systemKey: 'MOMO', isCash: true },
   { code: '1060', name: 'Bank receipts not yet deposited', type: 'ASSET', systemKey: 'RECEIPTS_CLEARING', isCash: true, description: 'Customer payments by cheque or bank transfer until they are matched to a bank account' },
+  { code: '1070', name: 'Top-up settlements (clearing)', type: 'ASSET', systemKey: 'TOPUP_CLEARING', description: 'Old loan settled out of a top-up loan; nets to zero' },
   { code: '1200', name: 'Gross loan portfolio', type: 'ASSET', systemKey: 'LOAN_PORTFOLIO', description: 'Principal outstanding on disbursed loans' },
   { code: '1210', name: 'Allowance for loan losses', type: 'ASSET', systemKey: 'LOAN_LOSS_ALLOWANCE', description: 'Contra-asset (credit balance): provision against the portfolio' },
   { code: '1300', name: 'Staff advances', type: 'ASSET' },
@@ -82,7 +83,15 @@ export const ACCOUNT_TYPES = ['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE
 export const debitNormal = (type) => type === 'ASSET' || type === 'EXPENSE';
 export const signedBalance = (type, debit, credit) => (debitNormal(type) ? debit - credit : credit - debit);
 
-export async function ensureChart(transaction) {
+// One at a time: lookups done in parallel on a fresh database would otherwise all try to create the chart.
+let chartQueue = Promise.resolve();
+export function ensureChart(transaction) {
+  const run = chartQueue.then(() => createChart(transaction));
+  chartQueue = run.catch(() => {});
+  return run;
+}
+
+async function createChart(transaction) {
   const existing = new Map((await GlAccount.findAll({ attributes: ['id', 'code', 'systemKey'], raw: true, transaction })).map((a) => [a.code, a]));
   const missing = CHART.filter((a) => !existing.has(a.code));
   if (missing.length) await GlAccount.bulkCreate(missing.map((a) => ({ isCash: false, active: true, ...a })), { transaction });
@@ -128,6 +137,7 @@ export async function paymentAccount(method, { branchId, bankAccountId } = {}, t
   if (method === 'MOBILE_MONEY') return systemAccount('MOMO', transaction);
   if (method === 'SAVINGS') return systemAccount('SAVINGS', transaction);
   if (method === 'COLLATERAL') return systemAccount('COLLATERAL_HELD', transaction);
+  if (method === 'TOP_UP') return systemAccount('TOPUP_CLEARING', transaction);
   if (method === 'BANK_TRANSFER' || method === 'CHEQUE') return bankAccountId ? bankGlAccount(bankAccountId, transaction) : systemAccount('RECEIPTS_CLEARING', transaction);
   throw new Error(`No ledger account for payment method ${method}`);
 }
@@ -137,7 +147,7 @@ export async function bookSettings(transaction) {
   return s;
 }
 
-const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE']);
+const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY']);
 
 /**
  * Post one journal. `lines`: [{ account (GlAccount) | accountId, debit?, credit?, memo?, branchId? }].

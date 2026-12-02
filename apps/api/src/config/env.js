@@ -37,9 +37,28 @@ const schema = z.object({
   AI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
   AI_MONTHLY_BUDGET_USD: z.coerce.number().min(0).default(100), // whole company; questions stop when reached
   AI_DAILY_QUESTIONS: z.coerce.number().int().min(1).default(80), // per user
+  // SMS: 'log' records messages without sending (default until a provider account is set up).
+  SMS_PROVIDER: z.enum(['log', 'hubtel', 'mnotify', 'arkesel']).default('log'),
+  SMS_SENDER_ID: z.string().max(11).default('FTG'),
+  SMS_API_KEY: z.string().optional(), // mNotify / Arkesel key, or Hubtel client id
+  SMS_API_SECRET: z.string().optional(), // Hubtel client secret
+  // MTN MoMo API (collections and disbursements). 'off' hides it; 'mock' simulates it for testing.
+  MOMO_MODE: z.enum(['off', 'mock', 'sandbox', 'production']).default('off'),
+  MOMO_BASE_URL: z.string().optional(), // default: sandbox or production host for the mode
+  MOMO_TARGET_ENV: z.string().optional(), // 'sandbox' or 'mtnghana'
+  MOMO_CURRENCY: z.string().length(3).optional(), // EUR in the sandbox, GHS in production
+  MOMO_COLLECTION_KEY: z.string().optional(), // Ocp-Apim-Subscription-Key of the Collections product
+  MOMO_COLLECTION_USER: z.string().optional(),
+  MOMO_COLLECTION_API_KEY: z.string().optional(),
+  MOMO_DISBURSEMENT_KEY: z.string().optional(),
+  MOMO_DISBURSEMENT_USER: z.string().optional(),
+  MOMO_DISBURSEMENT_API_KEY: z.string().optional(),
+  MOMO_CALLBACK_URL: z.string().optional(), // https://<domain>/api/v1/momo/callback (same domain as the API user)
 });
 
-const parsed = schema.safeParse(process.env);
+// Compose passes unset SMS / MoMo settings as empty strings: treat those as not set.
+const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO)_/.test(k))));
+const parsed = schema.safeParse(raw);
 if (!parsed.success) {
   console.error('Invalid environment configuration', parsed.error.flatten().fieldErrors);
   process.exit(1);

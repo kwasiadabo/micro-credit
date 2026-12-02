@@ -6,7 +6,8 @@ import { assertInScope, requirePermission, scopeWhere } from '../../middleware/a
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
-import { idParam, isoDate, optionalString, positiveMoney } from '../../lib/schemas.js';
+import { idParam, isoDate, optionalString, positiveMoney, rateInput } from '../../lib/schemas.js';
+import { today } from '../../lib/time.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { sequelize, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment, User, AccountTransaction } from '../../models/index.js';
 import { applyForLoan, decide, disburse, previewForLoan, previewSchedule, writeOff } from './loans.service.js';
@@ -17,6 +18,8 @@ import { replacementBody } from '../cheques/cheques.routes.js';
 import { sendPdf } from '../reports/export.js';
 import { schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
 import { payUpfront, requirementFor, upfrontInfo } from './upfront.service.js';
+import { decideWaiver, recordRecovery, requestWaiver, restructure, settleEarly, settlementQuote } from './modify.service.js';
+import { Waiver } from '../../models/index.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { pdfLogo } from '../branding/branding.service.js';
@@ -42,6 +45,7 @@ const applyBody = z.object({
   guarantorId: z.coerce.number().int().positive().optional().nullable(),
   officerId: z.coerce.number().int().positive().optional().nullable(),
   purpose: optionalString(255),
+  topUpOfLoanId: z.coerce.number().int().positive().optional().nullable(),
 });
 
 export async function loadLoanDetail(req, id) {
@@ -56,6 +60,9 @@ export async function loadLoanDetail(req, id) {
       { model: Guarantor, as: 'guarantor' },
       { model: CompanyBankAccount, as: 'disbursementBankAccount' },
       { model: GroupLoan, as: 'groupLoan', attributes: ['id', 'groupLoanNo', 'status'], include: [{ model: Group, as: 'group', attributes: ['id', 'groupNo', 'name'] }] },
+      { model: User, as: 'recoveryOfficer', attributes: ['id', 'name'] },
+      { model: Loan, as: 'restructuredFrom', attributes: ['id', 'loanNo'] },
+      { model: Loan, as: 'topUpOf', attributes: ['id', 'loanNo', 'status'] },
       {
         model: DisbursementCheque,
         as: 'cheques',
@@ -72,6 +79,9 @@ export async function loadLoanDetail(req, id) {
   if (!loan) throw notFound('Loan');
   assertInScope(req.user, loan);
   loan.dataValues.upfront = await upfrontInfo(loan, await getSettings());
+  loan.dataValues.waivers = await Waiver.findAll({ where: { loanId: loan.id }, include: [{ model: User, as: 'requester', attributes: ['id', 'name'] }, { model: User, as: 'approver', attributes: ['id', 'name'] }], order: [['id', 'DESC']] });
+  loan.dataValues.restructuredInto = await Loan.findOne({ where: { restructuredFromId: loan.id }, attributes: ['id', 'loanNo'] });
+  loan.dataValues.toppedUpBy = await Loan.findOne({ where: { topUpOfLoanId: loan.id }, attributes: ['id', 'loanNo', 'status'] });
   return loan;
 }
 
@@ -111,6 +121,17 @@ router.get(
   }),
 );
 
+router.get('/waivers', requirePermission('waivers.approve'), validate({ query: z.object({ status: z.enum(['PENDING', 'APPROVED', 'REJECTED']).default('PENDING') }) }), asyncHandler(async (req, res) => {
+  const rows = await Waiver.findAll({
+    where: { status: req.validatedQuery.status },
+    include: [{ model: Loan, as: 'loan', where: scopeWhere(req.user), attributes: ['id', 'loanNo', 'branchId', 'officerId'], include: [{ model: Customer, as: 'customer', attributes: custAttrs }] }, { model: User, as: 'requester', attributes: ['id', 'name'] }],
+    order: [['id', 'DESC']],
+    limit: 200,
+  });
+  ok(res, rows);
+}));
+router.post('/waivers/:id/approve', requirePermission('waivers.approve'), validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await decideWaiver(req, req.params.id, { approve: true }))));
+router.post('/waivers/:id/reject', requirePermission('waivers.approve'), validate({ params: idParam, body: z.object({ notes: optionalString(255) }) }), asyncHandler(async (req, res) => ok(res, await decideWaiver(req, req.params.id, { approve: false, notes: req.body.notes }))));
 router.post(
   '/preview-schedule',
   validate({ body: applyBody.omit({ customerId: true, guarantorId: true, officerId: true, purpose: true }).extend({ disbursementDate: isoDate.optional() }) }),
@@ -256,6 +277,40 @@ router.post(
     const r = await postRepayment(req, loan.id, { amount: req.body.amount, method: 'COLLATERAL', notes: req.body.notes ?? 'Cash collateral applied to the loan' });
     created(res, r);
   }),
+);
+
+// --- Waivers, early settlement, restructure, recoveries -------------------------------------------------
+router.post(
+  '/:id/waivers',
+  requirePermission('loans.modify'),
+  validate({ params: idParam, body: z.object({ kind: z.enum(['PENALTY', 'INTEREST', 'CHARGES']), amount: positiveMoney, reason: z.string().trim().min(5).max(500) }) }),
+  asyncHandler(async (req, res) => created(res, await requestWaiver(req, req.params.id, req.body))),
+);
+router.get('/:id/settlement-quote', validate({ params: idParam, query: z.object({ date: isoDate.optional() }) }), asyncHandler(async (req, res) => {
+  const loan = await loadLoanDetail(req, req.params.id);
+  if (loan.status !== 'ACTIVE') throw conflict('Only an active loan can be settled', 'INVALID_STATUS');
+  ok(res, await settlementQuote(loan, req.validatedQuery.date ?? today()));
+}));
+router.post(
+  '/:id/settle',
+  requirePermission('repayments.post'),
+  validate({ params: idParam, body: z.object({ method: z.enum(PAYMENT_METHODS), date: isoDate.optional(), reference: optionalString(100) }) }),
+  asyncHandler(async (req, res) => created(res, await settleEarly(req, req.params.id, req.body, { postRepayment }))),
+);
+router.post(
+  '/:id/restructure',
+  requirePermission('waivers.approve'),
+  validate({ params: idParam, body: z.object({ instalments: z.coerce.number().int().min(1).max(1000), frequency: z.enum(FREQUENCIES), firstRepaymentDate: isoDate.optional().nullable(), ratePct: rateInput.optional().nullable(), reason: z.string().trim().min(5).max(500) }) }),
+  asyncHandler(async (req, res) => {
+    const loan = await restructure(req, req.params.id, req.body);
+    created(res, await loadLoanDetail(req, loan.id));
+  }),
+);
+router.post(
+  '/:id/recoveries',
+  requirePermission('repayments.post'),
+  validate({ params: idParam, body: z.object({ amount: positiveMoney, method: z.enum(PAYMENT_METHODS.filter((m) => m !== 'SAVINGS')), date: isoDate.optional(), reference: optionalString(100) }) }),
+  asyncHandler(async (req, res) => created(res, await recordRecovery(req, req.params.id, req.body))),
 );
 
 // Any collateral still held is applied to the balance first; only the rest is written off.

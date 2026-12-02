@@ -6,7 +6,7 @@ This guide takes a fresh Linux server to a running, HTTPS-secured system. Everyt
 |---|---|---|
 | **web** (Caddy) | Serves the app, gets and renews HTTPS certificates, adds security headers, forwards `/api` | Yes: ports 80 and 443 only |
 | **api** | The application server | No |
-| **worker** | Runs end of day every night at 23:30 (Africa/Accra) | No |
+| **worker** | End of day every night at 23:30 (Africa/Accra); payment reminders at 07:00; sends queued text messages and checks pending MoMo payments every minute | No |
 | **mssql** | SQL Server 2022 database | No |
 | **redis** | Queue for the end-of-day job (password protected) | No |
 
@@ -153,6 +153,13 @@ $C run --rm api npx sequelize-cli db:seed --seed 20261128000001-base.cjs
 | `ANTHROPIC_API_KEY` | Switches on **Ask FTG**, the plain-English analytics assistant. Empty = off. |
 | `AI_MONTHLY_BUDGET_USD` / `AI_DAILY_QUESTIONS` | Company-wide monthly spend cap (default 100) and questions per user per day (default 80) |
 | `AI_MODEL` / `AI_EFFORT` | Claude model (default `claude-opus-5-5`) and reasoning effort (default `medium`) |
+| `SMS_PROVIDER` | `log` (default: messages are recorded, not sent), `hubtel`, `mnotify` or `arkesel` |
+| `SMS_SENDER_ID` / `SMS_API_KEY` / `SMS_API_SECRET` | Sender name registered with the provider (max 11 characters); the provider's key (Hubtel: client id) and, for Hubtel, client secret |
+| `MOMO_MODE` | `off` (default), `mock` (testing: no money moves; numbers ending in 0 fail), `sandbox` (MTN test environment, EUR) or `production` (mtnghana, GHS) |
+| `MOMO_COLLECTION_KEY` / `_USER` / `_API_KEY` | MTN MoMo Collections product: subscription key, API user and API key (receiving repayments) |
+| `MOMO_DISBURSEMENT_KEY` / `_USER` / `_API_KEY` | MTN MoMo Disbursements product (paying loans out to a wallet) |
+| `MOMO_CALLBACK_URL` | `https://<your domain>/api/v1/momo/callback`. Optional: pending payments are also checked every minute. |
+| `MOMO_BASE_URL` / `MOMO_TARGET_ENV` / `MOMO_CURRENCY` | Overrides; normally left out (set from the mode) |
 
 The file is created with permissions `600` (readable only by its owner) and is git-ignored. Keep a copy of it in your password manager: you need it to restore onto a new server.
 

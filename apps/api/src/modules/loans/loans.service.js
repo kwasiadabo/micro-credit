@@ -16,6 +16,8 @@ import { issueCheque, resolveBankAccount } from '../cheques/cheques.service.js';
 import { syncGroupLoanStatus } from '../groups/group-status.js';
 import { assertUpfrontPaid, releaseCollateral, relockCollateral } from './upfront.service.js';
 import { postDisbursement, postWriteOff } from '../accounting/postings.js';
+import { recordApproval } from '../ops/settings.js';
+import { dmy, ghs, loanValues, queueSms } from '../sms/sms.service.js';
 
 /** Terms frozen onto the loan at application so later product edits never change an existing loan. */
 export function snapshotProduct(product) {
@@ -113,6 +115,14 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
       throw badRequest('This product requires a guarantor');
     }
 
+    // Top-up: the new loan will settle this customer's active loan when it is disbursed.
+    if (input.topUpOfLoanId) {
+      const old = await Loan.findByPk(input.topUpOfLoanId, { transaction });
+      if (!old || old.customerId !== customer.id || old.status !== 'ACTIVE') throw badRequest('A top-up must replace an active loan of the same customer');
+      if (old.groupLoanId) throw badRequest('Group members\' loans can\'t be topped up individually');
+      if (await Loan.findOne({ where: { topUpOfLoanId: old.id, status: ['PENDING', 'APPROVED'] }, transaction })) throw conflict('There is already a top-up application for this loan', 'TOPUP_PENDING');
+    }
+
     // Validate the terms now so a bad application fails early (the schedule is rebuilt at disbursement).
     const calendar = await loadCalendar(transaction);
     const terms = snapshotProduct(product);
@@ -150,6 +160,7 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
         officerId,
         guarantorId: input.guarantorId ?? null,
         groupLoanId: input.groupLoanId ?? null,
+        topUpOfLoanId: input.topUpOfLoanId ?? null,
         purpose: input.purpose ?? null,
         applicationDate: today(),
         requestedFirstRepaymentDate: input.firstRepaymentDate ?? null,
@@ -184,6 +195,16 @@ export async function decide(req, id, { approve, notes }, { transaction: outer, 
     if (loan.createdBy === req.user.id) throw forbidden('A loan must be approved or rejected by someone other than the person who captured it');
     if (approve) assertUpfrontPaid(loan, await getSettings(transaction)); // processing fee + collateral first, whatever the product
     const now = new Date();
+    if (approve && !fromGroup) {
+      // Amount bands: above the approver's limit → head office; committee loans need two different approvers.
+      const a = await recordApproval(req.user, loan.principal, loan.approvals, transaction, notes);
+      if (!a.complete) {
+        await loan.update({ approvals: a.approvals }, { transaction });
+        await audit(req, 'loan.approve_first', 'Loan', loan.id, { notes }, transaction);
+        return loan;
+      }
+      await loan.update({ approvals: a.approvals }, { transaction });
+    }
     if (approve) await loan.update({ status: 'APPROVED', approvedAt: now, approvedBy: req.user.id, approvalNotes: notes ?? null }, { transaction });
     else {
       await loan.update({ status: 'REJECTED', rejectedAt: now, rejectedBy: req.user.id, rejectionReason: notes }, { transaction });
@@ -213,9 +234,18 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
       calendar,
     );
     const customer = await Customer.findByPk(loan.customerId, { transaction });
+    // Top-up: settle the old loan first; the customer receives what is left.
+    let settlement = 0;
+    if (loan.topUpOfLoanId) {
+      const { settleForTopUp } = await import('./modify.service.js');
+      const { postRepayment } = await import('../repayments/repayments.service.js');
+      settlement = await settleForTopUp(req, loan.topUpOfLoanId, disbursementDate, transaction, { postRepayment });
+      if (settlement >= schedule.netDisbursement) throw badRequest(`The new loan pays out ${(schedule.netDisbursement / 100).toFixed(2)}, which does not cover the ${(settlement / 100).toFixed(2)} needed to settle the old loan`);
+    }
+    const netPaid = schedule.netDisbursement - settlement;
     if (input.method === 'CHEQUE') {
       await issueCheque(
-        { loan, bankAccount, cheque: { ...input.cheque, date: input.cheque.date ?? disbursementDate }, amount: schedule.netDisbursement, userId: req.user.id, minDate: loan.applicationDate },
+        { loan, bankAccount, cheque: { ...input.cheque, date: input.cheque.date ?? disbursementDate }, amount: netPaid, userId: req.user.id, minDate: loan.applicationDate },
         transaction,
       );
     }
@@ -258,7 +288,7 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
       const savings = await Account.findOne({ where: { customerId: loan.customerId, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
       if (!savings) throw badRequest('Customer has no active savings account to receive the funds');
       const locked = await findForUpdate(Account, { id: savings.id }, { transaction });
-      await post(locked, { ...base, type: 'LOAN_DISBURSEMENT', direction: 'CREDIT', amount: schedule.netDisbursement, narration: `Loan ${loan.loanNo} proceeds` }, transaction);
+      await post(locked, { ...base, type: 'LOAN_DISBURSEMENT', direction: 'CREDIT', amount: netPaid, narration: `Loan ${loan.loanNo} proceeds` }, transaction);
     }
 
     await loan.update(
@@ -281,8 +311,9 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
       },
       { transaction },
     );
-    await postDisbursement(loan, schedule, { method: input.method, bankAccountId: bankAccount?.id, date: disbursementDate, userId: req.user.id, chequeNumber: input.cheque?.number }, transaction);
+    await postDisbursement(loan, schedule, { method: input.method, bankAccountId: bankAccount?.id, date: disbursementDate, userId: req.user.id, chequeNumber: input.cheque?.number, settlement }, transaction);
     await refreshLoan(loan, today(), transaction);
+    await queueSms({ customer, loan, event: 'DISBURSEMENT', values: loanValues(loan, { amount: ghs(loan.principal), instalment: ghs(schedule.rows[0].totalDue), dueDate: dmy(schedule.firstDueDate) }), createdBy: req.user.id }, transaction);
     await audit(req, 'loan.disburse', 'Loan', loan.id, { disbursementDate, net: schedule.netDisbursement, method: input.method, bankAccountId: bankAccount?.id, cheque: input.cheque?.number }, transaction);
     return loan;
   });
