@@ -44,7 +44,7 @@ function placeGroup(req, input, existing) {
   const u = req.user;
   let branchId = input.branchId ?? existing?.branchId;
   let officerId = input.officerId === undefined ? existing?.officerId ?? null : input.officerId;
-  if (!['ADMIN', 'AUDITOR'].includes(u.role)) branchId = u.branchId;
+  if (!['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(u.role)) branchId = u.branchId;
   if (u.role === 'LOAN_OFFICER') {
     if (input.officerId && input.officerId !== u.id) throw forbidden('Loan officers can only run their own groups');
     officerId = u.id;

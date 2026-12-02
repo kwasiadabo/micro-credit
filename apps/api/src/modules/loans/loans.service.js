@@ -15,6 +15,7 @@ import { post } from '../accounts/ledger.service.js';
 import { issueCheque, resolveBankAccount } from '../cheques/cheques.service.js';
 import { syncGroupLoanStatus } from '../groups/group-status.js';
 import { assertUpfrontPaid, releaseCollateral, relockCollateral } from './upfront.service.js';
+import { postDisbursement, postWriteOff } from '../accounting/postings.js';
 
 /** Terms frozen onto the loan at application so later product edits never change an existing loan. */
 export function snapshotProduct(product) {
@@ -280,6 +281,7 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
       },
       { transaction },
     );
+    await postDisbursement(loan, schedule, { method: input.method, bankAccountId: bankAccount?.id, date: disbursementDate, userId: req.user.id, chequeNumber: input.cheque?.number }, transaction);
     await refreshLoan(loan, today(), transaction);
     await audit(req, 'loan.disburse', 'Loan', loan.id, { disbursementDate, net: schedule.netDisbursement, method: input.method, bankAccountId: bankAccount?.id, cheque: input.cheque?.number }, transaction);
     return loan;
@@ -366,6 +368,7 @@ export async function writeOff(req, id, { reason }, { transaction: outer } = {})
     if (loan.status !== 'ACTIVE') throw conflict('Only active loans can be written off', 'INVALID_STATUS');
     await refreshLoan(loan, today(), transaction);
     const amount = loan.totalOutstanding;
+    if (loan.principalOutstanding > 0) await postWriteOff(loan, loan.principalOutstanding, { date: today(), userId: req.user.id, reason }, transaction);
     if (amount > 0) {
       const account = await findForUpdate(Account, { id: loan.accountId }, { transaction });
       await post(account, { loanId: loan.id, txnDate: today(), userId: req.user.id, reference: loan.loanNo, type: 'WRITE_OFF', direction: 'CREDIT', amount, narration: `Written off: ${reason}` }, transaction);

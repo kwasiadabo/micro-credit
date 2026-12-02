@@ -1,0 +1,128 @@
+/** Bringing data over from the previous system: customers, savings balances and loans in progress. */
+import ExcelJS from 'exceljs';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { addDays } from '@mc/shared';
+import { today } from '../src/lib/time.js';
+import { api, as, login } from './helpers.js';
+
+const PASS = 'Import-pass-2026';
+let admin, manager;
+const T = today();
+const upload = (kind, mode, body, name) => api().post(`/api/v1/migration/${kind}?mode=${mode}`).set('Authorization', admin.token).attach('file', Buffer.from(body), name);
+const csv = (rows) => rows.map((r) => r.join(',')).join('\n');
+
+beforeAll(async () => {
+  admin = as(await login('admin@microcredit.local', 'Admin@12345'));
+  const b = (await admin.post('/branches', { code: 'MIG', name: 'Migrated Branch' })).body.data.id;
+  const r = await admin.post('/users', { name: 'Mira Manager', email: 'm.manager@test.local', role: 'BRANCH_MANAGER', branchId: b, password: PASS });
+  expect(r.status).toBe(201);
+  manager = as(await login('m.manager@test.local', PASS));
+  await admin.post('/users', { name: 'Moses Officer', email: 'm.officer@test.local', role: 'LOAN_OFFICER', branchId: b, password: PASS });
+  const p = await admin.post('/products', { code: 'MIG-W', name: 'Migrated Weekly', minPrincipal: '100', maxPrincipal: '10000', minInstalments: 2, maxInstalments: 52, frequencies: ['WEEKLY'], ratePct: '20', rateBasis: 'PER_LOAN', requireGuarantor: false, defaultDpdThreshold: 30 });
+  expect(p.status, JSON.stringify(p.body)).toBe(201);
+});
+
+describe('templates and access', () => {
+  it('only an administrator imports; templates come as Excel with the expected headings', async () => {
+    expect((await manager.get('/migration/status')).status).toBe(403);
+    const status = (await admin.get('/migration/status')).body.data;
+    expect(Object.keys(status.templates)).toEqual(['customers', 'savings', 'loans']);
+    const x = await api().get('/api/v1/migration/templates/loans').set('Authorization', admin.token).buffer(true).parse((res, cb) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(x.body);
+    expect(wb.worksheets[0].getRow(1).values.slice(1, 4)).toEqual(['Old loan number *', 'Old customer ID *', 'Product code *']);
+    expect(wb.worksheets[1].name).toBe('How to fill');
+  });
+});
+
+describe('customers', () => {
+  const head = ['Old customer ID', 'First name', 'Last name', 'Phone', 'Branch code', 'Loan officer email', 'KYC verified', 'Date of birth'];
+  it('a file with any error saves nothing and lists the problems by row', async () => {
+    const r = await upload('customers', 'import', csv([head, ['OLD-1', 'Akosua', 'Boateng', '0244000001', 'MIG', 'm.officer@test.local', 'yes', '12/04/1985'], ['OLD-2', 'Kofi', 'Asare', '0244000002', 'NOPE', '', '', ''], ['OLD-1', 'Dup', 'Licate', '0244000003', 'MIG', '', '', '']]), 'customers.csv');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.data).toMatchObject({ committed: false, errors: 2, ok: 1 });
+    expect(r.body.data.rows.find((x) => x.row === 3).errors[0]).toMatch(/Unknown branch code "NOPE"/);
+    expect(r.body.data.rows.find((x) => x.row === 4).errors[0]).toMatch(/appears twice/);
+    expect((await admin.get('/customers?q=Boateng')).body.data).toHaveLength(0);
+  });
+
+  it('a clean file is imported; importing it again is refused', async () => {
+    const file = csv([head, ['OLD-1', 'Akosua', 'Boateng', '0244000001', 'MIG', 'm.officer@test.local', 'yes', '12/04/1985'], ['OLD-2', 'Kofi', 'Asare', '0244000002', 'mig', '', '', ''], ['OLD-3', 'Esi', 'Owusu', '0244000003', 'MIG', '', '', '']]);
+    const check = await upload('customers', 'check', file, 'customers.csv');
+    expect(check.body.data).toMatchObject({ committed: false, errors: 0, ok: 3 });
+    expect((await admin.get('/customers?q=Boateng')).body.data).toHaveLength(0); // checking saves nothing
+    const r = await upload('customers', 'import', file, 'customers.csv');
+    expect(r.body.data).toMatchObject({ committed: true, ok: 3 });
+    const c = (await admin.get('/customers?q=Boateng')).body.data[0];
+    expect(c).toMatchObject({ kycStatus: 'VERIFIED', dateOfBirth: '1985-04-12', officer: { name: 'Moses Officer' } });
+    expect((await upload('customers', 'import', file, 'customers.csv')).body.data.rows[0].errors[0]).toMatch(/already been imported/);
+  });
+});
+
+describe('savings balances (from Excel)', () => {
+  it('opens savings accounts with the balance brought forward', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Savings');
+    ws.addRow(['Old customer ID *', 'Savings balance *']);
+    ws.addRow(['OLD-1', 500]);
+    ws.addRow(['OLD-2', '1,250.50']);
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    const r = await upload('savings', 'import', buf, 'savings.xlsx');
+    expect(r.body.data, JSON.stringify(r.body)).toMatchObject({ committed: true, ok: 2 });
+    expect(r.body.data.totals[0]).toMatchObject({ branch: 'Migrated Branch', rows: 2, amount: 175_050 });
+    const c = (await admin.get('/customers?q=Boateng')).body.data[0];
+    const acc = (await admin.get(`/accounts?type=SAVINGS&customerId=${c.id}`)).body.data[0];
+    expect(acc.balance).toBe(50_000);
+    expect((await upload('savings', 'import', buf, 'savings.xlsx')).body.data.errors).toBe(2); // already has a balance
+  });
+});
+
+describe('loans in progress', () => {
+  const head = ['Old loan number', 'Old customer ID', 'Product code', 'Amount disbursed', 'Disbursement date', 'Repayment frequency', 'Number of instalments', 'Amount repaid so far', 'Balance still owed', 'Penalties owed', 'Cash collateral held'];
+  const disbursed = addDays(T, -70); // ten weeks ago: about ten instalments due
+  let loanId;
+
+  it('impossible balances are refused with a reason', async () => {
+    const r = await upload('loans', 'check', csv([head, ['L-9', 'OLD-3', 'MIG-W', '1000', disbursed, 'WEEKLY', '12', '1200', '', '', ''], ['L-8', 'OLD-3', 'MIG-W', '1000', disbursed, 'WEEKLY', '12', '', '5000', '', ''], ['L-7', 'OLD-9', 'XXX', '1000', disbursed, 'FORTNIGHT', '12', '', '', '', '']]), 'loans.csv');
+    const errs = Object.fromEntries(r.body.data.rows.map((x) => [x.ref, x.errors.join(' | ')]));
+    expect(errs['L-9']).toMatch(/fully repaid/);
+    expect(errs['L-8']).toMatch(/more than the loan's total repayable/);
+    expect(errs['L-7']).toMatch(/No customer "OLD-9".*Unknown product code "XXX".*Frequency "FORTNIGHT"/);
+  });
+
+  it('rebuilds the schedule, applies what was repaid and works out the arrears', async () => {
+    const r = await upload('loans', 'import', csv([head, ['L-100', 'OLD-1', 'MIG-W', '1000', disbursed, 'WEEKLY', '12', '300', '', '15', '100'], ['L-101', 'OLD-2', 'MIG-W', '600', disbursed, 'WEEKLY', '12', '', '400', '', '']]), 'loans.csv');
+    expect(r.body.data, JSON.stringify(r.body.data.rows)).toMatchObject({ committed: true, ok: 2 });
+    const c = (await admin.get('/customers?q=Boateng')).body.data[0];
+    const loan = (await admin.get(`/loans?customerId=${c.id}`)).body.data[0];
+    loanId = loan.id;
+    const l = (await admin.get(`/loans/${loanId}`)).body.data;
+    // 1,000 + 20% flat = 1,200 repayable; 300 repaid; 15 penalties owed.
+    expect(l).toMatchObject({ status: 'ACTIVE', externalRef: 'L-100', disbursementMethod: 'MIGRATED', totalRepayable: 120_000, totalPaid: 30_000, totalOutstanding: 91_500, penaltyOutstanding: 1_500 });
+    expect(l.arrearsAmount).toBeGreaterThan(0);
+    expect(l.daysPastDue).toBeGreaterThan(0);
+    expect(l.upfront).toMatchObject({ collateralHeld: 10_000 });
+    const ledger = (await admin.get(`/loans/${loanId}/ledger`)).body.data;
+    expect(ledger.map((t) => [t.type, t.amount])).toEqual([['BALANCE_BROUGHT_FORWARD', 91_500]]);
+    const sav = (await admin.get(`/accounts?type=SAVINGS&customerId=${c.id}`)).body.data[0];
+    expect(sav).toMatchObject({ balance: 50_000, collateralHeld: 10_000, available: 40_000 });
+    const other = (await admin.get(`/loans/${(await admin.get('/loans?q=Asare')).body.data[0].id}`)).body.data;
+    expect(other).toMatchObject({ totalRepayable: 72_000, totalOutstanding: 40_000, totalPaid: 32_000 });
+  });
+
+  it('later payments and their reversal keep what was repaid in the old system', async () => {
+    const pay = await admin.post(`/loans/${loanId}/repayments`, { amount: '100', method: 'CASH' });
+    expect(pay.status, JSON.stringify(pay.body)).toBe(201);
+    expect((await admin.get(`/loans/${loanId}`)).body.data.totalPaid).toBe(40_000);
+    expect((await admin.post(`/repayments/${pay.body.data.id}/reverse`, { reason: 'Posted to the wrong loan' })).status).toBe(200);
+    const l = (await admin.get(`/loans/${loanId}`)).body.data;
+    expect(l).toMatchObject({ totalPaid: 30_000, totalOutstanding: 91_500 });
+    const sched = (await admin.get(`/loans/${loanId}/schedule`)).body.data;
+    expect(sched.reduce((a, s) => a + s.principalPaid + s.interestPaid, 0)).toBe(30_000);
+  });
+
+  it('the ledger still matches the loan and savings records', async () => {
+    const c = (await admin.get('/accounting/control')).body.data;
+    if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
+  });
+});

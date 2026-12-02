@@ -66,7 +66,7 @@ function UserModal({ user, onClose }) {
     if (!body.password) delete body.password;
     save.mutate(body);
   };
-  const branchless = ['ADMIN', 'AUDITOR'].includes(f.role);
+  const branchless = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(f.role);
   return (
     <Modal open onClose={onClose} title={user.id ? `Edit ${user.name}` : 'New user'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={submit}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">

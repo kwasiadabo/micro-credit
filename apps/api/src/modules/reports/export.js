@@ -128,7 +128,7 @@ export function drawTable(doc, columns, rows, totals) {
   };
 
   header();
-  rows.forEach((r, i) => line(r, { shade: i % 2 === 1 }));
+  rows.forEach((r, i) => line(r, { shade: i % 2 === 1, bold: !!r._bold }));
   if (totals) {
     doc.moveTo(left, doc.y).lineTo(left + usable, doc.y).strokeColor(BRAND_BLUE).stroke();
     doc.y += 2;
@@ -169,7 +169,10 @@ export async function reportXlsx(res, report, { companyName, filtersText }) {
   const head = ws.addRow(report.columns.map((c) => c.label));
   head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   head.eachCell((cell) => (cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF012891' } }));
-  for (const r of report.rows) ws.addRow(report.columns.map((c) => toCell(r[c.key], c.type)));
+  for (const r of report.rows) {
+    const row = ws.addRow(report.columns.map((c) => toCell(r[c.key], c.type)));
+    if (r._bold) row.font = { bold: true };
+  }
   if (report.totals) ws.addRow(report.columns.map((c) => toCell(report.totals[c.key], c.type))).font = { bold: true };
   report.columns.forEach((c, i) => {
     const col = ws.getColumn(i + 1);

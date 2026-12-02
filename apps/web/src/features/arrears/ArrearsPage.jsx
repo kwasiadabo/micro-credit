@@ -67,7 +67,7 @@ export default function ArrearsPage() {
                 <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
                 <Input className="pl-9" placeholder="Customer, phone, loan no., guarantor or location" value={f.q} onChange={set('q')} />
               </div>
-              {['ADMIN', 'AUDITOR'].includes(user.role) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+              {['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
               {!isOfficer && <Field label="Loan officer"><Select className="w-44" value={f.officerId} onChange={set('officerId')} placeholder="All officers" options={toOptions(officers.data)} /></Field>}
               <Field label="Product"><Select className="w-36" value={f.productId} onChange={set('productId')} placeholder="All products" options={toOptions(products.data, (p) => p.code)} /></Field>
             </div>

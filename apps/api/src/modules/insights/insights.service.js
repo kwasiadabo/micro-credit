@@ -184,7 +184,7 @@ export async function ask(user, { question, conversationId }, emit, { signal } =
       if (conv.questionCount >= MAX_QUESTIONS_PER_CONVERSATION) throw new AppError(400, 'AI_CONVERSATION_FULL', 'This conversation is full. Start a new one.');
     }
     const settings = await getSettings();
-    const branch = ['ADMIN', 'AUDITOR'].includes(user.role) ? null : await Branch.findByPk(user.branchId, { attributes: ['name'] });
+    const branch = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) ? null : await Branch.findByPk(user.branchId, { attributes: ['name'] });
     const messages = [...(conv?.messages ?? [])];
     messages.push({ role: 'user', content: [{ type: 'text', text: `${questionPrefix(today(), branch?.name)}\n\n${question}` }] });
 

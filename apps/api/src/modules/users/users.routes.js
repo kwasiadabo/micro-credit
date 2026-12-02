@@ -24,7 +24,7 @@ const body = z.object({
 });
 
 function checkBranch(data) {
-  if (data.role && data.role !== 'ADMIN' && data.role !== 'AUDITOR' && !data.branchId) {
+  if (data.role && !['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(data.role) && !data.branchId) {
     throw badRequest('Branch is required for this role');
   }
 }
@@ -39,7 +39,7 @@ router.get(
     if (role) where.role = role;
     if (branchId) where.branchId = branchId;
     if (active) where.active = active === 'true';
-    if (req.user.role !== 'ADMIN' && req.user.role !== 'AUDITOR') where.branchId = req.user.branchId;
+    if (!['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(req.user.role)) where.branchId = req.user.branchId;
     ok(res, await User.findAll({ where, include, order: [['name', 'ASC']] }));
   }),
 );

@@ -71,6 +71,11 @@ export default function LoanDetailPage() {
           {['PENDING', 'APPROVED'].includes(l.status) ? ' It is approved and disbursed together with the other members, on the group loan.' : ' The group usually pays at its meeting; this member can also pay on their own here.'}
         </p>
       )}
+      {l.migratedAt && (
+        <p className="mb-4 rounded-lg bg-slate-50 px-4 py-2.5 text-sm text-slate-700 ring-1 ring-slate-200">
+          Brought over from the previous system{l.externalRef ? <> (old loan <strong>{l.externalRef}</strong>)</> : ''}: the schedule was rebuilt from the original terms and what had been repaid there is shown as paid on the import date.
+        </p>
+      )}
       <UpfrontPanel loan={l} onPay={() => setModal('upfront')} onApply={() => setModal('collateral')} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Stat label="Principal" value={money(l.principal)} sub={`${Number(l.ratePct)}% flat ${humanize(l.rateBasis).toLowerCase()}`} />
@@ -124,6 +129,17 @@ function UpfrontPanel({ loan: l, onPay, onApply }) {
           <span>Before this loan can be approved the customer must pay the {parts} = <strong>{money(u.total)}</strong>. Not paid yet.</span>
         </p>
         {can('repayments.post') && <Button size="sm" className="shrink-0" icon={Receipt} onClick={onPay}>Record fee &amp; collateral</Button>}
+      </div>
+    );
+  }
+  if (u.method === 'MIGRATED') {
+    return (
+      <div className="mb-4 flex flex-col gap-3 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700 ring-1 ring-slate-200 sm:flex-row sm:items-center sm:justify-between">
+        <p className="flex gap-2.5">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0" />
+          <span>Cash collateral of <strong>{money(u.collateral)}</strong> brought over from the previous system{u.collateralHeld > 0 ? `; ${money(u.collateralHeld)} held in savings` : ''}.</span>
+        </p>
+        {l.status === 'ACTIVE' && u.collateralHeld > 0 && can('loans.writeoff') && <Button size="sm" variant="secondary" icon={Wallet} onClick={onApply}>Apply collateral</Button>}
       </div>
     );
   }

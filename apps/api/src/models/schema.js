@@ -78,6 +78,15 @@ export function defineSchema(DataTypes) {
         // v9: paid by every applicant before approval, as % of the principal (see shared loan/upfront.js)
         processingFeePct: { type: DataTypes.DECIMAL(12, 6), allowNull: false, defaultValue: 0, addedIn: 9 },
         collateralPct: { type: DataTypes.DECIMAL(12, 6), allowNull: false, defaultValue: 0, addedIn: 9 },
+        // v10 accounting: the general ledger starts on booksOpenedDate (opening balances); nothing may be
+        // posted on or before booksClosedThrough. Provision rates per PAR bucket (JSON), voucher approval limit.
+        booksOpenedDate: { ...date(), addedIn: 10 },
+        booksClosedThrough: { ...date(), addedIn: 10 },
+        financialYearStartMonth: { ...int(1), addedIn: 10 },
+        voucherApprovalLimit: { ...money('voucherApprovalLimit', { defaultValue: 100000 }), addedIn: 10 },
+        provisionRates: { ...json('provisionRates'), addedIn: 10 },
+        // v11: tax rates (VAT, levies, withholding), payroll statutory rates and PAYE bands, prudential minimums
+        financeSettings: { ...json('financeSettings'), addedIn: 11 },
       },
     },
     {
@@ -197,8 +206,9 @@ export function defineSchema(DataTypes) {
         status: str(20, false, { defaultValue: 'ACTIVE' }),
         notes: text(),
         createdBy: fk('Users', true),
+        externalRef: { ...str(60), addedIn: 12 }, // id in the system the customer was imported from
       },
-      indexes: [{ unique: true, fields: ['customerNo'] }, { fields: ['branchId'] }, { fields: ['officerId'] }, { fields: ['phone'] }],
+      indexes: [{ unique: true, fields: ['customerNo'] }, { fields: ['branchId'] }, { fields: ['officerId'] }, { fields: ['phone'] }, { fields: ['externalRef'], addedIn: 12, name: 'ix_customers_external_ref' }],
     },
     {
       model: 'Guarantor',
@@ -420,6 +430,9 @@ export function defineSchema(DataTypes) {
         upfrontMethod: { ...str(20), addedIn: 9 },
         upfrontReference: { ...str(100), addedIn: 9 },
         upfrontReceivedBy: { ...fk('Users', true), addedIn: 9 },
+        // v12: loans in progress brought over from the previous system
+        externalRef: { ...str(60), addedIn: 12 },
+        migratedAt: { ...ts(), addedIn: 12 },
       },
       indexes: [
         { unique: true, fields: ['loanNo'] },
@@ -597,6 +610,294 @@ export function defineSchema(DataTypes) {
         ip: str(64),
       },
       indexes: [{ fields: ['entityType', 'entityId'] }, { fields: ['createdAt'] }],
+    },
+    // --- v10: accounting (general ledger) ---------------------------------------------------------------
+    {
+      model: 'GlAccount',
+      table: 'GlAccounts',
+      addedIn: 10,
+      attributes: {
+        id,
+        code: str(20, false),
+        name: str(120, false),
+        type: str(10, false), // ASSET | LIABILITY | EQUITY | INCOME | EXPENSE
+        // Accounts the posting rules use are found by systemKey (CASH and BANK also by branch / bank account).
+        systemKey: str(40),
+        branchId: fk('Branches', true),
+        bankAccountId: fk('CompanyBankAccounts', true),
+        isCash: bool(false), // cash, bank and mobile money: appear in the cash book and cash position
+        description: str(255),
+        active: bool(true),
+      },
+      indexes: [{ unique: true, fields: ['code'], name: 'ux_gl_accounts_code' }, { fields: ['systemKey'], name: 'ix_gl_accounts_system_key' }],
+    },
+    {
+      model: 'Journal',
+      table: 'Journals',
+      addedIn: 10,
+      attributes: {
+        id,
+        journalNo: str(20, false),
+        date: date(false),
+        branchId: fk('Branches', true),
+        // Where it came from: DISBURSEMENT, REPAYMENT, ... (automatic) or PAYMENT, RECEIPT, TRANSFER, JOURNAL,
+        // OPENING, CASH_COUNT, PROVISION, YEAR_END (entered or run by the accountant).
+        sourceType: str(30, false),
+        sourceId: str(40),
+        narration: str(255, false),
+        status: str(12, false, { defaultValue: 'POSTED' }), // PENDING (awaiting approval) | POSTED | REJECTED
+        total: money('total'),
+        payee: str(150),
+        paymentMethod: str(20),
+        reference: str(100),
+        attachmentFile: str(255),
+        attachmentName: str(255),
+        attachmentMime: str(100),
+        details: json('details'),
+        reversalOfId: fk('Journals', true),
+        createdBy: fk('Users', true),
+        approvedBy: fk('Users', true),
+        approvedAt: ts(),
+        rejectedReason: str(255),
+      },
+      indexes: [
+        { unique: true, fields: ['journalNo'], name: 'ux_journals_no' },
+        { fields: ['date'], name: 'ix_journals_date' },
+        { fields: ['sourceType', 'sourceId'], name: 'ix_journals_source' },
+        { fields: ['status'], name: 'ix_journals_status' },
+      ],
+    },
+    {
+      model: 'JournalLine',
+      table: 'JournalLines',
+      addedIn: 10,
+      timestamps: false,
+      attributes: {
+        id,
+        journalId: fk('Journals'),
+        accountId: fk('GlAccounts'),
+        branchId: fk('Branches', true),
+        debit: money('debit'),
+        credit: money('credit'),
+        memo: str(255),
+      },
+      indexes: [{ fields: ['journalId'], name: 'ix_journal_lines_journal' }, { fields: ['accountId'], name: 'ix_journal_lines_account' }],
+    },
+    {
+      model: 'CashCount',
+      table: 'CashCounts',
+      addedIn: 10,
+      attributes: {
+        id,
+        accountId: fk('GlAccounts'),
+        branchId: fk('Branches', true),
+        date: date(false),
+        expected: money('expected'),
+        counted: money('counted'),
+        variance: money('variance'),
+        notes: str(500),
+        status: str(12, false, { defaultValue: 'PENDING' }), // PENDING | APPROVED | REJECTED
+        countedBy: fk('Users', true),
+        approvedBy: fk('Users', true),
+        approvedAt: ts(),
+        journalId: fk('Journals', true),
+      },
+      indexes: [{ fields: ['accountId', 'date'], name: 'ix_cash_counts_account_date' }],
+    },
+    {
+      model: 'BankStatementLine',
+      table: 'BankStatementLines',
+      addedIn: 10,
+      attributes: {
+        id,
+        accountId: fk('GlAccounts'),
+        date: date(false),
+        description: str(255),
+        reference: str(100),
+        amount: { ...money('amount'), allowNull: false }, // + money into the bank, − money out
+        batch: str(40),
+        matchedLineId: fk('JournalLines', true),
+        matchedBy: fk('Users', true),
+        matchedAt: ts(),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ fields: ['accountId', 'date'], name: 'ix_bank_lines_account_date' }, { fields: ['matchedLineId'], name: 'ix_bank_lines_matched' }],
+    },
+    // --- v11: fixed assets, budgets, payroll, suppliers and bills -----------------------------------------
+    {
+      model: 'FixedAsset',
+      table: 'FixedAssets',
+      addedIn: 11,
+      attributes: {
+        id,
+        assetNo: str(20, false),
+        name: str(150, false),
+        category: str(20, false),
+        branchId: fk('Branches', true),
+        serialNo: str(80),
+        location: str(150),
+        custodian: str(120),
+        acquisitionDate: date(false),
+        cost: money('cost'),
+        residualValue: money('residualValue'),
+        method: str(20, false, { defaultValue: 'STRAIGHT_LINE' }), // STRAIGHT_LINE | REDUCING_BALANCE
+        usefulLifeMonths: int(36),
+        ratePct: rate(), // reducing balance: % a year
+        accumulatedDepreciation: money('accumulatedDepreciation'),
+        depreciatedThrough: date(),
+        status: str(20, false, { defaultValue: 'ACTIVE' }), // ACTIVE | DISPOSED
+        disposalDate: date(),
+        disposalProceeds: money('disposalProceeds', { allowNull: true }),
+        notes: str(500),
+        journalId: fk('Journals', true),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ unique: true, fields: ['assetNo'], name: 'ux_fixed_assets_no' }, { fields: ['status'], name: 'ix_fixed_assets_status' }],
+    },
+    {
+      model: 'Budget',
+      table: 'Budgets',
+      addedIn: 11,
+      attributes: {
+        id,
+        name: str(120, false),
+        yearStart: date(false), // first day of the financial year
+        branchId: fk('Branches', true), // null = whole company
+        lines: json('lines'), // [{ accountId, amounts: [12 monthly amounts in minor units] }]
+        status: str(12, false, { defaultValue: 'DRAFT' }), // DRAFT | APPROVED
+        createdBy: fk('Users', true),
+        approvedBy: fk('Users', true),
+        approvedAt: ts(),
+      },
+      indexes: [{ fields: ['yearStart'], name: 'ix_budgets_year' }],
+    },
+    {
+      model: 'Employee',
+      table: 'Employees',
+      addedIn: 11,
+      attributes: {
+        id,
+        staffNo: str(20, false),
+        firstName: str(80, false),
+        lastName: str(80, false),
+        branchId: fk('Branches', true),
+        userId: fk('Users', true),
+        position: str(120),
+        phone: str(40),
+        email: str(150),
+        ghanaCard: str(40), // also the TIN for PAYE
+        ssnitNo: str(40),
+        bankName: str(120),
+        bankAccount: str(40),
+        momoNumber: str(40),
+        basicSalary: money('basicSalary'),
+        allowances: json('allowances'), // [{ name, amount, taxable }]
+        deductions: json('deductions'), // [{ name, amount }] after tax: staff loan, welfare, union dues...
+        ssnitExempt: bool(false),
+        startDate: date(),
+        endDate: date(),
+        active: bool(true),
+      },
+      indexes: [{ unique: true, fields: ['staffNo'], name: 'ux_employees_staff_no' }],
+    },
+    {
+      model: 'PayrollRun',
+      table: 'PayrollRuns',
+      addedIn: 11,
+      attributes: {
+        id,
+        period: str(7, false), // YYYY-MM
+        status: str(12, false, { defaultValue: 'DRAFT' }), // DRAFT | APPROVED | PAID
+        ...moneyCols('totalGross', 'totalSsnitEmployee', 'totalSsnitEmployer', 'totalPaye', 'totalDeductions', 'totalNet'),
+        rates: json('rates'), // the statutory rates used
+        createdBy: fk('Users', true),
+        approvedBy: fk('Users', true),
+        approvedAt: ts(),
+        journalId: fk('Journals', true),
+        paidDate: date(),
+        paidBy: fk('Users', true),
+        paymentJournalId: fk('Journals', true),
+      },
+      indexes: [{ unique: true, fields: ['period'], name: 'ux_payroll_runs_period' }],
+    },
+    {
+      model: 'Payslip',
+      table: 'Payslips',
+      addedIn: 11,
+      attributes: {
+        id,
+        runId: fk('PayrollRuns'),
+        employeeId: fk('Employees'),
+        branchId: fk('Branches', true),
+        basic: money('basic'),
+        allowances: json('allowances'),
+        ...moneyCols('gross', 'ssnitEmployee', 'ssnitEmployer', 'tier1', 'tier2', 'taxable', 'paye', 'otherDeductions', 'net'),
+        deductions: json('deductions'),
+      },
+      indexes: [{ fields: ['runId'], name: 'ix_payslips_run' }, { fields: ['employeeId'], name: 'ix_payslips_employee' }],
+    },
+    {
+      model: 'Supplier',
+      table: 'Suppliers',
+      addedIn: 11,
+      attributes: {
+        id,
+        name: str(150, false),
+        tin: str(40),
+        phone: str(40),
+        email: str(150),
+        address: str(255),
+        bankName: str(120),
+        bankAccount: str(40),
+        momoNumber: str(40),
+        whtCategory: str(20, false, { defaultValue: 'NONE' }), // NONE | GOODS | WORKS | SERVICES | RENT_RESIDENTIAL | RENT_COMMERCIAL
+        active: bool(true),
+      },
+      indexes: [{ fields: ['name'], name: 'ix_suppliers_name' }],
+    },
+    {
+      model: 'Bill',
+      table: 'Bills',
+      addedIn: 11,
+      attributes: {
+        id,
+        billNo: str(20, false),
+        supplierId: fk('Suppliers'),
+        branchId: fk('Branches', true),
+        invoiceNo: str(60),
+        billDate: date(false),
+        dueDate: date(false),
+        description: str(255),
+        lines: json('lines'), // [{ accountId, description, amount }] before tax
+        taxes: json('taxes'), // [{ code, name, rate, amount }]
+        ...moneyCols('subtotal', 'taxTotal', 'total', 'paid'),
+        status: str(12, false, { defaultValue: 'PENDING' }), // PENDING | OPEN | PAID | VOID | REJECTED
+        journalId: fk('Journals', true),
+        createdBy: fk('Users', true),
+        approvedBy: fk('Users', true),
+        approvedAt: ts(),
+        voidReason: str(255),
+      },
+      indexes: [{ unique: true, fields: ['billNo'], name: 'ux_bills_no' }, { fields: ['supplierId', 'status'], name: 'ix_bills_supplier' }],
+    },
+    {
+      model: 'SupplierPayment',
+      table: 'SupplierPayments',
+      addedIn: 11,
+      attributes: {
+        id,
+        paymentNo: str(20, false),
+        supplierId: fk('Suppliers'),
+        date: date(false),
+        cashAccountId: fk('GlAccounts'),
+        ...moneyCols('amount', 'withholding', 'netPaid'),
+        whtRate: rate(),
+        allocations: json('allocations'), // [{ billId, amount }]
+        reference: str(100),
+        journalId: fk('Journals', true),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ unique: true, fields: ['paymentNo'], name: 'ux_supplier_payments_no' }, { fields: ['supplierId'], name: 'ix_supplier_payments_supplier' }],
     },
   ];
 }

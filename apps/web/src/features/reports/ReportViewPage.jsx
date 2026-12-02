@@ -64,17 +64,21 @@ export default function ReportViewPage() {
   useEffect(() => setSp(applied, { replace: true }), [applied, setSp]);
 
   const needsLoan = meta?.filters.includes('loanId');
+  const needsAccount = meta?.filters.includes('glAccountId');
+  const needsRun = meta?.filters.includes('payrollRunId');
+  const payrollRuns = useApi('payroll', '/finance/payroll', undefined, { enabled: !!needsRun });
+  const glAccounts = useApi('gl-accounts', '/accounting/accounts', undefined, { enabled: !!needsAccount, staleTime: 60_000 });
   const report = useQuery({
     queryKey: ['report', key, applied],
     queryFn: () => api.get(`/reports/${key}`, applied),
-    enabled: !!meta && (!needsLoan || !!applied.loanId),
+    enabled: !!meta && (!needsLoan || !!applied.loanId) && (!needsAccount || !!applied.glAccountId) && (!needsRun || !!applied.payrollRunId),
     retry: false,
   });
 
   if (!meta) return list.isLoading ? <Loading /> : <ErrorBox error={{ message: 'Report not found' }} />;
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
   const has = (f) => meta.filters.includes(f);
-  const isAdmin = ['ADMIN', 'AUDITOR'].includes(user.role);
+  const isAdmin = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role);
   const r = report.data;
 
   const run = () => setApplied(Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '' && v != null)));
@@ -82,7 +86,7 @@ export default function ReportViewPage() {
   return (
     <>
       <PageHeader
-        back={<Link to="/reports" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Reports</Link>}
+        back={<Link to={meta.category && meta.category !== 'Lending' ? '/accounting/reports' : '/reports'} className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> {meta.category && meta.category !== 'Lending' ? 'Financial reports' : 'Reports'}</Link>}
         title={r?.title ?? meta.title}
         subtitle={meta.description}
         actions={
@@ -95,7 +99,17 @@ export default function ReportViewPage() {
       <Card className="mb-4">
         <div className="filter-bar flex flex-wrap items-end gap-3">
           {has('loanId') && <Field label="Loan" className="w-80"><LoanPicker value={filters.loanId} onChange={(v) => { set('loanId')(v); setApplied((a) => ({ ...a, loanId: v })); }} /></Field>}
-          {has('date') && <Field label="Collection date"><Input type="date" max={todayIso()} value={filters.date ?? todayIso()} onChange={set('date')} /></Field>}
+          {has('payrollRunId') && (
+            <Field label="Payroll month" className="w-56">
+              <Select value={filters.payrollRunId ?? ''} onChange={(e) => { set('payrollRunId')(e); setApplied((a) => ({ ...a, payrollRunId: e.target.value })); }} placeholder="Choose a month" options={(payrollRuns.data ?? []).filter((r) => r.status !== 'DRAFT').map((r) => ({ value: r.id, label: r.period }))} />
+            </Field>
+          )}
+          {has('glAccountId') && (
+            <Field label="Ledger account" className="w-80">
+              <Select value={filters.glAccountId ?? ''} onChange={(e) => { set('glAccountId')(e); setApplied((a) => ({ ...a, glAccountId: e.target.value })); }} placeholder="Choose an account" options={(glAccounts.data ?? []).map((a) => ({ value: a.id, label: `${a.code} ${a.name}` }))} />
+            </Field>
+          )}
+          {has('date') && <Field label={meta.category && meta.category !== 'Lending' ? 'As at' : 'Collection date'}><Input type="date" max={todayIso()} value={filters.date ?? todayIso()} onChange={set('date')} /></Field>}
           {has('from') && <Field label="From"><Input type="date" value={filters.from ?? ''} onChange={set('from')} /></Field>}
           {has('to') && <Field label="To"><Input type="date" value={filters.to ?? ''} onChange={set('to')} /></Field>}
           {has('days') && <Field label="Next (days)"><Input type="number" min={1} max={365} className="w-24" value={filters.days ?? '7'} onChange={set('days')} /></Field>}
@@ -132,6 +146,7 @@ export default function ReportViewPage() {
 
       {report.error && <ErrorBox error={report.error} />}
       {needsLoan && !applied.loanId && <Card><p className="text-sm text-slate-500">Choose a loan to view this report.</p></Card>}
+      {needsAccount && !applied.glAccountId && <Card><p className="text-sm text-slate-500">Choose a ledger account to view its statement.</p></Card>}
       {r && (
         <>
           {r.summary?.length > 0 && (
@@ -154,7 +169,7 @@ export default function ReportViewPage() {
                 key: c.key,
                 label: c.label,
                 align: ['money', 'int', 'pct'].includes(c.type) ? 'right' : undefined,
-                render: (row) => fmt(row[c.key], c.type),
+                render: (row) => (row._bold ? <span className="font-semibold text-slate-900">{fmt(row[c.key], c.type)}</span> : fmt(row[c.key], c.type)),
               }))}
               empty={<p className="py-10 text-center text-sm text-slate-500">No records match the selected filters.</p>}
               footer={

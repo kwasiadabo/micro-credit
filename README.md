@@ -60,7 +60,8 @@ Admin login: `admin@microcredit.local` / `Admin@12345` (set `SEED_ADMIN_*` in `.
 | Admin | Everything |
 | Branch manager | Approve, disburse, write off and reverse within their branch |
 | Loan officer | Register customers and apply for loans within their own portfolio |
-| Cashier | Disburse, take repayments and handle savings transactions within their branch |
+| Cashier | Disburse, take repayments and handle savings transactions within their branch; count the branch cash |
+| Accountant | The general ledger for every branch: vouchers, journals, bank reconciliation, provisioning, period close, financial statements. Read-only on lending |
 | Auditor | Read-only access to everything, including the audit log |
 
 The person who captures a loan cannot approve it. The full permission list is in `packages/shared/src/constants.js`.
@@ -88,6 +89,7 @@ All reports are under `GET /api/v1/reports/:key?format=json|pdf|xlsx`:
 | `maturing` | Maturing loans |
 | `written-off` | Written-off loans |
 | `group-portfolio` | Group loans portfolio: each active group loan with members, outstanding, arrears, members behind, worst DPD and PAR>30 |
+| `trial-balance`, `income-statement`, `balance-sheet`, `general-ledger`, `day-book` | Financial statements (Accountant, Admin, Auditor; branch managers see their branch) |
 | `loan-statement` | Loan account statement |
 
 Every table on screen and in report exports numbers its rows (#), continuing across pages. Schedules use the instalment number instead. The disbursements report also shows the source bank account and cheque or reference number for each loan.
@@ -95,6 +97,45 @@ Every table on screen and in report exports numbers its rows (#), continuing acr
 Single-loan documents:
 - `GET /loans/:id/schedule?format=pdf`: printable schedule.
 - `GET /repayments/:id/receipt`: repayment receipt.
+
+### Accounting (general ledger)
+
+Double-entry books for the whole company, with a branch on every line so each branch has its own statements. Menu: **Accounting**.
+
+| Area | How it works |
+|---|---|
+| Going live | **Accounting → Enter opening balances**, once. The system fills in the loan portfolio, customer savings, cash collateral and unpaid cheques from its own records; the accountant enters cash, bank, assets, borrowings and capital. The difference goes to *Opening balance equity*. Nothing is posted before this. |
+| Automatic postings | Every disbursement, repayment (and its reversal), processing fee and collateral, collateral release, write-off, savings deposit/withdrawal and cheque cancellation/replacement posts a balanced journal in the same database transaction. Loan income is counted when collected (cash basis); the portfolio account holds principal only. |
+| Vouchers | Payment and receipt vouchers, transfers between cash/bank/mobile money (between branches through the inter-branch account), manual journals. Up to the approval limit (default GH₵1,000) vouchers post at once; larger ones and every manual journal wait for approval by someone other than the preparer. Branch managers approve their branch's vouchers. Entries are reversed, never deleted. Each can carry a scanned receipt and prints as a voucher. |
+| Control accounts | Loan portfolio, customer savings, cash collateral held and disbursements payable are kept by the loan and savings records and can't be posted to by hand. The **control check** compares them with the records every time the overview is opened. |
+| Cash count | Cashiers count the branch cash against the ledger; a shortage or overage is posted once a manager or the accountant approves. |
+| Bank reconciliation | Load the bank statement (CSV), match automatically by amount, date and cheque number or by hand, record bank charges and interest from the statement, and see what explains the difference. |
+| Month-end & year-end | Loan loss provision from the PAR buckets (default 1/5/25/50/100 %, editable), closing a period (no entries dated in it; only an administrator re-opens), and the year-end close that moves the profit to retained earnings. |
+| Statements | Trial balance, income statement, balance sheet, general ledger per account (also the cash book) and day book, by branch or for the company, on screen and as PDF/Excel. |
+
+### Going live: bringing data over from the old system
+
+**Administration → Data import** (administrators). Three steps, in order, each from an Excel or CSV template (download it on the page; column order is free):
+
+1. **Customers**: the old customer ID, name, phone and branch code (plus optional details). The old ID links the next two steps.
+2. **Savings balances**: one balance per customer, including any cash collateral. Opens the savings account with a *balance brought forward*.
+3. **Loans in progress**: the original terms (product, amount, disbursement date, frequency, instalments, optional rate) and either the amount repaid or the balance still owed, plus any penalties owed and cash collateral held. The schedule is rebuilt, what was repaid is applied oldest instalment first, and arrears / days past due follow from today. No back-penalties are charged; fully repaid loans are left out.
+
+Every file is checked first and shows each problem by row number; a file with any problem saves nothing, and the same customer or loan can't be imported twice. Compare the branch totals shown with the old system's reports before importing. Then open the books (**Accounting → Enter opening balances**): the loan portfolio and savings are filled in from the imported records; enter the bank and cash balances there. (If the books are already open, each import posts against *Opening balance equity* instead.)
+
+### Finance (phase 2)
+
+Menu: **Finance**. Every rate below is a default in **Tax & payroll settings**; check them whenever the law changes.
+
+| Area | How it works |
+|---|---|
+| Suppliers & bills | Bills from suppliers with VAT 15%, NHIL 2.5% and GETFund 2.5% (from 2026, all on the same base). Lending is VAT-exempt, so the taxes are part of the cost unless the company is marked VAT-registered. Bills above the approval limit wait for a second person. Paying a supplier settles one or more bills and deducts withholding tax by the supplier's category (goods 3%, works 5%, services 7.5%, rent 8% / 15%) on payments above GH¢2,000. Accounts payable is a control account checked against unpaid bills. |
+| Fixed assets | Asset register by category and branch; purchases paid from cash or bank, or registered as already in the books. Straight-line or reducing-balance depreciation charged month by month in one run; disposal with the gain or loss. |
+| Payroll | Employees (confidential: accountant, admin, auditor only). A monthly run computes SSNIT (5.5% employee, 13% employer, tier 1 13.5% / tier 2 5%, monthly ceiling) and PAYE on the 2026 GRA monthly bands, then other deductions. Approved by a second person (books the payroll and the payables), then recorded as paid. Payslips as PDF; PAYE and SSNIT schedules for the returns. |
+| Budgets | Twelve monthly amounts per income and expense account, per year, for the company or a branch; can start from last year's actuals; approved by a second person; compared with the books to date with favourable / adverse variances. |
+| Tax returns | Withholding tax return, VAT and levies on purchases, PAYE schedule, SSNIT contribution schedule (Financial reports → Tax & payroll). |
+| Bank of Ghana | Loan classification and provisioning (current, OLEM, substandard, doubtful, loss), prudential summary (capital adequacy, liquidity, PAR, deposits) against the minimums in the settings, and the top 20 borrowers with large exposures. They support, but do not replace, the official return templates. |
+| Export | The ledger as a Xero manual-journal CSV, a QuickBooks Online journal CSV, a QuickBooks Desktop IIF file, or the chart of accounts. |
 
 ### Group lending
 

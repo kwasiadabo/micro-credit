@@ -49,6 +49,7 @@ const people = {
   ksiOfficer: await staff('Yaw Darko', 'yaw@microcredit.local', 'LOAN_OFFICER', kumasi),
   accCashier: await staff('Esi Tetteh', 'cashier.accra@microcredit.local', 'CASHIER', accra),
   ksiCashier: await staff('Nana Agyeman', 'cashier.kumasi@microcredit.local', 'CASHIER', kumasi),
+  accountant: await staff('Akosua Mensah', 'accountant@microcredit.local', 'ACCOUNTANT', null),
   auditor: await staff('Audit Department', 'auditor@microcredit.local', 'AUDITOR', null),
 };
 const req = (user) => ({ user, ip: '127.0.0.1' });

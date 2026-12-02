@@ -1,6 +1,8 @@
 import { Op } from 'sequelize';
-import { addDays, displayDate, PAR_BUCKETS, sum } from '@mc/shared';
-import { badRequest } from '../../lib/errors.js';
+import { ACCOUNTING_REPORTS } from '../accounting/reports.js';
+import { FINANCE_REPORTS } from '../finance/reports.js';
+import { addDays, can, displayDate, PAR_BUCKETS, sum } from '@mc/shared';
+import { badRequest, forbidden } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { assertInScope, scopeWhere } from '../../middleware/auth.js';
 import { collectionSheet } from '../collections/collections.service.js';
@@ -856,13 +858,19 @@ export const REPORTS = {
   },
 };
 
-export function listReports() {
-  return Object.entries(REPORTS).map(([key, r]) => ({ key, title: r.title, description: r.description, filters: r.filters, defaultGroupBy: r.defaultGroupBy ?? 'branch' }));
+Object.assign(REPORTS, ACCOUNTING_REPORTS, FINANCE_REPORTS);
+
+/** Reports the user may run (accounting statements need `accounting.view`). */
+export function listReports(user) {
+  return Object.entries(REPORTS)
+    .filter(([, r]) => !r.permission || !user || can(user.role, r.permission))
+    .map(([key, r]) => ({ key, title: r.title, description: r.description, filters: r.filters, defaultGroupBy: r.defaultGroupBy ?? 'branch', category: r.category ?? 'Lending' }));
 }
 
 export async function runReport(key, user, filters) {
   const def = REPORTS[key];
   if (!def) throw badRequest(`Unknown report: ${key}`);
+  if (def.permission && !can(user.role, def.permission)) throw forbidden('You do not have access to this report');
   const result = await def.run(user, filters);
   if (def.numbered !== false) {
     // Sequential row number as the first column, on screen and in PDF/Excel exports.

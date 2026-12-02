@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   AlertTriangle, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
+  BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
+  Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
 } from 'lucide-react';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -23,6 +25,21 @@ const NAV = [
   { to: '/repayments', label: 'Repayments', icon: Receipt, perm: 'reports.view' },
   { to: '/cheques', label: 'Cheque register', icon: Landmark, perm: 'reports.view' },
   { to: '/reports', label: 'Reports', icon: BarChart3, perm: 'reports.view' },
+  { section: 'Accounting', anyPerm: ['accounting.view', 'accounting.cashcount'] },
+  { to: '/accounting', label: 'Overview', icon: Calculator, perm: 'accounting.view', end: true },
+  { to: '/accounting/journals', label: 'Vouchers & journals', icon: NotebookTabs, perm: 'accounting.view' },
+  { to: '/accounting/cash-count', label: 'Cash count', icon: Coins, perm: 'accounting.cashcount' },
+  { to: '/accounting/bank', label: 'Bank reconciliation', icon: Scale, perm: 'accounting.view' },
+  { to: '/accounting/reports', label: 'Financial reports', icon: FileSpreadsheet, perm: 'accounting.view' },
+  { to: '/accounting/accounts', label: 'Chart of accounts', icon: ListTree, perm: 'accounting.view' },
+  { to: '/accounting/close', label: 'Month-end & year-end', icon: BookOpenCheck, perm: 'accounting.view' },
+  { section: 'Finance', anyPerm: ['accounting.view', 'payroll.view'] },
+  { to: '/finance/bills', label: 'Suppliers & bills', icon: Truck, perm: 'accounting.view' },
+  { to: '/finance/assets', label: 'Fixed assets', icon: Armchair, perm: 'accounting.view' },
+  { to: '/finance/payroll', label: 'Payroll', icon: FileText, perm: 'payroll.view' },
+  { to: '/finance/budgets', label: 'Budgets', icon: PiggyBank, perm: 'accounting.view' },
+  { to: '/finance/settings', label: 'Tax & payroll settings', icon: SlidersHorizontal, perm: 'accounting.view' },
+  { to: '/finance/export', label: 'Export (QuickBooks / Xero)', icon: Download, perm: 'accounting.manage' },
   { section: 'Administration', anyPerm: ['products.manage', 'users.manage', 'audit.view'] },
   { to: '/products', label: 'Credit products', icon: Package, perm: 'products.manage' },
   { to: '/admin/branches', label: 'Branches', icon: Building2, perm: 'branches.manage' },
@@ -31,6 +48,7 @@ const NAV = [
   { to: '/admin/bank-accounts', label: 'Bank accounts', icon: Landmark, perm: 'bankaccounts.manage' },
   { to: '/admin/calendar', label: 'Calendar & holidays', icon: CalendarDays, perm: 'calendar.manage' },
   { to: '/admin/eod', label: 'End of day', icon: Moon, perm: 'eod.run' },
+  { to: '/admin/import', label: 'Data import', icon: FileUp, perm: 'data.import' },
   { to: '/admin/audit', label: 'Audit log', icon: FileClock, perm: 'audit.view' },
 ];
 
