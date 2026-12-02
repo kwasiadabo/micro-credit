@@ -22,6 +22,8 @@ const filters = z.object({
   productId: id,
   loanId: id,
   bankAccountId: id,
+  glAccountId: id,
+  payrollRunId: id,
   chequeStatus: z.enum(CHEQUE_STATUSES).optional(),
   minDpd: z.coerce.number().int().min(0).optional(),
   maxDpd: z.coerce.number().int().min(0).optional(),
@@ -32,7 +34,7 @@ const filters = z.object({
 });
 
 router.use(requirePermission('reports.view'));
-router.get('/', (_req, res) => ok(res, listReports()));
+router.get('/', (req, res) => ok(res, listReports(req.user)));
 
 router.get(
   '/:key',

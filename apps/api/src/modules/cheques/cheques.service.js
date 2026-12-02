@@ -5,6 +5,7 @@ import { findForUpdate } from '../../lib/locking.js';
 import { today } from '../../lib/time.js';
 import { assertInScope } from '../../middleware/auth.js';
 import { sequelize, CompanyBankAccount, Customer, DisbursementCheque, Loan } from '../../models/index.js';
+import { postChequeCancelled, postChequeReplacement } from '../accounting/postings.js';
 
 /**
  * Cheque lifecycle: ISSUED -> CLEARED (paid by the bank) or ISSUED -> CANCELLED (voided; a replacement
@@ -73,6 +74,7 @@ export async function cancelCheque(req, id, { reason, cancelledDate, replacement
     const date = toIso(cancelledDate ?? today());
     if (date > today()) throw badRequest('Cancellation date cannot be in the future');
     await cheque.update({ status: 'CANCELLED', cancelledDate: date, cancelReason: reason, statusBy: req.user.id, statusAt: new Date() }, { transaction });
+    await postChequeCancelled(loan, cheque, { date, userId: req.user.id }, transaction);
     await audit(req, 'cheque.cancel', 'Loan', loan.id, { chequeId: cheque.id, chequeNumber: cheque.chequeNumber, reason }, transaction);
     let next = null;
     if (replacement) next = await replace(req, loan, cheque, replacement, transaction);
@@ -100,6 +102,7 @@ async function replace(req, loan, old, input, transaction) {
     transaction,
   );
   await loan.update({ disbursementReference: next.chequeNumber, disbursementBankAccountId: bankAccount.id }, { transaction });
+  await postChequeReplacement(loan, next, { date: next.chequeDate, userId: req.user.id }, transaction);
   await audit(req, 'cheque.reissue', 'Loan', loan.id, { chequeId: next.id, chequeNumber: next.chequeNumber, replaces: old.chequeNumber }, transaction);
   return next;
 }

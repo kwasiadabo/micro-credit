@@ -93,7 +93,7 @@ export default function DashboardPage() {
           </div>
         </Card>
       </div>
-      {['ADMIN', 'BRANCH_MANAGER', 'AUDITOR'].includes(user.role) && <ManagementOverview />}
+      {['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) && <ManagementOverview />}
     </>
   );
 }

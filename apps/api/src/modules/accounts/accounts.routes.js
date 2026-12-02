@@ -13,6 +13,7 @@ import { sequelize, Account, AccountTransaction, Customer, User } from '../../mo
 import { openAccount } from './accounts.service.js';
 import { collateralHeld, post } from './ledger.service.js';
 import { heldFor } from '../loans/upfront.service.js';
+import { postSavings } from '../accounting/postings.js';
 
 const router = Router();
 const custInclude = { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone', 'branchId', 'officerId'] };
@@ -110,6 +111,7 @@ for (const [path, type, direction] of [
         if (account.type !== 'SAVINGS') throw badRequest('Deposits and withdrawals are only allowed on savings accounts');
         if (account.status !== 'ACTIVE') throw badRequest('Account is not active');
         const t = await post(account, { ...req.body, type, direction, txnDate: today(), userId: req.user.id }, transaction);
+        await postSavings(account, { kind: path, amount: req.body.amount, date: today(), userId: req.user.id, reference: req.body.reference }, transaction);
         await audit(req, `account.${path}`, 'Account', account.id, { amount: req.body.amount }, transaction);
         return t;
       });

@@ -93,7 +93,7 @@ export default function ManagementOverview() {
   const [period, setPeriod] = useState('month');
   const [branchId, setBranchId] = useState('');
   const { data: d, isLoading, error } = useApi('overview', '/dashboard/overview', { period, branchId: branchId || undefined }, { placeholderData: (prev) => prev });
-  const seeAll = ['ADMIN', 'AUDITOR'].includes(user.role);
+  const seeAll = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role);
 
   return (
     <section className="mt-8 border-t border-slate-200 pt-6" aria-labelledby="mgmt-title">

@@ -17,6 +17,17 @@ export const moneyInput = z
       return z.NEVER;
     }
   });
+/** Money that may be negative (bank statement lines: "-980.00" is money out). */
+export const signedMoney = z.union([z.string(), z.number()]).transform((v, ctx) => {
+  const text = String(v).trim();
+  const negative = text.startsWith('-') || text.startsWith('(');
+  const r = moneyInput.safeParse(text.replace(/^[-(]\s*|\)$/g, ''));
+  if (!r.success) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Enter a valid amount' });
+    return z.NEVER;
+  }
+  return negative ? -r.data : r.data;
+});
 export const positiveMoney = moneyInput.refine((v) => v > 0, 'Amount must be greater than zero');
 export const rateInput = z.union([z.string(), z.number()]).transform(String).refine((v) => /^\d+(\.\d{1,6})?$/.test(v), 'Enter a valid rate');
 export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');

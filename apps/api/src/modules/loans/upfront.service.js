@@ -23,6 +23,7 @@ import { Account, Customer, Loan, Repayment } from '../../models/index.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { openAccount } from '../accounts/accounts.service.js';
 import { collateralHeld, post } from '../accounts/ledger.service.js';
+import { postCollateralMove, postUpfront } from '../accounting/postings.js';
 
 const fmt = (m) => (m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const rates = (settings) => ({ processingFeePct: String(settings.processingFeePct ?? 0), collateralPct: String(settings.collateralPct ?? 0) });
@@ -134,6 +135,7 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
       },
       { transaction },
     );
+    await postUpfront(loan, { fee: due.fee, collateral: due.collateral, method: input.method, date: paymentDate, receiptNo, userId: req.user.id }, transaction);
     await audit(req, 'loan.upfront_paid', 'Loan', loan.id, { receiptNo, fee: due.fee, collateral: due.collateral, method: input.method }, transaction);
     return loan;
   });
@@ -142,7 +144,9 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
 /** Unlock whatever collateral is still held (rejection, full repayment, write-off). The cash stays in savings. */
 export async function releaseCollateral(loan, date, transaction) {
   if (!loan.collateralHeld) return;
+  const amount = loan.collateralHeld;
   await loan.update({ collateralHeld: 0, collateralReleasedDate: date }, { transaction });
+  await postCollateralMove(loan, amount, { date, why: loan.status.toLowerCase().replace('_', ' ') }, transaction);
 }
 
 /**
@@ -155,7 +159,10 @@ export async function relockCollateral(loan, transaction) {
   if (!savings) return;
   const free = savings.balance - (await collateralHeld(loan.customerId, transaction, { exceptLoanId: loan.id }));
   const amount = Math.max(0, Math.min(loan.collateralAmount - (await collateralApplied(loan.id, transaction)), free));
-  if (amount > 0) await loan.update({ collateralHeld: amount, collateralReleasedDate: null }, { transaction });
+  if (amount > 0) {
+    await loan.update({ collateralHeld: amount, collateralReleasedDate: null }, { transaction });
+    await postCollateralMove(loan, -amount, { date: today(), why: 'loan reopened' }, transaction);
+  }
 }
 
 /** Loans whose collateral is held, for a customer (savings screens). */

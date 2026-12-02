@@ -14,7 +14,7 @@ export const meetingText = (g) => [g.meetingFrequency && humanize(g.meetingFrequ
 /** Create or edit a group. */
 export function GroupFormModal({ open, onClose, group, onSaved }) {
   const { user } = useAuth();
-  const company = ['ADMIN', 'AUDITOR'].includes(user.role);
+  const company = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role);
   const [f, setF] = useState(() => ({
     name: group?.name ?? '',
     branchId: group?.branchId ?? (company ? '' : user.branchId),
@@ -96,7 +96,7 @@ export default function GroupsPage() {
             <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
             <Input placeholder="Search group name or number" value={params.q} onChange={set('q')} className="pl-9" />
           </div>
-          {['ADMIN', 'AUDITOR'].includes(user.role) && <Select value={params.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} className="w-44" />}
+          {['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) && <Select value={params.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} className="w-44" />}
           <Select value={params.status} onChange={set('status')} placeholder="Any status" className="w-36" options={[{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }]} />
         </div>
         <Table

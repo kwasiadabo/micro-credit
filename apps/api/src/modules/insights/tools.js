@@ -23,7 +23,7 @@ const ghs = (minor) => (minor == null ? minor : Math.round(Number(minor)) / 100)
 const PRIVATE_COLUMNS = new Set(['phone', 'guarantor', 'location']);
 
 // Reports that need one specific loan are left out: the assistant answers portfolio-level questions.
-const REPORT_KEYS = Object.keys(REPORTS).filter((k) => !REPORTS[k].filters.includes('loanId'));
+const REPORT_KEYS = Object.keys(REPORTS).filter((k) => !REPORTS[k].filters.includes('loanId') && !REPORTS[k].filters.includes('glAccountId') && !REPORTS[k].filters.includes('payrollRunId') && REPORTS[k].permission !== 'payroll.view');
 
 /** Report result → compact, GHS-denominated rows for the model. */
 function compactReport(report, limit) {
@@ -139,7 +139,7 @@ async function referenceData(user) {
   ]);
   return {
     today: today(),
-    yourAccess: ['ADMIN', 'AUDITOR'].includes(user.role) ? 'whole company' : `branch ${branches[0]?.name ?? user.branchId} only`,
+    yourAccess: ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) ? 'whole company' : `branch ${branches[0]?.name ?? user.branchId} only`,
     branches: branches.map((b) => b.get({ plain: true })),
     products: products.map((p) => p.get({ plain: true })),
     loanOfficers: officers.map((o) => o.get({ plain: true })),

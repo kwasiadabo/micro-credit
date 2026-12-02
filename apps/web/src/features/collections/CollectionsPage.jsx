@@ -45,7 +45,7 @@ export default function CollectionsPage() {
       <Card className="mb-4">
         <div className="filter-bar flex flex-wrap items-end gap-3">
           <Field label="Collection date"><Input type="date" max={todayIso()} value={f.date} onChange={set('date')} /></Field>
-          {['ADMIN', 'AUDITOR'].includes(user.role) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+          {['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
           {!isOfficer && <Field label="Loan officer"><Select className="w-48" value={f.officerId} onChange={set('officerId')} placeholder="All officers" options={toOptions(officers.data)} /></Field>}
           <Field label="Show">
             <Select className="w-44" value={f.show} onChange={set('show')} options={[{ value: 'pending', label: 'Still to collect' }, { value: 'collected', label: 'Collected' }, { value: 'all', label: 'Everyone' }]} />

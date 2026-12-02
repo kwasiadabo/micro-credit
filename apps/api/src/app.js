@@ -29,6 +29,9 @@ import arrearsRoutes from './modules/arrears/arrears.routes.js';
 import brandingRoutes from './modules/branding/branding.routes.js';
 import insightRoutes from './modules/insights/insights.routes.js';
 import { groupLoansRouter, groupsRouter } from './modules/groups/groups.routes.js';
+import accountingRoutes from './modules/accounting/accounting.routes.js';
+import financeRoutes from './modules/finance/finance.routes.js';
+import migrationRoutes from './modules/migration/migration.routes.js';
 
 export function createApp() {
   const app = express();
@@ -81,6 +84,9 @@ export function createApp() {
   v1.use('/insights', insightRoutes);
   v1.use('/groups', groupsRouter);
   v1.use('/group-loans', groupLoansRouter);
+  v1.use('/accounting', accountingRoutes);
+  v1.use('/finance', financeRoutes);
+  v1.use('/migration', migrationRoutes);
   app.use('/api/v1', v1);
 
   app.use(notFoundHandler);

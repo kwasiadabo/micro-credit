@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { useAuth } from './lib/auth.jsx';
 import { Loading } from './components/ui.jsx';
 import Layout from './components/Layout.jsx';
@@ -31,6 +31,26 @@ import GroupsPage from './features/groups/GroupsPage.jsx';
 import GroupDetailPage from './features/groups/GroupDetailPage.jsx';
 import NewGroupLoanPage from './features/groups/NewGroupLoanPage.jsx';
 import GroupLoanDetailPage from './features/groups/GroupLoanDetailPage.jsx';
+import AccountingPage from './features/accounting/AccountingPage.jsx';
+import OpeningBalancesPage from './features/accounting/OpeningBalancesPage.jsx';
+import ChartPage from './features/accounting/ChartPage.jsx';
+import JournalsPage from './features/accounting/JournalsPage.jsx';
+import JournalDetailPage from './features/accounting/JournalDetailPage.jsx';
+import EntryFormRoute from './features/accounting/EntryFormPage.jsx';
+import CashCountPage from './features/accounting/CashCountPage.jsx';
+import BankRecPage from './features/accounting/BankRecPage.jsx';
+import CloseBooksPage from './features/accounting/CloseBooksPage.jsx';
+import PayablesPage, { BillDetailPage, NewBillPage } from './features/finance/PayablesPage.jsx';
+import AssetsPage from './features/finance/AssetsPage.jsx';
+import PayrollPage, { PayrollRunPage } from './features/finance/PayrollPage.jsx';
+import BudgetsPage, { BudgetEditPage } from './features/finance/BudgetsPage.jsx';
+import FinanceSettingsPage, { ExportPage } from './features/finance/FinanceSettingsPage.jsx';
+import ImportPage from './features/admin/ImportPage.jsx';
+
+function BillRoute() {
+  const { id } = useParams();
+  return <BillDetailPage key={id} id={id} />;
+}
 
 function Guard({ perm, children }) {
   const { can } = useAuth();
@@ -74,6 +94,27 @@ export default function App() {
         <Route path="admin/bank-accounts" element={<Guard perm="bankaccounts.manage"><BankAccountsPage /></Guard>} />
         <Route path="admin/eod" element={<Guard perm="eod.run"><EodPage /></Guard>} />
         <Route path="admin/audit" element={<Guard perm="audit.view"><AuditPage /></Guard>} />
+        <Route path="accounting" element={<Guard perm="accounting.view"><AccountingPage /></Guard>} />
+        <Route path="accounting/opening" element={<Guard perm="accounting.manage"><OpeningBalancesPage /></Guard>} />
+        <Route path="accounting/accounts" element={<Guard perm="accounting.view"><ChartPage /></Guard>} />
+        <Route path="accounting/journals" element={<Guard perm="accounting.view"><JournalsPage /></Guard>} />
+        <Route path="accounting/journals/:id" element={<Guard perm="accounting.view"><JournalDetailPage /></Guard>} />
+        <Route path="accounting/new/:kind" element={<Guard perm="accounting.post"><EntryFormRoute /></Guard>} />
+        <Route path="accounting/cash-count" element={<Guard perm="accounting.cashcount"><CashCountPage /></Guard>} />
+        <Route path="accounting/bank" element={<Guard perm="accounting.view"><BankRecPage /></Guard>} />
+        <Route path="accounting/close" element={<Guard perm="accounting.view"><CloseBooksPage /></Guard>} />
+        <Route path="accounting/reports" element={<Guard perm="accounting.view"><ReportsPage category="Accounting" /></Guard>} />
+        <Route path="finance/bills" element={<Guard perm="accounting.view"><PayablesPage /></Guard>} />
+        <Route path="finance/bills/new" element={<Guard perm="accounting.post"><NewBillPage /></Guard>} />
+        <Route path="finance/bills/:id" element={<Guard perm="accounting.view"><BillRoute /></Guard>} />
+        <Route path="finance/assets" element={<Guard perm="accounting.view"><AssetsPage /></Guard>} />
+        <Route path="finance/payroll" element={<Guard perm="payroll.view"><PayrollPage /></Guard>} />
+        <Route path="finance/payroll/:id" element={<Guard perm="payroll.view"><PayrollRunPage /></Guard>} />
+        <Route path="finance/budgets" element={<Guard perm="accounting.view"><BudgetsPage /></Guard>} />
+        <Route path="finance/budgets/:id" element={<Guard perm="accounting.view"><BudgetEditPage /></Guard>} />
+        <Route path="finance/settings" element={<Guard perm="accounting.view"><FinanceSettingsPage /></Guard>} />
+        <Route path="finance/export" element={<Guard perm="accounting.manage"><ExportPage /></Guard>} />
+        <Route path="admin/import" element={<Guard perm="data.import"><ImportPage /></Guard>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

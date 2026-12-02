@@ -124,6 +124,75 @@ export function upfrontReceiptPdf(doc, loan, receiver, settings) {
   );
 }
 
+/** Payslips for a payroll month, one per page. */
+export function payslipsPdf(doc, run, slips, settings) {
+  slips.forEach((s, i) => {
+    if (i > 0) doc.addPage();
+    letterhead(doc, { companyName: settings.companyName, logo: settings.logo });
+    if (settings.address || settings.phone) doc.font('Helvetica').fontSize(8).fillColor('#555').text([settings.address, settings.phone].filter(Boolean).join(' · '));
+    doc.moveDown(0.4).font('Helvetica-Bold').fontSize(13).fillColor(BRAND_BLUE).text(`Payslip — ${run.period}`);
+    doc.moveDown(0.4);
+    const e = s.employee;
+    const end = kv(doc, [
+      ['Employee', `${e.firstName} ${e.lastName} (${e.staffNo})`],
+      ['Position', e.position],
+      ['Branch', s.branch?.name ?? 'Head office'],
+      ['Ghana Card / TIN', e.ghanaCard],
+      ['SSNIT number', e.ssnitNo],
+      ['Paid to', e.bankAccount ? `${e.bankName ?? ''} ${e.bankAccount}` : e.momoNumber ? `Mobile money ${e.momoNumber}` : '—'],
+    ], 36, doc.y, 360);
+    doc.y = end + 8;
+    const earn = [{ item: 'Basic salary', amount: s.basic }, ...(s.allowances ?? []).map((a) => ({ item: `${a.name}${a.taxable === false ? ' (not taxable)' : ''}`, amount: a.amount }))];
+    drawTable(doc, [{ key: 'item', label: 'Earnings', type: 'text', width: 4 }, { key: 'amount', label: 'Amount', type: 'money' }], earn, { item: 'Gross pay', amount: s.gross });
+    doc.moveDown(0.6);
+    const ded = [{ item: 'SSNIT (employee 5.5%)', amount: s.ssnitEmployee }, { item: `Income tax (PAYE) on ${money(s.taxable)}`, amount: s.paye }, ...(s.deductions ?? []).map((d) => ({ item: d.name, amount: d.amount }))];
+    drawTable(doc, [{ key: 'item', label: 'Deductions', type: 'text', width: 4 }, { key: 'amount', label: 'Amount', type: 'money' }], ded, { item: 'Total deductions', amount: s.ssnitEmployee + s.paye + s.otherDeductions });
+    doc.moveDown(0.8).font('Helvetica-Bold').fontSize(12).fillColor(BRAND_BLUE).text(`Net pay: ${money(s.net)}`, 36);
+    doc.moveDown(0.3).font('Helvetica').fontSize(8).fillColor('#555').text(`Employer SSNIT contribution (not deducted from pay): ${money(s.ssnitEmployer)}. Tier 1 to SSNIT ${money(s.tier1)}, tier 2 ${money(s.tier2)}.`, 36);
+  });
+}
+
+const VOUCHER_TITLE = { PAYMENT: 'Payment Voucher', RECEIPT: 'Receipt Voucher', TRANSFER: 'Transfer Voucher', JOURNAL: 'Journal Voucher' };
+
+/** Payment / receipt / transfer / journal voucher with its ledger lines and sign-off boxes. */
+export function voucherPdf(doc, j, settings) {
+  letterhead(doc, { companyName: settings.companyName, logo: settings.logo });
+  if (settings.address || settings.phone) doc.font('Helvetica').fontSize(8).fillColor('#555').text([settings.address, settings.phone].filter(Boolean).join(' · '));
+  const status = j.status === 'POSTED' ? '' : ` — ${j.status}`;
+  doc.moveDown(0.4).font('Helvetica-Bold').fontSize(13).fillColor(j.status === 'REJECTED' ? '#b00' : BRAND_BLUE).text(`${VOUCHER_TITLE[j.sourceType] ?? 'Journal Voucher'}${status}`);
+  doc.moveDown(0.4);
+  const end = kv(doc, [
+    ['Voucher number', j.journalNo],
+    ['Date', displayDate(j.date)],
+    ['Branch', j.branch?.name ?? 'Company'],
+    j.payee && [j.sourceType === 'RECEIPT' ? 'Received from' : 'Paid to', j.payee],
+    j.paymentMethod && ['Method', j.paymentMethod.replace('_', ' ')],
+    j.reference && ['Reference', j.reference],
+    ['Details', j.narration],
+    ['Amount', money(j.total)],
+  ].filter(Boolean), 36, doc.y, 360);
+  doc.y = end + 10;
+  drawTable(
+    doc,
+    [
+      { key: 'account', label: 'Account', type: 'text', width: 3 },
+      { key: 'memo', label: 'Memo', type: 'text', width: 2.4 },
+      { key: 'debit', label: 'Debit', type: 'money' },
+      { key: 'credit', label: 'Credit', type: 'money' },
+    ],
+    j.lines.map((l) => ({ account: `${l.account.code} ${l.account.name}`, memo: l.memo ?? '', debit: l.debit || null, credit: l.credit || null })),
+    { account: 'Total', debit: j.lines.reduce((a, l) => a + l.debit, 0), credit: j.lines.reduce((a, l) => a + l.credit, 0) },
+  );
+  const y = doc.y + 36;
+  const boxes = [['Prepared by', j.creator?.name], ['Approved by', j.approver?.name], ['Received / paid by', '']];
+  boxes.forEach(([label, who], i) => {
+    const x = 36 + i * 180;
+    doc.moveTo(x, y).lineTo(x + 150, y).strokeColor('#999').stroke();
+    doc.font('Helvetica').fontSize(8).fillColor('#555').text(label, x, y + 4);
+    if (who) doc.font('Helvetica-Bold').fillColor('#111').text(who, x, y - 12);
+  });
+}
+
 /** Group repayment receipt: one amount received from the group, with each member's share. */
 export function groupReceiptPdf(doc, gr, settings) {
   letterhead(doc, { companyName: settings.companyName, logo: settings.logo });

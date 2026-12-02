@@ -51,7 +51,7 @@ export const requirePermission = (permission) => (req, _res, next) =>
  *  LOAN_OFFICER                  -> customers/loans assigned to them
  */
 export function scopeWhere(user, { branchField = 'branchId', officerField = 'officerId' } = {}) {
-  if (['ADMIN', 'AUDITOR'].includes(user.role)) return {};
+  if (['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role)) return {};
   if (user.role === 'LOAN_OFFICER' && officerField) return { [officerField]: user.id };
   return { [branchField]: user.branchId ?? -1 };
 }

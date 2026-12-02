@@ -41,7 +41,7 @@ const guarantorBody = z.object({
   occupation: optionalString(120),
 });
 
-const customerBody = z.object({
+export const customerBody = z.object({
   branchId: z.coerce.number().int().positive(),
   officerId: z.coerce.number().int().positive().nullable().optional(),
   firstName: z.string().trim().min(1).max(80),

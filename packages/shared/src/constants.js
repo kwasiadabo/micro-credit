@@ -6,13 +6,16 @@ export const BRAND = Object.freeze({
   colors: { blue: '#012891', green: '#06770d', gold: '#f9ac06' },
 });
 
-export const ROLES = ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'AUDITOR'];
+export const ROLES = ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR'];
+/** Roles that see every branch (everyone else is limited to their branch or portfolio). */
+export const COMPANY_WIDE_ROLES = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'];
 
 export const ROLE_LABELS = {
   ADMIN: 'Administrator',
   BRANCH_MANAGER: 'Branch manager',
   LOAN_OFFICER: 'Loan officer',
   CASHIER: 'Cashier',
+  ACCOUNTANT: 'Accountant',
   AUDITOR: 'Auditor',
 };
 
@@ -46,8 +49,18 @@ export const PERMISSIONS = {
   'cheques.cancel': ['ADMIN', 'BRANCH_MANAGER'],
   'repayments.post': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
   'repayments.reverse': ['ADMIN', 'BRANCH_MANAGER'],
-  'reports.view': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'AUDITOR'],
-  'audit.view': ['ADMIN', 'AUDITOR'],
+  'reports.view': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR'],
+  'audit.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR'],
+  // Accounting (general ledger). Branch managers see their branch's books and approve its vouchers.
+  'accounting.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'BRANCH_MANAGER'],
+  'accounting.post': ['ADMIN', 'ACCOUNTANT'], // vouchers, journals, transfers, bank statements
+  'accounting.approve': ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER'], // someone other than the preparer; limits apply
+  'accounting.cashcount': ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER', 'CASHIER'],
+  'accounting.manage': ['ADMIN', 'ACCOUNTANT'], // chart of accounts, opening balances, provisioning, period close
+  // Payroll is confidential: not visible to branch managers.
+  'payroll.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR'],
+  'payroll.manage': ['ADMIN', 'ACCOUNTANT'], // employees, payroll runs; approval by a second person
+  'data.import': ['ADMIN'], // bring customers, savings and loans in progress over from a previous system
   'eod.run': ['ADMIN'],
   'groups.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'], // form groups, add and remove members
   'insights.ask': ['ADMIN', 'BRANCH_MANAGER'], // "Ask FTG" analytics assistant; managers see their branch only

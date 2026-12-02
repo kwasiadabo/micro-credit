@@ -9,6 +9,7 @@ import { assertBackdateAllowed, assertInScope } from '../../middleware/auth.js';
 import { sequelize, Account, Loan, LoanSchedule, Repayment, RepaymentAllocation } from '../../models/index.js';
 import { post } from '../accounts/ledger.service.js';
 import { refreshLoan, toEngine } from '../loans/loans.service.js';
+import { postReallocation, postRepaymentJournal, postRepaymentReversal, repaymentSplit } from '../accounting/postings.js';
 
 const FIELD = { PRINCIPAL: 'principalPaid', INTEREST: 'interestPaid', CHARGES: 'chargesPaid', PENALTY: 'penaltyPaid' };
 
@@ -69,6 +70,7 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
       { transaction },
     );
     await applyAllocations(repayment, rows, result, transaction);
+    await postRepaymentJournal(loan, repayment, { userId: req.user.id }, transaction);
 
     // Collateral applied to the loan: comes out of the locked part of savings and reduces the lien.
     if (input.method === 'COLLATERAL') {
@@ -114,6 +116,9 @@ export async function reverseRepayment(req, repaymentId, { reason }, { transacti
     const repayment = await findForUpdate(Repayment, { id: repaymentId }, { transaction });
     if (repayment.reversed) throw conflict('This repayment has already been reversed', 'ALREADY_REVERSED');
 
+    // The split as booked in the ledger, for the reversal and the re-allocation journals.
+    const bookedSplit = repaymentSplit(repayment);
+    const statusBefore = loan.status;
     await repayment.update({ reversed: true, reversedAt: new Date(), reversedBy: req.user.id, reversalReason: reason }, { transaction });
 
     const rows = await loadSchedule(loan.id, transaction);
@@ -122,13 +127,32 @@ export async function reverseRepayment(req, repaymentId, { reason }, { transacti
       row.paidDate = null;
       await row.save({ transaction });
     }
+    // A loan brought over from the previous system starts from what had been repaid there.
+    const migratedPaid = loan.terms?.migration?.amountPaid ?? 0;
+    if (migratedPaid > 0) {
+      // Penalties were added after the old system's payments, so those payments never went to penalties.
+      const base = allocatePayment(migratedPaid, rows.map((r) => ({ ...toEngine(r), penaltyDue: 0 })), loan.terms.allocationOrder);
+      const byNo = new Map(base.instalments.map((x) => [x.instalmentNo, x]));
+      for (const row of rows) {
+        for (const f of Object.values(FIELD)) if (f !== 'penaltyPaid') row[f] = byNo.get(row.instalmentNo)[f];
+        if (instalmentOutstanding(toEngine(row)) === 0) row.paidDate = loan.terms.migration.importedOn;
+        await row.save({ transaction });
+      }
+    }
     const remaining = await Repayment.findAll({ where: { loanId: loan.id, reversed: false }, order: [['paymentDate', 'ASC'], ['id', 'ASC']], transaction });
     await RepaymentAllocation.destroy({ where: { repaymentId: [repayment.id, ...remaining.map((r) => r.id)] }, transaction });
     await repayment.update({ principalPaid: 0, interestPaid: 0, chargesPaid: 0, penaltyPaid: 0 }, { transaction });
+    const oldSplits = remaining.map(repaymentSplit);
     for (const r of remaining) {
       const result = allocatePayment(r.amount, rows.map(toEngine), loan.terms.allocationOrder);
       await applyAllocations(r, rows, result, transaction);
     }
+    const diff = { PRINCIPAL: 0, INTEREST: 0, CHARGES: 0, PENALTY: 0 };
+    remaining.forEach((r, i) => Object.entries(repaymentSplit(r)).forEach(([k, v]) => (diff[k] += v - oldSplits[i][k])));
+    const jDate = today();
+    // Collateral paid back while the loan is open is locked again; on a closed loan it lands in free savings.
+    await postRepaymentReversal(loan, repayment, bookedSplit, { date: jDate, userId: req.user.id, collateralTo: repayment.method === 'COLLATERAL' && statusBefore !== 'ACTIVE' ? 'SAVINGS' : undefined }, transaction);
+    await postReallocation(loan, diff, { date: jDate, userId: req.user.id }, transaction);
 
     const account = await findForUpdate(Account, { id: loan.accountId }, { transaction });
     const original = { loanId: loan.id, repaymentId: repayment.id, txnDate: today(), reference: repayment.receiptNo, userId: req.user.id };

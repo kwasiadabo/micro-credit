@@ -20,6 +20,8 @@ const {
   Branch, User, CreditProduct, ProductCharge, Customer, Guarantor, CustomerDocument, Account, Loan, LoanSchedule,
   Repayment, RepaymentAllocation, AccountTransaction, AuditLog, EodRun, CompanyBankAccount, DisbursementCheque,
   AiConversation, AiUsage, Group, GroupMember, GroupLoan, GroupRepayment,
+  GlAccount, Journal, JournalLine, CashCount, BankStatementLine,
+  FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -95,6 +97,46 @@ GroupRepayment.hasMany(Repayment, { as: 'memberRepayments', foreignKey: 'groupRe
 Repayment.belongsTo(GroupRepayment, { as: 'groupRepayment', foreignKey: 'groupRepaymentId' });
 AiUsage.belongsTo(User, { as: 'user', foreignKey: 'userId' });
 
+GlAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+GlAccount.belongsTo(CompanyBankAccount, { as: 'bankAccount', foreignKey: 'bankAccountId' });
+Journal.hasMany(JournalLine, { as: 'lines', foreignKey: 'journalId' });
+Journal.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Journal.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+Journal.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
+Journal.belongsTo(Journal, { as: 'reversalOf', foreignKey: 'reversalOfId' });
+JournalLine.belongsTo(Journal, { as: 'journal', foreignKey: 'journalId' });
+JournalLine.belongsTo(GlAccount, { as: 'account', foreignKey: 'accountId' });
+JournalLine.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+CashCount.belongsTo(GlAccount, { as: 'account', foreignKey: 'accountId' });
+CashCount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+CashCount.belongsTo(User, { as: 'counter', foreignKey: 'countedBy' });
+CashCount.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
+CashCount.belongsTo(Journal, { as: 'journal', foreignKey: 'journalId' });
+BankStatementLine.belongsTo(GlAccount, { as: 'account', foreignKey: 'accountId' });
+BankStatementLine.belongsTo(JournalLine, { as: 'matchedLine', foreignKey: 'matchedLineId' });
+
+FixedAsset.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+FixedAsset.belongsTo(Journal, { as: 'journal', foreignKey: 'journalId' });
+Budget.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Budget.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+Budget.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
+Employee.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Employee.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+PayrollRun.hasMany(Payslip, { as: 'payslips', foreignKey: 'runId' });
+PayrollRun.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+PayrollRun.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
+Payslip.belongsTo(PayrollRun, { as: 'run', foreignKey: 'runId' });
+Payslip.belongsTo(Employee, { as: 'employee', foreignKey: 'employeeId' });
+Payslip.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Bill.belongsTo(Supplier, { as: 'supplier', foreignKey: 'supplierId' });
+Bill.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Bill.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+Bill.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
+Supplier.hasMany(Bill, { as: 'bills', foreignKey: 'supplierId' });
+SupplierPayment.belongsTo(Supplier, { as: 'supplier', foreignKey: 'supplierId' });
+SupplierPayment.belongsTo(GlAccount, { as: 'cashAccount', foreignKey: 'cashAccountId' });
+SupplierPayment.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+
 export { sequelize };
 export default models;
 export const {
@@ -104,4 +146,6 @@ export {
   Branch, User, CreditProduct, ProductCharge, Customer, Guarantor, CustomerDocument, Account, Loan, LoanSchedule,
   Repayment, RepaymentAllocation, AccountTransaction, AuditLog, EodRun, CompanyBankAccount, DisbursementCheque,
   AiConversation, AiUsage, Group, GroupMember, GroupLoan, GroupRepayment,
+  GlAccount, Journal, JournalLine, CashCount, BankStatementLine,
+  FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
 };
