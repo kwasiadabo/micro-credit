@@ -11,3 +11,4 @@ export * from './loan/arrears.js';
 export * from './loan/group.js';
 export * from './loan/upfront.js';
 export * from './finance.js';
+export * from './ops.js';

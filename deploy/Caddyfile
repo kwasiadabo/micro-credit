@@ -20,7 +20,7 @@
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
-		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(self), payment=()"
 		# Default policy; responses that already set a stricter one (API documents) keep theirs.
 		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		-Server
@@ -39,7 +39,7 @@
 		root * /srv
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
-		@html path / /index.html
+		@html path / /index.html /sw.js /manifest.webmanifest
 		header @html Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server

@@ -9,6 +9,11 @@ import './index.css';
 import { AuthProvider } from './lib/auth.jsx';
 import App from './App.jsx';
 
+// The service worker (offline app shell for the field app) runs only in the built app, not under the dev server.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: (n, err) => n < 2 && err?.status >= 500, refetchOnWindowFocus: false } },
 });

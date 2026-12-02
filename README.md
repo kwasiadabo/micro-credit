@@ -137,6 +137,20 @@ Menu: **Finance**. Every rate below is a default in **Tax & payroll settings**; 
 | Bank of Ghana | Loan classification and provisioning (current, OLEM, substandard, doubtful, loss), prudential summary (capital adequacy, liquidity, PAR, deposits) against the minimums in the settings, and the top 20 borrowers with large exposures. They support, but do not replace, the official return templates. |
 | Export | The ledger as a Xero manual-journal CSV, a QuickBooks Online journal CSV, a QuickBooks Desktop IIF file, or the chart of accounts. |
 
+### Operations: messages, MoMo, follow-up, field app, approvals and commission
+
+Settings for all of this: **Administration → Operations settings** (administrators).
+
+| Area | How it works |
+|---|---|
+| Text messages | Customers get a receipt for every repayment, a notice when a loan is paid out, a reminder before each payment is due (default 1 day before, sent at 07:00), arrears notices on chosen days late (default 1, 7 and 30) and a reminder of any promise to pay. The wording of each is editable. Messages are queued with the transaction that caused them, so a cancelled payment sends nothing, and the same reminder is never sent twice. **Messages** lists every message with its status; customers can be opted out on their record. The provider is not chosen yet: until `SMS_PROVIDER` is set (Hubtel, mNotify or Arkesel), messages are recorded but not sent. |
+| MTN MoMo | **MoMo request** on a loan sends a payment prompt to the customer's phone; once they approve it the repayment is posted automatically with a receipt (`MOMO` method). Loans can also be paid out to an MTN wallet. Pending payments are checked every minute and when MTN calls back; a payment can never be posted twice. `MOMO_MODE=mock` tests the whole flow without moving money. |
+| Arrears follow-up | **Follow-up** lists loans in arrears (officers: their own and those assigned to them). Each call, visit, promise to pay, refusal or other contact is logged on the loan (**Follow-up** tab). End of day marks promises as kept or broken. Managers can hand a loan to a recovery officer. |
+| Changing a loan | **Settle early**: a quote for today (interest and charges not yet due are rebated, default 100%), then the payment closes the loan. **Waive**: penalties, charges or interest, requested by one person and approved by a manager on **Approvals**. **Restructure**: a new loan for the balance on new terms; carried arrears become a charge on the new loan and the old loan is marked *Restructured*. **Top up**: a new loan that first pays off the old one; the customer receives the difference. **Recoveries** on written-off loans are recorded as income. |
+| Approval limits | The largest loan each role may approve alone (default: branch manager GH¢10,000; administrator unlimited). Larger loans wait for someone with a higher limit, and loans from GH¢50,000 need two different approvers (credit committee). Group loans count the group total. The applicant still can't approve their own loan. |
+| Field app (offline) | On a phone, **Field app** downloads the officer's collection list. Payments and visit notes can be recorded with no signal; they are kept on the phone and sent when the connection returns, each exactly once. The app can be added to the home screen. |
+| Staff performance | Per loan officer: portfolio, PAR>30, disbursements, collections and collection rate, income, new customers and follow-ups. **Commission** each month = a share of the income collected (default 5%), paid in full while PAR>30 is at most 5%, falling to nothing at 15%. Prepared by one person and approved by another; approved commission is added to that month's payroll for officers linked to an employee record. |
+
 ### Group lending
 
 Customers can form **solidarity groups** (sidebar → **Groups**) that borrow together and guarantee each other.
@@ -176,6 +190,7 @@ The **Collections** page (loan officers see **My collections**) lists everyone t
 - Accrues penalties.
 - Updates each loan's outstanding balance, arrears, DPD and PAR bucket.
 - Flags defaulters.
+- Marks promises to pay as kept or broken.
 
 ## Tests
 

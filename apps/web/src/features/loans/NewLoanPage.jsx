@@ -64,6 +64,9 @@ export default function NewLoanPage() {
   useEffect(() => preset.data && setCustomer(preset.data), [preset.data]);
 
   const detail = useApi('customer', `/customers/${customer?.id}`, undefined, { enabled: !!customer?.id });
+  // Top-up: this loan will settle the customer's current loan when it is paid out.
+  const topUpOf = sp.get('topUpOf');
+  const quote = useApi('settle-quote', `/loans/${topUpOf}/settlement-quote`, undefined, { enabled: !!topUpOf });
   const product = useMemo(() => products.data?.find((p) => String(p.id) === String(f.productId)), [products.data, f.productId]);
   const freqs = product?.frequencies.split(',') ?? [];
   useEffect(() => {
@@ -82,7 +85,7 @@ export default function NewLoanPage() {
   });
 
   const apply = useAction(
-    () => api.post('/loans', { ...terms, customerId: customer.id, guarantorId: f.guarantorId ? Number(f.guarantorId) : null, purpose: f.purpose || null }),
+    () => api.post('/loans', { ...terms, customerId: customer.id, guarantorId: f.guarantorId ? Number(f.guarantorId) : null, purpose: f.purpose || null, topUpOfLoanId: topUpOf ? Number(topUpOf) : null }),
     { success: (l) => `Loan ${l.loanNo} submitted for approval`, invalidate: ['loans', 'dashboard', 'customer'], onSuccess: (l) => nav(`/loans/${l.id}`) },
   );
 
@@ -92,8 +95,8 @@ export default function NewLoanPage() {
     <>
       <PageHeader
         back={<Link to="/loans" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Loans</Link>}
-        title="New loan application"
-        subtitle="The schedule below is a preview from today; it is recalculated from the actual disbursement date."
+        title={topUpOf ? 'Top-up loan application' : 'New loan application'}
+        subtitle={topUpOf && quote.data ? `Settles the current loan (about ${money(quote.data.total)} today, after the ${quote.data.rebatePct}% rebate on interest not yet due) when paid out; the customer receives the rest.` : 'The schedule below is a preview from today; it is recalculated from the actual disbursement date.'}
         actions={<Button disabled={!customer || !ready || preview.isError} loading={apply.isPending} onClick={() => apply.mutate()}>Submit for approval</Button>}
       />
       <div className="grid gap-4 lg:grid-cols-5">

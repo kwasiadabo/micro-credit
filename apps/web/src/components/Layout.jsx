@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   AlertTriangle, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
+  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown,
 } from 'lucide-react';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -18,6 +19,8 @@ const NAV = [
   { to: '/ask', label: 'Ask FTG', icon: Sparkles, perm: 'insights.ask' },
   { to: '/collections', label: 'Collections', icon: Wallet, perm: 'reports.view' },
   { to: '/arrears', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view' },
+  { to: '/followup', label: 'Follow-up', icon: PhoneCall, perm: 'followup.log' },
+  { to: '/field', label: 'Field app (offline)', icon: Smartphone, perm: 'repayments.post' },
   { to: '/customers', label: 'Customers', icon: Users, perm: 'reports.view' },
   { to: '/groups', label: 'Groups', icon: UsersRound, perm: 'reports.view' },
   { to: '/loans', label: 'Loans', icon: HandCoins, perm: 'reports.view' },
@@ -25,6 +28,8 @@ const NAV = [
   { to: '/repayments', label: 'Repayments', icon: Receipt, perm: 'reports.view' },
   { to: '/cheques', label: 'Cheque register', icon: Landmark, perm: 'reports.view' },
   { to: '/reports', label: 'Reports', icon: BarChart3, perm: 'reports.view' },
+  { to: '/messages', label: 'Messages', icon: MessageSquare, perm: 'sms.manage' },
+  { to: '/performance', label: 'Staff performance', icon: Trophy, perm: 'performance.view' },
   { section: 'Accounting', anyPerm: ['accounting.view', 'accounting.cashcount'] },
   { to: '/accounting', label: 'Overview', icon: Calculator, perm: 'accounting.view', end: true },
   { to: '/accounting/journals', label: 'Vouchers & journals', icon: NotebookTabs, perm: 'accounting.view' },
@@ -49,6 +54,7 @@ const NAV = [
   { to: '/admin/calendar', label: 'Calendar & holidays', icon: CalendarDays, perm: 'calendar.manage' },
   { to: '/admin/eod', label: 'End of day', icon: Moon, perm: 'eod.run' },
   { to: '/admin/import', label: 'Data import', icon: FileUp, perm: 'data.import' },
+  { to: '/admin/operations', label: 'Operations settings', icon: Workflow, perm: 'ops.settings' },
   { to: '/admin/audit', label: 'Audit log', icon: FileClock, perm: 'audit.view' },
 ];
 
@@ -98,6 +104,15 @@ function BottomNav({ onMore, tabs }) {
   );
 }
 
+const COLLAPSED_KEY = 'mc.nav.collapsed';
+function readCollapsed() {
+  try { const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY)); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+function saveCollapsed(set, list) {
+  set(list);
+  try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(list)); } catch { /* private mode: not remembered */ }
+}
+
 export default function Layout() {
   const { can } = useAuth();
   const brand = useBranding();
@@ -105,29 +120,57 @@ export default function Layout() {
   const [pwOpen, setPwOpen] = useState(false);
   const loc = useLocation();
   const visible = NAV.filter((n) => (n.perm ? can(n.perm) : n.anyPerm ? n.anyPerm.some(can) : true));
+  const groups = [];
+  visible.forEach((n) => (n.section ? groups.push({ section: n.section, items: [] }) : groups.at(-1)?.items.push(n)));
+  const shown = groups.filter((g) => g.items.length);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const isHere = (n) => (n.end ? loc.pathname === n.to : loc.pathname === n.to || loc.pathname.startsWith(`${n.to}/`));
+  const current = shown.find((g) => g.items.some(isHere))?.section;
+  useEffect(() => {
+    // The section holding the page in view always opens.
+    if (current && collapsed.includes(current)) saveCollapsed(setCollapsed, collapsed.filter((x) => x !== current));
+  }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (section) => saveCollapsed(setCollapsed, collapsed.includes(section) ? collapsed.filter((x) => x !== section) : [...collapsed, section]);
 
   const nav = (
-    <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-4">
-      {visible.map((n, i) =>
-        n.section ? (
-          <p key={n.section} className={cx('px-2 pb-1 text-[11px] font-semibold tracking-wider text-brand-200/70 uppercase', i > 0 && 'pt-4')}>
-            {n.section}
-          </p>
-        ) : (
-          <NavLink
-            key={n.to}
-            to={n.to}
-            end={n.end}
-            onClick={() => setOpen(false)}
-            className={({ isActive }) =>
-              cx('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors', isActive ? 'bg-white/12 text-white shadow-[inset_3px_0_0_var(--color-gold-500)]' : 'text-brand-100/80 hover:bg-white/6 hover:text-white')
-            }
-          >
-            <n.icon className="size-4 shrink-0" />
-            {n.label}
-          </NavLink>
-        ),
-      )}
+    <nav className="flex flex-1 flex-col overflow-y-auto px-3 py-4" aria-label="Main menu">
+      {shown.map((g, i) => {
+        const isOpen = !collapsed.includes(g.section);
+        const id = `nav-${g.section.toLowerCase()}`;
+        return (
+          <div key={g.section} className={cx(i > 0 && 'mt-3')}>
+            <button
+              type="button"
+              onClick={() => toggle(g.section)}
+              aria-expanded={isOpen}
+              aria-controls={id}
+              className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] font-semibold tracking-wider text-brand-200/70 uppercase transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:outline-none"
+            >
+              <span className="flex-1">{g.section}</span>
+              {!isOpen && <span className="rounded-full bg-white/10 px-1.5 py-px text-[10px] font-medium tracking-normal text-brand-100/80 normal-case">{g.items.length}</span>}
+              <ChevronDown className={cx('size-3.5 transition-transform duration-200', !isOpen && '-rotate-90')} />
+            </button>
+            <div id={id} className={cx('grid transition-[grid-template-rows] duration-200 ease-out', isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
+              <div className={cx("flex min-h-0 flex-col gap-0.5 overflow-hidden transition-[visibility] duration-200", isOpen ? "visible" : "invisible")} inert={!isOpen}>
+                {g.items.map((n) => (
+                  <NavLink
+                    key={n.to}
+                    to={n.to}
+                    end={n.end}
+                    onClick={() => setOpen(false)}
+                    className={({ isActive }) =>
+                      cx('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors', isActive ? 'bg-white/12 text-white shadow-[inset_3px_0_0_var(--color-gold-500)]' : 'text-brand-100/80 hover:bg-white/6 hover:text-white')
+                    }
+                  >
+                    <n.icon className="size-4 shrink-0" />
+                    {n.label}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </nav>
   );
 

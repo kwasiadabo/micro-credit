@@ -1,0 +1,14 @@
+{
+  "name": "FTG Micro Credit — Field",
+  "short_name": "FTG Field",
+  "description": "Collections and customer visits, also without signal.",
+  "start_url": "/field",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#012891",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/brand/ftg-emblem.png", "sizes": "any", "type": "image/png", "purpose": "any" }
+  ]
+}

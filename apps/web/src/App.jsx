@@ -46,6 +46,10 @@ import PayrollPage, { PayrollRunPage } from './features/finance/PayrollPage.jsx'
 import BudgetsPage, { BudgetEditPage } from './features/finance/BudgetsPage.jsx';
 import FinanceSettingsPage, { ExportPage } from './features/finance/FinanceSettingsPage.jsx';
 import ImportPage from './features/admin/ImportPage.jsx';
+import FollowUpPage from './features/ops/FollowUpPage.jsx';
+import MessagesPage, { OpsSettingsPage } from './features/ops/MessagesPage.jsx';
+import PerformancePage from './features/ops/PerformancePage.jsx';
+import FieldPage from './features/ops/FieldPage.jsx';
 
 function BillRoute() {
   const { id } = useParams();
@@ -115,6 +119,11 @@ export default function App() {
         <Route path="finance/settings" element={<Guard perm="accounting.view"><FinanceSettingsPage /></Guard>} />
         <Route path="finance/export" element={<Guard perm="accounting.manage"><ExportPage /></Guard>} />
         <Route path="admin/import" element={<Guard perm="data.import"><ImportPage /></Guard>} />
+        <Route path="followup" element={<Guard perm="followup.log"><FollowUpPage /></Guard>} />
+        <Route path="messages" element={<Guard perm="sms.manage"><MessagesPage /></Guard>} />
+        <Route path="performance" element={<Guard perm="performance.view"><PerformancePage /></Guard>} />
+        <Route path="field" element={<Guard perm="repayments.post"><FieldPage /></Guard>} />
+        <Route path="admin/operations" element={<Guard perm="ops.settings"><OpsSettingsPage /></Guard>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

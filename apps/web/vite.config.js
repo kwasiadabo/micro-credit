@@ -65,7 +65,8 @@ export default defineConfig({
     proxy: {
       // xfwd passes the phone's real IP to the API (trusted only from loopback) so per-device
       // rate limiting works instead of every device sharing the proxy's address.
-      '/api': { target: 'http://127.0.0.1:4100', xfwd: true },
+      // API_TARGET lets a second copy (e.g. browser tests on their own database) use another API.
+      '/api': { target: process.env.API_TARGET ?? 'http://127.0.0.1:4100', xfwd: true },
     },
   },
 });

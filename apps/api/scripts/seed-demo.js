@@ -99,19 +99,21 @@ async function customer(branch, officer, i) {
  * behaviour: 'good' pays every instalment on its due date; 'late' pays ~a week late and skips some;
  * 'bad' pays the first few then stops; 'none' never pays.
  */
+// Historic dates: recorded as the branch manager (cashiers may only backdate a few days).
 async function loan({ cust, officer, manager, cashier, product, principal, instalments, frequency, monthsAgo, daysAgo, behaviour, stage = 'ACTIVE' }) {
   const g = await Guarantor.findOne({ where: { customerId: cust.id } });
   const l = await applyForLoan(req(officer), { customerId: cust.id, productId: product.id, principal, instalments, frequency, guarantorId: g.id, purpose: 'Working capital' });
   if (stage === 'PENDING') return l;
   if (stage === 'REJECTED') return decide(req(manager), l.id, { approve: false, notes: 'Insufficient cash flow evidence' });
-  await decide(req(manager), l.id, { approve: true, notes: 'Recommended by officer' });
+  // Above a branch manager's limit, head office (the administrator) approves.
+  await decide(req(principal > 1_000_000 ? admin.get({ plain: true }) : manager), l.id, { approve: true, notes: 'Recommended by officer' });
   if (stage === 'APPROVED') return l;
 
   const disbDate = daysAgo != null ? addDays(T, -daysAgo) : addMonths(T, -monthsAgo);
   await Loan.update({ applicationDate: addDays(disbDate, -2) }, { where: { id: l.id } });
   const method = pick(['CHEQUE', 'CHEQUE', 'CHEQUE', 'MOBILE_MONEY', 'CASH']);
   const bankAccountId = cust.branchId === kumasi.id ? ecobank.id : gcb.id;
-  await disburse(req(cashier), l.id, {
+  await disburse(req(manager), l.id, {
     disbursementDate: disbDate,
     method,
     bankAccountId: method === 'CHEQUE' ? bankAccountId : null,
@@ -129,7 +131,7 @@ async function loan({ cust, officer, manager, cashier, product, principal, insta
     }
     if (payDate > T) break;
     const amount = ((r.principalDue + r.interestDue + r.chargesDue) / 100).toFixed(2);
-    await postRepayment(req(cashier), l.id, { amount: Number(amount) * 100 === 0 ? 1 : Math.round(Number(amount) * 100), paymentDate: payDate, method: pick(['CASH', 'MOBILE_MONEY']) }).catch(() => {});
+    await postRepayment(req(manager), l.id, { amount: Number(amount) * 100 === 0 ? 1 : Math.round(Number(amount) * 100), paymentDate: payDate, method: pick(['CASH', 'MOBILE_MONEY']) }).catch(() => {});
   }
   return l;
 }

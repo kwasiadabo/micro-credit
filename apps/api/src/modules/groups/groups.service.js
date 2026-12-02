@@ -25,6 +25,7 @@ import { applyForLoan, decide, disburse, loadProduct, toEngine } from '../loans/
 import { postRepayment, reverseRepayment } from '../repayments/repayments.service.js';
 import { payUpfront, requirementFor } from '../loans/upfront.service.js';
 import { getSettings } from '../calendar/calendar.service.js';
+import { recordApproval } from '../ops/settings.js';
 import { syncGroupLoanStatus } from './group-status.js';
 
 const OPEN_LOAN = ['PENDING', 'APPROVED', 'ACTIVE'];
@@ -237,6 +238,15 @@ export async function decideGroupLoan(req, id, { approve, notes }) {
       if (unpaid.length) {
         const names = await Customer.findAll({ where: { id: unpaid.map((l) => l.customerId) }, attributes: ['firstName', 'lastName'], transaction });
         throw conflict(`The processing fee and collateral are still unpaid for ${names.map(customerName).join(', ')}`, 'UPFRONT_UNPAID');
+      }
+    }
+    if (approve && pending.length) {
+      // The group's total decides the approval band; the approvals are kept on every member loan.
+      const a = await recordApproval(req.user, pending.reduce((s, l) => s + l.principal, 0), pending[0].approvals, transaction, notes);
+      for (const loan of pending) await loan.update({ approvals: a.approvals }, { transaction });
+      if (!a.complete) {
+        await audit(req, 'group_loan.approve_first', 'GroupLoan', gl.id, { notes }, transaction);
+        return gl;
       }
     }
     for (const loan of pending) {

@@ -10,15 +10,16 @@ import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Select, 
 import { AccountSelect, useGlAccounts } from '../accounting/common.jsx';
 
 const inv = ['payroll', 'payroll-run', 'employees', 'accounting-dashboard', 'gl-accounts', 'journals'];
-const empty = { staffNo: '', firstName: '', lastName: '', branchId: '', position: '', phone: '', email: '', ghanaCard: '', ssnitNo: '', bankName: '', bankAccount: '', momoNumber: '', basicSalary: '', allowances: [], deductions: [], ssnitExempt: false, startDate: '', active: true };
+const empty = { userId: '', staffNo: '', firstName: '', lastName: '', branchId: '', position: '', phone: '', email: '', ghanaCard: '', ssnitNo: '', bankName: '', bankAccount: '', momoNumber: '', basicSalary: '', allowances: [], deductions: [], ssnitExempt: false, startDate: '', active: true };
 
 function EmployeeModal({ employee, onClose }) {
   const branches = useBranches();
+  const users = useApi('users', '/users', { active: 'true' });
   const [f, setF] = useState(() => (employee ? { ...empty, ...Object.fromEntries(Object.entries(employee).map(([k, v]) => [k, v ?? ''])), basicSalary: moneyPlain(employee.basicSalary), allowances: (employee.allowances ?? []).map((a) => ({ ...a, amount: moneyPlain(a.amount) })), deductions: (employee.deductions ?? []).map((d) => ({ ...d, amount: moneyPlain(d.amount) })) } : empty));
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const save = useAction(() => {
     const body = {
-      staffNo: f.staffNo, firstName: f.firstName, lastName: f.lastName, branchId: f.branchId ? Number(f.branchId) : null, position: f.position || null, phone: f.phone || null, email: f.email || null,
+      userId: f.userId ? Number(f.userId) : null, staffNo: f.staffNo, firstName: f.firstName, lastName: f.lastName, branchId: f.branchId ? Number(f.branchId) : null, position: f.position || null, phone: f.phone || null, email: f.email || null,
       ghanaCard: f.ghanaCard || null, ssnitNo: f.ssnitNo || null, bankName: f.bankName || null, bankAccount: f.bankAccount || null, momoNumber: f.momoNumber || null,
       basicSalary: f.basicSalary || '0', allowances: f.allowances.filter((a) => a.name && a.amount), deductions: f.deductions.filter((d) => d.name && d.amount), ssnitExempt: !!f.ssnitExempt, startDate: f.startDate || null, active: !!f.active,
     };
@@ -46,6 +47,7 @@ function EmployeeModal({ employee, onClose }) {
         <Field label="Branch"><Select value={f.branchId} onChange={set('branchId')} placeholder="Head office" options={toOptions(branches.data)} /></Field>
         <Field label="Position"><Input value={f.position} onChange={set('position')} /></Field>
         <Field label="Start date"><Input type="date" value={f.startDate} onChange={set('startDate')} /></Field>
+        <Field label="App user (for commission)" className="sm:col-span-3" hint="Link a loan officer's employee record to their user so approved commission is added to their pay"><Select value={f.userId} onChange={set('userId')} placeholder="Not a user of the app" options={(users.data ?? []).map((u) => ({ value: u.id, label: `${u.name} (${u.email})` }))} /></Field>
         <Field label="Ghana Card (TIN)"><Input value={f.ghanaCard} onChange={set('ghanaCard')} /></Field>
         <Field label="SSNIT number"><Input value={f.ssnitNo} onChange={set('ssnitNo')} /></Field>
         <Field label="Phone"><Input value={f.phone} onChange={set('phone')} /></Field>

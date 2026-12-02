@@ -1,0 +1,278 @@
+/**
+ * Operations: amount-based approvals, waivers, early settlement, restructure, top-up, recoveries, arrears
+ * follow-up and promises, SMS, MTN MoMo (mock), the offline field sync, staff performance and commission.
+ * Loans in arrears are created with the data import (old disbursement dates).
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { addDays } from '@mc/shared';
+import { today } from '../src/lib/time.js';
+import { checkPromises } from '../src/modules/followup/followup.service.js';
+import { dailyReminders, dispatch } from '../src/modules/sms/sms.service.js';
+import { commissionFor } from '../src/modules/performance/performance.service.js';
+import { SmsMessage } from '../src/models/index.js';
+import { api, as, login } from './helpers.js';
+
+const PASS = 'Ops-pass-2026!';
+const T = today();
+let admin, admin2, manager, officer, cashier;
+let branchId, productId, officerUserId;
+let n = 0;
+const ref = () => `OP${Date.now().toString(36)}${n++}`;
+
+async function customer(first, phone) {
+  const r = await officer.post('/customers', { branchId, firstName: first, lastName: 'Ops', gender: 'FEMALE', phone: phone ?? `027${String(Math.floor(1000000 + Math.random() * 8999999))}`, occupation: 'Trader' });
+  expect(r.status, JSON.stringify(r.body)).toBe(201);
+  return r.body.data;
+}
+/** A new loan straight from application to disbursement. */
+async function activeLoan(principal = '1000', instalments = 8, cust) {
+  const c = cust ?? (await customer('Afua'));
+  const a = await officer.post('/loans', { customerId: c.id, productId, principal, instalments, frequency: 'WEEKLY' });
+  expect(a.status, JSON.stringify(a.body)).toBe(201);
+  expect((await manager.post(`/loans/${a.body.data.id}/approve`)).status).toBe(200);
+  const d = await cashier.post(`/loans/${a.body.data.id}/disburse`, { method: 'CASH' });
+  expect(d.status, JSON.stringify(d.body)).toBe(200);
+  return d.body.data;
+}
+/** A loan in arrears, brought in with the importer (disbursed `daysAgo`, `paid` repaid). */
+async function loanInArrears(daysAgo = 56, paid = '100', penalty = '0') {
+  const ext = ref();
+  const cr = await api().post('/api/v1/migration/customers?mode=import').set('Authorization', admin.token).attach('file', Buffer.from(`Old customer ID,First name,Last name,Phone,Branch code,Loan officer email\n${ext},Esi,Arrears${ext},0277${String(Math.floor(100000 + Math.random() * 899999))},OPS,o.officer@test.local\n`), 'c.csv');
+  expect(cr.body.data?.committed, JSON.stringify(cr.body)).toBe(true);
+  const loanRef = ref();
+  const r = await api().post('/api/v1/migration/loans?mode=import').set('Authorization', admin.token).attach('file', Buffer.from(`Old loan number,Old customer ID,Product code,Amount disbursed,Disbursement date,Repayment frequency,Number of instalments,Amount repaid so far,Penalties owed\n${loanRef},${ext},OPS-W,1000,${addDays(T, -daysAgo)},WEEKLY,12,${paid},${penalty}\n`), 'l.csv');
+  expect(r.body.data?.committed, JSON.stringify(r.body)).toBe(true);
+  return (await admin.get(`/loans?q=Arrears${ext}`)).body.data[0];
+}
+
+beforeAll(async () => {
+  admin = as(await login('admin@microcredit.local', 'Admin@12345'));
+  branchId = (await admin.post('/branches', { code: 'OPS', name: 'Operations Branch' })).body.data.id;
+  const mk = async (name, email, role, b = branchId) => {
+    const r = await admin.post('/users', { name, email, role, ...(b && { branchId: b }), password: PASS });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    return [as(await login(email, PASS)), r.body.data.id];
+  };
+  [admin2] = await mk('Second Admin', 'o.admin2@test.local', 'ADMIN', null);
+  [manager] = await mk('Ophelia Manager', 'o.manager@test.local', 'BRANCH_MANAGER');
+  [officer, officerUserId] = await mk('Osei Officer', 'o.officer@test.local', 'LOAN_OFFICER');
+  [cashier] = await mk('Owusu Cashier', 'o.cashier@test.local', 'CASHIER');
+  const p = await admin.post('/products', {
+    code: 'OPS-W', name: 'Ops Weekly', minPrincipal: '100', maxPrincipal: '100000', minInstalments: 2, maxInstalments: 52, frequencies: ['WEEKLY'], ratePct: '20', rateBasis: 'PER_LOAN',
+    requireGuarantor: false, defaultDpdThreshold: 30, penaltyMode: 'FIXED_ONCE', penaltyAmount: '20', penaltyGraceDays: 0,
+  });
+  expect(p.status, JSON.stringify(p.body)).toBe(201);
+  productId = p.body.data.id;
+});
+
+describe('approval limits', () => {
+  it('a branch manager approves up to the limit; committee loans need two approvers', async () => {
+    expect((await manager.put('/ops/settings', { approvals: { committeeFrom: '40000' } })).status).toBe(403);
+    expect((await admin.put('/ops/settings', { approvals: { committeeFrom: '40000' } })).body.data.approvals).toMatchObject({ committeeFrom: 4_000_000, limits: { BRANCH_MANAGER: 1_000_000 } });
+    const c = await customer('Big');
+    const big = (await officer.post('/loans', { customerId: c.id, productId, principal: '12000', instalments: 10, frequency: 'WEEKLY' })).body.data;
+    const r = await manager.post(`/loans/${big.id}/approve`);
+    expect(r.status).toBe(403);
+    expect(r.body.error.message).toMatch(/above GH₵10,000\.00 need approval by head office/);
+    expect((await admin.post(`/loans/${big.id}/approve`)).body.data.status).toBe('APPROVED');
+
+    const c2 = await customer('Huge');
+    const huge = (await officer.post('/loans', { customerId: c2.id, productId, principal: '45000', instalments: 20, frequency: 'WEEKLY' })).body.data;
+    const first = await admin.post(`/loans/${huge.id}/approve`, { notes: 'Strong business' });
+    expect(first.body.data).toMatchObject({ status: 'PENDING', approvals: [expect.objectContaining({ name: 'System Administrator' })] });
+    expect((await admin.post(`/loans/${huge.id}/approve`)).body.error.code).toBe('ALREADY_APPROVED');
+    const second = await admin2.post(`/loans/${huge.id}/approve`);
+    expect(second.body.data.status).toBe('APPROVED');
+    expect(second.body.data.approvals).toHaveLength(2);
+  });
+});
+
+describe('waivers, early settlement, restructure, top-up and recoveries', () => {
+  it('a penalty waiver is asked for by staff and approved by someone else', async () => {
+    const loan = await loanInArrears(56, '100', '30'); // penalties owed in the old system come across
+    const before = (await admin.get(`/loans/${loan.id}`)).body.data;
+    expect(before.penaltyOutstanding).toBeGreaterThan(0);
+    const w = await officer.post(`/loans/${loan.id}/waivers`, { kind: 'PENALTY', amount: '20', reason: 'Customer was in hospital' });
+    expect(w.status, JSON.stringify(w.body)).toBe(201);
+    expect((await officer.post(`/loans/waivers/${w.body.data.id}/approve`)).status).toBe(403);
+    expect((await manager.get('/loans/waivers')).body.data.some((x) => x.id === w.body.data.id)).toBe(true);
+    expect((await manager.post(`/loans/waivers/${w.body.data.id}/approve`)).body.data.status).toBe('APPROVED');
+    const after = (await admin.get(`/loans/${loan.id}`)).body.data;
+    expect(after.penaltyOutstanding).toBe(before.penaltyOutstanding - 2_000);
+    expect(after.waivers[0]).toMatchObject({ kind: 'PENALTY', status: 'APPROVED' });
+  });
+
+  it('early settlement rebates interest not yet due and closes the loan', async () => {
+    const loan = await activeLoan('1000', 8);
+    const q = (await cashier.get(`/loans/${loan.id}/settlement-quote`)).body.data;
+    expect(q).toMatchObject({ principal: 100_000, rebatePct: 100, futureInterest: 20_000, rebate: 20_000, total: 100_000 });
+    const s = await cashier.post(`/loans/${loan.id}/settle`, { method: 'CASH' });
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    const l = (await cashier.get(`/loans/${loan.id}`)).body.data;
+    expect(l).toMatchObject({ status: 'CLOSED', totalPaid: 100_000 });
+    expect(l.waivers[0]).toMatchObject({ kind: 'EARLY_SETTLEMENT', amount: 20_000 });
+  });
+
+  it('restructuring moves the principal owed to a new loan and carries the arrears', async () => {
+    const loan = await loanInArrears(70, '200');
+    const old = (await admin.get(`/loans/${loan.id}`)).body.data;
+    expect((await officer.post(`/loans/${loan.id}/restructure`, { instalments: 10, frequency: 'WEEKLY', reason: 'Business hit by fire' })).status).toBe(403);
+    const r = await manager.post(`/loans/${loan.id}/restructure`, { instalments: 10, frequency: 'WEEKLY', ratePct: '10', reason: 'Business hit by fire' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const nl = r.body.data;
+    expect(nl).toMatchObject({ status: 'ACTIVE', principal: old.principalOutstanding, restructuredFrom: { id: loan.id }, disbursementMethod: 'RESTRUCTURE', daysPastDue: 0 });
+    expect(nl.terms.restructure.carried).toBeGreaterThan(0);
+    expect(nl.totalRepayable).toBe(nl.principal + nl.totalInterest + nl.totalCharges);
+    const o = (await admin.get(`/loans/${loan.id}`)).body.data;
+    expect(o).toMatchObject({ status: 'RESTRUCTURED', totalOutstanding: 0, restructuredInto: { id: nl.id } });
+  });
+
+  it('a top-up settles the old loan out of the new one', async () => {
+    const c = await customer('Topup');
+    const old = await activeLoan('1000', 8, c);
+    const app = await officer.post('/loans', { customerId: c.id, productId, principal: '3000', instalments: 12, frequency: 'WEEKLY', topUpOfLoanId: old.id });
+    expect(app.status, JSON.stringify(app.body)).toBe(201);
+    expect((await officer.post('/loans', { customerId: c.id, productId, principal: '3000', instalments: 12, frequency: 'WEEKLY', topUpOfLoanId: old.id })).body.error.code).toBe('TOPUP_PENDING');
+    expect((await manager.post(`/loans/${app.body.data.id}/approve`)).status).toBe(200);
+    const d = await cashier.post(`/loans/${app.body.data.id}/disburse`, { method: 'CASH' });
+    expect(d.status, JSON.stringify(d.body)).toBe(200);
+    const o = (await cashier.get(`/loans/${old.id}`)).body.data;
+    expect(o.status).toBe('CLOSED');
+    expect(o.toppedUpBy).toMatchObject({ id: app.body.data.id });
+    const reps = (await cashier.get(`/loans/${old.id}/repayments`)).body.data;
+    expect(reps[0]).toMatchObject({ method: 'TOP_UP', amount: 100_000 });
+    expect((await manager.post(`/repayments/${reps[0].id}/reverse`, { reason: 'Testing the guard' })).body.error.code).toBe('TOP_UP_SETTLEMENT');
+    const c2 = (await admin.get('/accounting/control')).body.data;
+    if (c2.open) expect(c2.ok, JSON.stringify(c2.checks)).toBe(true);
+  });
+
+  it('money recovered after a write-off is recorded and can be reversed', async () => {
+    const loan = await activeLoan('500', 4);
+    expect((await manager.post(`/loans/${loan.id}/write-off`, { reason: 'Customer relocated abroad' })).status).toBe(200);
+    expect((await cashier.post(`/loans/${loan.id}/recoveries`, { amount: '999', method: 'CASH' })).status).toBe(400);
+    const r = await cashier.post(`/loans/${loan.id}/recoveries`, { amount: '50', method: 'CASH' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect((await cashier.get(`/loans/${loan.id}`)).body.data.recoveredAmount).toBe(5_000);
+    expect((await manager.post(`/repayments/${r.body.data.id}/reverse`, { reason: 'Counterfeit notes' })).status).toBe(200);
+    expect((await cashier.get(`/loans/${loan.id}`)).body.data.recoveredAmount).toBe(0);
+  });
+});
+
+describe('arrears follow-up', () => {
+  let loan;
+  it('actions and promises are logged; the queue shows the next step', async () => {
+    loan = await loanInArrears(42, '0');
+    expect((await officer.post(`/ops/loans/${loan.id}/actions`, { type: 'PROMISE' })).status).toBe(400);
+    expect((await officer.post(`/ops/loans/${loan.id}/actions`, { type: 'CALL', outcome: 'NO_ANSWER', nextActionDate: T })).status).toBe(201);
+    const p = await officer.post(`/ops/loans/${loan.id}/actions`, { type: 'PROMISE', note: 'Will pay after market day', promiseDate: T, promiseAmount: '150' });
+    expect(p.body.data).toMatchObject({ outcome: 'PROMISED', promiseStatus: 'OPEN' });
+    const q = (await manager.get('/ops/followup')).body.data;
+    const row = q.find((x) => x.id === loan.id);
+    expect(row).toMatchObject({ actions: 2, promise: expect.objectContaining({ promiseStatus: 'OPEN' }) });
+    expect((await officer.put(`/ops/loans/${loan.id}/recovery-officer`, { userId: officerUserId })).status).toBe(403);
+    expect((await manager.put(`/ops/loans/${loan.id}/recovery-officer`, { userId: officerUserId })).status).toBe(200);
+    expect((await officer.get('/ops/followup?mine=true')).body.data.map((x) => x.id)).toContain(loan.id);
+  });
+
+  it('promises are marked kept or broken once their date has passed', async () => {
+    await cashier.post(`/loans/${loan.id}/repayments`, { amount: '150', method: 'CASH' });
+    const other = await loanInArrears(42, '0');
+    await officer.post(`/ops/loans/${other.id}/actions`, { type: 'PROMISE', promiseDate: T, promiseAmount: '100' });
+    await checkPromises(addDays(T, 1));
+    const a = (await officer.get(`/ops/loans/${loan.id}/actions`)).body.data.find((x) => x.type === 'PROMISE');
+    const b = (await officer.get(`/ops/loans/${other.id}/actions`)).body.data.find((x) => x.type === 'PROMISE');
+    expect(a.promiseStatus).toBe('KEPT');
+    expect(b.promiseStatus).toBe('BROKEN');
+  });
+});
+
+describe('SMS', () => {
+  it('receipts are queued with the payment and sent; reminders once a day; opted-out customers are skipped', async () => {
+    const c = await customer('Sms', '0244556677');
+    const loan = await activeLoan('800', 4, c);
+    await cashier.post(`/loans/${loan.id}/repayments`, { amount: '100', method: 'CASH' });
+    await dispatch();
+    const msgs = (await manager.get(`/ops/sms?customerId=${c.id}`)).body.data;
+    expect(msgs.map((m) => m.event).sort()).toEqual(['DISBURSEMENT', 'REPAYMENT']);
+    const receipt = msgs.find((m) => m.event === 'REPAYMENT');
+    expect(receipt).toMatchObject({ status: 'SENT', phone: '233244556677' });
+    expect(receipt.body).toMatch(/received GHS 100\.00 for loan LN\d{7}/);
+
+    const r1 = await dailyReminders(T);
+    const r2 = await dailyReminders(T);
+    expect(r2.queued).toBe(0); // one reminder per loan, event and day
+    expect(r1.queued).toBeGreaterThanOrEqual(0);
+
+    const quiet = await customer('Quiet');
+    await admin.put(`/customers/${quiet.id}`, { notes: 'x' });
+    await SmsMessage.sequelize.query('UPDATE Customers SET smsOptOut = 1 WHERE id = :id', { replacements: { id: quiet.id } });
+    const m = await manager.post('/ops/sms', { customerId: quiet.id, message: 'Hello from the branch' });
+    expect(m.body.data).toMatchObject({ status: 'SKIPPED', error: 'Customer opted out of SMS' });
+  });
+});
+
+describe('MTN MoMo (mock)', () => {
+  it('a collection is posted once when MTN reports it successful; a failed one posts nothing', async () => {
+    const loan = await activeLoan('600', 4);
+    const tx = await cashier.post('/ops/momo/collect', { loanId: loan.id, amount: '50', phone: '0241112223' });
+    expect(tx.status, JSON.stringify(tx.body)).toBe(201);
+    expect(tx.body.data).toMatchObject({ status: 'PENDING', phone: '233241112223' });
+    const ok1 = await cashier.post(`/ops/momo/${tx.body.data.referenceId}/check`);
+    expect(ok1.body.data.status).toBe('SUCCESSFUL');
+    await api().post(`/api/v1/momo/callback?referenceId=${tx.body.data.referenceId}`).send({ status: 'SUCCESSFUL' });
+    const reps = (await cashier.get(`/loans/${loan.id}/repayments`)).body.data;
+    expect(reps.filter((r) => r.method === 'MOBILE_MONEY')).toHaveLength(1);
+    const bad = await cashier.post('/ops/momo/collect', { loanId: loan.id, amount: '50', phone: '0241112220' });
+    expect((await cashier.post(`/ops/momo/${bad.body.data.referenceId}/check`)).body.data).toMatchObject({ status: 'FAILED' });
+  });
+
+  it('a payout disburses the loan only when the transfer succeeds', async () => {
+    const c = await customer('Wallet');
+    const a = (await officer.post('/loans', { customerId: c.id, productId, principal: '700', instalments: 4, frequency: 'WEEKLY' })).body.data;
+    await manager.post(`/loans/${a.id}/approve`);
+    const tx = await cashier.post('/ops/momo/payout', { loanId: a.id, phone: '0245556667' });
+    expect(tx.status, JSON.stringify(tx.body)).toBe(201);
+    expect((await cashier.get(`/loans/${a.id}`)).body.data.status).toBe('APPROVED');
+    await cashier.post(`/ops/momo/${tx.body.data.referenceId}/check`);
+    expect((await cashier.get(`/loans/${a.id}`)).body.data).toMatchObject({ status: 'ACTIVE', disbursementMethod: 'MOBILE_MONEY' });
+  });
+});
+
+describe('field app sync', () => {
+  it('payments recorded offline are posted once, however often they are synced', async () => {
+    const loan = await loanInArrears(21, '0');
+    const bundle = (await admin.get('/ops/field/bundle')).body.data;
+    expect(bundle.rows.some((r) => r.loanId === loan.id)).toBe(true);
+    const items = [
+      { clientRef: `field-${Date.now()}-a`, type: 'PAYMENT', loanId: loan.id, amount: '40', method: 'CASH', capturedAt: new Date().toISOString() },
+      { clientRef: `field-${Date.now()}-b`, type: 'ACTION', loanId: loan.id, action: { type: 'VISIT', outcome: 'REACHED', note: 'Met at the shop', latitude: 5.55, longitude: -0.2 } },
+    ];
+    const first = (await admin.post('/ops/field/sync', { items })).body.data.results;
+    expect(first.every((r) => r.ok)).toBe(true);
+    const again = (await admin.post('/ops/field/sync', { items })).body.data.results;
+    expect(again[0].receiptNo).toBe(first[0].receiptNo);
+    const reps = (await admin.get(`/loans/${loan.id}/repayments`)).body.data;
+    expect(reps).toHaveLength(1);
+    const acts = (await admin.get(`/ops/loans/${loan.id}/actions`)).body.data;
+    expect(acts.filter((a) => a.type === 'VISIT')).toHaveLength(1);
+  });
+});
+
+describe('staff performance and commission', () => {
+  it('performance per officer; commission is approved by a second person and feeds payroll', async () => {
+    const perf = (await manager.get('/ops/performance')).body.data.rows;
+    const me = perf.find((p) => p.officerId === officerUserId);
+    expect(me.collected).toBeGreaterThan(0);
+    expect(me.disbursedCount).toBeGreaterThan(0);
+    expect((await officer.get('/ops/performance')).status).toBe(403);
+    const period = T.slice(0, 7);
+    const run = await admin.post('/ops/commission', { period });
+    expect(run.status, JSON.stringify(run.body)).toBe(201);
+    const line = run.body.data.lines.find((l) => l.officerId === officerUserId);
+    expect(line.income).toBe(me.income);
+    expect(line.amount).toBe(Math.round(Math.round((me.income * 5) / 100) * line.factor));
+    expect((await admin.post(`/ops/commission/${run.body.data.id}/approve`)).status).toBe(403);
+    expect((await admin2.post(`/ops/commission/${run.body.data.id}/approve`)).body.data.status).toBe('APPROVED');
+    expect((await commissionFor(period)).get(officerUserId)).toBe(line.amount || undefined);
+  });
+});

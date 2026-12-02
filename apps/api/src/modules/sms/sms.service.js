@@ -1,0 +1,126 @@
+/**
+ * Text messages to customers. Messages are queued in SmsMessages (inside the business transaction, so a
+ * rolled-back payment never sends a receipt) and sent by dispatch() — straight after the request and every
+ * minute by the worker. The provider is chosen by SMS_PROVIDER; 'log' records them without sending.
+ *
+ * Provider APIs (check against each provider's current documentation when the account is opened):
+ *   hubtel   GET  https://smsc.hubtel.com/v1/messages/send?clientid&clientsecret&from&to&content
+ *   mnotify  POST https://api.mnotify.com/api/sms/quick?key=API_KEY   { recipient: [..], sender, message }
+ *   arkesel  POST https://sms.arkesel.com/api/v2/sms/send  header api-key   { sender, message, recipients: [..] }
+ */
+import { Op } from 'sequelize';
+import { addDays, fillTemplate, msisdn } from '@mc/shared';
+import env from '../../config/env.js';
+import logger from '../../lib/logger.js';
+import { today } from '../../lib/time.js';
+import { Customer, Loan, LoanSchedule, CollectionAction, SmsMessage, Setting } from '../../models/index.js';
+import { opsSettings } from '../ops/settings.js';
+
+const ghs = (m) => (Number(m ?? 0) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+
+/** Queue a message from a template. Skipped (and recorded) when SMS is off, the customer opted out or has no valid number. */
+export async function queueSms({ customer, loan = null, event, values = {}, body, dedupeKey = null, createdBy = null }, transaction) {
+  const ops = await opsSettings(transaction);
+  if (dedupeKey && (await SmsMessage.findOne({ where: { dedupeKey }, transaction }))) return null;
+  const company = (await Setting.findByPk(1, { transaction }))?.companyName ?? 'FTG';
+  const text = (body ?? fillTemplate(ops.sms.templates[event], { name: customer.firstName, company, phone: '', ...values })).slice(0, 640);
+  const phone = msisdn(customer.phone);
+  const skip = !ops.sms.enabled ? 'SMS is switched off' : customer.smsOptOut ? 'Customer opted out of SMS' : !phone ? 'No valid mobile number' : !text.trim() ? 'Empty message' : null;
+  const msg = await SmsMessage.create(
+    { customerId: customer.id, loanId: loan?.id ?? null, phone: phone ?? customer.phone ?? '', event, body: text || '-', status: skip ? 'SKIPPED' : 'QUEUED', error: skip, dedupeKey, createdBy },
+    { transaction },
+  );
+  // Send once the business transaction is committed (never for a rolled-back payment).
+  if (!skip) {
+    if (transaction?.afterCommit) transaction.afterCommit(() => dispatchSoon());
+    else dispatchSoon();
+  }
+  return msg;
+}
+
+/** Loan-related values for the templates. */
+export const loanValues = (loan, extra = {}) => ({ loanNo: loan.loanNo, balance: ghs(loan.totalOutstanding), arrears: ghs(loan.arrearsAmount), days: loan.daysPastDue, ...extra });
+
+async function send(msg) {
+  const to = msg.phone;
+  if (env.SMS_PROVIDER === 'log') {
+    logger.info({ to, event: msg.event }, 'SMS (log mode, not sent)');
+    return { providerRef: 'log' };
+  }
+  const post = (url, body, headers = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+  let res;
+  if (env.SMS_PROVIDER === 'hubtel') {
+    const q = new URLSearchParams({ clientid: env.SMS_API_KEY ?? '', clientsecret: env.SMS_API_SECRET ?? '', from: env.SMS_SENDER_ID, to, content: msg.body });
+    res = await fetch(`https://smsc.hubtel.com/v1/messages/send?${q}`, { signal: AbortSignal.timeout(15_000) });
+  } else if (env.SMS_PROVIDER === 'mnotify') {
+    res = await post(`https://api.mnotify.com/api/sms/quick?key=${encodeURIComponent(env.SMS_API_KEY ?? '')}`, { recipient: [to], sender: env.SMS_SENDER_ID, message: msg.body, is_schedule: false });
+  } else {
+    res = await post('https://sms.arkesel.com/api/v2/sms/send', { sender: env.SMS_SENDER_ID, message: msg.body, recipients: [to] }, { 'api-key': env.SMS_API_KEY ?? '' });
+  }
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${env.SMS_PROVIDER} ${res.status}: ${text.slice(0, 200)}`);
+  let ref = null;
+  try {
+    const j = JSON.parse(text);
+    ref = j.messageId ?? j.MessageId ?? j.data?.id ?? j.summary?._id ?? j.data?.[0]?.id ?? null;
+  } catch { /* non-JSON success */ }
+  return { providerRef: ref ? String(ref).slice(0, 120) : env.SMS_PROVIDER };
+}
+
+let running = false;
+/** Send queued messages (up to `limit`); failures are retried up to three times. */
+export async function dispatch({ limit = 100 } = {}) {
+  if (running) return { sent: 0, failed: 0 };
+  running = true;
+  let sent = 0;
+  let failed = 0;
+  try {
+    const batch = await SmsMessage.findAll({ where: { status: 'QUEUED', attempts: { [Op.lt]: 3 } }, order: [['id', 'ASC']], limit });
+    for (const m of batch) {
+      try {
+        const { providerRef } = await send(m);
+        await m.update({ status: 'SENT', sentAt: new Date(), provider: env.SMS_PROVIDER, providerRef, attempts: m.attempts + 1, error: null });
+        sent += 1;
+      } catch (err) {
+        const attempts = m.attempts + 1;
+        await m.update({ attempts, status: attempts >= 3 ? 'FAILED' : 'QUEUED', error: String(err.message).slice(0, 255), provider: env.SMS_PROVIDER });
+        failed += 1;
+      }
+    }
+  } finally {
+    running = false;
+  }
+  return { sent, failed };
+}
+
+/** After a request that queued messages: send them without making the user wait. */
+export const dispatchSoon = () => setImmediate(() => dispatch().catch((err) => logger.error({ err }, 'SMS dispatch failed')));
+
+/**
+ * Daily: reminders the day(s) before an instalment is due, arrears notices on the configured days past due,
+ * and reminders the day before a promised payment. One per loan, event and day.
+ */
+export async function dailyReminders(asOf = today()) {
+  const ops = await opsSettings();
+  if (!ops.sms.enabled) return { queued: 0 };
+  let queued = 0;
+  const dueDate = addDays(asOf, ops.sms.reminderDaysBefore ?? 1);
+  const dueRows = await LoanSchedule.findAll({ where: { dueDate, status: { [Op.ne]: 'PAID' } }, include: [{ model: Loan, as: 'loan', where: { status: 'ACTIVE' }, include: [{ model: Customer, as: 'customer' }] }] });
+  for (const r of dueRows) {
+    const amount = r.principalDue + r.interestDue + r.chargesDue + r.penaltyDue - r.principalPaid - r.interestPaid - r.chargesPaid - r.penaltyPaid;
+    if (amount <= 0) continue;
+    if (await queueSms({ customer: r.loan.customer, loan: r.loan, event: 'DUE_REMINDER', values: loanValues(r.loan, { amount: ghs(amount), dueDate: dmy(r.dueDate) }), dedupeKey: `DUE:${r.loan.id}:${asOf}` })) queued += 1;
+  }
+  const late = await Loan.findAll({ where: { status: 'ACTIVE', daysPastDue: ops.sms.arrearsDays ?? [] }, include: [{ model: Customer, as: 'customer' }] });
+  for (const l of late) {
+    if (await queueSms({ customer: l.customer, loan: l, event: 'ARREARS', values: loanValues(l), dedupeKey: `ARREARS:${l.id}:${asOf}` })) queued += 1;
+  }
+  const promises = await CollectionAction.findAll({ where: { promiseStatus: 'OPEN', promiseDate: addDays(asOf, 1) }, include: [{ model: Loan, as: 'loan', include: [{ model: Customer, as: 'customer' }] }] });
+  for (const p of promises) {
+    if (await queueSms({ customer: p.loan.customer, loan: p.loan, event: 'PROMISE', values: loanValues(p.loan, { amount: ghs(p.promiseAmount), dueDate: dmy(p.promiseDate) }), dedupeKey: `PROMISE:${p.id}` })) queued += 1;
+  }
+  return { queued };
+}
+
+export { ghs, dmy };

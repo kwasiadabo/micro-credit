@@ -5,6 +5,13 @@ import { api, setUnauthorizedHandler, tokenStore } from './api.js';
 
 const AuthContext = createContext(null);
 
+// Last signed-in user, so the field app can open with no signal. Cleared on sign-out.
+const USER_KEY = 'mc.user';
+const cachedUser = {
+  get: () => { try { return JSON.parse(localStorage.getItem(USER_KEY) ?? 'null'); } catch { return null; } },
+  set: (u) => { try { if (u) localStorage.setItem(USER_KEY, JSON.stringify(u)); else localStorage.removeItem(USER_KEY); } catch { /* storage blocked */ } },
+};
+
 export function AuthProvider({ children }) {
   const qc = useQueryClient();
   const [user, setUser] = useState(null);
@@ -13,6 +20,7 @@ export function AuthProvider({ children }) {
   // Local sign-out only (used when the server already rejected the session).
   const clearSession = useCallback(() => {
     tokenStore.set(null);
+    cachedUser.set(null);
     setUser(null);
     qc.clear();
   }, [qc]);
@@ -30,12 +38,22 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     setUnauthorizedHandler(clearSession);
     if (!tokenStore.get()) return;
-    api.get('/auth/me').then(setUser).catch(clearSession).finally(() => setLoading(false));
+    api
+      .get('/auth/me')
+      .then((u) => { cachedUser.set(u); setUser(u); })
+      .catch((err) => {
+        // No connection (no HTTP status): keep working offline as the last signed-in user.
+        const offline = !err?.status && cachedUser.get();
+        if (offline) setUser({ ...offline, offline: true });
+        else clearSession();
+      })
+      .finally(() => setLoading(false));
   }, [clearSession]);
 
   const login = useCallback(async (username, password, { remember = false } = {}) => {
     const { token, user: u } = await api.post('/auth/login', { username, password });
     tokenStore.set(token, { remember });
+    cachedUser.set(u);
     setUser(u);
     return u;
   }, []);

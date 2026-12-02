@@ -10,6 +10,26 @@ import { sequelize, Account, Loan, LoanSchedule, Repayment, RepaymentAllocation 
 import { post } from '../accounts/ledger.service.js';
 import { refreshLoan, toEngine } from '../loans/loans.service.js';
 import { postReallocation, postRepaymentJournal, postRepaymentReversal, repaymentSplit } from '../accounting/postings.js';
+import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
+import { Customer } from '../../models/index.js';
+import { ghs, loanValues, queueSms } from '../sms/sms.service.js';
+
+/** A recovery on a written-off loan is undone on its own: the schedule was never touched. */
+async function reverseRecovery(req, target, reason, transaction) {
+  const loan = await findForUpdate(Loan, { id: target.loanId }, { transaction });
+  assertInScope(req.user, loan);
+  const r = await findForUpdate(Repayment, { id: target.id }, { transaction });
+  if (r.reversed) throw conflict('This repayment has already been reversed', 'ALREADY_REVERSED');
+  await r.update({ reversed: true, reversedAt: new Date(), reversedBy: req.user.id, reversalReason: reason }, { transaction });
+  await loan.update({ recoveredAmount: loan.recoveredAmount - r.amount }, { transaction });
+  const account = await findForUpdate(Account, { id: loan.accountId }, { transaction });
+  const base = { loanId: loan.id, repaymentId: r.id, txnDate: today(), reference: r.receiptNo, userId: req.user.id };
+  await post(account, { ...base, type: 'REVERSAL', direction: 'DEBIT', amount: r.amount, narration: `Recovery ${r.receiptNo} reversed: ${reason}` }, transaction);
+  await post(account, { ...base, type: 'REVERSAL', direction: 'CREDIT', amount: r.amount, narration: 'Recovery income reversed' }, transaction);
+  await postJournal({ date: today(), branchId: loan.branchId, sourceType: 'RECOVERY', sourceId: r.id, narration: `Reversal of recovery ${r.receiptNo}: ${reason}`, reference: r.receiptNo, lines: [{ account: await systemAccount('RECOVERIES', transaction), debit: r.amount }, { account: await paymentAccount(r.method, { branchId: loan.branchId }, transaction), credit: r.amount }], userId: req.user.id }, transaction);
+  await audit(req, 'repayment.reverse', 'Loan', loan.id, { receiptNo: r.receiptNo, amount: r.amount, reason, recovery: true }, transaction);
+  return r;
+}
 
 const FIELD = { PRINCIPAL: 'principalPaid', INTEREST: 'interestPaid', CHARGES: 'chargesPaid', PENALTY: 'penaltyPaid' };
 
@@ -48,6 +68,11 @@ async function applyAllocations(repayment, rows, result, transaction) {
 /** `groupRepaymentId` (set by the group repayment flow) links the member's share to the group receipt. */
 export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null } = {}) {
   return withTx(outer, async (transaction) => {
+    // Sent again by the field app or MTN: the first one counts, the rest return it.
+    if (input.clientRef) {
+      const dup = await Repayment.findOne({ where: { clientRef: input.clientRef }, transaction });
+      if (dup) return dup;
+    }
     const loan = await findForUpdate(Loan, { id: loanId }, { transaction });
     if (!loan) throw notFound('Loan');
     assertInScope(req.user, loan);
@@ -66,7 +91,7 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
     const result = allocatePayment(input.amount, rows.map(toEngine), loan.terms.allocationOrder);
     const receiptNo = await nextNumber('receipt', { prefix: 'RC', width: 8, transaction });
     const repayment = await Repayment.create(
-      { receiptNo, loanId: loan.id, amount: input.amount, paymentDate, method: input.method, reference: input.reference ?? null, notes: input.notes ?? null, receivedBy: req.user.id, groupRepaymentId },
+      { receiptNo, loanId: loan.id, amount: input.amount, paymentDate, method: input.method, reference: input.reference ?? null, notes: input.notes ?? null, receivedBy: req.user.id, groupRepaymentId, clientRef: input.clientRef ?? null },
       { transaction },
     );
     await applyAllocations(repayment, rows, result, transaction);
@@ -95,6 +120,10 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
     const lastRepaymentDate = loan.lastRepaymentDate && loan.lastRepaymentDate > paymentDate ? loan.lastRepaymentDate : paymentDate;
     await loan.update({ lastRepaymentDate }, { transaction });
     await refreshLoan(loan, today(), transaction, rows);
+    if (input.method !== 'TOP_UP') {
+      const customer = await Customer.findByPk(loan.customerId, { transaction });
+      await queueSms({ customer, loan, event: 'REPAYMENT', values: loanValues(loan, { amount: ghs(input.amount), receiptNo }), createdBy: req.user.id }, transaction);
+    }
     await audit(req, 'repayment.post', 'Loan', loan.id, { receiptNo, amount: input.amount, totals: result.totals }, transaction);
     return repayment;
   });
@@ -110,6 +139,8 @@ export async function reverseRepayment(req, repaymentId, { reason }, { transacti
     const target = await Repayment.findByPk(repaymentId, { transaction });
     if (!target) throw notFound('Repayment');
     if (target.groupRepaymentId && !fromGroup) throw conflict('This payment is part of a group receipt. Reverse the group receipt instead.', 'GROUP_REPAYMENT');
+    if (target.isRecovery) return reverseRecovery(req, target, reason, transaction);
+    if (target.method === 'TOP_UP') throw conflict('This loan was settled by a top-up loan; that settlement cannot be reversed on its own', 'TOP_UP_SETTLEMENT');
     const loan = await findForUpdate(Loan, { id: target.loanId }, { transaction });
     assertInScope(req.user, loan);
     if (!['ACTIVE', 'CLOSED'].includes(loan.status)) throw conflict(`Cannot reverse repayments on a ${loan.status} loan`, 'INVALID_STATUS');

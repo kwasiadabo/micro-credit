@@ -19,7 +19,7 @@ export const ROLE_LABELS = {
   AUDITOR: 'Auditor',
 };
 
-export const LOAN_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'ACTIVE', 'CLOSED', 'WRITTEN_OFF'];
+export const LOAN_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'ACTIVE', 'CLOSED', 'WRITTEN_OFF', 'RESTRUCTURED'];
 export const INSTALMENT_STATUSES = ['PENDING', 'PARTIAL', 'PAID', 'OVERDUE'];
 export const ACCOUNT_TYPES = ['LOAN', 'SAVINGS'];
 export const PAYMENT_METHODS = ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE', 'SAVINGS'];
@@ -61,6 +61,17 @@ export const PERMISSIONS = {
   'payroll.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR'],
   'payroll.manage': ['ADMIN', 'ACCOUNTANT'], // employees, payroll runs; approval by a second person
   'data.import': ['ADMIN'], // bring customers, savings and loans in progress over from a previous system
+  // Arrears follow-up: officers work their own portfolio; managers assign recovery staff.
+  'followup.log': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
+  'followup.assign': ['ADMIN', 'BRANCH_MANAGER'],
+  // Restructure, top-up, early settlement and waivers: requested by staff, approved by a manager.
+  'loans.modify': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
+  'waivers.approve': ['ADMIN', 'BRANCH_MANAGER'],
+  'sms.manage': ['ADMIN', 'BRANCH_MANAGER'], // send messages, see the outbox; settings: admin
+  'momo.use': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
+  'ops.settings': ['ADMIN'],
+  'commission.manage': ['ADMIN', 'ACCOUNTANT'],
+  'performance.view': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT', 'AUDITOR'],
   'eod.run': ['ADMIN'],
   'groups.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'], // form groups, add and remove members
   'insights.ask': ['ADMIN', 'BRANCH_MANAGER'], // "Ask FTG" analytics assistant; managers see their branch only

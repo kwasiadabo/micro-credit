@@ -1,4 +1,9 @@
 import { useNavigate } from 'react-router-dom';
+import { api } from '../../lib/api.js';
+import { useAction, useApi } from '../../lib/hooks.js';
+import { useAuth } from '../../lib/auth.jsx';
+import { fullName, humanize } from '../../lib/format.js';
+import { Button } from '../../components/ui.jsx';
 import { useList } from '../../lib/hooks.js';
 import { date, money } from '../../lib/format.js';
 import { Badge, Card, PageHeader, Table } from '../../components/ui.jsx';
@@ -15,6 +20,9 @@ export default function ApprovalsPage() {
   const individual = (q) => q.data?.data.filter((l) => !l.groupLoan);
   const gPending = useList('group-loans', '/group-loans', { status: 'PENDING', pageSize: 100 });
   const gApproved = useList('group-loans', '/group-loans', { status: 'APPROVED', pageSize: 100 });
+  const { can } = useAuth();
+  const waivers = useApi('waivers', '/loans/waivers', undefined, { enabled: can('waivers.approve') });
+  const decide = useAction(({ id, ok }) => api.post(`/loans/waivers/${id}/${ok ? 'approve' : 'reject'}`), { success: 'Waiver decided', invalidate: ['waivers', 'loan', 'loans'] });
   const groupTable = (rows) => (
     <Table
       rows={rows}
@@ -42,6 +50,23 @@ export default function ApprovalsPage() {
         <Card title={`Approved — awaiting disbursement (${individual(approved)?.length ?? 0})`} bodyClassName="p-0">
           <LoanTable rows={individual(approved)} onRowClick={(l) => nav(`/loans/${l.id}`)} />
         </Card>
+        {waivers.data?.length > 0 && (
+          <Card title={`Waivers awaiting approval (${waivers.data.length})`} bodyClassName="p-0">
+            <Table
+              rows={waivers.data}
+              onRowClick={(w) => nav(`/loans/${w.loan.id}`)}
+              columns={[
+                { key: 'loan', label: 'Loan', render: (w) => <span className="font-mono text-xs">{w.loan.loanNo}</span> },
+                { key: 'customer', label: 'Customer', primary: true, render: (w) => fullName(w.loan.customer) },
+                { key: 'kind', label: 'Waive', render: (w) => humanize(w.kind) },
+                { key: 'amount', label: 'Amount', align: 'right', emphasis: true, render: (w) => money(w.amount) },
+                { key: 'reason', label: 'Reason', render: (w) => <span className="text-xs">{w.reason}</span> },
+                { key: 'by', label: 'Asked by', render: (w) => w.requester?.name },
+                { key: 'a', label: '', align: 'right', render: (w) => <span className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="ghost" onClick={() => decide.mutate({ id: w.id, ok: false })}>Reject</Button><Button size="sm" variant="success" onClick={() => decide.mutate({ id: w.id, ok: true })}>Approve</Button></span> },
+              ]}
+            />
+          </Card>
+        )}
         {gApproved.data?.data.length > 0 && <Card title={`Group loans awaiting disbursement (${gApproved.data.meta.total})`} bodyClassName="p-0">{groupTable(gApproved.data.data)}</Card>}
       </div>
     </>
