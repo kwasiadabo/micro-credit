@@ -21,7 +21,7 @@ export const ROLE_LABELS = {
 
 export const LOAN_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'ACTIVE', 'CLOSED', 'WRITTEN_OFF', 'RESTRUCTURED'];
 export const INSTALMENT_STATUSES = ['PENDING', 'PARTIAL', 'PAID', 'OVERDUE'];
-export const ACCOUNT_TYPES = ['LOAN', 'SAVINGS'];
+export const ACCOUNT_TYPES = ['LOAN', 'SAVINGS', 'SUSU'];
 export const PAYMENT_METHODS = ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE', 'SAVINGS'];
 /** Disbursement channels; CHEQUE and BANK_TRANSFER must name the company bank account the money leaves from. */
 export const DISBURSEMENT_METHODS = ['CHEQUE', 'CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'SAVINGS'];
@@ -75,6 +75,23 @@ export const PERMISSIONS = {
   'eod.run': ['ADMIN'],
   'groups.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'], // form groups, add and remove members
   'insights.ask': ['ADMIN', 'BRANCH_MANAGER'], // "Ask FTG" analytics assistant; managers see their branch only
+  // Collateral register: officers record what is pledged; a manager releases it.
+  'collateral.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
+  'collateral.release': ['ADMIN', 'BRANCH_MANAGER'],
+  'creditcheck.record': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
+  'bureau.report': ['ADMIN', 'ACCOUNTANT'], // monthly loan data file for the credit bureaus
+  // Anti-money laundering: anyone who serves customers can raise a suspicion; only compliance sees the reports.
+  'aml.raise': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT'],
+  'compliance.view': ['ADMIN', 'AUDITOR'],
+  'compliance.manage': ['ADMIN'], // watchlists, match decisions, suspicious reports, compliance settings
+  // Savings products, fixed deposits, susu, interest and commission runs.
+  'savings.products': ['ADMIN'],
+  'deposits.manage': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
+  'savings.runs': ['ADMIN', 'ACCOUNTANT'],
+  // The software vendor's monthly bill: accountants see it, administrators pay it.
+  'vendor.billing': ['ADMIN', 'ACCOUNTANT'],
+  'vendor.pay': ['ADMIN'],
+  'susu.collect': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'], // daily susu collection by field agents
 };
 
 export const can = (role, permission) => (PERMISSIONS[permission] ?? []).includes(role);

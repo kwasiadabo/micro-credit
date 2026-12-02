@@ -6,7 +6,7 @@
 |---|---|---|
 | `web` | Serves the app; forwards `/api` to the API | Through your domain (Dokploy/Traefik, HTTPS) |
 | `api` | Application server | No |
-| `worker` | End of day nightly at 23:30; payment reminders at 07:00; sends queued text messages and checks pending MoMo payments every minute | No |
+| `worker` | End of day nightly at 23:30 (with susu commission); at 07:00 payment reminders and, on the 1st, the software vendor bill; sends queued text messages and checks pending MoMo payments every minute | No |
 | `mssql` | SQL Server 2022 (Express by default) | No |
 | `redis` | Job queue (password protected) | No |
 | `migrate` | Runs on **every deploy** before the API: creates the app's own database login (never `sa`), applies migrations, loads base data, then exits | No |
@@ -63,8 +63,9 @@ SEED_ADMIN_PASSWORD=<a strong password, 12+ characters>
 # AI_DAILY_QUESTIONS=80
 
 # Customer text messages — optional; without a provider messages are recorded, not sent (README → Operations)
-# SMS_PROVIDER=hubtel            # hubtel, mnotify or arkesel
-# SMS_SENDER_ID=FTG              # registered with the provider, 11 characters max
+# SMS_PROVIDER=nalo              # nalo, hubtel, mnotify or arkesel
+# SMS_SENDER_ID=FTG              # registered (approved) with the provider, 11 characters max
+# NALO_AUTH_KEY=...              # Nalo: auth key from the Nalo portal (or NALO_USERNAME + NALO_PASSWORD)
 # SMS_API_KEY=...                # Hubtel client id, or the mNotify / Arkesel key
 # SMS_API_SECRET=...             # Hubtel client secret
 
@@ -77,6 +78,11 @@ SEED_ADMIN_PASSWORD=<a strong password, 12+ characters>
 # MOMO_DISBURSEMENT_USER=...
 # MOMO_DISBURSEMENT_API_KEY=...
 # MOMO_CALLBACK_URL=https://loans.ftgconsult.com/api/v1/momo/callback
+
+# Software vendor bill (defaults shown; the fee can also be set in Company settings, minimum GH¢10)
+# SOFTWARE_SUPPORT_FEE=10
+# VENDOR_NAME=Variable-x Solutions
+# VENDOR_MOMO_NUMBER=0500008001
 
 # Optional (defaults shown)
 # MSSQL_PID=Express

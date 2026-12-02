@@ -33,6 +33,9 @@ import accountingRoutes from './modules/accounting/accounting.routes.js';
 import financeRoutes from './modules/finance/finance.routes.js';
 import migrationRoutes from './modules/migration/migration.routes.js';
 import opsRoutes, { momoCallbackRouter } from './modules/ops/ops.routes.js';
+import complianceRoutes from './modules/compliance/compliance.routes.js';
+import savingsRoutes from './modules/savings/savings.routes.js';
+import vendorRoutes from './modules/vendor/vendor.routes.js';
 
 export function createApp() {
   const app = express();
@@ -90,6 +93,9 @@ export function createApp() {
   v1.use('/finance', financeRoutes);
   v1.use('/migration', migrationRoutes);
   v1.use('/ops', opsRoutes);
+  v1.use('/compliance', complianceRoutes);
+  v1.use('/savings', savingsRoutes);
+  v1.use('/vendor', vendorRoutes);
   app.use('/api/v1', v1);
 
   app.use(notFoundHandler);

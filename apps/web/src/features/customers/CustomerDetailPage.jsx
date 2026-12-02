@@ -7,7 +7,25 @@ import { useAuth } from '../../lib/auth.jsx';
 import { date, dateTime, fullName, humanize, money } from '../../lib/format.js';
 import { Badge, Button, Card, DescList, Field, Input, Loading, Modal, PageHeader, Select, StatusBadge, Table, ErrorBox } from '../../components/ui.jsx';
 import PhotoCapture from '../../components/PhotoCapture.jsx';
+import { CollateralCard, CreditChecksCard, IdentityCard } from '../compliance/CustomerRisk.jsx';
 import CustomerAvatar from './CustomerAvatar.jsx';
+
+/** Open a savings account (with a product, for interest) or a susu account. */
+function OpenAccountModal({ open, customer: c, hasSavings, hasSusu, onClose }) {
+  const products = useApi('savings-products', '/savings/products');
+  const [f, setF] = useState({ type: hasSavings ? 'SUSU' : 'SAVINGS', savingsProductId: '', susuDailyAmount: '' });
+  const act = useAction(() => api.post('/accounts', { customerId: c.id, type: f.type, savingsProductId: f.savingsProductId || null, ...(f.type === 'SUSU' && { susuDailyAmount: f.susuDailyAmount }) }), { success: (a) => `Account ${a.accountNo} opened`, invalidate: ['customer'], onSuccess: onClose });
+  const list = (products.data ?? []).filter((p) => p.active && p.kind === f.type);
+  return (
+    <Modal open={open} onClose={onClose} title="Open an account" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={f.type === 'SUSU' && !f.susuDailyAmount} onClick={() => act.mutate()}>Open</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Account"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, savingsProductId: '' })} options={[!hasSavings && { value: 'SAVINGS', label: 'Savings' }, !hasSusu && { value: 'SUSU', label: 'Susu (daily contributions)' }].filter(Boolean)} /></Field>
+        <Field label="Product" hint={f.type === 'SAVINGS' ? 'Pays interest monthly; none = no interest' : undefined}><Select value={f.savingsProductId} onChange={(e) => setF({ ...f, savingsProductId: e.target.value })} placeholder={f.type === 'SAVINGS' ? 'No interest' : 'Standard susu'} options={list.map((p) => ({ value: p.id, label: `${p.name}${Number(p.ratePct) ? ` — ${Number(p.ratePct)}% a year` : ''}` }))} /></Field>
+        {f.type === 'SUSU' && <Field label="Agreed daily contribution (GH₵) *" hint="One day's contribution each cycle is kept as commission"><Input inputMode="decimal" value={f.susuDailyAmount} onChange={(e) => setF({ ...f, susuDailyAmount: e.target.value })} /></Field>}
+      </div>
+    </Modal>
+  );
+}
 
 export default function CustomerDetailPage() {
   const { id } = useParams();
@@ -20,7 +38,7 @@ export default function CustomerDetailPage() {
   const [addGuarantor, setAddGuarantor] = useState(false);
   const fileRef = useRef(null);
 
-  const openSavings = useAction(() => api.post('/accounts', { customerId: Number(id), type: 'SAVINGS' }), { success: 'Savings account opened', invalidate: ['customer'] });
+  const [openAcct, setOpenAcct] = useState(false);
   const upload = useAction(
     ({ file, docType }) => {
       const fd = new FormData();
@@ -44,6 +62,7 @@ export default function CustomerDetailPage() {
   if (isLoading) return <Loading />;
   if (error) return <ErrorBox error={error} />;
   const hasSavings = c.accounts.some((a) => a.type === 'SAVINGS' && a.status === 'ACTIVE');
+  const hasSusu = c.accounts.some((a) => a.type === 'SUSU' && a.status === 'ACTIVE');
 
   return (
     <>
@@ -96,6 +115,7 @@ export default function CustomerDetailPage() {
                 ['Occupation', c.occupation],
                 ['Business', [c.businessName, c.businessAddress].filter(Boolean).join(' — ')],
                 ['Monthly income', c.monthlyIncome == null ? '—' : money(c.monthlyIncome)],
+                ['Monthly expenses', c.monthlyExpenses == null ? '—' : money(c.monthlyExpenses)],
                 ['Loan officer', c.officer?.name ?? 'Unassigned'],
                 ['Registered', date(c.createdAt)],
               ]}
@@ -121,12 +141,12 @@ export default function CustomerDetailPage() {
             />
           </Card>
 
-          <Card title="Accounts" bodyClassName="p-0" actions={!hasSavings && can('accounts.manage') && <Button size="sm" variant="secondary" icon={Plus} loading={openSavings.isPending} onClick={() => openSavings.mutate()}>Open savings</Button>}>
+          <Card title="Accounts" bodyClassName="p-0" actions={(!hasSavings || !hasSusu) && can('accounts.manage') && <Button size="sm" variant="secondary" icon={Plus} onClick={() => setOpenAcct(true)}>Open account</Button>}>
             <Table
               rows={c.accounts}
               columns={[
                 { key: 'accountNo', label: 'Account', render: (a) => <span className="font-mono text-xs">{a.accountNo}</span> },
-                { key: 'type', label: 'Type', render: (a) => <Badge tone={a.type === 'SAVINGS' ? 'violet' : 'blue'}>{humanize(a.type)}</Badge> },
+                { key: 'type', label: 'Type', render: (a) => <span><Badge tone={a.type === 'LOAN' ? 'blue' : 'violet'}>{humanize(a.type)}</Badge>{a.type === 'SUSU' && a.susuDailyAmount ? <span className="block text-xs text-slate-500">{money(a.susuDailyAmount)} a day</span> : null}</span> },
                 {
                   key: 'balance',
                   label: 'Balance',
@@ -147,7 +167,7 @@ export default function CustomerDetailPage() {
                   align: 'right',
                   render: (a) => (
                     <span className="inline-flex gap-1">
-                      {a.type === 'SAVINGS' && can('savings.transact') && (
+                      {a.type !== 'LOAN' && a.status === 'ACTIVE' && can('savings.transact') && (
                         <>
                           <Button size="sm" variant="secondary" icon={ArrowDownToLine} onClick={() => setTxn({ account: a, kind: 'deposit' })}>Deposit</Button>
                           <Button size="sm" variant="secondary" icon={ArrowUpFromLine} onClick={() => setTxn({ account: a, kind: 'withdraw' })}>Withdraw</Button>
@@ -158,12 +178,15 @@ export default function CustomerDetailPage() {
                   ),
                 },
               ]}
-              empty={<p className="py-8 text-center text-sm text-slate-500">No accounts. A loan account is opened automatically when the processing fee is paid or the loan is disbursed.</p>}
+              empty={<p className="py-8 text-center text-sm text-slate-500">No accounts. A loan account is opened automatically when the registration fee is paid or the loan is disbursed.</p>}
             />
           </Card>
         </div>
 
         <div className="space-y-4">
+          <IdentityCard customer={c} />
+          <CreditChecksCard customer={c} />
+          <CollateralCard customerId={c.id} loans={c.loans} />
           {groups.data?.length > 0 && (
             <Card title="Group">
               {groups.data.map((g) => (
@@ -241,6 +264,7 @@ export default function CustomerDetailPage() {
       <SavingsTxnModal txn={txn} onClose={() => setTxn(null)} />
       <StatementModal account={statement} onClose={() => setStatement(null)} />
       <GuarantorModal open={addGuarantor} customerId={id} onClose={() => setAddGuarantor(false)} />
+      {openAcct && <OpenAccountModal open customer={c} hasSavings={hasSavings} hasSusu={hasSusu} onClose={() => setOpenAcct(false)} />}
     </>
   );
 }

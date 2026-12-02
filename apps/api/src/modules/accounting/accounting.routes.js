@@ -15,7 +15,7 @@ import { autoMatch, importStatement, matchLine, recordFromStatement, reconciliat
 import { closePeriod, provisionPreview, provisionRates, runProvision, updateBookSettings, yearEnd } from './close.service.js';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { COMPANY_WIDE_ROLES, can } from '@mc/shared';
+import { COMPANY_WIDE_ROLES, can, nextGlCode } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -74,7 +74,7 @@ router.get(
 );
 
 const accountBody = z.object({
-  code: z.string().trim().regex(/^[0-9A-Za-z.-]{2,20}$/, 'Use 2–20 letters, digits, dots or dashes'),
+  code: z.string().trim().regex(/^[0-9A-Za-z.-]{2,20}$/, 'Use 2–20 letters, digits, dots or dashes').optional().nullable().or(z.literal('').transform(() => null)), // blank = next free number
   name: z.string().trim().min(2).max(120),
   type: z.enum(ACCOUNT_TYPES),
   description: optionalString(255),
@@ -86,6 +86,7 @@ router.post(
   requirePermission('accounting.manage'),
   validate({ body: accountBody }),
   asyncHandler(async (req, res) => {
+    if (!req.body.code) req.body.code = nextGlCode(req.body.type, (await GlAccount.findAll({ attributes: ['code'], raw: true })).map((r) => r.code));
     if (await GlAccount.findOne({ where: { code: req.body.code } })) throw conflict(`Account code ${req.body.code} is already used`, 'DUPLICATE_CODE');
     const a = await GlAccount.create({ ...req.body, isCash: req.body.isCash ?? false, active: true });
     await audit(req, 'gl_account.create', 'GlAccount', a.id, req.body);

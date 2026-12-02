@@ -1,14 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
-  GRACE_LIMITS, GRACE_UNITS, CHARGE_CALC_TYPES, CHARGE_TIMINGS, COMPONENTS, FREQUENCIES, INTEREST_METHODS, PENALTY_MODES, RATE_BASES,
-} from '@mc/shared';
+  GRACE_LIMITS, GRACE_UNITS, CHARGE_CALC_TYPES, CHARGE_TIMINGS, COMPONENTS, FREQUENCIES, INTEREST_METHODS, PENALTY_MODES, RATE_BASES, companyFeeChargeProblem } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
-import { badRequest, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { idParam, moneyInput, optionalString, rateInput } from '../../lib/schemas.js';
+import { chargeCodes, codeFor } from '../../lib/codes.js';
 import { sequelize, CreditProduct, ProductCharge } from '../../models/index.js';
 
 const router = Router();
@@ -16,7 +16,7 @@ const include = [{ model: ProductCharge, as: 'charges', required: false, where: 
 
 const chargeBody = z
   .object({
-    code: z.string().trim().toUpperCase().min(1).max(20),
+    code: z.string().trim().toUpperCase().max(20).optional().nullable(), // blank = made from the charge name
     name: z.string().trim().min(2).max(120),
     calcType: z.enum(CHARGE_CALC_TYPES),
     amount: moneyInput.optional().default(0),
@@ -25,10 +25,15 @@ const chargeBody = z
   })
   .refine((c) => (c.calcType === 'FIXED' ? c.amount > 0 : Number(c.ratePct) > 0), {
     message: 'Fixed charges need an amount; percentage charges need a rate',
+  })
+  // Registration and software support fees come from the company settings, never from a product.
+  .superRefine((c, ctx) => {
+    const problem = companyFeeChargeProblem(c.name);
+    if (problem) ctx.addIssue({ code: 'custom', path: ['name'], message: problem });
   });
 
 const productBody = z.object({
-  code: z.string().trim().toUpperCase().min(1).max(20),
+  code: z.string().trim().toUpperCase().max(20).optional().nullable(), // blank = made from the product name
   name: z.string().trim().min(2).max(120),
   description: optionalString(2000),
   currency: z.string().length(3).default('GHS'),
@@ -51,6 +56,7 @@ const productBody = z.object({
   allocationOrder: z.array(z.enum(COMPONENTS)).length(4).refine((a) => new Set(a).size === 4, 'Each component exactly once').default(['PENALTY', 'CHARGES', 'INTEREST', 'PRINCIPAL']),
   requireGuarantor: z.boolean().default(false),
   active: z.boolean().default(true),
+  collateralPct: z.coerce.number().min(0).max(100).default(0), // cash collateral, % of the principal (when the company enforces collateral)
   charges: z.array(chargeBody).max(20).default([]),
 });
 
@@ -69,12 +75,13 @@ function checkLimits(p) {
   if ((p.graceDays ?? 0) > GRACE_LIMITS[unit]) throw badRequest(`Grace period can be at most ${GRACE_LIMITS[unit]} ${unit.toLowerCase()}`);
   if (p.penaltyMode === 'FIXED_ONCE' && !(p.penaltyAmount > 0)) throw badRequest('Fixed penalty needs an amount');
   if (p.penaltyMode?.startsWith('PERCENT') && !(Number(p.penaltyRatePct) > 0)) throw badRequest('Percentage penalty needs a rate');
+  if (p.interestMethod && p.interestMethod !== 'FLAT' && p.rateBasis === 'PER_LOAN') throw badRequest('Reducing-balance interest needs a rate per year, month or period, not one rate for the whole loan');
 }
 
 async function replaceCharges(productId, charges, transaction) {
   // Charges are soft-deactivated (not deleted) so historic loans keep pointing at real rows.
   await ProductCharge.update({ active: false }, { where: { productId }, transaction });
-  for (const c of charges) await ProductCharge.create({ ...c, productId, active: true }, { transaction });
+  for (const c of chargeCodes(charges)) await ProductCharge.create({ ...c, productId, active: true }, { transaction });
 }
 
 router.get(
@@ -103,7 +110,9 @@ router.post(
   asyncHandler(async (req, res) => {
     checkLimits(req.body);
     const product = await sequelize.transaction(async (transaction) => {
-      const p = await CreditProduct.create(toRow(req.body), { transaction });
+      const code = await codeFor(CreditProduct, req.body, { max: 12, transaction });
+      if (await CreditProduct.findOne({ where: { code }, transaction })) throw conflict(`Product code ${code} is already used`, 'DUPLICATE_CODE');
+      const p = await CreditProduct.create(toRow({ ...req.body, code }), { transaction });
       await replaceCharges(p.id, req.body.charges, transaction);
       await audit(req, 'product.create', 'CreditProduct', p.id, req.body, transaction);
       return p;
@@ -120,6 +129,7 @@ router.put(
     const p = await CreditProduct.findByPk(req.params.id);
     if (!p) throw notFound('Credit product');
     // Product changes only affect new loans: each loan stores a snapshot of its terms at application.
+    if (!req.body.code) delete req.body.code; // blank keeps the current code
     checkLimits({ ...p.get({ plain: true }), ...req.body });
     await sequelize.transaction(async (transaction) => {
       await p.update(toRow(req.body), { transaction });

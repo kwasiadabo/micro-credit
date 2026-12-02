@@ -1,0 +1,435 @@
+/**
+ * Regulatory, risk and growth features: reducing-balance products, cost-of-credit disclosure (APR) and the
+ * key facts / offer / agreement documents, affordability and credit score, the collateral register,
+ * two-step sign-in, KYC / AML screening, credit bureau checks and reporting, and savings products.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { api, as, login } from './helpers.js';
+import { codeAt, currentStep } from '../src/lib/totp.js';
+
+const PASS = 'Comp-pass-2026!';
+let admin, manager, officer, cashier, accountantClient;
+const accountant = () => accountantClient;
+let branchId, flatId, reducingId;
+let seq = 0;
+const phone = () => `024${String(3000000 + (seq += 1) * 7919).padStart(7, '0')}`;
+
+async function customer(first, extra = {}) {
+  const r = await officer.post('/customers', { branchId, firstName: first, lastName: 'Comply', gender: 'MALE', phone: phone(), occupation: 'Tailor', ...extra });
+  expect(r.status, JSON.stringify(r.body)).toBe(201);
+  return r.body.data;
+}
+
+beforeAll(async () => {
+  admin = as(await login('admin@microcredit.local', 'Admin@12345'));
+  branchId = (await admin.post('/branches', { code: 'CMP', name: 'Compliance Branch' })).body.data.id;
+  const mk = async (name, email, role) => {
+    const r = await admin.post('/users', { name, email, role, branchId, password: PASS });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    return as(await login(email, PASS));
+  };
+  manager = await mk('Cora Manager', 'c.manager@test.local', 'BRANCH_MANAGER');
+  officer = await mk('Cobby Officer', 'c.officer@test.local', 'LOAN_OFFICER');
+  cashier = await mk('Cleo Cashier', 'c.cashier@test.local', 'CASHIER');
+  expect((await admin.post('/users', { name: 'Ama Accounts', email: 'c.accountant@test.local', role: 'ACCOUNTANT', password: PASS })).status).toBe(201);
+  accountantClient = as(await login('c.accountant@test.local', PASS));
+  const product = (code, interestMethod, extra = {}) => admin.post('/products', {
+    code, name: code, minPrincipal: '100', maxPrincipal: '200000', minInstalments: 1, maxInstalments: 36, frequencies: ['MONTHLY', 'WEEKLY'],
+    interestMethod, ratePct: '24', rateBasis: 'PER_ANNUM', requireGuarantor: false, ...extra,
+  });
+  const f = await product('CMP-FLAT', 'FLAT');
+  expect(f.status, JSON.stringify(f.body)).toBe(201);
+  flatId = f.body.data.id;
+  const rd = await product('CMP-RED', 'REDUCING');
+  expect(rd.status, JSON.stringify(rd.body)).toBe(201);
+  reducingId = rd.body.data.id;
+});
+
+describe('reducing balance and disclosure', () => {
+  it('refuses a reducing-balance product with one rate for the whole loan', async () => {
+    const r = await admin.post('/products', { code: 'CMP-BAD', name: 'Bad', minPrincipal: '100', maxPrincipal: '1000', minInstalments: 1, maxInstalments: 12, frequencies: ['MONTHLY'], interestMethod: 'REDUCING', ratePct: '20', rateBasis: 'PER_LOAN' });
+    expect(r.status).toBe(400);
+    expect(r.body.error.message).toMatch(/Reducing-balance/);
+  });
+
+  it('previews a reducing-balance schedule with its APR, cheaper than flat at the same rate', async () => {
+    const body = { principal: '12000', instalments: 12, frequency: 'MONTHLY' };
+    const red = (await officer.post('/loans/preview-schedule', { ...body, productId: reducingId })).body.data;
+    const flat = (await officer.post('/loans/preview-schedule', { ...body, productId: flatId })).body.data;
+    expect(red.rows[0].interestDue).toBe(24_000); // 2% of 12,000 in month one
+    expect(red.rows.at(-1).interestDue).toBeLessThan(red.rows[0].interestDue);
+    expect(red.totals.interest).toBeLessThan(flat.totals.interest);
+    expect(red.disclosure.apr).toBeGreaterThan(23);
+    expect(red.disclosure.apr).toBeLessThan(25);
+    expect(flat.disclosure.apr).toBeGreaterThan(40);
+    expect(flat.disclosure.totalCostOfCredit).toBe(flat.totals.costOfCredit + flat.disclosure.processingFee);
+  });
+
+  it('a reducing-balance loan is disbursed with the declining schedule, and its documents print', async () => {
+    const c = await customer('Kweku');
+    const a = await officer.post('/loans', { customerId: c.id, productId: reducingId, principal: '6000', instalments: 6, frequency: 'MONTHLY', purpose: 'Sewing machine' });
+    expect(a.status, JSON.stringify(a.body)).toBe(201);
+    const id = a.body.data.id;
+    const pre = (await officer.get(`/loans/${id}/disclosure`)).body.data;
+    expect(pre.estimated).toBe(true);
+    expect(pre.apr).toBeGreaterThan(20);
+    for (const kind of ['key-facts', 'offer', 'agreement']) {
+      const r = await api().get(`/api/v1/loans/${id}/documents/${kind}`).set('Authorization', officer.token).buffer(true).parse((res, cb) => { const b = []; res.on('data', (x) => b.push(x)); res.on('end', () => cb(null, Buffer.concat(b))); });
+      expect(r.status, kind).toBe(200);
+      expect(r.headers['content-type']).toBe('application/pdf');
+      expect(r.body.subarray(0, 4).toString()).toBe('%PDF');
+    }
+    expect((await officer.get(`/loans/${id}/documents/other`)).status).toBe(422);
+    expect((await manager.post(`/loans/${id}/approve`)).status).toBe(200);
+    const d = await cashier.post(`/loans/${id}/disburse`, { method: 'CASH' });
+    expect(d.status, JSON.stringify(d.body)).toBe(200);
+    const rows = (await officer.get(`/loans/${id}/schedule`)).body.data;
+    expect(rows[0].interestDue).toBe(12_000);
+    expect(rows[5].interestDue).toBeLessThan(rows[0].interestDue);
+    expect(rows.reduce((s, r) => s + r.principalDue, 0)).toBe(600_000);
+    const post = (await officer.get(`/loans/${id}/disclosure`)).body.data;
+    expect(post.estimated).toBe(false);
+  });
+});
+
+describe('affordability and credit score', () => {
+  it('scores the application and holds approval above the debt-to-income limit until a reason is given', async () => {
+    const c = await customer('Yaa', { monthlyIncome: '1000', monthlyExpenses: '300' });
+    const a = await officer.post('/loans', { customerId: c.id, productId: flatId, principal: '6000', instalments: 6, frequency: 'MONTHLY', otherDebts: '100' });
+    expect(a.status, JSON.stringify(a.body)).toBe(201);
+    const loan = a.body.data;
+    expect(loan.affordability.known).toBe(true);
+    expect(loan.affordability.dtiPct).toBeGreaterThan(100); // GH¢1,120 a month on GH¢1,000 income
+    expect(loan.affordability.withinLimit).toBe(false);
+    expect(loan.creditScore).toBeGreaterThanOrEqual(0);
+    expect(loan.scoreDetails.factors).toHaveLength(5);
+    const r = await manager.post(`/loans/${loan.id}/approve`);
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe('OVER_AFFORDABILITY_LIMIT');
+    expect((await manager.post(`/loans/${loan.id}/approve`, { notes: 'Seasonal income: cocoa harvest covers it' })).body.data.status).toBe('APPROVED');
+    const s = (await officer.get(`/loans/${loan.id}/assessment`)).body.data;
+    expect(s.score.grade).toMatch(/^[ABCD]$/);
+  });
+
+  it('needs a recent credit bureau check for larger loans, with the customer\'s consent', async () => {
+    expect((await admin.put('/compliance/settings', { creditCheckFrom: '5000' })).status).toBe(200);
+    const c = await customer('Kojo');
+    const loan = (await officer.post('/loans', { customerId: c.id, productId: flatId, principal: '8000', instalments: 8, frequency: 'MONTHLY' })).body.data;
+    const r = await manager.post(`/loans/${loan.id}/approve`);
+    expect(r.body.error?.code).toBe('CREDIT_CHECK_REQUIRED');
+    expect((await officer.post(`/compliance/customers/${c.id}/credit-checks`, { bureau: 'XDS', consentGiven: false, result: 'CLEAR' })).status).toBe(400);
+    const ck = await officer.post(`/compliance/customers/${c.id}/credit-checks`, { bureau: 'XDS', consentGiven: true, result: 'CLEAR', bureauScore: 680, activeLoans: 1, monthlyRepayments: '150', loanId: loan.id });
+    expect(ck.status, JSON.stringify(ck.body)).toBe(201);
+    const ok = await manager.post(`/loans/${loan.id}/approve`);
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.data.scoreDetails.creditCheck.result).toBe('CLEAR');
+    expect(ok.body.data.affordability.otherLenders).toBe(15_000);
+    expect((await officer.get(`/compliance/customers/${c.id}/credit-checks`)).body.data).toHaveLength(1);
+    await admin.put('/compliance/settings', { creditCheckFrom: null });
+  });
+});
+
+describe('collateral register and guarantor exposure', () => {
+  it('records collateral, shows coverage and releases it only with a reason while the loan runs', async () => {
+    const c = await customer('Ekow');
+    const loan = (await officer.post('/loans', { customerId: c.id, productId: flatId, principal: '5000', instalments: 5, frequency: 'MONTHLY' })).body.data;
+    expect((await officer.post('/compliance/collateral', { customerId: c.id, loanId: loan.id, type: 'VEHICLE', description: 'Toyota Corolla 2012', identifier: 'GR 1234-20', documentsHeld: 'Original DVLA registration', storageLocation: 'Branch safe', marketValue: '30000', forcedSaleValue: '40000' })).status).toBe(400);
+    const add = await officer.post('/compliance/collateral', { customerId: c.id, loanId: loan.id, type: 'VEHICLE', description: 'Toyota Corolla 2012', identifier: 'GR 1234-20', documentsHeld: 'Original DVLA registration', storageLocation: 'Branch safe', marketValue: '30000', forcedSaleValue: '20000' });
+    expect(add.status, JSON.stringify(add.body)).toBe(201);
+    expect(add.body.data.collateralNo).toMatch(/^COL\d{6}$/);
+    const sec = (await officer.get(`/compliance/loans/${loan.id}/security`)).body.data;
+    expect(sec.forcedSaleValue).toBe(2_000_000);
+    expect(sec.coveragePct).toBe(400);
+    await manager.post(`/loans/${loan.id}/approve`);
+    expect((await officer.post(`/compliance/collateral/${add.body.data.id}/close`, { action: 'RELEASE' })).status).toBe(403);
+    expect((await manager.post(`/compliance/collateral/${add.body.data.id}/close`, { action: 'RELEASE' })).body.error.code).toBe('LOAN_RUNNING');
+    const rel = await manager.post(`/compliance/collateral/${add.body.data.id}/close`, { action: 'RELEASE', notes: 'Replaced by a land title, see COL file' });
+    expect(rel.body.data.status).toBe('RELEASED');
+    expect((await officer.get(`/compliance/collateral?customerId=${c.id}`)).body.data).toHaveLength(1);
+  });
+
+  it('adds up everything a guarantor stands behind', async () => {
+    const gPhone = '0209990001';
+    for (const n of ['Akua', 'Esi']) {
+      const c = (await officer.post('/customers', { branchId, firstName: n, lastName: 'Guaranteed', phone: phone(), guarantors: [{ name: 'Nana Guarantor', phone: gPhone }] })).body.data;
+      const full = (await officer.get(`/customers/${c.id}`)).body.data;
+      expect((await officer.post('/loans', { customerId: c.id, productId: flatId, principal: '1000', instalments: 4, frequency: 'MONTHLY', guarantorId: full.guarantors[0].id })).status).toBe(201);
+    }
+    const e = (await officer.get(`/compliance/guarantor-exposure?phone=${gPhone}`)).body.data;
+    expect(e.guaranteed).toHaveLength(2);
+    expect(e.guaranteedTotal).toBe(200_000);
+  });
+});
+
+describe('KYC and anti-money laundering', () => {
+  it('checks the Ghana Card format and records the verification by someone else', async () => {
+    expect((await officer.post('/customers', { branchId, firstName: 'Bad', lastName: 'Card', phone: phone(), idType: 'GHANA_CARD', idNumber: 'GHA-12' })).status).toBe(400);
+    const c = await customer('Afia', { idNumber: 'gha-987654321-5' });
+    expect(c.idNumber).toBe('GHA-987654321-5');
+    expect((await officer.post(`/compliance/customers/${c.id}/verify-id`, { method: 'IN_PERSON', result: 'MATCH' })).status).toBe(403);
+    const v = await manager.post(`/compliance/customers/${c.id}/verify-id`, { method: 'NIA_VERIFIER', result: 'MATCH', reference: 'NIA-REF-1' });
+    expect(v.status, JSON.stringify(v.body)).toBe(200);
+    expect(v.body.data.idVerifiedAt).toBeTruthy();
+    // Changing the number clears the verification
+    const u = await officer.put(`/customers/${c.id}`, { idNumber: 'GHA-987654321-6' });
+    expect(u.body.data.idVerifiedAt).toBeNull();
+  });
+
+  it('screens names against an uploaded list and stops loans until compliance decides', async () => {
+    const csv = 'Name,Aliases,Date of birth,Country,Reference,Type\nViktor Sanctionov,Victor Sanktionov,1970-02-01,Nowhere,UN-001,\nHonourable Kwabena Politic,,,Ghana,PEP-7,PEP\n';
+    const up = await api().post('/api/v1/compliance/watchlists').set('Authorization', admin.token).field('listName', 'UN TEST').field('kind', 'SANCTION').attach('file', Buffer.from(csv), 'list.csv');
+    expect(up.status, JSON.stringify(up.body)).toBe(200);
+    expect(up.body.data).toMatchObject({ saved: true, entries: 2 });
+    expect((await officer.post('/compliance/watchlists', {})).status).toBe(403);
+
+    const hit = await customer('Victor', { lastName: 'Sanctionov' });
+    expect((await admin.get(`/customers/${hit.id}`)).body.data.amlStatus).toBe('POSSIBLE_MATCH');
+    const app = await officer.post('/loans', { customerId: hit.id, productId: flatId, principal: '1000', instalments: 2, frequency: 'MONTHLY' });
+    expect(app.body.error?.code).toBe('COMPLIANCE_REVIEW');
+    expect((await admin.get('/compliance/review-queue')).body.data.map((c) => c.id)).toContain(hit.id);
+    const r = await admin.post(`/compliance/customers/${hit.id}/review-match`, { decision: 'CONFIRMED', notes: 'Same date of birth as the UN listing' });
+    expect(r.body.data).toMatchObject({ amlStatus: 'CONFIRMED_MATCH', status: 'BLACKLISTED', riskRating: 'HIGH' });
+
+    const pep = await customer('Kwabena', { lastName: 'Politic' });
+    expect((await admin.get(`/customers/${pep.id}`)).body.data.amlStatus).toBe('POSSIBLE_MATCH');
+    const p = await admin.post(`/compliance/customers/${pep.id}/review-match`, { decision: 'CONFIRMED', notes: 'Is the district chief executive' });
+    expect(p.body.data).toMatchObject({ amlStatus: 'CLEAR', isPep: true, riskRating: 'HIGH', status: 'ACTIVE' });
+
+    const clean = await customer('Abena', { lastName: 'Ordinary' });
+    expect((await admin.get(`/customers/${clean.id}`)).body.data.amlStatus).toBe('CLEAR');
+    expect((await admin.get('/compliance/watchlists')).body.data.lists).toEqual([expect.objectContaining({ listName: 'UN TEST', entries: 1 }), expect.objectContaining({ listName: 'UN TEST', entries: 1 })]);
+    expect((await api().delete('/api/v1/compliance/watchlists/UN%20TEST').set('Authorization', admin.token)).body.data.removed).toBe(2);
+  });
+
+  it('suspicious reports are seen only by compliance; large cash is listed for the FIC', async () => {
+    const c = await customer('Kwesi');
+    const s = await cashier.post('/compliance/suspicious', { customerId: c.id, grounds: 'Paid a large loan off in cash with no known source of income' });
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    expect(s.body.data).toEqual({ id: expect.any(Number), reportNo: expect.stringMatching(/^STR/) });
+    expect((await manager.get('/compliance/suspicious')).status).toBe(403);
+    const list = (await admin.get('/compliance/suspicious')).body.data;
+    expect(list[0].reportNo).toBe(s.body.data.reportNo);
+    expect((await admin.put(`/compliance/suspicious/${s.body.data.id}`, { status: 'SUBMITTED', decision: 'Reported to FIC' })).status).toBe(400);
+    expect((await admin.put(`/compliance/suspicious/${s.body.data.id}`, { status: 'SUBMITTED', decision: 'Reported to FIC', ficReference: 'FIC/2026/123' })).body.data.status).toBe('SUBMITTED');
+
+    await admin.put('/compliance/settings', { ctrThreshold: '1500' });
+    const acct = (await officer.post('/accounts', { customerId: c.id, type: 'SAVINGS' })).body.data;
+    await cashier.post(`/accounts/${acct.id}/deposit`, { amount: '1000' });
+    await cashier.post(`/accounts/${acct.id}/deposit`, { amount: '900' });
+    const T = new Date().toISOString().slice(0, 10);
+    const ctr = (await admin.get(`/compliance/cash-transactions?from=2026-01-01&to=2099-12-31`)).body.data;
+    const row = ctr.rows.find((r) => r.customerId === c.id);
+    expect(row).toMatchObject({ amount: 190_000, count: 2, basis: '2 transactions combined', direction: 'Cash in' });
+    const x = await api().get('/api/v1/compliance/cash-transactions?from=2026-01-01&to=2099-12-31&format=xlsx').set('Authorization', admin.token);
+    expect(x.status).toBe(200);
+    await admin.put('/compliance/settings', { ctrThreshold: '50000' });
+    expect(T).toBeTruthy();
+  });
+
+  it('produces the monthly credit bureau file', async () => {
+    const month = new Date().toISOString().slice(0, 7);
+    const r = (await admin.get(`/compliance/bureau-file?month=${month}`)).body.data;
+    expect(r.rows.length).toBeGreaterThan(0);
+    expect(r.rows[0]).toHaveProperty('classification');
+    const csv = await api().get(`/api/v1/compliance/bureau-file?month=${month}&format=csv`).set('Authorization', admin.token);
+    expect(csv.status).toBe(200);
+    expect(csv.text.split('\r\n')[0]).toMatch(/^﻿?Reporting month,Customer number,Surname/);
+    expect((await officer.get(`/compliance/bureau-file?month=${month}`)).status).toBe(403);
+  });
+});
+
+describe('two-step sign-in', () => {
+  const signIn = (email, password) => api().post('/api/v1/auth/login').send({ username: email, password });
+  const raw = (path, body, token) => { const r = api().post(`/api/v1${path}`); if (token) r.set('Authorization', token); return r.send(body); };
+
+  it('a user turns it on with an authenticator app, then needs a code to sign in', async () => {
+    const email = 'c.twostep@test.local';
+    expect((await admin.post('/users', { name: 'Tess Twostep', email, role: 'CASHIER', branchId, password: PASS })).status).toBe(201);
+    const t = as(await login(email, PASS));
+    const [setup, twin] = await Promise.all([raw('/auth/mfa/setup', {}, t.token), raw('/auth/mfa/setup', {}, t.token)]);
+    expect(twin.body.data.secret).toBe(setup.body.data.secret); // simultaneous requests get the same secret
+    expect(setup.status, JSON.stringify(setup.body)).toBe(200);
+    expect(setup.body.data.otpauthUrl).toMatch(/^otpauth:\/\/totp\//);
+    const secret = setup.body.data.secret.replace(/ /g, '');
+    expect((await raw('/auth/mfa/enable', { code: '000000' }, t.token)).status).toBe(400); // signed in: not signed out for a typo
+    expect((await raw('/auth/mfa/setup', {}, t.token)).body.data.secret).toBe(setup.body.data.secret); // same pending secret
+    const en = await raw('/auth/mfa/enable', { code: codeAt(secret, currentStep()) }, t.token);
+    expect(en.status, JSON.stringify(en.body)).toBe(200);
+    expect(en.body.data.recoveryCodes).toHaveLength(8);
+    expect((await t.get('/auth/me')).body.data.totpEnabled).toBe(true);
+    expect(JSON.stringify((await t.get('/auth/me')).body)).not.toMatch(/totpSecret|recoveryCodes|passwordHash/);
+
+    const first = await signIn(email, PASS);
+    expect(first.body.data).toEqual({ mfa: 'VERIFY', mfaToken: expect.any(String) });
+    // The ticket is not a session
+    expect((await api().get('/api/v1/auth/me').set('Authorization', `Bearer ${first.body.data.mfaToken}`)).status).toBe(401);
+    const code = codeAt(secret, currentStep() + 1);
+    const ok1 = await raw('/auth/mfa/verify', { mfaToken: first.body.data.mfaToken, code });
+    expect(ok1.status, JSON.stringify(ok1.body)).toBe(200);
+    expect(ok1.body.data.token).toBeTruthy();
+    // The same code can't be used twice
+    const again = await signIn(email, PASS);
+    expect((await raw('/auth/mfa/verify', { mfaToken: again.body.data.mfaToken, code })).status).toBe(401);
+    // A recovery code works once
+    const rc = en.body.data.recoveryCodes[0];
+    const viaRc = await raw('/auth/mfa/verify', { mfaToken: again.body.data.mfaToken, code: rc });
+    expect(viaRc.body.data).toMatchObject({ usedRecovery: true, recoveryCodesLeft: 7 });
+    const third = await signIn(email, PASS);
+    expect((await raw('/auth/mfa/verify', { mfaToken: third.body.data.mfaToken, code: rc })).status).toBe(401);
+
+    // An administrator resets it (lost phone); the user signs in with the password alone again
+    const users = (await admin.get('/users')).body.data;
+    const u = users.find((x) => x.email === email);
+    expect((await raw(`/users/${u.id}/reset-two-step`, {}, admin.token)).status).toBe(200);
+    expect((await signIn(email, PASS)).body.data.token).toBeTruthy();
+  });
+
+  it('roles that must use it are taken through the set-up at sign-in', async () => {
+    const email = 'c.mustenrol@test.local';
+    expect((await admin.post('/users', { name: 'Mo Mustenrol', email, role: 'ACCOUNTANT', password: PASS })).status).toBe(201);
+    expect((await admin.put('/compliance/settings', { twoFactorRoles: ['ACCOUNTANT'] })).status).toBe(200);
+    try {
+      const first = await signIn(email, PASS);
+      expect(first.body.data.mfa).toBe('ENROL');
+      const ticket = first.body.data.mfaToken;
+      const setup = await raw('/auth/mfa/setup', { mfaToken: ticket });
+      const secret = setup.body.data.secret.replace(/ /g, '');
+      const en = await raw('/auth/mfa/enable', { mfaToken: ticket, code: codeAt(secret, currentStep()) });
+      expect(en.status, JSON.stringify(en.body)).toBe(200);
+      expect(en.body.data.token).toBeTruthy();
+      expect(en.body.data.recoveryCodes).toHaveLength(8);
+      expect(en.body.data.user.mfaRequired).toBe(true);
+      // It can't be switched off by the user while the role requires it
+      const tok = `Bearer ${en.body.data.token}`;
+      expect((await raw('/auth/mfa/disable', { password: PASS, code: codeAt(secret, currentStep() + 1) }, tok)).status).toBe(403);
+    } finally {
+      await admin.put('/compliance/settings', { twoFactorRoles: [] });
+    }
+  });
+});
+
+describe('savings products, fixed deposits and susu', () => {
+  let saver;
+  it('pays monthly interest on the lowest balance, once per month', async () => {
+    const p = await admin.post('/savings/products', { code: 'SAV5', name: 'Smart Savings', kind: 'SAVINGS', ratePct: 12, minBalance: '50' });
+    expect(p.status, JSON.stringify(p.body)).toBe(201);
+    saver = await customer('Saver');
+    const acct = await officer.post('/accounts', { customerId: saver.id, type: 'SAVINGS', savingsProductId: p.body.data.id });
+    expect(acct.status, JSON.stringify(acct.body)).toBe(201);
+    await cashier.post(`/accounts/${acct.body.data.id}/deposit`, { amount: '1000' });
+    expect((await cashier.post(`/accounts/${acct.body.data.id}/withdraw`, { amount: '960' })).body.error.message).toMatch(/minimum balance/);
+    // Interest only for a month that is over
+    const thisMonth = new Date().toISOString().slice(0, 7);
+    expect((await admin.post('/savings/interest', { period: thisMonth })).status).toBe(400);
+    // Pretend the account existed last month by back-dating its opening and transactions
+    const { Account, AccountTransaction } = await import('../src/models/index.js');
+    const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1);
+    const last = d.toISOString().slice(0, 7);
+    await Account.update({ openedDate: `${last}-01` }, { where: { id: acct.body.data.id } });
+    await AccountTransaction.update({ txnDate: `${last}-05` }, { where: { accountId: acct.body.data.id } });
+    // Opened on the 1st, deposit on the 5th: the balance was 0 for four days → no interest.
+    expect((await admin.get(`/savings/interest/preview?period=${last}`)).body.data.lines.find((l) => l.accountId === acct.body.data.id)).toBeUndefined();
+    await AccountTransaction.update({ txnDate: `${last}-01` }, { where: { accountId: acct.body.data.id } });
+    const pre2 = (await admin.get(`/savings/interest/preview?period=${last}`)).body.data;
+    expect(pre2.lines.find((l) => l.accountId === acct.body.data.id)).toMatchObject({ lowestBalance: 100_000, interest: 1_000 }); // 1,000 × 12% ÷ 12
+    const run = await admin.post('/savings/interest', { period: last });
+    expect(run.status, JSON.stringify(run.body)).toBe(201);
+    expect((await admin.post('/savings/interest', { period: last })).status).toBe(409);
+    expect((await officer.get(`/accounts/${acct.body.data.id}`)).body.data.balance).toBe(101_000);
+  });
+
+  it('opens a fixed deposit from savings and pays it out early with the break penalty', async () => {
+    const p = await admin.post('/savings/products', { code: 'FD', name: 'Fixed Deposit', kind: 'FIXED_DEPOSIT', ratePct: 20, minBalance: '500', terms: '3, 6,12', breakPenaltyPct: 50 });
+    expect(p.status, JSON.stringify(p.body)).toBe(201);
+    expect(p.body.data.terms).toBe('3,6,12');
+    expect((await cashier.post('/savings/fixed-deposits', { customerId: saver.id, productId: p.body.data.id, amount: '600', termMonths: 9, fundedFrom: 'CASH' })).status).toBe(400);
+    const fd = await cashier.post('/savings/fixed-deposits', { customerId: saver.id, productId: p.body.data.id, amount: '600', termMonths: 6, fundedFrom: 'CASH' });
+    expect(fd.status, JSON.stringify(fd.body)).toBe(201);
+    expect(fd.body.data.depositNo).toMatch(/^FD\d{7}$/);
+    expect(fd.body.data.interestAtMaturity).toBeGreaterThan(5_800); // ≈ 600 × 20% × ½ year
+    expect(fd.body.data.interestAtMaturity).toBeLessThan(6_100);
+    const q = (await officer.get(`/savings/fixed-deposits/${fd.body.data.id}/quote`)).body.data;
+    expect(q).toMatchObject({ matured: false, earned: 0, interest: 0, total: 60_000 });
+    const closed = await cashier.post(`/savings/fixed-deposits/${fd.body.data.id}/close`, { paidTo: 'SAVINGS' });
+    expect(closed.status, JSON.stringify(closed.body)).toBe(200);
+    expect(closed.body.data.deposit.status).toBe('BROKEN');
+    expect((await cashier.post(`/savings/fixed-deposits/${fd.body.data.id}/close`, { paidTo: 'SAVINGS' })).status).toBe(409);
+  });
+
+  it('collects susu every day and keeps one day as commission at the end of the cycle', async () => {
+    const p = await admin.post('/savings/products', { code: 'SUSU', name: 'Daily Susu', kind: 'SUSU', susuCycleDays: 31, susuCommissionDays: 1 });
+    expect(p.status, JSON.stringify(p.body)).toBe(201);
+    const c = await customer('Susu');
+    expect((await officer.post('/accounts', { customerId: c.id, type: 'SUSU', savingsProductId: p.body.data.id })).status).toBe(400);
+    const a = await officer.post('/accounts', { customerId: c.id, type: 'SUSU', savingsProductId: p.body.data.id, susuDailyAmount: '20' });
+    expect(a.status, JSON.stringify(a.body)).toBe(201);
+    expect(a.body.data.accountNo).toMatch(/^SU/);
+    const sheet = (await officer.get('/savings/susu/sheet')).body.data;
+    expect(sheet.find((s) => s.id === a.body.data.id)).toMatchObject({ dailyAmount: 2_000, cycleDay: 1 });
+    const col = await officer.post('/savings/susu/collect', { clientRef: 'agent-1-day-1', items: [{ accountId: a.body.data.id, amount: '20' }] });
+    expect(col.status, JSON.stringify(col.body)).toBe(201);
+    const again = await officer.post('/savings/susu/collect', { clientRef: 'agent-1-day-1', items: [{ accountId: a.body.data.id, amount: '20' }] });
+    expect(again.body.data[0].duplicate).toBe(true);
+    // Move the cycle back so it has ended, then run the commission
+    const { Account, AccountTransaction } = await import('../src/models/index.js');
+    const start = new Date(Date.now() - 32 * 86_400_000).toISOString().slice(0, 10);
+    await Account.update({ susuCycleStart: start, openedDate: start }, { where: { id: a.body.data.id } });
+    await AccountTransaction.update({ txnDate: start }, { where: { accountId: a.body.data.id } });
+    await officer.post('/savings/susu/collect', { items: [{ accountId: a.body.data.id, amount: '20' }] });
+    const { susuCommission } = await import('../src/modules/savings/savings.service.js');
+    const r = await susuCommission(new Date().toISOString().slice(0, 10));
+    expect(r.lines.find((l) => l.accountId === a.body.data.id)).toMatchObject({ commission: 2_000 });
+    const acct = (await officer.get(`/accounts/${a.body.data.id}`)).body.data;
+    expect(acct.balance).toBe(2_000); // 2 × 20 contributed, 20 commission
+    expect(acct.susuCycleStart > start).toBe(true);
+    expect((await officer.post('/savings/products', { code: 'X', name: 'Nope', kind: 'SAVINGS' })).status).toBe(403);
+  });
+});
+
+describe('software support fee and the vendor bill', () => {
+  it('adds GH¢10 to every application, owes it to the vendor and bills it monthly', async () => {
+    const { vendorDaily } = await import('../src/modules/vendor/vendor.service.js');
+    const { SmsMessage, VendorInvoice } = await import('../src/models/index.js');
+    try {
+      expect((await admin.put('/calendar/settings', { softwareSupportFee: '9.99' })).status).toBe(422);
+      expect((await admin.put('/calendar/settings', { registrationFee: '25', softwareSupportFee: '10' })).status).toBe(200);
+      expect((await admin.get('/calendar/settings')).body.data).toMatchObject({ registrationFee: 2_500, softwareSupportFee: 1_000 });
+      const c = await customer('Vendorfee');
+      const loan = (await officer.post('/loans', { customerId: c.id, productId: flatId, principal: '1000', instalments: 2, frequency: 'MONTHLY' })).body.data;
+      expect(loan.upfront).toMatchObject({ required: true, registrationFee: 2_500, supportFee: 1_000, fee: 3_500, total: 3_500 });
+      expect((await manager.post(`/loans/${loan.id}/approve`)).body.error.code).toBe('UPFRONT_UNPAID');
+      const paid = await cashier.post(`/loans/${loan.id}/upfront-payment`, { method: 'CASH' });
+      expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+      expect(paid.body.data.upfront).toMatchObject({ paid: true, registrationFee: 2_500, supportFee: 1_000 });
+      expect((await manager.post(`/loans/${loan.id}/approve`)).status).toBe(200);
+
+      // On the 1st of next month the bill is raised and the administrators are reminded by text.
+      const period = new Date().toISOString().slice(0, 7);
+      const d = new Date(`${period}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1);
+      const first = d.toISOString().slice(0, 10);
+      expect((await admin.post('/users', { name: 'Phone Admin', email: 'c.phoneadmin@test.local', role: 'ADMIN', phone: '0241112233', password: PASS })).status).toBe(201);
+      await VendorInvoice.destroy({ where: { period } });
+      const inv = await vendorDaily(first);
+      expect(inv).toMatchObject({ period, status: 'DUE' });
+      expect(inv.amount).toBe(inv.loans * 1_000);
+      expect(inv.loans).toBeGreaterThanOrEqual(1);
+      expect(inv.dueDate).toBe(`${first.slice(0, 7)}-12`);
+      expect(await SmsMessage.count({ where: { event: 'VENDOR_BILL', phone: { [(await import('sequelize')).Op.like]: '%241112233' } } })).toBe(1);
+      await vendorDaily(first); // same day again: no second reminder
+      expect(await SmsMessage.count({ where: { event: 'VENDOR_BILL', phone: { [(await import('sequelize')).Op.like]: '%241112233' } } })).toBe(1);
+
+      const status = (await admin.get('/vendor')).body.data;
+      expect(status.vendor).toMatchObject({ name: 'Variable-x Solutions', momoNumber: '0500008001', feePerLoan: 1_000 });
+      expect(status.open.find((b) => b.period === period)).toMatchObject({ totalDue: inv.amount, overdue: false });
+      expect((await manager.get('/vendor')).status).toBe(403);
+      expect((await accountant().get('/vendor')).status).toBe(200);
+      expect((await accountant().post(`/vendor/bills/${inv.id}/pay`, { momoReference: 'MP123456' })).status).toBe(403);
+      const pay = await admin.post(`/vendor/bills/${inv.id}/pay`, { momoReference: 'MP26120112345' });
+      expect(pay.status, JSON.stringify(pay.body)).toBe(200);
+      expect(pay.body.data).toMatchObject({ status: 'PAID', paidAmount: inv.amount, penaltyPaid: 0 });
+      expect((await admin.post(`/vendor/bills/${inv.id}/pay`, { momoReference: 'MP26120112345' })).status).toBe(409);
+    } finally {
+      await admin.put('/calendar/settings', { registrationFee: '0', softwareSupportFee: null }); // back to the test default (0)
+    }
+  });
+});

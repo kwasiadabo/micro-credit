@@ -63,6 +63,9 @@ export async function runEod({ asOf = today(), userId = null } = {}) {
     // Promises to pay whose date has passed: kept or broken.
     const { checkPromises } = await import('../followup/followup.service.js');
     await checkPromises(asOf);
+    // Susu cycles that ended: the company's commission.
+    const { susuCommission } = await import('../savings/savings.service.js');
+    await susuCommission(asOf);
     await run.update({ status: 'COMPLETED', finishedAt: new Date(), loansProcessed, penaltiesAccrued, newDefaulters });
     logger.info({ asOf, loansProcessed, penaltiesAccrued, newDefaulters }, 'end of day completed');
   } catch (err) {

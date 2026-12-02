@@ -5,7 +5,9 @@ import { Router } from 'express';
 import multer from 'multer';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { can, KYC_STATUSES } from '@mc/shared';
+import { can, ghanaCardProblem, KYC_STATUSES } from '@mc/shared';
+import { complianceSettings } from '../compliance/settings.js';
+import { screenCustomer } from '../compliance/screening.service.js';
 import env from '../../config/env.js';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
@@ -60,6 +62,9 @@ export const customerBody = z.object({
   businessName: optionalString(150),
   businessAddress: optionalString(255),
   monthlyIncome: moneyInput.optional().nullable(),
+  monthlyExpenses: moneyInput.optional().nullable(),
+  isPep: z.boolean().optional(),
+  riskRating: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
   kycStatus: z.enum(KYC_STATUSES).optional(),
   status: z.enum(['ACTIVE', 'INACTIVE', 'BLACKLISTED']).optional(),
   notes: optionalString(4000),
@@ -90,10 +95,18 @@ async function loadCustomer(req, id, include = listInclude) {
 function enforceOwnership(req, data, existing) {
   // Segregation of duties: the officer who onboards a customer may not verify KYC or change their standing.
   // Only an actual change counts — resubmitting the current value with other edits is fine.
-  const changes = (k) => data[k] !== undefined && data[k] !== (existing ? existing[k] : k === 'kycStatus' ? 'PENDING' : 'ACTIVE');
-  if ((changes('kycStatus') || changes('status')) && !can(req.user.role, 'customers.verify')) {
-    throw forbidden('Only a branch manager or administrator can change KYC status or customer standing');
+  const DEFAULTS = { kycStatus: 'PENDING', status: 'ACTIVE', isPep: false, riskRating: 'LOW' };
+  const changes = (k) => data[k] !== undefined && data[k] !== (existing ? existing[k] : DEFAULTS[k]);
+  if ((changes('kycStatus') || changes('status') || changes('isPep') || changes('riskRating')) && !can(req.user.role, 'customers.verify')) {
+    throw forbidden('Only a branch manager or administrator can change KYC status, risk rating, PEP status or customer standing');
   }
+  if (data.idNumber && (data.idType ?? existing?.idType ?? 'GHANA_CARD') === 'GHANA_CARD') {
+    data.idNumber = data.idNumber.toUpperCase();
+    const problem = ghanaCardProblem(data.idNumber);
+    if (problem) throw badRequest(problem);
+  }
+  // A new ID number needs verifying again.
+  if (existing && data.idNumber && data.idNumber !== existing.idNumber) Object.assign(data, { idVerifiedAt: null, idVerifiedBy: null });
   if (req.user.role === 'ADMIN') return;
   if (data.branchId && data.branchId !== req.user.branchId) throw forbidden('You can only register customers in your branch');
   if (req.user.role === 'LOAN_OFFICER' && data.officerId && data.officerId !== req.user.id) throw forbidden('Loan officers can only assign customers to themselves');
@@ -132,6 +145,7 @@ router.post(
       for (const g of guarantors) await Guarantor.create({ ...g, customerId: c.id }, { transaction });
       if (openSavings) await openAccount({ customer: c, type: 'SAVINGS', userId: req.user.id, openedDate: today() }, transaction);
       await audit(req, 'customer.create', 'Customer', c.id, { customerNo }, transaction);
+      if ((await complianceSettings(transaction)).screenOnSave) await screenCustomer(c, transaction);
       return c;
     });
     created(res, await Customer.findByPk(customer.id, { include: listInclude }));
@@ -171,7 +185,9 @@ router.put(
   asyncHandler(async (req, res) => {
     const c = await loadCustomer(req, req.params.id);
     enforceOwnership(req, req.body, c);
+    const renamed = ['firstName', 'lastName', 'otherNames'].some((k) => req.body[k] !== undefined && req.body[k] !== c[k]);
     await c.update(req.body);
+    if (renamed && (await complianceSettings()).screenOnSave) await screenCustomer(c);
     await audit(req, 'customer.update', 'Customer', c.id, req.body);
     ok(res, await Customer.findByPk(c.id, { include: listInclude }));
   }),
@@ -220,7 +236,7 @@ router.post(
       throw badRequest('Only PDF, PNG, JPEG or WebP files are accepted');
     }
     req.file.mimetype = realType;
-    const docType = z.enum(['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'OTHER']).catch('OTHER').parse(req.body.docType);
+    const docType = z.enum(['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'CREDIT_REPORT', 'COLLATERAL', 'OTHER']).catch('OTHER').parse(req.body.docType);
     const doc = await CustomerDocument.create({
       customerId: c.id,
       docType,

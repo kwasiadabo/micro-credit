@@ -232,12 +232,12 @@ export async function decideGroupLoan(req, id, { approve, notes }) {
     if (gl.createdBy === req.user.id) throw forbidden('A loan must be approved or rejected by someone other than the person who captured it');
     const pending = await memberLoans(gl.id, transaction, { status: 'PENDING' });
     if (approve) {
-      // Every member pays their processing fee and collateral before the group loan can be approved.
+      // Every member pays their registration fee and collateral before the group loan can be approved.
       const settings = await getSettings(transaction);
       const unpaid = pending.filter((l) => !l.upfrontPaidDate && requirementFor(l, settings).total > 0);
       if (unpaid.length) {
         const names = await Customer.findAll({ where: { id: unpaid.map((l) => l.customerId) }, attributes: ['firstName', 'lastName'], transaction });
-        throw conflict(`The processing fee and collateral are still unpaid for ${names.map(customerName).join(', ')}`, 'UPFRONT_UNPAID');
+        throw conflict(`The registration fee and collateral are still unpaid for ${names.map(customerName).join(', ')}`, 'UPFRONT_UNPAID');
       }
     }
     if (approve && pending.length) {
@@ -258,7 +258,7 @@ export async function decideGroupLoan(req, id, { approve, notes }) {
   });
 }
 
-/** Record the processing fee and collateral for every member who has not paid yet (one receipt each). */
+/** Record the registration fee and collateral for every member who has not paid yet (one receipt each). */
 export async function payGroupUpfront(req, id, input) {
   return sequelize.transaction(async (transaction) => {
     const gl = await lockGroupLoan(req, id, transaction);
@@ -270,7 +270,7 @@ export async function payGroupUpfront(req, id, input) {
     for (const loan of unpaid) {
       try {
         const paid = await payUpfront(req, loan.id, input, { transaction });
-        receipts.push({ loanId: loan.id, receiptNo: paid.upfrontReceiptNo, fee: paid.processingFee, collateral: paid.collateralAmount });
+        receipts.push({ loanId: loan.id, receiptNo: paid.upfrontReceiptNo, fee: paid.processingFee + (paid.supportFee ?? 0), collateral: paid.collateralAmount });
       } catch (err) {
         const c = await Customer.findByPk(loan.customerId, { attributes: ['firstName', 'lastName'], transaction });
         if (err.expose && c) err.message = `${customerName(c)}: ${err.message}`;

@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { useApi } from '../../lib/hooks.js';
-import { graceText, humanize, money } from '../../lib/format.js';
+import { graceText, humanize, money, rateText } from '../../lib/format.js';
 import { Badge, Button, Card, PageHeader, Table } from '../../components/ui.jsx';
 
 export default function ProductsPage() {
@@ -17,7 +17,7 @@ export default function ProductsPage() {
           columns={[
             { key: 'code', label: 'Code', render: (p) => <span className="font-mono text-xs">{p.code}</span> },
             { key: 'name', label: 'Name', render: (p) => <span className="font-medium">{p.name}</span> },
-            { key: 'rate', label: 'Interest (flat)', render: (p) => `${Number(p.ratePct)}% ${humanize(p.rateBasis).toLowerCase()}` },
+            { key: 'rate', label: 'Interest', render: (p) => rateText(p.ratePct, p.rateBasis, p.interestMethod) },
             { key: 'range', label: 'Principal', render: (p) => `${money(p.minPrincipal)} – ${money(p.maxPrincipal)}` },
             { key: 'inst', label: 'Instalments', render: (p) => `${p.minInstalments}–${p.maxInstalments}` },
             { key: 'grace', label: 'Grace', render: (p) => graceText(p.graceDays, p.graceUnit) },

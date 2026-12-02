@@ -10,6 +10,8 @@ import { addDays, addMonths } from '@mc/shared';
 import { today } from '../src/lib/time.js';
 import { sequelize, Branch, CompanyBankAccount, CreditProduct, Customer, Guarantor, Loan, LoanSchedule, User } from '../src/models/index.js';
 import { applyForLoan, decide, disburse } from '../src/modules/loans/loans.service.js';
+import { payUpfront, requirementFor } from '../src/modules/loans/upfront.service.js';
+import { getSettings } from '../src/modules/calendar/calendar.service.js';
 import { postRepayment } from '../src/modules/repayments/repayments.service.js';
 import { runEod } from '../src/modules/eod/eod.service.js';
 import { openAccount } from '../src/modules/accounts/accounts.service.js';
@@ -105,6 +107,8 @@ async function loan({ cust, officer, manager, cashier, product, principal, insta
   const l = await applyForLoan(req(officer), { customerId: cust.id, productId: product.id, principal, instalments, frequency, guarantorId: g.id, purpose: 'Working capital' });
   if (stage === 'PENDING') return l;
   if (stage === 'REJECTED') return decide(req(manager), l.id, { approve: false, notes: 'Insufficient cash flow evidence' });
+  // Registration and software support fees (and collateral, if enforced) are paid before approval.
+  if (requirementFor(l, await getSettings()).total > 0) await payUpfront(req(manager), l.id, { method: 'CASH' });
   // Above a branch manager's limit, head office (the administrator) approves.
   await decide(req(principal > 1_000_000 ? admin.get({ plain: true }) : manager), l.id, { approve: true, notes: 'Recommended by officer' });
   if (stage === 'APPROVED') return l;

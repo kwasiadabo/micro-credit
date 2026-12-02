@@ -30,7 +30,7 @@ export function schedulePdf(doc, loan, rows, settings) {
   ], 36, top, half - 10);
   const rightEnd = kv(doc, [
     ['Principal', money(loan.principal)],
-    ['Interest (flat)', `${Number(loan.ratePct)}% ${loan.rateBasis.replace('_', ' ').toLowerCase()} — ${money(loan.totalInterest)}`],
+    [`Interest (${loan.interestMethod === 'FLAT' ? 'flat' : 'reducing balance'})`, `${Number(loan.ratePct)}% ${loan.rateBasis.replace('_', ' ').toLowerCase()} — ${money(loan.totalInterest)}`],
     ['Instalments', `${loan.instalments} × ${loan.frequency.toLowerCase()}`],
     ['Disbursed', loan.disbursementDate ? `${displayDate(loan.disbursementDate)} (net ${money(loan.netDisbursement)})` : 'Not yet disbursed'],
     ['Grace period', loan.graceDays ? `${loan.graceDays} ${String(loan.graceUnit ?? 'DAYS').toLowerCase().replace(/s$/, loan.graceDays === 1 ? '' : 's')}${loan.graceEndDate ? ` (to ${displayDate(loan.graceEndDate)})` : ''}` : 'None'],
@@ -99,11 +99,11 @@ export function receiptPdf(doc, r, settings) {
   if (r.reversed) doc.font('Helvetica-Bold').fillColor('#b00').text(`Reversed: ${r.reversalReason}`, 36, end + 6);
 }
 
-/** Receipt for the processing fee and cash collateral paid before a loan is approved. */
+/** Receipt for the registration fee and cash collateral paid before a loan is approved. */
 export function upfrontReceiptPdf(doc, loan, receiver, settings) {
   letterhead(doc, { companyName: settings.companyName, logo: settings.logo });
   if (settings.address || settings.phone) doc.font('Helvetica').fontSize(8).fillColor('#555').text([settings.address, settings.phone].filter(Boolean).join(' · '));
-  doc.moveDown(0.4).font('Helvetica-Bold').fontSize(13).fillColor(BRAND_BLUE).text('Processing Fee & Collateral Receipt');
+  doc.moveDown(0.4).font('Helvetica-Bold').fontSize(13).fillColor(BRAND_BLUE).text('Registration Fee & Collateral Receipt');
   doc.moveDown(0.4);
   const end = kv(doc, [
     ['Receipt number', loan.upfrontReceiptNo],
@@ -113,13 +113,14 @@ export function upfrontReceiptPdf(doc, loan, receiver, settings) {
     ['Amount applied for', money(loan.principal)],
     ['Method', loan.upfrontMethod.replace('_', ' ')],
     ['Reference', loan.upfrontReference],
-    ['Processing fee', money(loan.processingFee)],
+    ['Registration fee', money(loan.processingFee)],
+    ...(loan.supportFee ? [['Software support fee', money(loan.supportFee)]] : []),
     ['Cash collateral', money(loan.collateralAmount)],
-    ['Total received', money(loan.processingFee + loan.collateralAmount)],
+    ['Total received', money(loan.processingFee + (loan.supportFee ?? 0) + loan.collateralAmount)],
     ['Received by', receiver?.name],
   ], 36, doc.y, 320);
   doc.font('Helvetica').fontSize(8).fillColor('#555').text(
-    'The processing fee is not refundable. The cash collateral is held in the customer\'s savings account until the loan is fully repaid (or the application is declined), and may be applied to the loan if repayments fall behind.',
+    'The fees are not refundable. The cash collateral is held in the customer\'s savings account until the loan is fully repaid (or the application is declined), and may be applied to the loan if repayments fall behind.',
     36, end + 8, { width: 320 },
   );
 }

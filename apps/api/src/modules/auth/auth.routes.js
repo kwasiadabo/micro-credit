@@ -4,10 +4,12 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { passwordProblem } from '@mc/shared';
 import env from '../../config/env.js';
-import { authenticate, signToken } from '../../middleware/auth.js';
+import { authenticate, readMfaTicket, signMfaTicket, signToken } from '../../middleware/auth.js';
+import { complianceSettings } from '../compliance/settings.js';
+import { matchRecoveryCode, newRecoveryCodes, newSecret, openSecret, otpauthUrl, sealSecret, verifyCode } from '../../lib/totp.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, ok } from '../../lib/response.js';
-import { AppError, badRequest, unauthorized } from '../../lib/errors.js';
+import { AppError, badRequest, forbidden, unauthorized } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { Branch, User } from '../../models/index.js';
 
@@ -28,7 +30,11 @@ const unknownFailures = new Map(); // username -> { count, until }
 // A real Argon2id hash to verify against when the user doesn't exist, so timing matches a real check.
 const DUMMY_HASH = await argon2.hash('timing-equaliser-not-a-real-password');
 
-const profile = async (id) => User.findByPk(id, { include: [{ model: Branch, as: 'branch', attributes: ['id', 'code', 'name'] }] });
+const profile = async (id) => {
+  const u = await User.findByPk(id, { include: [{ model: Branch, as: 'branch', attributes: ['id', 'code', 'name'] }] });
+  if (u) u.dataValues.mfaRequired = (await complianceSettings()).twoFactorRoles.includes(u.role);
+  return u;
+};
 
 router.post(
   '/login',
@@ -67,14 +73,136 @@ router.post(
     }
 
     // Transparently upgrade hashes created with weaker parameters.
-    const patch = { lastLoginAt: now, failedLoginCount: 0, lockedUntil: null };
+    const patch = { failedLoginCount: 0, lockedUntil: null };
     if (argon2.needsRehash(user.passwordHash)) patch.passwordHash = await argon2.hash(req.body.password);
-    await user.update(patch);
+    // Two-step sign-in: the password alone only earns a short-lived ticket for the code step.
+    const mustEnrol = !user.totpEnabled && (await complianceSettings()).twoFactorRoles.includes(user.role);
+    if (user.totpEnabled || mustEnrol) {
+      await user.update(patch);
+      await audit(req, 'auth.password_ok', 'User', user.id, { next: user.totpEnabled ? 'code' : 'enrol' });
+      return ok(res, { mfa: user.totpEnabled ? 'VERIFY' : 'ENROL', mfaToken: signMfaTicket(user) });
+    }
+    await user.update({ ...patch, lastLoginAt: now });
     req.user = user;
     await audit(req, 'auth.login', 'User', user.id);
     ok(res, { token: signToken(user), user: await profile(user.id) });
   }),
 );
+
+// --- Two-step sign-in ---------------------------------------------------------------------------------
+const codeLimiter = rateLimit({ windowMs: 15 * 60_000, limit: env.isTest ? 10_000 : 30, standardHeaders: true, legacyHeaders: false });
+
+/** The user behind a sign-in ticket (code step / forced set-up) or a full session. */
+async function mfaSubject(req) {
+  if (req.body?.mfaToken) {
+    const t = readMfaTicket(req.body.mfaToken);
+    const user = t && (await User.scope('withPassword').findByPk(t.sub));
+    if (!user || !user.active || user.sessionVersion !== t.sv) throw unauthorized('The sign-in has expired. Enter your password again.');
+    return { user, viaTicket: true };
+  }
+  await new Promise((resolve, reject) => authenticate(req, null, (e) => (e ? reject(e) : resolve())));
+  return { user: await User.scope('withPassword').findByPk(req.user.id), viaTicket: false };
+}
+
+/**
+ * A wrong code counts towards the same lockout as a wrong password. While signing in it is a 401; from a
+ * signed-in session (set-up, new codes, turning off) a 400, so the person is not signed out for a typo.
+ */
+async function failCode(req, user, { signedIn = false } = {}) {
+  const failed = (user.failedLoginCount ?? 0) + 1;
+  const lockNow = failed >= MAX_FAILED_LOGINS;
+  await user.update({ failedLoginCount: lockNow ? 0 : failed, lockedUntil: lockNow ? new Date(Date.now() + LOCK_MINUTES * 60_000) : user.lockedUntil });
+  await audit(req, lockNow ? 'auth.account_locked' : 'auth.code_failed', 'User', user.id, { attempts: failed });
+  if (lockNow) throw locked();
+  const message = 'That code is not right. Check the time on your phone and try the newest code.';
+  throw signedIn ? badRequest(message) : unauthorized(message);
+}
+
+/** Accept an authenticator code, or a recovery code (used once). Returns what to save. */
+function checkCode(user, code) {
+  const secret = openSecret(user.totpSecret);
+  const step = secret ? verifyCode(secret, code, user.totpLastStep ?? 0) : null;
+  if (step) return { totpLastStep: step };
+  const i = matchRecoveryCode(user.totpRecoveryCodes, code);
+  if (i >= 0) return { totpRecoveryCodes: user.totpRecoveryCodes.map((h, j) => (j === i ? null : h)), usedRecovery: true };
+  return null;
+}
+
+async function finishSignIn(req, res, user, extra = {}) {
+  await user.update({ lastLoginAt: new Date(), failedLoginCount: 0 });
+  req.user = user;
+  await audit(req, 'auth.login', 'User', user.id, { twoStep: true, ...(extra.usedRecovery && { recoveryCode: true }) });
+  ok(res, { token: signToken(user), user: await profile(user.id), ...extra });
+}
+
+const codeBody = z.object({ mfaToken: z.string().max(2000).optional(), code: z.string().trim().min(6).max(20) });
+
+/** Second step of signing in. */
+router.post('/mfa/verify', codeLimiter, validate({ body: codeBody }), asyncHandler(async (req, res) => {
+  const { user, viaTicket } = await mfaSubject(req);
+  if (!viaTicket || !user.totpEnabled) throw badRequest('Two-step sign-in is not set up for this account');
+  if (user.lockedUntil && user.lockedUntil > new Date()) throw locked();
+  const ok2 = checkCode(user, req.body.code);
+  if (!ok2) return failCode(req, user);
+  const { usedRecovery, ...save } = ok2;
+  await user.update(save);
+  const left = (user.totpRecoveryCodes ?? []).filter(Boolean).length;
+  await finishSignIn(req, res, user, usedRecovery ? { usedRecovery: true, recoveryCodesLeft: left } : {});
+}));
+
+/** Start setting up an authenticator: a new secret (not active until a code from it is confirmed). */
+router.post('/mfa/setup', codeLimiter, validate({ body: z.object({ mfaToken: z.string().max(2000).optional() }) }), asyncHandler(async (req, res) => {
+  const { user } = await mfaSubject(req);
+  if (user.totpEnabled) throw badRequest('Two-step sign-in is already on. Turn it off first to move it to a new phone.');
+  // Reuse a secret that was never confirmed, so repeated or simultaneous requests (double click, reload) all get
+  // the same one: a new secret is only written where none is stored (or it can no longer be decrypted).
+  if (!openSecret(user.totpSecret)) {
+    await User.update({ totpSecret: sealSecret(newSecret()), totpLastStep: 0 }, { where: { id: user.id, totpEnabled: false, totpSecret: user.totpSecret ?? null } });
+    await user.reload();
+  }
+  const secret = openSecret(user.totpSecret);
+  const issuer = 'FTG Micro Credit';
+  ok(res, { secret: secret.match(/.{1,4}/g).join(' '), otpauthUrl: otpauthUrl(secret, user.email, issuer), account: user.email, issuer });
+}));
+
+/** Confirm the first code: two-step sign-in is on. Returns the one-time recovery codes (shown once). */
+router.post('/mfa/enable', codeLimiter, validate({ body: codeBody }), asyncHandler(async (req, res) => {
+  const { user, viaTicket } = await mfaSubject(req);
+  if (user.totpEnabled) throw badRequest('Two-step sign-in is already on');
+  const secret = openSecret(user.totpSecret);
+  const step = secret && verifyCode(secret, req.body.code, 0);
+  if (!step) return failCode(req, user, { signedIn: !viaTicket });
+  const { codes, hashes } = newRecoveryCodes();
+  await user.update({ totpEnabled: true, totpEnabledAt: new Date(), totpLastStep: step, totpRecoveryCodes: hashes });
+  req.user = user;
+  await audit(req, 'auth.mfa_enabled', 'User', user.id);
+  if (viaTicket) return finishSignIn(req, res, user, { recoveryCodes: codes });
+  ok(res, { recoveryCodes: codes });
+}));
+
+/** New recovery codes (the old ones stop working). */
+router.post('/mfa/recovery-codes', authenticate, codeLimiter, validate({ body: codeBody }), asyncHandler(async (req, res) => {
+  const user = await User.scope('withPassword').findByPk(req.user.id);
+  if (!user.totpEnabled) throw badRequest('Two-step sign-in is not on');
+  const step = verifyCode(openSecret(user.totpSecret) ?? '', req.body.code, user.totpLastStep);
+  if (!step) return failCode(req, user, { signedIn: true });
+  const { codes, hashes } = newRecoveryCodes();
+  await user.update({ totpLastStep: step, totpRecoveryCodes: hashes });
+  await audit(req, 'auth.mfa_recovery_codes', 'User', user.id);
+  ok(res, { recoveryCodes: codes });
+}));
+
+/** Turn two-step sign-in off (needs the password and a code); not allowed for roles that must use it. */
+router.post('/mfa/disable', authenticate, codeLimiter, validate({ body: z.object({ password: z.string().min(1).max(256), code: z.string().trim().min(6).max(20) }) }), asyncHandler(async (req, res) => {
+  const user = await User.scope('withPassword').findByPk(req.user.id);
+  if (!user.totpEnabled) throw badRequest('Two-step sign-in is not on');
+  if ((await complianceSettings()).twoFactorRoles.includes(user.role)) throw forbidden('Your role must use two-step sign-in. To move it to a new phone, ask an administrator to reset it.');
+  if (!(await argon2.verify(user.passwordHash, req.body.password).catch(() => false))) throw badRequest('Password is incorrect');
+  if (!checkCode(user, req.body.code)) return failCode(req, user, { signedIn: true });
+  await user.update({ totpEnabled: false, totpSecret: null, totpRecoveryCodes: null, totpEnabledAt: null, totpLastStep: 0 });
+  await audit(req, 'auth.mfa_disabled', 'User', user.id);
+  ok(res, { disabled: true });
+}));
 
 router.get('/me', authenticate, asyncHandler(async (req, res) => ok(res, await profile(req.user.id))));
 

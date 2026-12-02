@@ -9,17 +9,19 @@ import { findForUpdate } from '../../lib/locking.js';
 import { today } from '../../lib/time.js';
 import { idParam, isoDate, optionalString, positiveMoney } from '../../lib/schemas.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
-import { sequelize, Account, AccountTransaction, Customer, User } from '../../models/index.js';
+import { sequelize, Account, AccountTransaction, Customer, SavingsProduct, User } from '../../models/index.js';
 import { openAccount } from './accounts.service.js';
 import { collateralHeld, post } from './ledger.service.js';
 import { heldFor } from '../loans/upfront.service.js';
 import { postSavings } from '../accounting/postings.js';
+import { assertMinimum, assertProduct } from '../savings/savings.service.js';
 
 const router = Router();
 const custInclude = { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone', 'branchId', 'officerId'] };
+const productInclude = { model: SavingsProduct, as: 'savingsProduct', attributes: ['id', 'code', 'name', 'kind', 'ratePct', 'minBalance'] };
 
 async function loadAccount(req, id) {
-  const account = await Account.findByPk(id, { include: [custInclude] });
+  const account = await Account.findByPk(id, { include: [custInclude, productInclude, { model: User, as: 'agent', attributes: ['id', 'name'] }] });
   if (!account) throw notFound('Account');
   assertInScope(req.user, account.customer);
   if (account.type === 'SAVINGS') {
@@ -33,7 +35,7 @@ async function loadAccount(req, id) {
 
 router.get(
   '/',
-  validate({ query: z.object({ ...pageQuery, type: z.enum(['LOAN', 'SAVINGS']).optional(), customerId: z.coerce.number().int().optional() }) }),
+  validate({ query: z.object({ ...pageQuery, type: z.enum(['LOAN', 'SAVINGS', 'SUSU']).optional(), customerId: z.coerce.number().int().optional() }) }),
   asyncHandler(async (req, res) => {
     const q = req.validatedQuery;
     const where = {};
@@ -57,19 +59,53 @@ router.get(
 router.post(
   '/',
   requirePermission('accounts.manage'),
-  validate({ body: z.object({ customerId: z.coerce.number().int().positive(), type: z.literal('SAVINGS') }) }),
+  validate({
+    body: z.object({
+      customerId: z.coerce.number().int().positive(),
+      type: z.enum(['SAVINGS', 'SUSU']).default('SAVINGS'),
+      savingsProductId: z.coerce.number().int().positive().optional().nullable(),
+      susuDailyAmount: positiveMoney.optional(),
+      agentId: z.coerce.number().int().positive().optional().nullable(),
+    }),
+  }),
   asyncHandler(async (req, res) => {
+    const { type } = req.body;
     const customer = await Customer.findByPk(req.body.customerId);
     if (!customer) throw notFound('Customer');
     assertInScope(req.user, customer);
-    const existing = await Account.findOne({ where: { customerId: customer.id, type: 'SAVINGS', status: 'ACTIVE' } });
-    if (existing) throw badRequest('Customer already has an active savings account');
+    const existing = await Account.findOne({ where: { customerId: customer.id, type, status: 'ACTIVE' } });
+    if (existing) throw badRequest(`Customer already has an active ${type === 'SUSU' ? 'susu' : 'savings'} account`);
+    const product = await assertProduct(req.body.savingsProductId, type, undefined);
+    if (type === 'SUSU' && !req.body.susuDailyAmount) throw badRequest('Enter the agreed daily contribution');
+    if (req.body.agentId) {
+      const agent = await User.findByPk(req.body.agentId);
+      if (!agent?.active || (agent.branchId !== customer.branchId && agent.role !== 'ADMIN')) throw badRequest('The susu agent must be an active staff member of the customer\'s branch');
+    }
     const account = await sequelize.transaction(async (transaction) => {
-      const a = await openAccount({ customer, type: 'SAVINGS', userId: req.user.id, openedDate: today() }, transaction);
-      await audit(req, 'account.open', 'Account', a.id, { accountNo: a.accountNo }, transaction);
+      const a = await openAccount({ customer, type, userId: req.user.id, openedDate: today() }, transaction);
+      await a.update({ savingsProductId: product?.id ?? null, ...(type === 'SUSU' && { susuDailyAmount: req.body.susuDailyAmount, susuCycleStart: today(), agentId: req.body.agentId ?? (req.user.role === 'LOAN_OFFICER' ? req.user.id : null) }) }, { transaction });
+      await audit(req, 'account.open', 'Account', a.id, { accountNo: a.accountNo, type, savingsProductId: product?.id }, transaction);
       return a;
     });
     created(res, account);
+  }),
+);
+
+/** Put a savings account on a product (interest) or change the susu terms. */
+router.put(
+  '/:id',
+  requirePermission('accounts.manage'),
+  validate({ params: idParam, body: z.object({ savingsProductId: z.coerce.number().int().positive().nullable().optional(), susuDailyAmount: positiveMoney.optional(), agentId: z.coerce.number().int().positive().nullable().optional() }) }),
+  asyncHandler(async (req, res) => {
+    const account = await loadAccount(req, req.params.id);
+    if (account.type === 'LOAN') throw badRequest('Loan accounts have no savings product');
+    const patch = {};
+    if (req.body.savingsProductId !== undefined) patch.savingsProductId = (await assertProduct(req.body.savingsProductId, account.type))?.id ?? null;
+    if (account.type === 'SUSU' && req.body.susuDailyAmount) patch.susuDailyAmount = req.body.susuDailyAmount;
+    if (account.type === 'SUSU' && req.body.agentId !== undefined) patch.agentId = req.body.agentId;
+    await account.update(patch);
+    await audit(req, 'account.update', 'Account', account.id, patch);
+    ok(res, await loadAccount(req, account.id));
   }),
 );
 
@@ -108,8 +144,9 @@ for (const [path, type, direction] of [
       await loadAccount(req, req.params.id);
       const txn = await sequelize.transaction(async (transaction) => {
         const account = await findForUpdate(Account, { id: req.params.id }, { transaction });
-        if (account.type !== 'SAVINGS') throw badRequest('Deposits and withdrawals are only allowed on savings accounts');
+        if (account.type === 'LOAN') throw badRequest('Deposits and withdrawals are only allowed on savings and susu accounts');
         if (account.status !== 'ACTIVE') throw badRequest('Account is not active');
+        if (path === 'withdraw') await assertMinimum(account, req.body.amount, transaction);
         const t = await post(account, { ...req.body, type, direction, txnDate: today(), userId: req.user.id }, transaction);
         await postSavings(account, { kind: path, amount: req.body.amount, date: today(), userId: req.user.id, reference: req.body.reference }, transaction);
         await audit(req, `account.${path}`, 'Account', account.id, { amount: req.body.amount }, transaction);

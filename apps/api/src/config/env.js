@@ -14,6 +14,11 @@ const schema = z.object({
   WEB_ORIGIN: z.string().default('http://localhost:5174'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  // Software vendor (Variable-x Solutions): support fee per loan and where the monthly bill is paid.
+  SOFTWARE_SUPPORT_FEE: z.coerce.number().min(0).max(1000).default(10), // GH¢ per loan, until set in the company settings
+  VENDOR_NAME: z.string().default('Variable-x Solutions'),
+  VENDOR_MOMO_NUMBER: z.string().default('0500008001'),
+  TOTP_ENCRYPTION_KEY: z.string().min(32).optional(), // encrypts two-step sign-in secrets; default: derived from JWT_SECRET
   JWT_EXPIRES_IN: z.string().default('8h'),
   DB_HOST: z.string(),
   DB_PORT: z.coerce.number().int().default(1433),
@@ -38,10 +43,15 @@ const schema = z.object({
   AI_MONTHLY_BUDGET_USD: z.coerce.number().min(0).default(100), // whole company; questions stop when reached
   AI_DAILY_QUESTIONS: z.coerce.number().int().min(1).default(80), // per user
   // SMS: 'log' records messages without sending (default until a provider account is set up).
-  SMS_PROVIDER: z.enum(['log', 'hubtel', 'mnotify', 'arkesel']).default('log'),
+  SMS_PROVIDER: z.enum(['log', 'nalo', 'hubtel', 'mnotify', 'arkesel']).default('log'),
   SMS_SENDER_ID: z.string().max(11).default('FTG'),
   SMS_API_KEY: z.string().optional(), // mNotify / Arkesel key, or Hubtel client id
   SMS_API_SECRET: z.string().optional(), // Hubtel client secret
+  // Nalo Solutions: an auth key (preferred), or the account username and password.
+  NALO_AUTH_KEY: z.string().optional(),
+  NALO_USERNAME: z.string().optional(),
+  NALO_PASSWORD: z.string().optional(),
+  NALO_BASE_URL: z.string().url().default('https://sms.nalosolutions.com/smsbackend/Resl_Nalo'),
   // MTN MoMo API (collections and disbursements). 'off' hides it; 'mock' simulates it for testing.
   MOMO_MODE: z.enum(['off', 'mock', 'sandbox', 'production']).default('off'),
   MOMO_BASE_URL: z.string().optional(), // default: sandbox or production host for the mode
@@ -56,8 +66,8 @@ const schema = z.object({
   MOMO_CALLBACK_URL: z.string().optional(), // https://<domain>/api/v1/momo/callback (same domain as the API user)
 });
 
-// Compose passes unset SMS / MoMo settings as empty strings: treat those as not set.
-const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO)_/.test(k))));
+// Compose passes unset optional settings as empty strings: treat those as not set.
+const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO|NALO|VENDOR|SOFTWARE|TOTP)_/.test(k))));
 const parsed = schema.safeParse(raw);
 if (!parsed.success) {
   console.error('Invalid environment configuration', parsed.error.flatten().fieldErrors);

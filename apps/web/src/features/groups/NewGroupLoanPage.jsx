@@ -2,11 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
-import { upfrontDue } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useProducts, toOptions } from '../../lib/lookups.js';
-import { date, fullName, graceText, humanize, money, todayIso } from '../../lib/format.js';
+import { date, fullName, graceText, humanize, money, todayIso, rateText, upfrontFor } from '../../lib/format.js';
 import CustomerAvatar from '../customers/CustomerAvatar.jsx';
 import { useDebounced } from '../loans/NewLoanPage.jsx';
 import { Button, Card, ErrorBox, Field, Input, Loading, PageHeader, Select, Spinner } from '../../components/ui.jsx';
@@ -72,7 +71,7 @@ export default function NewGroupLoanPage() {
   const settings = useApi('settings', '/calendar/settings');
   const upfront = settings.data
     ? chosen.reduce((a, [, r]) => {
-        const d = Number(r.principal) > 0 ? upfrontDue(toMinor(r.principal), settings.data) : { fee: 0, collateral: 0 };
+        const d = Number(r.principal) > 0 ? upfrontFor(toMinor(r.principal), settings.data, product) : { fee: 0, collateral: 0 };
         return { fee: a.fee + d.fee, collateral: a.collateral + d.collateral };
       }, { fee: 0, collateral: 0 })
     : null;
@@ -109,7 +108,7 @@ export default function NewGroupLoanPage() {
             </Field>
             {product && (
               <p className="rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800 sm:col-span-2">
-                Flat {Number(product.ratePct)}% {humanize(product.rateBasis).toLowerCase()} · {money(product.minPrincipal)}–{money(product.maxPrincipal)} per member · {product.minInstalments}–{product.maxInstalments} instalments · grace: {graceText(product.graceDays, product.graceUnit).toLowerCase()}
+                {rateText(product.ratePct, product.rateBasis, product.interestMethod)} · {money(product.minPrincipal)}–{money(product.maxPrincipal)} per member · {product.minInstalments}–{product.maxInstalments} instalments · grace: {graceText(product.graceDays, product.graceUnit).toLowerCase()}
               </p>
             )}
             <Field label="Repayment frequency *">
@@ -138,7 +137,7 @@ export default function NewGroupLoanPage() {
           </div>
           {upfront && upfront.fee + upfront.collateral > 0 && (
             <p className="border-t border-amber-100 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-              Before approval each member pays their processing fee and cash collateral: {money(upfront.fee)} in fees and {money(upfront.collateral)} in collateral for the group.
+              Before approval each member pays their registration fee and cash collateral: {money(upfront.fee)} in fees and {money(upfront.collateral)} in collateral for the group.
             </p>
           )}
         </Card>

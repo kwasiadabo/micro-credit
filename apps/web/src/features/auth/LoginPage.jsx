@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Loader2, LockKeyhole, UserRound } from 'lucide-react';
+import { Eye, EyeOff, Loader2, LockKeyhole, Smartphone, UserRound } from 'lucide-react';
+import { toast } from 'sonner';
+import { api } from '../../lib/api.js';
+import { CodeInput, RecoveryCodes, TwoStepSetup } from '../security/TwoStep.jsx';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../../lib/auth.jsx';
 import { useBranding } from '../../lib/branding.js';
@@ -40,8 +43,71 @@ function FieldCard({ icon: Icon, label, children }) {
   );
 }
 
+/** Second step: the code from the authenticator app (or a recovery code), or the forced set-up. */
+function TwoStepPanel({ step, onBack, remember }) {
+  const { begin } = useAuth();
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState(false);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [codes, setCodes] = useState(null);
+  const [pending, setPending] = useState(null);
+
+  async function verify(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.post('/auth/mfa/verify', { mfaToken: step.mfaToken, code });
+      if (r.usedRecovery) toast.warning(`Recovery code used: ${r.recoveryCodesLeft} left. Make new codes under Two-step sign-in.`, { duration: 10_000 });
+      begin(r, { remember });
+    } catch (err) {
+      setError(err);
+      setCode('');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (codes) {
+    return (
+      <div className="mx-auto w-full max-w-sm">
+        <h2 className="mb-2 font-display text-2xl font-bold text-slate-900">Save your recovery codes</h2>
+        <RecoveryCodes codes={codes} onDone={() => begin(pending, { remember })} doneLabel="Continue" />
+      </div>
+    );
+  }
+  if (step.mfa === 'ENROL') {
+    return (
+      <div className="mx-auto w-full max-w-sm">
+        <h2 className="mb-1 font-display text-2xl font-bold text-slate-900">Set up two-step sign-in</h2>
+        <p className="mb-4 text-sm text-slate-600">Your role must confirm each sign-in with a code from your phone. This takes a minute, once.</p>
+        <TwoStepSetup mfaToken={step.mfaToken} onEnabled={(r) => { setPending(r); setCodes(r.recoveryCodes); }} />
+        <button type="button" onClick={onBack} className="mt-4 text-xs font-semibold text-brand-700 hover:underline">Back to sign in</button>
+      </div>
+    );
+  }
+  return (
+    <form onSubmit={verify} className="mx-auto w-full max-w-sm space-y-4" noValidate>
+      <h2 className="font-display text-2xl font-bold text-slate-900">Enter your code</h2>
+      <p className="flex gap-2 text-sm text-slate-600"><Smartphone className="mt-0.5 size-4 shrink-0 text-brand-700" />{recovery ? 'Type one of the recovery codes you saved when you set up two-step sign-in.' : 'Open the authenticator app on your phone and type the six-digit code for FTG Micro Credit.'}</p>
+      {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error.message}</div>}
+      <CodeInput value={code} onChange={setCode} recovery={recovery} />
+      <button type="submit" disabled={busy || (recovery ? code.length < 10 : code.length !== 6)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-brand-500 to-brand-700 py-3.5 text-sm font-bold tracking-wide text-white shadow-[0_12px_24px_-10px_rgba(1,40,145,0.7)] transition hover:brightness-105 disabled:opacity-60">
+        {busy && <Loader2 className="size-4 animate-spin" />}Verify
+      </button>
+      <div className="flex justify-between text-xs">
+        <button type="button" onClick={() => { setRecovery((v) => !v); setCode(''); setError(null); }} className="font-semibold text-brand-700 hover:underline">{recovery ? 'Use the app code' : 'Lost your phone? Use a recovery code'}</button>
+        <button type="button" onClick={onBack} className="text-slate-500 hover:underline">Back</button>
+      </div>
+    </form>
+  );
+}
+
 export default function LoginPage() {
   const { login } = useAuth();
+  const [step, setStep] = useState(null);
+  const [remember, setRemember] = useState(false);
   const brand = useBranding();
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +120,10 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await login(f.get('username'), f.get('password'), { remember: f.get('remember') === 'on' });
+      const rem = f.get('remember') === 'on';
+      setRemember(rem);
+      const r = await login(f.get('username'), f.get('password'), { remember: rem });
+      if (r?.mfa) setStep(r);
     } catch (err) {
       setError(err);
     } finally {
@@ -96,6 +165,7 @@ export default function LoginPage() {
 
         {/* Sign-in panel */}
         <section className="flex flex-col justify-center bg-white p-8 sm:p-10">
+          {step ? <TwoStepPanel step={step} remember={remember} onBack={() => setStep(null)} /> : (
           <form onSubmit={submit} className="mx-auto w-full max-w-sm space-y-3.5" noValidate>
             <h2 className="mb-6 font-display text-2xl font-bold text-slate-900">Sign in</h2>
 
@@ -141,6 +211,7 @@ export default function LoginPage() {
             </button>
 
           </form>
+          )}
         </section>
       </main>
       <footer className="text-center text-xs text-slate-500">

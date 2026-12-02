@@ -1,0 +1,182 @@
+/**
+ * Risk and compliance rules shared by the API and the web app: affordability, the credit score,
+ * Ghana Card number format and the name matching used for sanctions / PEP screening.
+ */
+
+export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
+  maxDtiPct: 50, // all monthly loan repayments may take at most this share of monthly income
+  creditCheckFrom: null, // loans of this amount or more (minor units) need a credit bureau check before approval; null = never
+  ctrThreshold: 5_000_000, // cash transactions of GH¢50,000 or more are listed for the Financial Intelligence Centre
+  // Roles that must use an authenticator app to sign in. Off until an administrator turns it on, so nobody is
+  // locked out by an upgrade; recommended: ADMIN, ACCOUNTANT, BRANCH_MANAGER. Anyone may turn it on for themselves.
+  twoFactorRoles: [],
+  screenOnSave: true, // screen customers against the watchlists when they are created or renamed
+});
+
+export const COLLATERAL_TYPES = ['VEHICLE', 'LAND', 'BUILDING', 'EQUIPMENT', 'STOCK', 'HOUSEHOLD', 'SAVINGS_BOOK', 'OTHER'];
+export const BUREAUS = ['XDS', 'HUDSON_PRICE', 'DNB', 'OTHER'];
+export const BUREAU_LABELS = { XDS: 'XDS Data Ghana', HUDSON_PRICE: 'Hudson Price Data Solutions', DNB: 'Dun & Bradstreet Ghana', OTHER: 'Other' };
+export const BUREAU_RESULTS = ['CLEAR', 'MINOR_ISSUES', 'ADVERSE', 'NO_RECORD'];
+export const RECOMMENDED_TWO_FACTOR_ROLES = ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER'];
+export const SAVINGS_KINDS = ['SAVINGS', 'FIXED_DEPOSIT', 'SUSU'];
+
+/** Ghana Card PIN: GHA-123456789-0 (nine digits and a check digit). Returns a message, or null when valid. */
+export function ghanaCardProblem(pin) {
+  if (!pin) return 'Enter the Ghana Card number';
+  return /^GHA-\d{9}-\d$/.test(String(pin).trim().toUpperCase()) ? null : 'A Ghana Card number looks like GHA-123456789-0';
+}
+
+/** Average number of instalments in a month, to turn any repayment frequency into a monthly amount. */
+const PER_MONTH = { DAILY: 261 / 12, WEEKLY: 52 / 12, BIWEEKLY: 26 / 12, MONTHLY: 1 };
+export const monthlyEquivalent = (amount, frequency) => Math.round(amount * (PER_MONTH[frequency] ?? 1));
+
+/**
+ * Affordability (all minor units a month): debt-to-income = (other lenders' repayments + this loan's
+ * instalment) ÷ income. Disposable = income − living / business expenses − all repayments.
+ */
+export function affordability({ income, expenses = 0, otherDebts = 0, instalmentMonthly }, maxDtiPct = DEFAULT_COMPLIANCE_SETTINGS.maxDtiPct) {
+  if (!income || income <= 0) return { known: false, instalmentMonthly };
+  const dtiPct = Math.round(((otherDebts + instalmentMonthly) / income) * 10000) / 100;
+  const disposable = income - expenses - otherDebts - instalmentMonthly;
+  return { known: true, income, expenses, otherDebts, instalmentMonthly, dtiPct, disposable, maxDtiPct, withinLimit: dtiPct <= maxDtiPct && disposable >= 0 };
+}
+
+/**
+ * Credit score 0–100 from what the company knows, with the reason for every point:
+ *   repayment history 40 · affordability 25 · credit bureau 15 · identity checked 10 · savings 10.
+ * history: { loans, instalments, paidLate, worstDpd, writtenOff } over past loans (null = first loan).
+ */
+export function creditScore({ history, dtiPct, bureau, idVerified, kycVerified, savingsRatio = 0 }) {
+  const factors = [];
+  // Repayment history
+  let h;
+  let hNote;
+  if (!history || !history.instalments) {
+    h = 20;
+    hNote = 'First loan: no repayment history yet';
+  } else if (history.writtenOff) {
+    h = 0;
+    hNote = 'A previous loan was written off';
+  } else {
+    const onTime = 1 - history.paidLate / history.instalments;
+    h = Math.round(40 * onTime);
+    if (history.worstDpd > 90) h = Math.min(h, 10);
+    else if (history.worstDpd > 30) h = Math.min(h, 25);
+    hNote = `${history.loans} past loan${history.loans === 1 ? '' : 's'}: ${Math.round(onTime * 100)}% of ${history.instalments} instalments on time${history.worstDpd ? `, worst ${history.worstDpd} days late` : ''}`;
+  }
+  factors.push({ key: 'history', label: 'Repayment history', points: h, max: 40, note: hNote });
+
+  // Affordability
+  let a;
+  let aNote;
+  if (dtiPct == null) {
+    a = 8;
+    aNote = 'Income not recorded';
+  } else {
+    a = dtiPct <= 30 ? 25 : dtiPct <= 40 ? 18 : dtiPct <= 50 ? 10 : 0;
+    aNote = `Repayments take ${dtiPct}% of income`;
+  }
+  factors.push({ key: 'affordability', label: 'Affordability', points: a, max: 25, note: aNote });
+
+  // Credit bureau
+  const b = { CLEAR: 15, NO_RECORD: 10, MINOR_ISSUES: 7, ADVERSE: 0 }[bureau] ?? 5;
+  factors.push({ key: 'bureau', label: 'Credit bureau', points: b, max: 15, note: bureau ? `Latest check: ${bureau.replace('_', ' ').toLowerCase()}` : 'No credit bureau check' });
+
+  // Identity
+  const i = (idVerified ? 6 : 0) + (kycVerified ? 4 : 0);
+  factors.push({ key: 'identity', label: 'Identity', points: i, max: 10, note: [idVerified ? 'Ghana Card verified' : 'ID not verified', kycVerified ? 'KYC approved' : 'KYC not approved'].join(' · ') });
+
+  // Savings
+  const s = savingsRatio >= 0.2 ? 10 : savingsRatio >= 0.1 ? 7 : savingsRatio >= 0.05 ? 4 : 0;
+  factors.push({ key: 'savings', label: 'Savings', points: s, max: 10, note: `Savings equal to ${Math.round(savingsRatio * 100)}% of the loan` });
+
+  const score = factors.reduce((t, f) => t + f.points, 0);
+  const grade = score >= 80 ? 'A' : score >= 65 ? 'B' : score >= 50 ? 'C' : 'D';
+  const advice = { A: 'Low risk: suitable for fast-track approval', B: 'Acceptable risk', C: 'Higher risk: check carefully, consider a smaller amount or more security', D: 'High risk: approval not recommended without strong security' }[grade];
+  return { score, grade, advice, factors };
+}
+
+// ---- Name matching for sanctions / PEP screening ----------------------------------------------------
+
+const TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'hon', 'rev', 'prof', 'alhaji', 'hajia', 'nana', 'sir', 'madam', 'jr', 'sr']);
+
+/** Lower-case words without accents, punctuation or titles. */
+export function nameTokens(name) {
+  return String(name ?? '')
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/[\s-]+/)
+    .filter((t) => t.length > 1 && !TITLES.has(t));
+}
+
+/** Jaro–Winkler similarity (0–1): tolerant of small spelling differences (Mohammed / Mohamed). */
+export function jaroWinkler(a, b) {
+  if (a === b) return 1;
+  const la = a.length;
+  const lb = b.length;
+  if (!la || !lb) return 0;
+  const range = Math.max(0, Math.floor(Math.max(la, lb) / 2) - 1);
+  const ma = new Array(la).fill(false);
+  const mb = new Array(lb).fill(false);
+  let m = 0;
+  for (let i = 0; i < la; i += 1) {
+    for (let j = Math.max(0, i - range); j < Math.min(lb, i + range + 1); j += 1) {
+      if (!mb[j] && a[i] === b[j]) {
+        ma[i] = mb[j] = true;
+        m += 1;
+        break;
+      }
+    }
+  }
+  if (!m) return 0;
+  let t = 0;
+  let k = 0;
+  for (let i = 0; i < la; i += 1) {
+    if (!ma[i]) continue;
+    while (!mb[k]) k += 1;
+    if (a[i] !== b[k]) t += 1;
+    k += 1;
+  }
+  const jaro = (m / la + m / lb + (m - t / 2) / m) / 3;
+  let p = 0;
+  while (p < 4 && a[p] === b[p]) p += 1;
+  return jaro + p * 0.1 * (1 - jaro);
+}
+
+/**
+ * How closely a customer's name matches a listed name (0–1): the share of the shorter name's words that
+ * have a close match (≥ 0.9) in the other, in any order. A single shared word never counts as a match.
+ */
+export function nameMatchScore(a, b) {
+  const x = Array.isArray(a) ? a : nameTokens(a);
+  const y = Array.isArray(b) ? b : nameTokens(b);
+  if (!x.length || !y.length) return 0;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  const used = new Set();
+  let total = 0;
+  let matched = 0;
+  for (const t of short) {
+    let best = 0;
+    let bestJ = -1;
+    long.forEach((u, j) => {
+      if (used.has(j)) return;
+      const s = jaroWinkler(t, u);
+      if (s > best) {
+        best = s;
+        bestJ = j;
+      }
+    });
+    if (best >= 0.9) {
+      used.add(bestJ);
+      matched += 1;
+      total += best;
+    }
+  }
+  if (matched < Math.min(2, short.length) || (short.length === 1 && long.length > 2)) return 0;
+  return Math.round((total / short.length) * 100) / 100;
+}
+
+/** A score at or above this is shown to compliance as a possible match. */
+export const NAME_MATCH_THRESHOLD = 0.88;

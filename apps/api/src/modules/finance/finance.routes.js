@@ -7,6 +7,7 @@ import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
+import { nextNumber } from '../../lib/numbering.js';
 import { idParam, isoDate, moneyInput, optionalString, positiveMoney, rateInput } from '../../lib/schemas.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { today } from '../../lib/time.js';
@@ -129,7 +130,7 @@ router.post('/budgets/:id/approve', requirePermission('accounting.manage'), vali
 const pview = requirePermission('payroll.view');
 const pmanage = requirePermission('payroll.manage');
 const employeeBody = z.object({
-  staffNo: z.string().trim().min(1).max(20),
+  staffNo: z.string().trim().max(20).optional().nullable(), // blank = next EMP number
   firstName: z.string().trim().min(1).max(80),
   lastName: z.string().trim().min(1).max(80),
   branchId: id.optional().nullable(),
@@ -152,6 +153,11 @@ const employeeBody = z.object({
 });
 router.get('/employees', pview, asyncHandler(async (_req, res) => ok(res, await Employee.findAll({ include: [{ model: Branch, as: 'branch', attributes: ['id', 'name'] }], order: [['active', 'DESC'], ['staffNo', 'ASC']] }))));
 router.post('/employees', pmanage, validate({ body: employeeBody }), asyncHandler(async (req, res) => {
+  if (!req.body.staffNo) {
+    // Next EMP number, skipping any number typed in by hand before.
+    do req.body.staffNo = await nextNumber('employee', { prefix: 'EMP', width: 4 });
+    while (await Employee.findOne({ where: { staffNo: req.body.staffNo } }));
+  }
   if (await Employee.findOne({ where: { staffNo: req.body.staffNo } })) throw conflict(`Staff number ${req.body.staffNo} is already used`, 'DUPLICATE');
   const e = await Employee.create(req.body);
   await audit(req, 'employee.create', 'Employee', e.id, { staffNo: e.staffNo });
@@ -160,6 +166,7 @@ router.post('/employees', pmanage, validate({ body: employeeBody }), asyncHandle
 router.put('/employees/:id', pmanage, validate({ params: idParam, body: employeeBody.partial() }), asyncHandler(async (req, res) => {
   const e = await Employee.findByPk(req.params.id);
   if (!e) throw notFound('Employee');
+  if (!req.body.staffNo) delete req.body.staffNo;
   await e.update(req.body);
   await audit(req, 'employee.update', 'Employee', e.id, { fields: Object.keys(req.body) });
   ok(res, e);

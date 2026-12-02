@@ -1,0 +1,206 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { z } from 'zod';
+import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, ROLES, can } from '@mc/shared';
+import { assertInScope, requirePermission } from '../../middleware/auth.js';
+import { validate } from '../../middleware/validate.js';
+import { asyncHandler, created, ok } from '../../lib/response.js';
+import { badRequest, notFound } from '../../lib/errors.js';
+import { idParam, isoDate, moneyInput, optionalString, positiveMoney } from '../../lib/schemas.js';
+import { today } from '../../lib/time.js';
+import { Customer, Loan, SuspiciousReport, User } from '../../models/index.js';
+import { reportPdf, reportXlsx } from '../reports/export.js';
+import { getSettings } from '../calendar/calendar.service.js';
+import { pdfLogo } from '../branding/branding.service.js';
+import { loadLoanDetail } from '../loans/loans.routes.js';
+import { complianceSettings, updateComplianceSettings } from './settings.js';
+import { listSummary, removeList, reviewMatch, screenCustomer, uploadList, WATCHLIST_TEMPLATE } from './screening.service.js';
+import { bureauFile, cashTransactionReport, creditChecks, decideSuspicion, guarantorExposure, raiseSuspicion, recordCreditCheck, toCsv, verifyId } from './compliance.service.js';
+import { addCollateral, closeCollateral, listCollateral, loanCoverage, updateCollateral } from './collateral.service.js';
+
+const router = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+const id = z.coerce.number().int().positive();
+const format = z.enum(['json', 'pdf', 'xlsx']).default('json');
+
+async function sendReport(res, report, fmt, filtersText) {
+  if (fmt === 'json') return ok(res, report);
+  const s = await getSettings();
+  if (fmt === 'pdf') return reportPdf(res, report, { companyName: s.companyName, filtersText, logo: await pdfLogo('compact') });
+  return reportXlsx(res, report, { companyName: s.companyName, filtersText });
+}
+
+// --- Settings ----------------------------------------------------------------------------------------
+router.get('/settings', asyncHandler(async (_req, res) => ok(res, await complianceSettings())));
+router.put(
+  '/settings',
+  requirePermission('compliance.manage'),
+  validate({
+    body: z.object({
+      maxDtiPct: z.coerce.number().min(5).max(100).optional(),
+      creditCheckFrom: moneyInput.nullable().optional(),
+      ctrThreshold: positiveMoney.optional(),
+      twoFactorRoles: z.array(z.enum(ROLES)).optional(),
+      screenOnSave: z.boolean().optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => ok(res, await updateComplianceSettings(req, req.body))),
+);
+
+// --- Customers: ID verification, screening, credit checks ---------------------------------------------
+router.post(
+  '/customers/:id/verify-id',
+  requirePermission('customers.verify'),
+  validate({ params: idParam, body: z.object({ method: z.enum(['IN_PERSON', 'NIA_ONLINE', 'NIA_VERIFIER']), result: z.enum(['MATCH', 'MISMATCH']), reference: optionalString(80), nameOnId: optionalString(150), notes: optionalString(500) }) }),
+  asyncHandler(async (req, res) => ok(res, await verifyId(req, req.params.id, req.body))),
+);
+
+router.post('/customers/:id/screen', requirePermission('customers.manage'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+  const c = await Customer.findByPk(req.params.id);
+  if (!c) throw notFound('Customer');
+  assertInScope(req.user, c);
+  await screenCustomer(c);
+  ok(res, { amlStatus: c.amlStatus, amlCheckedAt: c.amlCheckedAt, matches: can(req.user.role, 'compliance.view') ? c.amlMatches : undefined });
+}));
+
+router.post(
+  '/customers/:id/review-match',
+  requirePermission('compliance.manage'),
+  validate({ params: idParam, body: z.object({ decision: z.enum(['FALSE_POSITIVE', 'CONFIRMED']), notes: z.string().trim().min(5).max(500) }) }),
+  asyncHandler(async (req, res) => ok(res, await reviewMatch(req, req.params.id, req.body))),
+);
+
+router.get('/customers/:id/credit-checks', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await creditChecks(req, req.params.id))));
+router.post(
+  '/customers/:id/credit-checks',
+  requirePermission('creditcheck.record'),
+  validate({
+    params: idParam,
+    body: z.object({
+      bureau: z.enum(BUREAUS),
+      checkedDate: isoDate.default(() => today()),
+      reference: optionalString(80),
+      consentGiven: z.boolean(),
+      result: z.enum(BUREAU_RESULTS),
+      bureauScore: z.coerce.number().int().min(0).max(1000).optional().nullable(),
+      activeLoans: z.coerce.number().int().min(0).max(999).optional().nullable(),
+      outstandingBalance: moneyInput.optional().nullable(),
+      monthlyRepayments: moneyInput.optional().nullable(),
+      worstStatus: optionalString(60),
+      notes: optionalString(1000),
+      loanId: id.optional().nullable(),
+      documentId: id.optional().nullable(),
+    }),
+  }),
+  asyncHandler(async (req, res) => created(res, await recordCreditCheck(req, req.params.id, req.body))),
+);
+
+// --- Loans: security (collateral + guarantor) --------------------------------------------------------
+router.get('/loans/:id/security', validate({ params: idParam }), asyncHandler(async (req, res) => {
+  const loan = await loadLoanDetail(req, req.params.id);
+  const coverage = await loanCoverage(loan);
+  const g = loan.guarantor;
+  ok(res, { ...coverage, guarantor: g ? { name: g.name, phone: g.phone, idNumber: g.idNumber, exposure: await guarantorExposure(req, { phone: g.phone, idNumber: g.idNumber }) } : null });
+}));
+
+router.get('/guarantor-exposure', validate({ query: z.object({ phone: optionalString(40), idNumber: optionalString(40) }) }), asyncHandler(async (req, res) => ok(res, await guarantorExposure(req, req.validatedQuery))));
+
+// --- Collateral register -----------------------------------------------------------------------------
+const collateralBody = z.object({
+  customerId: id,
+  loanId: id.optional().nullable(),
+  type: z.enum(COLLATERAL_TYPES),
+  description: z.string().trim().min(3).max(255),
+  ownerName: optionalString(150),
+  identifier: optionalString(100),
+  documentsHeld: optionalString(500),
+  storageLocation: optionalString(150),
+  marketValue: positiveMoney,
+  forcedSaleValue: moneyInput,
+  valuationDate: isoDate.optional().nullable(),
+  valuer: optionalString(150),
+  insuredUntil: isoDate.optional().nullable(),
+  receivedDate: isoDate.optional(),
+  notes: optionalString(1000),
+});
+router.get('/collateral', validate({ query: z.object({ customerId: id.optional(), loanId: id.optional(), status: z.enum(['HELD', 'RELEASED', 'REALISED']).optional(), q: z.string().trim().max(100).optional() }) }), asyncHandler(async (req, res) => ok(res, await listCollateral(req, req.validatedQuery))));
+router.post('/collateral', requirePermission('collateral.manage'), validate({ body: collateralBody }), asyncHandler(async (req, res) => created(res, await addCollateral(req, req.body))));
+router.put('/collateral/:id', requirePermission('collateral.manage'), validate({ params: idParam, body: collateralBody.omit({ customerId: true }).partial() }), asyncHandler(async (req, res) => ok(res, await updateCollateral(req, req.params.id, req.body))));
+router.post(
+  '/collateral/:id/close',
+  requirePermission('collateral.release'),
+  validate({ params: idParam, body: z.object({ action: z.enum(['RELEASE', 'REALISE']), notes: optionalString(500) }) }),
+  asyncHandler(async (req, res) => ok(res, await closeCollateral(req, req.params.id, req.body))),
+);
+
+// --- Suspicious transaction reports ------------------------------------------------------------------
+router.post(
+  '/suspicious',
+  requirePermission('aml.raise'),
+  validate({ body: z.object({ customerId: id, loanId: id.optional().nullable(), grounds: z.string().trim().min(20).max(2000), amount: moneyInput.optional().nullable() }) }),
+  asyncHandler(async (req, res) => created(res, await raiseSuspicion(req, req.body))),
+);
+router.get('/suspicious', requirePermission('compliance.view'), validate({ query: z.object({ status: z.enum(['OPEN', 'SUBMITTED', 'CLOSED']).optional() }) }), asyncHandler(async (req, res) => {
+  const where = req.validatedQuery.status ? { status: req.validatedQuery.status } : {};
+  ok(res, await SuspiciousReport.findAll({
+    where,
+    include: [
+      { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'idNumber', 'phone', 'amlStatus', 'isPep'] },
+      { model: Loan, as: 'loan', attributes: ['id', 'loanNo'] },
+      { model: User, as: 'creator', attributes: ['id', 'name'] },
+      { model: User, as: 'reviewer', attributes: ['id', 'name'] },
+    ],
+    order: [['id', 'DESC']],
+    limit: 500,
+  }));
+}));
+router.put(
+  '/suspicious/:id',
+  requirePermission('compliance.manage'),
+  validate({ params: idParam, body: z.object({ status: z.enum(['SUBMITTED', 'CLOSED']), decision: z.string().trim().min(5).max(1000), ficReference: optionalString(80) }) }),
+  asyncHandler(async (req, res) => ok(res, await decideSuspicion(req, req.params.id, req.body))),
+);
+
+// --- Watchlists --------------------------------------------------------------------------------------
+router.get('/watchlists', requirePermission('compliance.view'), asyncHandler(async (_req, res) => ok(res, { lists: await listSummary(), template: WATCHLIST_TEMPLATE.columns.map(([key, heading, required, example, help]) => ({ key, heading, required, example, help })) })));
+router.post(
+  '/watchlists',
+  requirePermission('compliance.manage'),
+  upload.single('file'),
+  validate({ body: z.object({ listName: z.string().trim().toUpperCase().regex(/^[A-Z0-9_ -]{2,30}$/, 'Use letters, digits, spaces or dashes'), kind: z.enum(['SANCTION', 'PEP']) }) }),
+  asyncHandler(async (req, res) => {
+    if (!req.file) throw badRequest('Choose the list file (Excel or CSV)');
+    ok(res, await uploadList(req, { listName: req.body.listName, kind: req.body.kind, file: req.file }));
+  }),
+);
+router.delete('/watchlists/:listName', requirePermission('compliance.manage'), validate({ params: z.object({ listName: z.string().max(30) }) }), asyncHandler(async (req, res) => ok(res, await removeList(req, req.params.listName))));
+router.get('/review-queue', requirePermission('compliance.view'), asyncHandler(async (_req, res) => ok(res, await Customer.findAll({ where: { amlStatus: 'POSSIBLE_MATCH' }, attributes: ['id', 'customerNo', 'firstName', 'otherNames', 'lastName', 'dateOfBirth', 'idNumber', 'phone', 'amlMatches', 'amlCheckedAt', 'branchId'], order: [['amlCheckedAt', 'ASC']] }))));
+
+// --- Reports -----------------------------------------------------------------------------------------
+router.get(
+  '/cash-transactions',
+  requirePermission('compliance.view'),
+  validate({ query: z.object({ from: isoDate, to: isoDate, branchId: id.optional(), format }) }),
+  asyncHandler(async (req, res) => {
+    const q = req.validatedQuery;
+    if (q.from > q.to) throw badRequest('The start date is after the end date');
+    await sendReport(res, await cashTransactionReport(req, q), q.format, `${q.from} to ${q.to}`);
+  }),
+);
+
+router.get(
+  '/bureau-file',
+  requirePermission('bureau.report'),
+  validate({ query: z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM'), format: z.enum(['json', 'csv', 'xlsx']).default('json') }) }),
+  asyncHandler(async (req, res) => {
+    const report = await bureauFile(req.validatedQuery);
+    if (req.validatedQuery.format === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${report.key}.csv"`);
+      return res.send(`﻿${toCsv(report)}`);
+    }
+    await sendReport(res, report, req.validatedQuery.format);
+  }),
+);
+
+export default router;

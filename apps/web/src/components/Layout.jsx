@@ -4,7 +4,7 @@ import {
   AlertTriangle, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
-  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown,
+  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert,
 } from 'lucide-react';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -30,6 +30,8 @@ const NAV = [
   { to: '/reports', label: 'Reports', icon: BarChart3, perm: 'reports.view' },
   { to: '/messages', label: 'Messages', icon: MessageSquare, perm: 'sms.manage' },
   { to: '/performance', label: 'Staff performance', icon: Trophy, perm: 'performance.view' },
+  { to: '/savings', label: 'Savings & deposits', icon: PiggyBank, anyPerm: ['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products'] },
+  { to: '/compliance', label: 'Compliance', icon: ShieldAlert, anyPerm: ['compliance.view', 'bureau.report', 'collateral.release'] },
   { section: 'Accounting', anyPerm: ['accounting.view', 'accounting.cashcount'] },
   { to: '/accounting', label: 'Overview', icon: Calculator, perm: 'accounting.view', end: true },
   { to: '/accounting/journals', label: 'Vouchers & journals', icon: NotebookTabs, perm: 'accounting.view' },
@@ -45,7 +47,7 @@ const NAV = [
   { to: '/finance/budgets', label: 'Budgets', icon: PiggyBank, perm: 'accounting.view' },
   { to: '/finance/settings', label: 'Tax & payroll settings', icon: SlidersHorizontal, perm: 'accounting.view' },
   { to: '/finance/export', label: 'Export (QuickBooks / Xero)', icon: Download, perm: 'accounting.manage' },
-  { section: 'Administration', anyPerm: ['products.manage', 'users.manage', 'audit.view'] },
+  { section: 'Administration', anyPerm: ['products.manage', 'users.manage', 'audit.view', 'vendor.billing'] },
   { to: '/products', label: 'Credit products', icon: Package, perm: 'products.manage' },
   { to: '/admin/branches', label: 'Branches', icon: Building2, perm: 'branches.manage' },
   { to: '/admin/users', label: 'Users', icon: UserCog, perm: 'users.manage' },
@@ -55,6 +57,7 @@ const NAV = [
   { to: '/admin/eod', label: 'End of day', icon: Moon, perm: 'eod.run' },
   { to: '/admin/import', label: 'Data import', icon: FileUp, perm: 'data.import' },
   { to: '/admin/operations', label: 'Operations settings', icon: Workflow, perm: 'ops.settings' },
+  { to: '/admin/vendor', label: 'Software vendor', icon: Receipt, perm: 'vendor.billing' },
   { to: '/admin/audit', label: 'Audit log', icon: FileClock, perm: 'audit.view' },
 ];
 

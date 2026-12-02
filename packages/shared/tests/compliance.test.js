@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { affordability, creditScore, ghanaCardProblem, monthlyEquivalent, nameMatchScore, NAME_MATCH_THRESHOLD } from '../src/index.js';
+
+describe('Ghana Card number', () => {
+  it('accepts GHA-#########-# only', () => {
+    expect(ghanaCardProblem('GHA-123456789-0')).toBeNull();
+    expect(ghanaCardProblem('gha-123456789-0')).toBeNull();
+    expect(ghanaCardProblem('GHA-12345678-0')).toMatch(/looks like/);
+    expect(ghanaCardProblem('')).toMatch(/Enter/);
+  });
+});
+
+describe('affordability', () => {
+  it('turns instalments into a monthly amount', () => {
+    expect(monthlyEquivalent(10_000, 'WEEKLY')).toBe(43_333);
+    expect(monthlyEquivalent(10_000, 'MONTHLY')).toBe(10_000);
+  });
+  it('works out the debt-to-income ratio and the disposable income', () => {
+    const a = affordability({ income: 300_000, expenses: 120_000, otherDebts: 30_000, instalmentMonthly: 90_000 }, 50);
+    expect(a.dtiPct).toBe(40);
+    expect(a.disposable).toBe(60_000);
+    expect(a.withinLimit).toBe(true);
+    expect(affordability({ income: 100_000, instalmentMonthly: 60_000 }, 50).withinLimit).toBe(false);
+    expect(affordability({ income: 0, instalmentMonthly: 1 }).known).toBe(false);
+  });
+});
+
+describe('credit score', () => {
+  it('rewards a clean history, low debt and savings', () => {
+    const s = creditScore({ history: { loans: 2, instalments: 24, paidLate: 0, worstDpd: 0 }, dtiPct: 25, bureau: 'CLEAR', idVerified: true, kycVerified: true, savingsRatio: 0.25 });
+    expect(s.score).toBe(100);
+    expect(s.grade).toBe('A');
+  });
+  it('a write-off or adverse bureau report pulls the score down', () => {
+    const s = creditScore({ history: { loans: 1, instalments: 10, paidLate: 2, worstDpd: 120, writtenOff: true }, dtiPct: 60, bureau: 'ADVERSE' });
+    expect(s.score).toBeLessThan(30);
+    expect(s.grade).toBe('D');
+    expect(s.factors.find((f) => f.key === 'history').note).toMatch(/written off/);
+  });
+  it('a first-time borrower starts in the middle', () => {
+    const s = creditScore({ history: null, dtiPct: 35, bureau: 'NO_RECORD', idVerified: true, kycVerified: true, savingsRatio: 0.1 });
+    expect(s.score).toBe(20 + 18 + 10 + 10 + 7);
+  });
+});
+
+describe('name screening', () => {
+  it('matches spelling variants and word order', () => {
+    expect(nameMatchScore('Mohammed Al-Hassan', 'Hassan Mohamed Al')).toBeGreaterThanOrEqual(NAME_MATCH_THRESHOLD);
+    expect(nameMatchScore('Dr. Kwame Nkrumah', 'NKRUMAH, Kwame')).toBe(1);
+  });
+  it('does not match on one shared common name', () => {
+    expect(nameMatchScore('Kwame Mensah', 'Kwame Asante')).toBe(0);
+    expect(nameMatchScore('Ama Owusu', 'Kofi Boateng')).toBe(0);
+  });
+});

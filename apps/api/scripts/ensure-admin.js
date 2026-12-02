@@ -3,7 +3,7 @@
  *
  * Does nothing unless ADMIN_PASSWORD_RESET is set. When it is, the administrator SEED_ADMIN_EMAIL
  * gets that password (the account is created if it doesn't exist), is re-activated and unlocked,
- * and all of its sessions are signed out. Remove ADMIN_PASSWORD_RESET from the environment once you
+ * its two-step sign-in is removed (a lost phone), and all of its sessions are signed out. Remove ADMIN_PASSWORD_RESET from the environment once you
  * can sign in. Leaving it set is harmless between deploys (an unchanged password is not reset again)
  * but it means anyone who can read the environment knows the admin password.
  *
@@ -38,9 +38,9 @@ try {
   } else if (user.active && user.role === 'ADMIN' && !user.lockedUntil && (await argon2.verify(user.passwordHash, password).catch(() => false))) {
     console.log(`Admin ${email} already uses ADMIN_PASSWORD_RESET; nothing to change. Remove the setting once you can sign in.`);
   } else {
-    await user.update({ passwordHash: await argon2.hash(password), role: 'ADMIN', active: true, failedLoginCount: 0, lockedUntil: null, passwordChangedAt: new Date(), sessionVersion: user.sessionVersion + 1 });
+    await user.update({ passwordHash: await argon2.hash(password), role: 'ADMIN', active: true, failedLoginCount: 0, lockedUntil: null, passwordChangedAt: new Date(), sessionVersion: user.sessionVersion + 1, totpEnabled: false, totpSecret: null, totpRecoveryCodes: null, totpEnabledAt: null });
     await audit(deploy, 'auth.admin_password_reset', 'User', user.id, { email });
-    console.log(`Admin ${email}: password reset from ADMIN_PASSWORD_RESET, account unlocked. Sign in, then remove ADMIN_PASSWORD_RESET from the environment.`);
+    console.log(`Admin ${email}: password reset from ADMIN_PASSWORD_RESET, account unlocked, two-step sign-in removed (set it up again after signing in). Sign in, then remove ADMIN_PASSWORD_RESET from the environment.`);
   }
 } finally {
   await sequelize.close();

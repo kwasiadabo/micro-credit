@@ -168,7 +168,7 @@ async function loadGroupLoan(req, glId) {
   const gl = await GroupLoan.findByPk(glId, {
     include: [
       { model: Group, as: 'group', attributes: ['id', 'groupNo', 'name', 'meetingDay', 'meetingFrequency', 'meetingPlace'] },
-      { model: CreditProduct, as: 'product', attributes: ['id', 'code', 'name', 'ratePct', 'rateBasis'] },
+      { model: CreditProduct, as: 'product', attributes: ['id', 'code', 'name', 'ratePct', 'rateBasis', 'interestMethod'] },
       ...people,
       { model: User, as: 'creator', attributes: ['id', 'name'] },
     ],
@@ -216,6 +216,7 @@ async function loadGroupLoan(req, glId) {
     maturityDate: any?.maturityDate ?? null,
     ratePct: any?.ratePct,
     rateBasis: any?.rateBasis,
+    interestMethod: any?.interestMethod,
     members,
     upfront: {
       fee: sum(members.map((m) => m.upfront.fee)),

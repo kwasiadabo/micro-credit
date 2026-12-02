@@ -89,6 +89,13 @@ export function defineSchema(DataTypes) {
         financeSettings: { ...json('financeSettings'), addedIn: 11 },
         // v13: SMS templates and schedule, approval limits, early-settlement rebate, commission rules
         opsSettings: { ...json('opsSettings'), addedIn: 13 },
+        // v14: affordability limit, credit-check rule, cash transaction report threshold, roles that must use two-step sign-in
+        complianceSettings: { ...json('complianceSettings'), addedIn: 14 },
+        // v14: a fixed registration fee replaces the processing fee %; cash collateral is set per product and
+        // required only when enforceCollateral is on.
+        registrationFee: { ...money('registrationFee'), addedIn: 14 },
+        enforceCollateral: { ...bool(false), addedIn: 14 },
+        softwareSupportFee: { ...money('softwareSupportFee', { allowNull: true }), addedIn: 14 }, // per loan, for the vendor; null = SOFTWARE_SUPPORT_FEE
       },
     },
     {
@@ -123,6 +130,12 @@ export function defineSchema(DataTypes) {
         lockedUntil: { ...ts(), addedIn: 4 },
         sessionVersion: { ...int(0), addedIn: 4 },
         passwordChangedAt: { ...ts(), addedIn: 4 },
+        // v14 two-step sign-in (authenticator app, RFC 6238). The secret is encrypted; recovery codes are hashed.
+        totpSecret: { ...str(255), addedIn: 14 },
+        totpEnabled: { ...bool(false), addedIn: 14 },
+        totpEnabledAt: { ...ts(), addedIn: 14 },
+        totpLastStep: { ...int(0), addedIn: 14 }, // last 30-second step used: a code can't be replayed
+        totpRecoveryCodes: { ...json('totpRecoveryCodes'), addedIn: 14 },
       },
       indexes: [{ unique: true, fields: ['email'] }],
     },
@@ -161,6 +174,7 @@ export function defineSchema(DataTypes) {
         allocationOrder: str(60, false, { defaultValue: 'PENALTY,CHARGES,INTEREST,PRINCIPAL' }),
         requireGuarantor: bool(false),
         active: bool(true),
+        collateralPct: { type: DataTypes.DECIMAL(12, 6), allowNull: false, defaultValue: 0, addedIn: 14 }, // cash collateral, % of the principal
       },
       indexes: [{ unique: true, fields: ['code'] }],
     },
@@ -210,6 +224,18 @@ export function defineSchema(DataTypes) {
         createdBy: fk('Users', true),
         externalRef: { ...str(60), addedIn: 12 }, // id in the system the customer was imported from
         smsOptOut: { ...bool(false), addedIn: 13 }, // the customer asked not to receive text messages
+        // v14 KYC / AML and affordability profile
+        monthlyExpenses: { ...money('monthlyExpenses', { allowNull: true }), addedIn: 14 },
+        idVerifiedAt: { ...ts(), addedIn: 14 },
+        idVerifiedBy: { ...fk('Users', true), addedIn: 14 },
+        idVerification: { ...json('idVerification'), addedIn: 14 }, // { method, result, reference, notes, nameOnId, dobOnId }
+        isPep: { ...bool(false), addedIn: 14 }, // politically exposed person: enhanced due diligence
+        riskRating: { ...str(10, false, { defaultValue: 'LOW' }), addedIn: 14 }, // LOW | MEDIUM | HIGH
+        amlStatus: { ...str(20, false, { defaultValue: 'NOT_CHECKED' }), addedIn: 14 }, // NOT_CHECKED | CLEAR | POSSIBLE_MATCH | CONFIRMED_MATCH
+        amlCheckedAt: { ...ts(), addedIn: 14 },
+        amlMatches: { ...json('amlMatches'), addedIn: 14 },
+        amlReviewedBy: { ...fk('Users', true), addedIn: 14 },
+        amlReviewNotes: { ...str(500), addedIn: 14 },
       },
       indexes: [{ unique: true, fields: ['customerNo'] }, { fields: ['branchId'] }, { fields: ['officerId'] }, { fields: ['phone'] }, { fields: ['externalRef'], addedIn: 12, name: 'ix_customers_external_ref' }],
     },
@@ -244,6 +270,28 @@ export function defineSchema(DataTypes) {
       indexes: [{ fields: ['customerId'] }],
     },
     {
+      // v14 savings products: regular savings (with or without interest), fixed deposits and susu
+      model: 'SavingsProduct',
+      table: 'SavingsProducts',
+      addedIn: 14,
+      attributes: {
+        id,
+        code: str(20, false),
+        name: str(120, false),
+        kind: str(15, false), // SAVINGS | FIXED_DEPOSIT | SUSU
+        ratePct: { ...rate(false), defaultValue: 0 }, // yearly interest
+        minBalance: money('minBalance'), // savings: kept in the account; fixed deposit: smallest deposit
+        termMonths: int(0, true), // fixed deposit: default term (any term from the product's list may be chosen)
+        terms: str(60), // fixed deposit: allowed terms in months, e.g. "3,6,12"
+        breakPenaltyPct: { ...rate(), defaultValue: 50 }, // fixed deposit broken early: share of the earned interest forfeited
+        susuCommissionDays: int(1, true), // susu: days of contribution kept as commission each cycle
+        susuCycleDays: int(31, true),
+        description: text(),
+        active: bool(true),
+      },
+      indexes: [{ unique: true, fields: ['code'], name: 'ux_savings_products_code' }],
+    },
+    {
       model: 'Account',
       table: 'Accounts',
       attributes: {
@@ -257,6 +305,11 @@ export function defineSchema(DataTypes) {
         openedDate: date(false),
         closedDate: date(),
         openedBy: fk('Users', true),
+        // v14: savings product (interest), and susu: the agreed daily contribution and the current cycle start
+        savingsProductId: { ...fk('SavingsProducts', true), addedIn: 14 },
+        susuDailyAmount: { ...money('susuDailyAmount', { allowNull: true }), addedIn: 14 },
+        susuCycleStart: { ...date(), addedIn: 14 },
+        agentId: { ...fk('Users', true), addedIn: 14 }, // susu collector
       },
       indexes: [{ unique: true, fields: ['accountNo'] }, { fields: ['customerId'] }],
     },
@@ -424,7 +477,8 @@ export function defineSchema(DataTypes) {
         createdBy: fk('Users', true),
         // v9: processing fee + cash collateral paid before approval. collateralHeld is the part still
         // locked in the customer's savings account (reduced when applied to the loan, 0 once released).
-        processingFee: { ...money('processingFee'), addedIn: 9 },
+        processingFee: { ...money('processingFee'), addedIn: 9 }, // from v14: the registration fee paid
+        supportFee: { ...money('supportFee'), addedIn: 14 }, // software support fee collected for the vendor
         collateralAmount: { ...money('collateralAmount'), addedIn: 9 },
         collateralHeld: { ...money('collateralHeld'), addedIn: 9 },
         collateralReleasedDate: { ...date(), addedIn: 9 },
@@ -442,6 +496,10 @@ export function defineSchema(DataTypes) {
         restructuredFromId: { ...fk('Loans', true), addedIn: 13 },
         topUpOfLoanId: { ...fk('Loans', true), addedIn: 13 },
         recoveredAmount: { ...money('recoveredAmount'), addedIn: 13 },
+        // v14: affordability at application and the credit score
+        affordability: { ...json('affordability'), addedIn: 14 }, // { income, expenses, otherDebts, instalmentMonthly, dtiPct, disposable }
+        creditScore: { ...int(null, true), addedIn: 14 },
+        scoreDetails: { ...json('scoreDetails'), addedIn: 14 },
       },
       indexes: [
         { unique: true, fields: ['loanNo'] },
@@ -995,6 +1053,170 @@ export function defineSchema(DataTypes) {
         approvedAt: ts(),
       },
       indexes: [{ unique: true, fields: ['period'], name: 'ux_commission_period' }],
+    },
+    {
+      // v14 non-cash collateral (vehicles, land documents, equipment ...) with what is held and where
+      model: 'Collateral',
+      table: 'Collaterals',
+      addedIn: 14,
+      attributes: {
+        id,
+        collateralNo: str(20, false),
+        customerId: fk('Customers'),
+        loanId: fk('Loans', true),
+        branchId: fk('Branches'),
+        type: str(20, false), // VEHICLE | LAND | BUILDING | EQUIPMENT | STOCK | HOUSEHOLD | SAVINGS_BOOK | OTHER
+        description: str(255, false),
+        ownerName: str(150),
+        identifier: str(100), // registration number, plot number, serial number
+        documentsHeld: str(500), // e.g. "Original title deed, indenture, site plan"
+        storageLocation: str(150), // where the documents / item are kept
+        marketValue: money('marketValue'),
+        forcedSaleValue: money('forcedSaleValue'),
+        valuationDate: date(),
+        valuer: str(150),
+        insuredUntil: date(),
+        status: str(12, false, { defaultValue: 'HELD' }), // HELD | RELEASED | REALISED
+        receivedDate: date(false),
+        receivedBy: fk('Users', true),
+        releasedDate: date(),
+        releasedBy: fk('Users', true),
+        releaseNotes: str(500),
+        notes: str(1000),
+      },
+      indexes: [{ unique: true, fields: ['collateralNo'], name: 'ux_collaterals_no' }, { fields: ['customerId'], name: 'ix_collaterals_customer' }, { fields: ['loanId'], name: 'ix_collaterals_loan' }, { fields: ['status'], name: 'ix_collaterals_status' }],
+    },
+    {
+      // v14 sanctions and politically-exposed-person lists customers are screened against
+      model: 'WatchlistEntry',
+      table: 'WatchlistEntries',
+      addedIn: 14,
+      attributes: {
+        id,
+        listName: str(30, false), // UN, OFAC, EU, UK, GHANA_PEP, LOCAL ...
+        kind: str(10, false), // SANCTION | PEP
+        name: str(200, false),
+        aliases: str(1000),
+        dateOfBirth: str(30),
+        country: str(80),
+        reference: str(80),
+        tokens: str(400, false), // normalised name words, for matching
+      },
+      indexes: [{ fields: ['listName'], name: 'ix_watchlist_list' }],
+    },
+    {
+      // v14 suspicious transaction reports for the Financial Intelligence Centre (restricted: no tipping off)
+      model: 'SuspiciousReport',
+      table: 'SuspiciousReports',
+      addedIn: 14,
+      attributes: {
+        id,
+        reportNo: str(20, false),
+        customerId: fk('Customers'),
+        loanId: fk('Loans', true),
+        branchId: fk('Branches', true),
+        grounds: str(2000, false),
+        amount: money('amount', { allowNull: true }),
+        status: str(12, false, { defaultValue: 'OPEN' }), // OPEN | SUBMITTED | CLOSED
+        decision: str(1000),
+        ficReference: str(80),
+        submittedAt: ts(),
+        createdBy: fk('Users', true),
+        reviewedBy: fk('Users', true),
+        reviewedAt: ts(),
+      },
+      indexes: [{ unique: true, fields: ['reportNo'], name: 'ux_str_no' }, { fields: ['status'], name: 'ix_str_status' }],
+    },
+    {
+      // v14 credit bureau checks (entered from the bureau report until a bureau connection is set up)
+      model: 'CreditCheck',
+      table: 'CreditChecks',
+      addedIn: 14,
+      attributes: {
+        id,
+        customerId: fk('Customers'),
+        loanId: fk('Loans', true),
+        bureau: str(20, false), // XDS | HUDSON_PRICE | DNB | OTHER
+        checkedDate: date(false),
+        reference: str(80),
+        consentGiven: bool(false),
+        result: str(15, false), // CLEAR | MINOR_ISSUES | ADVERSE | NO_RECORD
+        bureauScore: int(null, true),
+        activeLoans: int(0, true),
+        outstandingBalance: money('outstandingBalance', { allowNull: true }),
+        monthlyRepayments: money('monthlyRepayments', { allowNull: true }), // owed to other lenders each month
+        worstStatus: str(60),
+        notes: str(1000),
+        documentId: fk('CustomerDocuments', true),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ fields: ['customerId', 'checkedDate'], name: 'ix_credit_checks_customer' }, { fields: ['loanId'], name: 'ix_credit_checks_loan' }],
+    },
+    {
+      // v14 fixed (term) deposits
+      model: 'FixedDeposit',
+      table: 'FixedDeposits',
+      addedIn: 14,
+      attributes: {
+        id,
+        depositNo: str(20, false),
+        customerId: fk('Customers'),
+        branchId: fk('Branches'),
+        productId: fk('SavingsProducts'),
+        amount: money('amount'),
+        ratePct: rate(false),
+        termMonths: int(1),
+        startDate: date(false),
+        maturityDate: date(false),
+        interestAtMaturity: money('interestAtMaturity'),
+        fundedFrom: str(20, false), // CASH | SAVINGS | BANK_TRANSFER | MOBILE_MONEY
+        status: str(12, false, { defaultValue: 'ACTIVE' }), // ACTIVE | PAID | BROKEN
+        closedDate: date(),
+        interestPaid: money('interestPaid'),
+        paidTo: str(20), // SAVINGS | CASH
+        rolloverOf: fk('FixedDeposits', true),
+        createdBy: fk('Users', true),
+        closedBy: fk('Users', true),
+      },
+      indexes: [{ unique: true, fields: ['depositNo'], name: 'ux_fixed_deposits_no' }, { fields: ['status', 'maturityDate'], name: 'ix_fixed_deposits_status' }, { fields: ['customerId'], name: 'ix_fixed_deposits_customer' }],
+    },
+    {
+      // v14 the software vendor's monthly bill: the support fee on every loan processed in the month
+      model: 'VendorInvoice',
+      table: 'VendorInvoices',
+      addedIn: 14,
+      attributes: {
+        id,
+        period: str(7, false), // YYYY-MM the loans were processed in
+        loans: int(0),
+        amount: money('amount'),
+        dueDate: date(false),
+        status: str(10, false, { defaultValue: 'DUE' }), // DUE | PAID | NIL
+        paidDate: date(),
+        paidAmount: money('paidAmount'),
+        penaltyPaid: money('penaltyPaid'),
+        momoReference: str(80),
+        paidBy: fk('Users', true),
+        remindedOn: str(60), // dates reminders went out, e.g. "2026-12-01,2026-12-10"
+        loanNos: text(),
+      },
+      indexes: [{ unique: true, fields: ['period'], name: 'ux_vendor_invoices_period' }],
+    },
+    {
+      // v14 monthly interest on savings and susu commission runs (one per month and kind)
+      model: 'SavingsRun',
+      table: 'SavingsRuns',
+      addedIn: 14,
+      attributes: {
+        id,
+        kind: str(15, false), // INTEREST | SUSU_COMMISSION
+        period: str(10, false), // YYYY-MM (interest) or YYYY-MM-DD (susu: the run date)
+        total: money('total'),
+        accounts: int(0),
+        lines: json('lines'),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ unique: true, fields: ['kind', 'period'], name: 'ux_savings_runs' }],
     },
     {
       model: 'SupplierPayment',

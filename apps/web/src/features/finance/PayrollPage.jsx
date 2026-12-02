@@ -19,7 +19,7 @@ function EmployeeModal({ employee, onClose }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const save = useAction(() => {
     const body = {
-      userId: f.userId ? Number(f.userId) : null, staffNo: f.staffNo, firstName: f.firstName, lastName: f.lastName, branchId: f.branchId ? Number(f.branchId) : null, position: f.position || null, phone: f.phone || null, email: f.email || null,
+      userId: f.userId ? Number(f.userId) : null, staffNo: f.staffNo || null, firstName: f.firstName, lastName: f.lastName, branchId: f.branchId ? Number(f.branchId) : null, position: f.position || null, phone: f.phone || null, email: f.email || null,
       ghanaCard: f.ghanaCard || null, ssnitNo: f.ssnitNo || null, bankName: f.bankName || null, bankAccount: f.bankAccount || null, momoNumber: f.momoNumber || null,
       basicSalary: f.basicSalary || '0', allowances: f.allowances.filter((a) => a.name && a.amount), deductions: f.deductions.filter((d) => d.name && d.amount), ssnitExempt: !!f.ssnitExempt, startDate: f.startDate || null, active: !!f.active,
     };
@@ -39,9 +39,9 @@ function EmployeeModal({ employee, onClose }) {
     </div>
   );
   return (
-    <Modal open wide onClose={onClose} title={employee ? `Edit ${employee.firstName} ${employee.lastName}` : 'New employee'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!f.staffNo || !f.firstName || !f.lastName} loading={save.isPending} onClick={() => save.mutate()}>Save</Button></>}>
+    <Modal open wide onClose={onClose} title={employee ? `Edit ${employee.firstName} ${employee.lastName}` : 'New employee'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!f.firstName || !f.lastName} loading={save.isPending} onClick={() => save.mutate()}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Staff no. *"><Input value={f.staffNo} onChange={set('staffNo')} /></Field>
+        <Field label="Staff no." hint={employee ? undefined : 'Blank: the next EMP number'}><Input value={f.staffNo} onChange={set('staffNo')} placeholder="Automatic" /></Field>
         <Field label="First name *"><Input value={f.firstName} onChange={set('firstName')} /></Field>
         <Field label="Last name *"><Input value={f.lastName} onChange={set('lastName')} /></Field>
         <Field label="Branch"><Select value={f.branchId} onChange={set('branchId')} placeholder="Head office" options={toOptions(branches.data)} /></Field>

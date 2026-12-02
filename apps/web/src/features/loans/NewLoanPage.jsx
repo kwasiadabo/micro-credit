@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Search, Wallet } from 'lucide-react';
-import { upfrontDue } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useProducts, toOptions } from '../../lib/lookups.js';
-import { date, fullName, graceText, humanize, money, todayIso } from '../../lib/format.js';
+import { date, fullName, graceText, humanize, money, moneyPlain, todayIso, upfrontFor } from '../../lib/format.js';
+import { affordability, monthlyEquivalent, toMinor } from '@mc/shared';
 import { Button, Card, DescList, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table } from '../../components/ui.jsx';
 
 export function useDebounced(value, ms = 400) {
@@ -54,6 +54,29 @@ export function CustomerPicker({ value, onChange, params, exclude = [], autoFocu
   );
 }
 
+const toMinorOr0 = (v) => { try { return v ? toMinor(v) : 0; } catch { return 0; } };
+
+/** Income, expenses and other lenders' repayments a month, with the debt-to-income ratio worked out live. */
+function AffordabilityCard({ value: a, onChange, instalment, frequency, maxDtiPct }) {
+  const set = (k) => (e) => onChange({ ...a, [k]: e.target.value });
+  const r = instalment && frequency ? affordability({ income: toMinorOr0(a.monthlyIncome), expenses: toMinorOr0(a.monthlyExpenses), otherDebts: toMinorOr0(a.otherDebts), instalmentMonthly: monthlyEquivalent(instalment, frequency) }, maxDtiPct) : null;
+  return (
+    <Card title="Affordability" className="mt-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Income a month (GH₵)"><Input inputMode="decimal" value={a.monthlyIncome} onChange={set('monthlyIncome')} /></Field>
+        <Field label="Expenses a month (GH₵)"><Input inputMode="decimal" value={a.monthlyExpenses} onChange={set('monthlyExpenses')} /></Field>
+        <Field label="Other lenders a month (GH₵)" hint="Blank = from the credit bureau check"><Input inputMode="decimal" value={a.otherDebts} onChange={set('otherDebts')} /></Field>
+      </div>
+      {r?.known ? (
+        <p className={`mt-3 rounded-lg px-3 py-2 text-sm ring-1 ${r.withinLimit ? 'bg-emerald-50 text-emerald-900 ring-emerald-200' : 'bg-rose-50 text-rose-900 ring-rose-200'}`}>
+          Repayments would take <b>{r.dtiPct}%</b> of income (limit {maxDtiPct}%) and leave <b>{money(r.disposable)}</b> a month after expenses.
+          {!r.withinLimit && ' The approver will have to give a reason to approve it.'} Loans already running with us are added when the application is saved.
+        </p>
+      ) : <p className="mt-3 text-xs text-slate-500">Enter the income to check the loan is affordable. The approver sees the result with the credit score.</p>}
+    </Card>
+  );
+}
+
 export default function NewLoanPage() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
@@ -61,6 +84,11 @@ export default function NewLoanPage() {
   const preset = useApi('customer', `/customers/${sp.get('customerId')}`, undefined, { enabled: !!sp.get('customerId') });
   const [customer, setCustomer] = useState(null);
   const [f, setF] = useState({ productId: '', principal: '', instalments: '', frequency: '', firstRepaymentDate: '', guarantorId: '', purpose: '' });
+  const [aff, setAff] = useState({ monthlyIncome: '', monthlyExpenses: '', otherDebts: '' });
+  const compliance = useApi('compliance-settings', '/compliance/settings');
+  useEffect(() => {
+    if (customer) setAff((a) => ({ ...a, monthlyIncome: customer.monthlyIncome != null ? moneyPlain(customer.monthlyIncome) : '', monthlyExpenses: customer.monthlyExpenses != null ? moneyPlain(customer.monthlyExpenses) : '' }));
+  }, [customer?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => preset.data && setCustomer(preset.data), [preset.data]);
 
   const detail = useApi('customer', `/customers/${customer?.id}`, undefined, { enabled: !!customer?.id });
@@ -85,12 +113,12 @@ export default function NewLoanPage() {
   });
 
   const apply = useAction(
-    () => api.post('/loans', { ...terms, customerId: customer.id, guarantorId: f.guarantorId ? Number(f.guarantorId) : null, purpose: f.purpose || null, topUpOfLoanId: topUpOf ? Number(topUpOf) : null }),
+    () => api.post('/loans', { ...terms, customerId: customer.id, guarantorId: f.guarantorId ? Number(f.guarantorId) : null, purpose: f.purpose || null, topUpOfLoanId: topUpOf ? Number(topUpOf) : null, monthlyIncome: aff.monthlyIncome || null, monthlyExpenses: aff.monthlyExpenses || null, otherDebts: aff.otherDebts || null }),
     { success: (l) => `Loan ${l.loanNo} submitted for approval`, invalidate: ['loans', 'dashboard', 'customer'], onSuccess: (l) => nav(`/loans/${l.id}`) },
   );
 
   const s = preview.data;
-  const upfront = s && settings.data ? upfrontDue(s.totals.principal, settings.data) : null;
+  const upfront = s && settings.data ? upfrontFor(s.totals.principal, settings.data, product) : null;
   return (
     <>
       <PageHeader
@@ -130,6 +158,7 @@ export default function NewLoanPage() {
               <Field label="Purpose" className="sm:col-span-2"><Input value={f.purpose} onChange={set('purpose')} placeholder="e.g. Restock provisions shop" /></Field>
             </div>
           </Card>
+          <AffordabilityCard value={aff} onChange={setAff} instalment={s?.rows?.[0]?.totalDue} frequency={f.frequency} maxDtiPct={compliance.data?.maxDtiPct ?? 50} />
         </div>
         <div className="lg:col-span-3">
           <Card title="Schedule preview" actions={preview.isFetching && <Spinner className="size-4" />} bodyClassName={s ? 'p-0' : undefined}>
@@ -146,6 +175,8 @@ export default function NewLoanPage() {
                       ['Upfront fees', money(s.totals.upfrontCharges)],
                       ['Net to customer', money(s.netDisbursement)],
                       ['Total repayable', money(s.totals.repayable)],
+                      s.disclosure?.apr != null ? ['APR (all costs)', `${s.disclosure.apr.toFixed(2)}%`] : null,
+                      s.disclosure ? ['Total cost of credit', money(s.disclosure.totalCostOfCredit)] : null,
                       ['Instalment', money(s.rows[0].totalDue)],
                       ['First payment', date(s.firstDueDate)],
                       s.graceEndDate !== todayIso() && !f.firstRepaymentDate ? ['Grace ends', date(s.graceEndDate)] : null,
@@ -155,7 +186,7 @@ export default function NewLoanPage() {
                   {upfront?.total > 0 && (
                     <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
                       <Wallet className="mt-0.5 size-4 shrink-0" />
-                      <span>Before approval the customer pays a processing fee of <strong>{money(upfront.fee)}</strong> and cash collateral of <strong>{money(upfront.collateral)}</strong> (total {money(upfront.total)}). The collateral is held in their savings until the loan is repaid.</span>
+                      <span>Before approval the customer pays <strong>{money(upfront.fee)}</strong> in fees (registration {money(upfront.registrationFee)}{upfront.supportFee ? ` + software support ${money(upfront.supportFee)}` : ''}){upfront.collateral ? <> and cash collateral of <strong>{money(upfront.collateral)}</strong>, held in their savings until the loan is repaid</> : ''} — total {money(upfront.total)}.</span>
                     </p>
                   )}
                 </div>

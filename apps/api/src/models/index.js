@@ -2,6 +2,9 @@ import { DataTypes } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { defineSchema } from './schema.js';
 
+// Never sent to the browser or written to logs; only the sign-in code reads them (scope 'withPassword').
+const USER_SECRETS = ['passwordHash', 'totpSecret', 'totpRecoveryCodes', 'totpLastStep'];
+
 const models = {};
 for (const def of defineSchema(DataTypes)) {
   // `addedIn` is migration metadata, not a Sequelize option.
@@ -11,8 +14,8 @@ for (const def of defineSchema(DataTypes)) {
     timestamps: def.timestamps !== false,
     updatedAt: def.updatedAt === false ? false : 'updatedAt',
     // Secrets and security counters never leave the server unless explicitly requested.
-    defaultScope: def.model === 'User' ? { attributes: { exclude: ['passwordHash', 'sessionVersion', 'failedLoginCount'] } } : undefined,
-    scopes: def.model === 'User' ? { withPassword: { attributes: { include: ['passwordHash', 'sessionVersion', 'failedLoginCount'] } }, withSession: { attributes: { include: ['sessionVersion'] } } } : undefined,
+    defaultScope: def.model === 'User' ? { attributes: { exclude: [...USER_SECRETS, 'sessionVersion', 'failedLoginCount'] } } : undefined,
+    scopes: def.model === 'User' ? { withPassword: { attributes: { include: [...USER_SECRETS, 'sessionVersion', 'failedLoginCount'] } }, withSession: { attributes: { exclude: [...USER_SECRETS, 'failedLoginCount'] } } } : undefined,
   });
 }
 
@@ -23,6 +26,7 @@ const {
   GlAccount, Journal, JournalLine, CashCount, BankStatementLine,
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
+  SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -155,6 +159,30 @@ Waiver.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
 CommissionRun.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 CommissionRun.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
 
+Account.belongsTo(SavingsProduct, { as: 'savingsProduct', foreignKey: 'savingsProductId' });
+Account.belongsTo(User, { as: 'agent', foreignKey: 'agentId' });
+Collateral.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+Collateral.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+Collateral.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Collateral.belongsTo(User, { as: 'receiver', foreignKey: 'receivedBy' });
+Collateral.belongsTo(User, { as: 'releaser', foreignKey: 'releasedBy' });
+Loan.hasMany(Collateral, { as: 'collaterals', foreignKey: 'loanId' });
+SuspiciousReport.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+SuspiciousReport.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+SuspiciousReport.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+SuspiciousReport.belongsTo(User, { as: 'reviewer', foreignKey: 'reviewedBy' });
+CreditCheck.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+CreditCheck.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+CreditCheck.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+CreditCheck.belongsTo(CustomerDocument, { as: 'document', foreignKey: 'documentId' });
+Customer.belongsTo(User, { as: 'idVerifier', foreignKey: 'idVerifiedBy' });
+FixedDeposit.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+FixedDeposit.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+FixedDeposit.belongsTo(SavingsProduct, { as: 'product', foreignKey: 'productId' });
+FixedDeposit.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+SavingsRun.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+VendorInvoice.belongsTo(User, { as: 'payer', foreignKey: 'paidBy' });
+
 export { sequelize };
 export default models;
 export const {
@@ -167,4 +195,5 @@ export {
   GlAccount, Journal, JournalLine, CashCount, BankStatementLine,
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
+  SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice,
 };

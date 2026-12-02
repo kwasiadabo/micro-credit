@@ -50,6 +50,10 @@ import FollowUpPage from './features/ops/FollowUpPage.jsx';
 import MessagesPage, { OpsSettingsPage } from './features/ops/MessagesPage.jsx';
 import PerformancePage from './features/ops/PerformancePage.jsx';
 import FieldPage from './features/ops/FieldPage.jsx';
+import SecurityPage from './features/security/SecurityPage.jsx';
+import CompliancePage from './features/compliance/CompliancePage.jsx';
+import VendorPage from './features/vendor/VendorPage.jsx';
+import SavingsPage from './features/savings/SavingsPage.jsx';
 
 function BillRoute() {
   const { id } = useParams();
@@ -59,6 +63,11 @@ function BillRoute() {
 function Guard({ perm, children }) {
   const { can } = useAuth();
   return !perm || can(perm) ? children : <Navigate to="/" replace />;
+}
+
+function AnyGuard({ perms, children }) {
+  const { can } = useAuth();
+  return perms.some(can) ? children : <Navigate to="/" replace />;
 }
 
 export default function App() {
@@ -124,6 +133,10 @@ export default function App() {
         <Route path="performance" element={<Guard perm="performance.view"><PerformancePage /></Guard>} />
         <Route path="field" element={<Guard perm="repayments.post"><FieldPage /></Guard>} />
         <Route path="admin/operations" element={<Guard perm="ops.settings"><OpsSettingsPage /></Guard>} />
+        <Route path="security" element={<SecurityPage />} />
+        <Route path="compliance" element={<AnyGuard perms={['compliance.view', 'bureau.report', 'collateral.release']}><CompliancePage /></AnyGuard>} />
+        <Route path="admin/vendor" element={<Guard perm="vendor.billing"><VendorPage /></Guard>} />
+        <Route path="savings" element={<AnyGuard perms={['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products']}><SavingsPage /></AnyGuard>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -50,15 +50,32 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, [clearSession]);
 
-  const login = useCallback(async (username, password, { remember = false } = {}) => {
-    const { token, user: u } = await api.post('/auth/login', { username, password });
+  /** Start a session from a sign-in result ({ token, user }). */
+  const begin = useCallback(({ token, user: u }, { remember = false } = {}) => {
     tokenStore.set(token, { remember });
     cachedUser.set(u);
     setUser(u);
     return u;
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, logout, can: (p) => !!user && canDo(user.role, p) }), [user, loading, login, logout]);
+  /**
+   * Password step. Returns the user when signed in, or { mfa: 'VERIFY' | 'ENROL', mfaToken } when a code from an
+   * authenticator app is needed (or must first be set up).
+   */
+  const login = useCallback(async (username, password, { remember = false } = {}) => {
+    const r = await api.post('/auth/login', { username, password });
+    if (r.mfa) return r;
+    return begin(r, { remember });
+  }, [begin]);
+
+  const refresh = useCallback(async () => {
+    const u = await api.get('/auth/me');
+    cachedUser.set(u);
+    setUser(u);
+    return u;
+  }, []);
+
+  const value = useMemo(() => ({ user, loading, login, begin, refresh, logout, can: (p) => !!user && canDo(user.role, p) }), [user, loading, login, begin, refresh, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

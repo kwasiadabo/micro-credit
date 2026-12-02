@@ -37,6 +37,8 @@ export const CHART = [
   { code: '1590', name: 'Accumulated depreciation', type: 'ASSET', systemKey: 'ACCUM_DEPRECIATION', description: 'Contra-asset (credit balance)' },
   // Liabilities (2xxx)
   { code: '2010', name: 'Customer savings', type: 'LIABILITY', systemKey: 'SAVINGS', description: 'Free savings balances owed to customers' },
+  { code: '2012', name: 'Susu deposits', type: 'LIABILITY', systemKey: 'SUSU_DEPOSITS', description: 'Balances of customers\' susu accounts' },
+  { code: '2015', name: 'Fixed deposits', type: 'LIABILITY', systemKey: 'FIXED_DEPOSITS', description: 'Customers\' term deposits, until paid out' },
   { code: '2020', name: 'Cash collateral held', type: 'LIABILITY', systemKey: 'COLLATERAL_HELD', description: 'Customers\' cash collateral locked against their loans' },
   { code: '2030', name: 'Disbursements payable', type: 'LIABILITY', systemKey: 'DISBURSEMENT_PAYABLE', description: 'Loans whose cheque was cancelled and not yet replaced' },
   { code: '2100', name: 'Borrowings', type: 'LIABILITY', description: 'Loans taken from banks and other lenders' },
@@ -48,6 +50,7 @@ export const CHART = [
   { code: '2320', name: 'SSNIT payable (tier 1)', type: 'LIABILITY', systemKey: 'SSNIT_PAYABLE' },
   { code: '2330', name: 'Tier 2 pension payable', type: 'LIABILITY', systemKey: 'TIER2_PAYABLE' },
   { code: '2340', name: 'Withholding tax payable', type: 'LIABILITY', systemKey: 'WHT_PAYABLE' },
+  { code: '2360', name: 'Software support fees payable', type: 'LIABILITY', systemKey: 'SOFTWARE_FEES_PAYABLE', description: 'Support fee collected on each loan, owed to the software vendor' },
   { code: '2350', name: 'Payroll deductions payable', type: 'LIABILITY', systemKey: 'PAYROLL_DEDUCTIONS', description: 'Staff loan repayments, welfare and union dues deducted from salaries' },
   // Equity (3xxx)
   { code: '3010', name: 'Share capital', type: 'EQUITY' },
@@ -55,11 +58,12 @@ export const CHART = [
   { code: '3900', name: 'Opening balance equity', type: 'EQUITY', systemKey: 'OPENING_BALANCE', description: 'Balancing figure of the opening balances; transfer to capital / retained earnings' },
   // Income (4xxx)
   { code: '4010', name: 'Interest income', type: 'INCOME', systemKey: 'INTEREST_INCOME' },
-  { code: '4020', name: 'Processing fee income', type: 'INCOME', systemKey: 'PROCESSING_FEE_INCOME' },
+  { code: '4020', name: 'Registration fee income', type: 'INCOME', systemKey: 'PROCESSING_FEE_INCOME' },
   { code: '4030', name: 'Loan charges and insurance income', type: 'INCOME', systemKey: 'CHARGES_INCOME' },
   { code: '4040', name: 'Penalty income', type: 'INCOME', systemKey: 'PENALTY_INCOME' },
   { code: '4050', name: 'Recoveries of written-off loans', type: 'INCOME', systemKey: 'RECOVERIES' },
   { code: '4060', name: 'Gain on disposal of assets', type: 'INCOME', systemKey: 'GAIN_ON_DISPOSAL' },
+  { code: '4070', name: 'Susu commission', type: 'INCOME', systemKey: 'SUSU_COMMISSION' },
   { code: '4090', name: 'Other income', type: 'INCOME', systemKey: 'OTHER_INCOME' },
   // Expenses (5xxx)
   { code: '5010', name: 'Salaries and wages', type: 'EXPENSE', systemKey: 'SALARIES' },
@@ -73,6 +77,8 @@ export const CHART = [
   { code: '5080', name: 'Repairs and maintenance', type: 'EXPENSE' },
   { code: '5100', name: 'Loan loss provision expense', type: 'EXPENSE', systemKey: 'PROVISION_EXPENSE' },
   { code: '5110', name: 'Cash shortages and overages', type: 'EXPENSE', systemKey: 'CASH_VARIANCE' },
+  { code: '5120', name: 'Interest on savings and deposits', type: 'EXPENSE', systemKey: 'SAVINGS_INTEREST' },
+  { code: '5130', name: 'Software support late charges', type: 'EXPENSE', systemKey: 'SOFTWARE_LATE_CHARGES' },
   { code: '5200', name: 'Depreciation', type: 'EXPENSE', systemKey: 'DEPRECIATION' },
   { code: '5210', name: 'Loss on disposal of assets', type: 'EXPENSE', systemKey: 'LOSS_ON_DISPOSAL' },
   { code: '5900', name: 'Other expenses', type: 'EXPENSE' },
@@ -147,7 +153,7 @@ export async function bookSettings(transaction) {
   return s;
 }
 
-const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY']);
+const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY', 'SAVINGS_INTEREST', 'SUSU_COMMISSION', 'FIXED_DEPOSIT', 'VENDOR']);
 
 /**
  * Post one journal. `lines`: [{ account (GlAccount) | accountId, debit?, credit?, memo?, branchId? }].

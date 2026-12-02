@@ -30,7 +30,7 @@ export default function CustomerFormPage() {
   useEffect(() => {
     if (existing.data) {
       const c = existing.data;
-      reset({ ...c, monthlyIncome: c.monthlyIncome == null ? '' : moneyPlain(c.monthlyIncome), officerId: c.officerId ?? '', gender: c.gender ?? '', dateOfBirth: c.dateOfBirth ?? '' });
+      reset({ ...c, monthlyIncome: c.monthlyIncome == null ? '' : moneyPlain(c.monthlyIncome), monthlyExpenses: c.monthlyExpenses == null ? '' : moneyPlain(c.monthlyExpenses), officerId: c.officerId ?? '', gender: c.gender ?? '', dateOfBirth: c.dateOfBirth ?? '' });
     }
   }, [existing.data, reset]);
 
@@ -62,6 +62,7 @@ export default function CustomerFormPage() {
       gender: v.gender || null,
       dateOfBirth: v.dateOfBirth || null,
       monthlyIncome: v.monthlyIncome === '' ? null : v.monthlyIncome,
+      monthlyExpenses: v.monthlyExpenses === '' || v.monthlyExpenses == null ? null : v.monthlyExpenses,
     };
     if (id) {
       for (const k of ['guarantors', 'openSavings', 'id', 'customerNo', 'branch', 'officer', 'documents', 'accounts', 'loans', 'createdAt', 'updatedAt', 'createdBy']) delete body[k];
@@ -105,6 +106,7 @@ export default function CustomerFormPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Occupation"><Input {...register('occupation')} /></Field>
               <Field label="Monthly income (GH₵)"><Input inputMode="decimal" {...register('monthlyIncome')} /></Field>
+              <Field label="Monthly living & business expenses (GH₵)" hint="Used in the affordability check"><Input inputMode="decimal" {...register('monthlyExpenses')} /></Field>
               <Field label="Business name"><Input {...register('businessName')} /></Field>
               <Field label="Business location"><Input {...register('businessAddress')} /></Field>
               <Field label="Notes" className="sm:col-span-2"><Textarea {...register('notes')} /></Field>

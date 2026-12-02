@@ -1,17 +1,19 @@
 /**
- * Processing fee and cash collateral, paid by every applicant before approval (whatever the product).
+ * Registration fee, software support fee and cash collateral, paid by every applicant before approval.
  *
- *   - Amounts are company-wide percentages of the principal (Settings.processingFeePct / collateralPct),
- *     worked out when the payment is taken, so an application captured before a rate change still pays
- *     the current rate.
- *   - The fee is income, booked on the loan account (FEE + FEE_PAYMENT). It is not refunded if the
- *     application is rejected.
+ *   - Registration fee: the fixed amount in the company settings when the payment is taken. Income; not
+ *     refunded if the application is rejected. (Stored in Loan.processingFee, its name before v14.)
+ *   - Software support fee: GH¢10 (SOFTWARE_SUPPORT_FEE) on every loan, owed to the software vendor and paid
+ *     over monthly (modules/vendor). Booked as a payable, not income.
+ *   - Cash collateral: the product's percentage (frozen on the loan at application), only when the company
+ *     settings enforce collateral.
+ *   - Fees are booked on the loan account (FEE + FEE_PAYMENT).
  *   - The collateral sits in the customer's savings account and is locked (Loan.collateralHeld) while the
  *     loan is pending or open. The ledger refuses savings debits that would eat into it. It is released
  *     when the application is rejected or the loan is fully repaid; a manager can apply it to the loan.
  */
 import { Op } from 'sequelize';
-import { upfrontDue } from '@mc/shared';
+import { MIN_SOFTWARE_SUPPORT_FEE, upfrontDue } from '@mc/shared';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -21,17 +23,25 @@ import { today } from '../../lib/time.js';
 import { assertBackdateAllowed, assertInScope } from '../../middleware/auth.js';
 import { Account, Customer, Loan, Repayment } from '../../models/index.js';
 import { getSettings } from '../calendar/calendar.service.js';
+import env from '../../config/env.js';
 import { openAccount } from '../accounts/accounts.service.js';
 import { collateralHeld, post } from '../accounts/ledger.service.js';
 import { postCollateralMove, postUpfront } from '../accounting/postings.js';
 
 const fmt = (m) => (m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const rates = (settings) => ({ processingFeePct: String(settings.processingFeePct ?? 0), collateralPct: String(settings.collateralPct ?? 0) });
+/** Software support fee per loan: the company setting, else the server default (SOFTWARE_SUPPORT_FEE, GH¢). */
+export const supportFeeMinor = (settings) => (settings?.softwareSupportFee != null ? Math.max(settings.softwareSupportFee, MIN_SOFTWARE_SUPPORT_FEE) : Math.round(env.SOFTWARE_SUPPORT_FEE * 100));
+/** The loan's collateral % is frozen at application; loans applied for before v14 use the old company rate. */
+const collateralPctOf = (loan, settings) => String(loan.terms?.collateralPct ?? settings.collateralPct ?? 0);
+export const rates = (loan, settings) => ({ registrationFee: settings.registrationFee ?? 0, supportFee: supportFeeMinor(settings), collateralPct: collateralPctOf(loan, settings), enforceCollateral: !!settings.enforceCollateral });
 
 /** What this loan must pay before approval (the amounts actually paid once it has been paid). */
 export function requirementFor(loan, settings) {
-  if (loan.upfrontPaidDate) return { fee: loan.processingFee, collateral: loan.collateralAmount, total: loan.processingFee + loan.collateralAmount };
-  return upfrontDue(loan.principal, rates(settings));
+  if (loan.upfrontPaidDate) {
+    const fee = loan.processingFee + (loan.supportFee ?? 0);
+    return { registrationFee: loan.processingFee, supportFee: loan.supportFee ?? 0, fee, collateral: loan.collateralAmount, total: fee + loan.collateralAmount };
+  }
+  return upfrontDue(loan.principal, rates(loan, settings));
 }
 
 /** Collateral already used to pay this loan (repayments by method COLLATERAL that still stand). */
@@ -46,10 +56,12 @@ export async function upfrontInfo(loan, settings) {
     required: due.total > 0,
     paid: !!loan.upfrontPaidDate,
     fee: due.fee,
+    registrationFee: due.registrationFee,
+    supportFee: due.supportFee,
     collateral: due.collateral,
     total: due.total,
-    processingFeePct: Number(settings.processingFeePct ?? 0),
-    collateralPct: Number(settings.collateralPct ?? 0),
+    collateralPct: Number(collateralPctOf(loan, settings)),
+    collateralEnforced: !!settings.enforceCollateral,
     receiptNo: loan.upfrontReceiptNo,
     paidDate: loan.upfrontPaidDate,
     method: loan.upfrontMethod,
@@ -65,7 +77,7 @@ export function assertUpfrontPaid(loan, settings) {
   if (loan.upfrontPaidDate) return;
   const due = requirementFor(loan, settings);
   if (due.total === 0) return;
-  const parts = [due.fee && `processing fee of ${fmt(due.fee)}`, due.collateral && `collateral of ${fmt(due.collateral)}`].filter(Boolean).join(' and ');
+  const parts = [due.fee && `registration and support fee of ${fmt(due.fee)}`, due.collateral && `collateral of ${fmt(due.collateral)}`].filter(Boolean).join(' and ');
   throw conflict(`The ${parts} must be paid before ${loan.loanNo} can be approved`, 'UPFRONT_UNPAID', { fee: due.fee, collateral: due.collateral });
 }
 
@@ -77,7 +89,7 @@ async function savingsFor(customer, userId, date, transaction, { open }) {
 }
 
 /**
- * Record the processing fee and collateral for a pending application, in one payment with one receipt.
+ * Record the registration fee and collateral for a pending application, in one payment with one receipt.
  * method SAVINGS takes both from the customer's available savings: the fee is debited and the collateral
  * is locked where it already is. Any other method brings the cash in: the collateral is deposited into
  * savings (opened if the customer has none) and locked.
@@ -87,15 +99,15 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
     const loan = await findForUpdate(Loan, { id: loanId }, { transaction });
     if (!loan) throw notFound('Loan');
     assertInScope(req.user, loan);
-    if (loan.status !== 'PENDING') throw conflict(`The processing fee and collateral are paid while the application is pending (this loan is ${loan.status})`, 'INVALID_STATUS');
+    if (loan.status !== 'PENDING') throw conflict(`The registration fee and collateral are paid while the application is pending (this loan is ${loan.status})`, 'INVALID_STATUS');
     if (loan.upfrontPaidDate) throw conflict(`Already paid on receipt ${loan.upfrontReceiptNo}`, 'ALREADY_PAID');
     const paymentDate = input.paymentDate ?? today();
     if (paymentDate > today()) throw badRequest('Payment date cannot be in the future');
     if (paymentDate < loan.applicationDate) throw badRequest('Payment date cannot be before the application date');
     assertBackdateAllowed(req.user, paymentDate, today(), 'A payment dated');
 
-    const due = upfrontDue(loan.principal, rates(await getSettings(transaction)));
-    if (due.total === 0) throw badRequest('No processing fee or collateral is required at the current rates');
+    const due = upfrontDue(loan.principal, rates(loan, await getSettings(transaction)));
+    if (due.total === 0) throw badRequest('No registration fee or collateral is required at the current settings');
 
     const customer = await Customer.findByPk(loan.customerId, { transaction });
     const receiptNo = await nextNumber('upfront', { prefix: 'UP', width: 7, transaction });
@@ -107,7 +119,7 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
       if (!savings || savings.balance === 0) throw badRequest('Customer has no savings balance to pay from');
       const available = savings.balance - (await collateralHeld(customer.id, transaction));
       if (available < due.total) throw badRequest(`Savings available (${fmt(Math.max(0, available))}) do not cover the fee and collateral of ${fmt(due.total)}`);
-      if (due.fee > 0) await post(savings, { ...base, type: 'FEE_PAYMENT', direction: 'DEBIT', amount: due.fee, narration: `Processing fee for ${loan.loanNo}` }, transaction);
+      if (due.fee > 0) await post(savings, { ...base, type: 'FEE_PAYMENT', direction: 'DEBIT', amount: due.fee, narration: `Registration and support fee for ${loan.loanNo}` }, transaction);
     } else if (due.collateral > 0) {
       await post(savings, { ...base, type: 'COLLATERAL_DEPOSIT', direction: 'CREDIT', amount: due.collateral, narration: `Cash collateral for ${loan.loanNo} (${how})` }, transaction);
     }
@@ -116,14 +128,18 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
     let account = loan.accountId ? await findForUpdate(Account, { id: loan.accountId }, { transaction }) : null;
     if (due.fee > 0) {
       account ??= await openAccount({ customer, type: 'LOAN', userId: req.user.id, openedDate: paymentDate }, transaction);
-      await post(account, { ...base, type: 'FEE', direction: 'DEBIT', amount: due.fee, narration: 'Processing fee' }, transaction);
-      await post(account, { ...base, type: 'FEE_PAYMENT', direction: 'CREDIT', amount: due.fee, narration: `Processing fee paid (${how})` }, transaction);
+      for (const [amount, label] of [[due.registrationFee, 'Registration fee'], [due.supportFee, 'Software support fee']]) {
+        if (!amount) continue;
+        await post(account, { ...base, type: 'FEE', direction: 'DEBIT', amount, narration: label }, transaction);
+        await post(account, { ...base, type: 'FEE_PAYMENT', direction: 'CREDIT', amount, narration: `${label} paid (${how})` }, transaction);
+      }
     }
 
     await loan.update(
       {
         accountId: account?.id ?? loan.accountId,
-        processingFee: due.fee,
+        processingFee: due.registrationFee,
+        supportFee: due.supportFee,
         collateralAmount: due.collateral,
         collateralHeld: due.collateral,
         collateralReleasedDate: null,
@@ -135,8 +151,8 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
       },
       { transaction },
     );
-    await postUpfront(loan, { fee: due.fee, collateral: due.collateral, method: input.method, date: paymentDate, receiptNo, userId: req.user.id }, transaction);
-    await audit(req, 'loan.upfront_paid', 'Loan', loan.id, { receiptNo, fee: due.fee, collateral: due.collateral, method: input.method }, transaction);
+    await postUpfront(loan, { fee: due.registrationFee, supportFee: due.supportFee, collateral: due.collateral, method: input.method, date: paymentDate, receiptNo, userId: req.user.id }, transaction);
+    await audit(req, 'loan.upfront_paid', 'Loan', loan.id, { receiptNo, registrationFee: due.registrationFee, supportFee: due.supportFee, collateral: due.collateral, method: input.method }, transaction);
     return loan;
   });
 }

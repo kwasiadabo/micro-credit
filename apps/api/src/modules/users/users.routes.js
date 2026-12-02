@@ -99,4 +99,19 @@ router.post(
   }),
 );
 
+/** Lost phone: remove the user's two-step sign-in so they set it up again; signs them out everywhere. */
+router.post(
+  '/:id/reset-two-step',
+  requirePermission('users.manage'),
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const user = await User.scope('withSession').findByPk(req.params.id);
+    if (!user) throw notFound('User');
+    if (user.id === req.user.id) throw badRequest('Ask another administrator to reset your own two-step sign-in');
+    await user.update({ totpEnabled: false, totpSecret: null, totpRecoveryCodes: null, totpEnabledAt: null, totpLastStep: 0, sessionVersion: user.sessionVersion + 1 });
+    await audit(req, 'user.reset_two_step', 'User', user.id);
+    ok(res, await User.findByPk(user.id, { include }));
+  }),
+);
+
 export default router;

@@ -5,6 +5,7 @@ import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useBranches, toOptions } from '../../lib/lookups.js';
 import { dateTime } from '../../lib/format.js';
+import { useAuth } from '../../lib/auth.jsx';
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table } from '../../components/ui.jsx';
 
 export default function UsersPage() {
@@ -30,6 +31,7 @@ export default function UsersPage() {
                 <span className="flex gap-1">
                   <Badge tone={u.active ? 'green' : 'slate'}>{u.active ? 'Active' : 'Disabled'}</Badge>
                   {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <Badge tone="red">Locked</Badge>}
+                  {u.totpEnabled && <Badge tone="blue">Two-step</Badge>}
                 </span>
               ),
             },
@@ -37,13 +39,30 @@ export default function UsersPage() {
               key: 'a',
               label: '',
               align: 'right',
-              render: (u) => u.lockedUntil && new Date(u.lockedUntil) > new Date() && <UnlockButton user={u} />,
+              render: (u) => (
+                <span className="inline-flex gap-1">
+                  {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <UnlockButton user={u} />}
+                  {u.totpEnabled && <ResetTwoStepButton user={u} />}
+                </span>
+              ),
             },
           ]}
         />
       </Card>
       {edit && <UserModal user={edit} onClose={() => setEdit(null)} />}
     </>
+  );
+}
+
+/** Lost phone: remove the user's two-step sign-in so they set it up again. */
+function ResetTwoStepButton({ user }) {
+  const { user: me } = useAuth();
+  const act = useAction(() => api.post(`/users/${user.id}/reset-two-step`), { success: `${user.name} will set up two-step sign-in again`, invalidate: ['users'] });
+  if (user.id === me.id) return null;
+  return (
+    <Button size="sm" variant="ghost" loading={act.isPending} onClick={(e) => { e.stopPropagation(); if (window.confirm(`Reset two-step sign-in for ${user.name}? Do this only after checking who is asking (e.g. a lost phone).`)) act.mutate(); }}>
+      Reset two-step
+    </Button>
   );
 }
 
