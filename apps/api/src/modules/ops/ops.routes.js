@@ -13,7 +13,7 @@ import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { today } from '../../lib/time.js';
 import { CollectionAction, CommissionRun, Customer, Loan, MomoTransaction, SmsMessage, User } from '../../models/index.js';
 import { opsSettings, updateOpsSettings } from './settings.js';
-import { dailyReminders, dispatch, queueSms } from '../sms/sms.service.js';
+import { dailyReminders, dispatch, dispatchSoon, queueSms } from '../sms/sms.service.js';
 import { checkTransaction, startCollection, startPayout } from '../momo/momo.service.js';
 import { momoEnabled } from '../momo/momo.client.js';
 import { ACTION_TYPES, OUTCOMES, assignRecovery, followupQueue, logAction } from '../followup/followup.service.js';
@@ -35,6 +35,7 @@ router.put(
     body: z.object({
       sms: z.object({
         enabled: z.boolean().optional(),
+        reviewBulk: z.boolean().optional(),
         templates: z.record(z.enum(['REPAYMENT', 'DISBURSEMENT', 'DUE_REMINDER', 'ARREARS', 'PROMISE']), z.string().trim().min(5).max(480)).optional(),
         reminderDaysBefore: z.coerce.number().int().min(0).max(7).optional(),
         arrearsDays: z.array(z.coerce.number().int().min(1).max(365)).max(10).optional(),
@@ -48,7 +49,7 @@ router.put(
 );
 
 // --- SMS ---------------------------------------------------------------------------------------------
-router.get('/sms', requirePermission('sms.manage'), validate({ query: z.object({ ...pageQuery, status: z.enum(['QUEUED', 'SENT', 'FAILED', 'SKIPPED']).optional(), customerId: id.optional() }) }), asyncHandler(async (req, res) => {
+router.get('/sms', requirePermission('sms.manage'), validate({ query: z.object({ ...pageQuery, status: z.enum(['REVIEW', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED', 'CANCELLED']).optional(), customerId: id.optional() }) }), asyncHandler(async (req, res) => {
   const q = req.validatedQuery;
   const where = { ...(q.status && { status: q.status }), ...(q.customerId && { customerId: q.customerId }) };
   if (q.q) where[Op.or] = [{ phone: { [Op.like]: `%${q.q}%` } }, { body: { [Op.like]: `%${q.q}%` } }];
@@ -65,6 +66,30 @@ router.post('/sms', requirePermission('sms.manage'), validate({ body: z.object({
   await audit(req, 'sms.send', 'Customer', c.id, { messageId: m.id });
   created(res, m);
 }));
+/** Messages waiting for review (or not yet sent) that this user may act on, by id. */
+async function pickMessages(req, ids, statuses) {
+  const branchScope = companyWide(req.user) ? {} : { branchId: req.user.branchId };
+  return SmsMessage.findAll({ where: { id: ids, status: statuses }, include: [{ model: Customer, as: 'customer', where: branchScope, required: !!branchScope.branchId, attributes: ['id'] }] });
+}
+const idsBody = z.object({ ids: z.array(id).min(1).max(1000) });
+
+/** Send the selected messages that are waiting for review. */
+router.post('/sms/release', requirePermission('sms.manage'), validate({ body: idsBody }), asyncHandler(async (req, res) => {
+  const msgs = await pickMessages(req, req.body.ids, ['REVIEW']);
+  if (msgs.length) await SmsMessage.update({ status: 'QUEUED' }, { where: { id: msgs.map((m) => m.id) } });
+  await audit(req, 'sms.release', 'SmsMessage', null, { count: msgs.length, ids: msgs.map((m) => m.id) });
+  dispatchSoon();
+  ok(res, { released: msgs.length });
+}));
+
+/** Take customers off: the selected messages are cancelled and never sent. */
+router.post('/sms/remove', requirePermission('sms.manage'), validate({ body: idsBody }), asyncHandler(async (req, res) => {
+  const msgs = await pickMessages(req, req.body.ids, ['REVIEW', 'QUEUED']);
+  if (msgs.length) await SmsMessage.update({ status: 'CANCELLED', error: `Removed by ${req.user.name}` }, { where: { id: msgs.map((m) => m.id), status: ['REVIEW', 'QUEUED'] } });
+  await audit(req, 'sms.remove', 'SmsMessage', null, { count: msgs.length, ids: msgs.map((m) => m.id) });
+  ok(res, { removed: msgs.length });
+}));
+
 router.post('/sms/dispatch', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await dispatch())));
 router.post('/sms/reminders', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await dailyReminders())));
 
