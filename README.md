@@ -213,6 +213,8 @@ The **Collections** page (loan officers see **My collections**) lists everyone t
 - Marks promises to pay as kept or broken.
 - Takes the susu commission for cycles that ended.
 
+The same page has **Equal instalments for older flat loans**: *Check loans* lists running flat loans still carrying the old uneven split (e.g. 209.99 … 210.11) and *Recalculate* gives them equal instalments, keeping each loan's total principal, interest, dates, charges and penalties, and re-applying the payments already made (also `node scripts/recalc-flat-instalments.js [--apply]`).
+
 ## Tests
 
 ```bash
