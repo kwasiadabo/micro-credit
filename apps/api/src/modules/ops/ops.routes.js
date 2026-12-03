@@ -2,7 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { can, companyWide, portfolioOnly } from '@mc/shared';
+import { BROADCAST_LOAN_FILTERS, BROADCAST_MAX, can, companyWide, portfolioOnly } from '@mc/shared';
 import { assertInScope, requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -14,6 +14,7 @@ import { today } from '../../lib/time.js';
 import { CollectionAction, CommissionRun, Customer, Loan, MomoTransaction, SmsMessage, User } from '../../models/index.js';
 import { opsSettings, updateOpsSettings } from './settings.js';
 import { dailyReminders, dispatch, dispatchSoon, queueSms } from '../sms/sms.service.js';
+import { listBroadcasts, previewBroadcast, sendBroadcast } from '../sms/broadcast.service.js';
 import { checkTransaction, startCollection, startPayout } from '../momo/momo.service.js';
 import { momoEnabled } from '../momo/momo.client.js';
 import { ACTION_TYPES, OUTCOMES, assignRecovery, followupQueue, logAction } from '../followup/followup.service.js';
@@ -49,12 +50,12 @@ router.put(
 );
 
 // --- SMS ---------------------------------------------------------------------------------------------
-router.get('/sms', requirePermission('sms.manage'), validate({ query: z.object({ ...pageQuery, status: z.enum(['REVIEW', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED', 'CANCELLED']).optional(), customerId: id.optional() }) }), asyncHandler(async (req, res) => {
+router.get('/sms', requirePermission('sms.manage'), validate({ query: z.object({ ...pageQuery, status: z.enum(['REVIEW', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED', 'CANCELLED']).optional(), customerId: id.optional(), broadcastId: id.optional() }) }), asyncHandler(async (req, res) => {
   const q = req.validatedQuery;
-  const where = { ...(q.status && { status: q.status }), ...(q.customerId && { customerId: q.customerId }) };
+  const where = { ...(q.status && { status: q.status }), ...(q.customerId && { customerId: q.customerId }), ...(q.broadcastId && { broadcastId: q.broadcastId }) };
   if (q.q) where[Op.or] = [{ phone: { [Op.like]: `%${q.q}%` } }, { body: { [Op.like]: `%${q.q}%` } }];
   const branchScope = companyWide(req.user) ? {} : { branchId: req.user.branchId };
-  const { rows, count } = await SmsMessage.findAndCountAll({ where, include: [{ model: Customer, as: 'customer', where: branchScope, required: !!branchScope.branchId, attributes: ['id', 'customerNo', 'firstName', 'lastName'] }], order: [['id', 'DESC']], ...pageOpts(q) });
+  const { rows, count } = await SmsMessage.findAndCountAll({ where, include: [{ model: Customer, as: 'customer', where: branchScope, required: !!branchScope.branchId, attributes: ['id', 'customerNo', 'firstName', 'lastName'] }, { model: User, as: 'user', attributes: ['id', 'name'] }], order: [['id', 'DESC']], ...pageOpts(q) });
   ok(res, rows, pageMeta(q, count));
 }));
 router.post('/sms', requirePermission('sms.manage'), validate({ body: z.object({ customerId: id, loanId: id.optional().nullable(), message: z.string().trim().min(3).max(480) }) }), asyncHandler(async (req, res) => {
@@ -88,6 +89,28 @@ router.post('/sms/remove', requirePermission('sms.manage'), validate({ body: ids
   if (msgs.length) await SmsMessage.update({ status: 'CANCELLED', error: `Removed by ${req.user.name}` }, { where: { id: msgs.map((m) => m.id), status: ['REVIEW', 'QUEUED'] } });
   await audit(req, 'sms.remove', 'SmsMessage', null, { count: msgs.length, ids: msgs.map((m) => m.id) });
   ok(res, { removed: msgs.length });
+}));
+
+// --- Broadcast: one message to many customers and/or staff --------------------------------------------
+const audienceSchema = z.object({
+  customers: z.object({
+    branchId: id.optional().nullable(),
+    officerId: id.optional().nullable(),
+    status: z.enum(['ACTIVE', 'ANY']).default('ACTIVE'),
+    loans: z.enum(Object.keys(BROADCAST_LOAN_FILTERS)).default('ALL'),
+  }).nullable().optional(),
+  staff: z.object({
+    roles: z.array(z.string().trim().max(20)).max(50).default([]),
+    branchId: id.optional().nullable(),
+  }).nullable().optional(),
+});
+const broadcastBody = z.object({ message: z.string().trim().min(3, 'Write the message').max(BROADCAST_MAX), audience: audienceSchema, expectedTotal: z.number().int().min(0).optional() });
+router.post('/sms/broadcasts/preview', requirePermission('sms.broadcast'), validate({ body: broadcastBody.extend({ message: z.string().max(BROADCAST_MAX).default('') }) }), asyncHandler(async (req, res) => ok(res, await previewBroadcast(req, req.body))));
+router.post('/sms/broadcasts', requirePermission('sms.broadcast'), validate({ body: broadcastBody }), asyncHandler(async (req, res) => created(res, await sendBroadcast(req, req.body))));
+router.get('/sms/broadcasts', requirePermission('sms.broadcast'), validate({ query: z.object(pageQuery) }), asyncHandler(async (req, res) => {
+  const q = req.validatedQuery;
+  const { rows, count } = await listBroadcasts(req, pageOpts(q));
+  ok(res, rows, pageMeta(q, count));
 }));
 
 router.post('/sms/dispatch', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await dispatch())));

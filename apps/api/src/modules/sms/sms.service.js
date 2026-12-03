@@ -126,7 +126,17 @@ export async function dispatch({ limit = 100 } = {}) {
 }
 
 /** After a request that queued messages: send them without making the user wait. */
-export const dispatchSoon = () => setImmediate(() => dispatch().catch((err) => logger.error({ err }, 'SMS dispatch failed')));
+export const dispatchSoon = () => setImmediate(async () => {
+  try {
+    // Keep going while full batches go out (a broadcast queues many at once); the worker picks up anything left.
+    for (let i = 0; i < 50; i += 1) {
+      const { sent, failed } = await dispatch();
+      if (sent + failed < 100) break;
+    }
+  } catch (err) {
+    logger.error({ err }, 'SMS dispatch failed');
+  }
+});
 
 /**
  * Daily: reminders the day(s) before an instalment is due, arrears notices on the configured days past due,
