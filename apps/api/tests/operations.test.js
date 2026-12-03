@@ -276,3 +276,24 @@ describe('staff performance and commission', () => {
     expect((await commissionFor(period)).get(officerUserId)).toBe(line.amount || undefined);
   });
 });
+
+describe('reviewing reminders before they are sent', () => {
+  it('holds reminders; staff send some and take customers off others', async () => {
+    const a = await activeLoan('500', 4);
+    const b = await activeLoan('500', 4);
+    const due = (await officer.get(`/loans/${a.id}/schedule`)).body.data[0].dueDate;
+    const r = await dailyReminders(addDays(due, -1));
+    expect(r.queued).toBeGreaterThanOrEqual(2);
+    const held = (await manager.get('/ops/sms?status=REVIEW&pageSize=100')).body.data.filter((m) => [a.id, b.id].includes(m.loanId));
+    expect(held).toHaveLength(2);
+    expect((await dispatch()).sent).toBe(0); // the minute job leaves them alone
+    const [keep, drop] = held;
+    expect((await officer.post('/ops/sms/remove', { ids: [drop.id] })).status).toBe(403);
+    expect((await manager.post('/ops/sms/remove', { ids: [drop.id] })).body.data.removed).toBe(1);
+    expect((await manager.post('/ops/sms/release', { ids: [keep.id, drop.id] })).body.data.released).toBe(1); // a removed one can't be sent
+    await dispatch();
+    const after = (await manager.get('/ops/sms?pageSize=200')).body.data;
+    expect(after.find((m) => m.id === keep.id).status).toBe('SENT');
+    expect(after.find((m) => m.id === drop.id)).toMatchObject({ status: 'CANCELLED', error: 'Removed by Ophelia Manager' });
+  });
+});

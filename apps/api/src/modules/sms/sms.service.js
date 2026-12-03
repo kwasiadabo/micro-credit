@@ -20,7 +20,7 @@ const ghs = (m) => (Number(m ?? 0) / 100).toLocaleString('en-GH', { minimumFract
 const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 
 /** Queue a message from a template. Skipped (and recorded) when SMS is off, the customer opted out or has no valid number. */
-export async function queueSms({ customer, loan = null, event, values = {}, body, dedupeKey = null, createdBy = null }, transaction) {
+export async function queueSms({ customer, loan = null, event, values = {}, body, dedupeKey = null, createdBy = null, hold = false }, transaction) {
   const ops = await opsSettings(transaction);
   if (dedupeKey && (await SmsMessage.findOne({ where: { dedupeKey }, transaction }))) return null;
   const company = (await Setting.findByPk(1, { transaction }))?.companyName ?? 'FTG';
@@ -28,11 +28,11 @@ export async function queueSms({ customer, loan = null, event, values = {}, body
   const phone = msisdn(customer.phone);
   const skip = !ops.sms.enabled ? 'SMS is switched off' : customer.smsOptOut ? 'Customer opted out of SMS' : !phone ? 'No valid mobile number' : !text.trim() ? 'Empty message' : null;
   const msg = await SmsMessage.create(
-    { customerId: customer.id, loanId: loan?.id ?? null, phone: phone ?? customer.phone ?? '', event, body: text || '-', status: skip ? 'SKIPPED' : 'QUEUED', error: skip, dedupeKey, createdBy },
+    { customerId: customer.id, loanId: loan?.id ?? null, phone: phone ?? customer.phone ?? '', event, body: text || '-', status: skip ? 'SKIPPED' : hold ? 'REVIEW' : 'QUEUED', error: skip, dedupeKey, createdBy },
     { transaction },
   );
-  // Send once the business transaction is committed (never for a rolled-back payment).
-  if (!skip) {
+  // Send once the business transaction is committed (never for a rolled-back payment); held messages wait for review.
+  if (!skip && !hold) {
     if (transaction?.afterCommit) transaction.afterCommit(() => dispatchSoon());
     else dispatchSoon();
   }
@@ -141,15 +141,15 @@ export async function dailyReminders(asOf = today()) {
   for (const r of dueRows) {
     const amount = r.principalDue + r.interestDue + r.chargesDue + r.penaltyDue - r.principalPaid - r.interestPaid - r.chargesPaid - r.penaltyPaid;
     if (amount <= 0) continue;
-    if (await queueSms({ customer: r.loan.customer, loan: r.loan, event: 'DUE_REMINDER', values: loanValues(r.loan, { amount: ghs(amount), dueDate: dmy(r.dueDate) }), dedupeKey: `DUE:${r.loan.id}:${asOf}` })) queued += 1;
+    if (await queueSms({ customer: r.loan.customer, loan: r.loan, hold: ops.sms.reviewBulk, event: 'DUE_REMINDER', values: loanValues(r.loan, { amount: ghs(amount), dueDate: dmy(r.dueDate) }), dedupeKey: `DUE:${r.loan.id}:${asOf}` })) queued += 1;
   }
   const late = await Loan.findAll({ where: { status: 'ACTIVE', daysPastDue: ops.sms.arrearsDays ?? [] }, include: [{ model: Customer, as: 'customer' }] });
   for (const l of late) {
-    if (await queueSms({ customer: l.customer, loan: l, event: 'ARREARS', values: loanValues(l), dedupeKey: `ARREARS:${l.id}:${asOf}` })) queued += 1;
+    if (await queueSms({ customer: l.customer, loan: l, hold: ops.sms.reviewBulk, event: 'ARREARS', values: loanValues(l), dedupeKey: `ARREARS:${l.id}:${asOf}` })) queued += 1;
   }
   const promises = await CollectionAction.findAll({ where: { promiseStatus: 'OPEN', promiseDate: addDays(asOf, 1) }, include: [{ model: Loan, as: 'loan', include: [{ model: Customer, as: 'customer' }] }] });
   for (const p of promises) {
-    if (await queueSms({ customer: p.loan.customer, loan: p.loan, event: 'PROMISE', values: loanValues(p.loan, { amount: ghs(p.promiseAmount), dueDate: dmy(p.promiseDate) }), dedupeKey: `PROMISE:${p.id}` })) queued += 1;
+    if (await queueSms({ customer: p.loan.customer, loan: p.loan, hold: ops.sms.reviewBulk, event: 'PROMISE', values: loanValues(p.loan, { amount: ghs(p.promiseAmount), dueDate: dmy(p.promiseDate) }), dedupeKey: `PROMISE:${p.id}` })) queued += 1;
   }
   return { queued };
 }

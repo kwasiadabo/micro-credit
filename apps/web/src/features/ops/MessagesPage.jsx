@@ -14,7 +14,16 @@ export default function MessagesPage() {
   const ops = useOpsSettings();
   const [params, setParams] = useState({ page: 1, status: '', q: '' });
   const { data } = useList('sms', '/ops/sms', { ...params, status: params.status || undefined });
+  const waiting = useList('sms-review', '/ops/sms', { status: 'REVIEW', pageSize: 1 });
+  const waitingCount = waiting.data?.meta?.total ?? 0;
   const send = useAction(() => api.post('/ops/sms/dispatch'), { success: (r) => `${r.sent} sent, ${r.failed} failed`, invalidate: ['sms'] });
+  // Messages waiting for review (or about to go) can be selected: send the ticked ones, or take customers off.
+  const [picked, setPicked] = useState(new Set());
+  const selectable = (data?.data ?? []).filter((m) => m.status === 'REVIEW' || m.status === 'QUEUED');
+  const toggle = (id) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const ids = [...picked];
+  const release = useAction(() => api.post('/ops/sms/release', { ids }), { success: (r) => `${r.released} message${r.released === 1 ? '' : 's'} sent to the provider`, invalidate: ['sms', 'sms-review'], onSuccess: () => setPicked(new Set()) });
+  const remove = useAction(() => api.post('/ops/sms/remove', { ids }), { success: (r) => `${r.removed} customer${r.removed === 1 ? '' : 's'} taken off — not sent`, invalidate: ['sms', 'sms-review'], onSuccess: () => setPicked(new Set()) });
   const reminders = useAction(() => api.post('/ops/sms/reminders'), { success: (r) => `${r.queued} reminders queued`, invalidate: ['sms'] });
   return (
     <>
@@ -23,16 +32,32 @@ export default function MessagesPage() {
         subtitle={`Text messages to customers: receipts, payout notices, reminders and arrears notices. Provider: ${ops.data?.smsProvider === 'log' ? 'none yet (messages are recorded, not sent)' : ops.data?.smsProvider ?? '…'}.`}
         actions={can('ops.settings') && <><Button variant="secondary" loading={reminders.isPending} onClick={() => reminders.mutate()}>Queue today's reminders</Button><Button icon={Send} loading={send.isPending} onClick={() => send.mutate()}>Send queued now</Button></>}
       />
+      {waitingCount > 0 && params.status !== 'REVIEW' && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          <span><b>{waitingCount}</b> reminder{waitingCount === 1 ? '' : 's'} waiting for review: untick any customer who should not get one, then send.</span>
+          <Button size="sm" onClick={() => { setParams({ page: 1, status: 'REVIEW', q: '' }); setPicked(new Set()); }}>Review</Button>
+        </div>
+      )}
       <Card bodyClassName="p-0">
+        {selectable.length > 0 && can('sms.manage') && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50 px-3 py-2 text-sm">
+            <span className="mr-auto text-slate-600">{picked.size ? `${picked.size} selected` : 'Tick the messages to send or remove'}</span>
+            <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(selectable.map((m) => m.id)))}>Select all</Button>
+            <Button size="sm" variant="ghost" disabled={!picked.size} onClick={() => setPicked(new Set())}>Clear</Button>
+            <Button size="sm" variant="secondary" disabled={!picked.size} loading={remove.isPending} onClick={() => window.confirm(`Take ${picked.size} customer${picked.size === 1 ? '' : 's'} off? Their message${picked.size === 1 ? '' : 's'} will not be sent.`) && remove.mutate()}>Remove selected</Button>
+            <Button size="sm" icon={Send} disabled={!selectable.some((m) => m.status === 'REVIEW' && picked.has(m.id))} loading={release.isPending} onClick={() => release.mutate()}>Send selected</Button>
+          </div>
+        )}
         <div className="filter-bar flex flex-wrap gap-2 border-b border-slate-100 p-3">
           <Input className="min-w-56 flex-1" placeholder="Phone or text" value={params.q} onChange={(e) => setParams({ ...params, q: e.target.value, page: 1 })} />
-          <Select className="w-40" value={params.status} onChange={(e) => setParams({ ...params, status: e.target.value, page: 1 })} placeholder="Any status" options={['QUEUED', 'SENT', 'FAILED', 'SKIPPED'].map((s) => ({ value: s, label: humanize(s) }))} />
+          <Select className="w-44" value={params.status} onChange={(e) => { setParams({ ...params, status: e.target.value, page: 1 }); setPicked(new Set()); }} placeholder="Any status" options={[['REVIEW', 'Waiting for review'], ['QUEUED', 'Queued'], ['SENT', 'Sent'], ['FAILED', 'Failed'], ['SKIPPED', 'Skipped'], ['CANCELLED', 'Removed']].map(([value, label]) => ({ value, label }))} />
         </div>
         <Table
           dense
           rows={data?.data}
           startIndex={pageStart(data?.meta)}
           columns={[
+            ...(selectable.length && can('sms.manage') ? [{ key: 'pick', label: '', render: (m) => ((m.status === 'REVIEW' || m.status === 'QUEUED') ? <input type="checkbox" className="size-4 accent-brand-700" checked={picked.has(m.id)} onChange={() => toggle(m.id)} onClick={(e) => e.stopPropagation()} aria-label={`Select message to ${m.customer ? fullName(m.customer) : m.phone}`} /> : null) }] : []),
             { key: 'at', label: 'When', render: (m) => <span className="text-xs">{dateTime(m.createdAt)}</span> },
             { key: 'to', label: 'To', render: (m) => <span>{m.customer ? fullName(m.customer) : ''}<span className="block text-xs text-slate-500">{m.phone}</span></span> },
             { key: 'event', label: 'Kind', render: (m) => humanize(m.event) },
@@ -61,7 +86,7 @@ export function OpsSettingsPage() {
     if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])) }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
-    sms: { enabled: f.sms.enabled, templates: f.sms.templates, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
+    sms: { enabled: f.sms.enabled, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
     approvals: { committeeFrom: f.approvals.committeeFrom || null, limits: Object.fromEntries(Object.entries(f.approvals.limits).map(([k, v]) => [k, v || null])) },
     settlement: { rebatePct: Number(f.settlement.rebatePct) },
     commission: Object.fromEntries(Object.entries(f.commission).map(([k, v]) => [k, Number(v)])),
@@ -76,6 +101,7 @@ export function OpsSettingsPage() {
         <Card>
           <div className="mb-4 flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.sms.enabled} onChange={(e) => set('sms.enabled', e.target.checked)} />Send text messages</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.sms.reviewBulk ?? true} onChange={(e) => set('sms.reviewBulk', e.target.checked)} />Check reminders and arrears notices before they are sent</label>
             <Badge>{data.smsProvider === 'log' ? 'No SMS provider set: messages are recorded only' : `Provider: ${data.smsProvider}`}</Badge>
             <Badge>{data.momoMode === 'off' ? 'MTN MoMo: off' : `MTN MoMo: ${data.momoMode}`}</Badge>
           </div>

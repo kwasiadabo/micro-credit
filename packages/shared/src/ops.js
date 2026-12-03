@@ -5,6 +5,9 @@
 export const DEFAULT_OPS_SETTINGS = Object.freeze({
   sms: {
     enabled: true,
+    // Reminders, arrears notices and promise reminders wait on the Messages page until someone sends them
+    // (customers can be taken off first). Receipts and payout notices always go at once.
+    reviewBulk: true,
     // {name} {loanNo} {amount} {balance} {dueDate} {receiptNo} {days} {arrears} {company} {phone}
     templates: {
       REPAYMENT: 'Dear {name}, we have received GHS {amount} for loan {loanNo} (receipt {receiptNo}). Balance: GHS {balance}. Thank you. {company}',
