@@ -1,0 +1,66 @@
+/** Correcting a running loan's disbursement date: schedule, penalties, ledger dates and days late follow. */
+import { beforeAll, expect, it } from 'vitest';
+import { addDays } from '@mc/shared';
+import { as, login } from './helpers.js';
+import { today } from '../src/lib/time.js';
+import { runEod } from '../src/modules/eod/eod.service.js';
+import { AccountTransaction, LoanSchedule } from '../src/models/index.js';
+
+const PASS = 'Correct-pass-2026!';
+const T = today();
+let admin, officer, manager, branchId, productId;
+
+beforeAll(async () => {
+  admin = as(await login('admin@microcredit.local', 'Admin@12345'));
+  branchId = (await admin.post('/branches', { name: 'Correction Branch' })).body.data.id;
+  const mk = async (email, role) => {
+    expect((await admin.post('/users', { mustChangePassword: false, name: email, email, role, branchId, password: PASS })).status).toBe(201);
+    return as(await login(email, PASS));
+  };
+  officer = await mk('cd.officer@test.local', 'LOAN_OFFICER');
+  manager = await mk('cd.manager@test.local', 'BRANCH_MANAGER');
+  productId = (await admin.post('/products', { name: 'Correction Weekly', minPrincipal: '100', maxPrincipal: '10000', minInstalments: 1, maxInstalments: 20, frequencies: ['WEEKLY'], ratePct: '20', rateBasis: 'PER_LOAN', penaltyMode: 'FIXED_ONCE', penaltyAmount: '10', penaltyGraceDays: 0 })).body.data.id;
+});
+
+it('moves the schedule to the right date and recalculates penalties', async () => {
+  const c = (await officer.post('/customers', { branchId, firstName: 'Wrong', lastName: 'Date', phone: '0244112233' })).body.data;
+  const loan = (await officer.post('/loans', { customerId: c.id, productId, principal: '1200', instalments: 12, frequency: 'WEEKLY' })).body.data;
+  // Application recorded 70 days ago so a backdated payout is possible in the test.
+  const { Loan } = await import('../src/models/index.js');
+  await Loan.update({ applicationDate: addDays(T, -70) }, { where: { id: loan.id } });
+  await manager.post(`/loans/${loan.id}/approve`);
+  const wrong = addDays(T, -60);
+  expect((await manager.post(`/loans/${loan.id}/disburse`, { method: 'CASH', disbursementDate: wrong })).status).toBe(200);
+  await runEod({ asOf: T });
+  const before = (await officer.get(`/loans/${loan.id}`)).body.data;
+  expect(before.daysPastDue).toBeGreaterThan(40);
+  expect(before.penaltyOutstanding).toBeGreaterThan(0);
+
+  const right = addDays(T, -20);
+  expect((await manager.post(`/loans/${loan.id}/correct-disbursement/preview`, { disbursementDate: right })).status).toBe(403);
+  const pv = (await admin.post(`/loans/${loan.id}/correct-disbursement/preview`, { disbursementDate: right })).body.data;
+  expect(pv).toMatchObject({ preview: true, from: wrong, to: right });
+  expect(pv.after.penalties).toBeLessThan(pv.before.penalties);
+  expect((await officer.get(`/loans/${loan.id}`)).body.data.disbursementDate).toBe(wrong); // nothing saved
+
+  expect((await admin.post(`/loans/${loan.id}/correct-disbursement`, { disbursementDate: right, reason: 'x' })).status).toBe(422); // reason needed
+  const r = await admin.post(`/loans/${loan.id}/correct-disbursement`, { disbursementDate: right, reason: 'Cash was handed over on the later date' });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  const after = (await officer.get(`/loans/${loan.id}`)).body.data;
+  expect(after.disbursementDate).toBe(right);
+  expect(after.firstRepaymentDate > right).toBe(true);
+  expect(after.daysPastDue).toBeLessThan(before.daysPastDue);
+  expect(after.penaltyOutstanding).toBe(pv.after.penalties);
+  expect(after.totalOutstanding).toBe(before.totalOutstanding - (before.penaltyOutstanding - after.penaltyOutstanding));
+  const first = await LoanSchedule.findOne({ where: { loanId: loan.id, instalmentNo: 1 } });
+  expect(first.dueDate).toBe(after.firstRepaymentDate);
+  expect((await AccountTransaction.findOne({ where: { loanId: loan.id, type: 'DISBURSEMENT' } })).txnDate).toBe(right);
+  // The loan account still adds up to what is owed.
+  expect((await officer.get(`/loans/${loan.id}/ledger`)).body.data.at(-1).balanceAfter).toBe(after.totalOutstanding);
+
+  // A payment received before a new date makes that date impossible.
+  expect((await manager.post(`/loans/${loan.id}/repayments`, { amount: '50', method: 'CASH', paymentDate: addDays(T, -10) })).status).toBe(201);
+  const bad = await admin.post(`/loans/${loan.id}/correct-disbursement`, { disbursementDate: addDays(T, -5), reason: 'Testing the payment rule' });
+  expect(bad.status).toBe(400);
+  expect(bad.body.error.message).toMatch(/payment was received/);
+});

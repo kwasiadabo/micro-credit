@@ -65,6 +65,7 @@ export const PERMISSIONS = {
   'loans.approve': ['ADMIN', 'BRANCH_MANAGER'],
   'loans.disburse': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
   'loans.writeoff': ['ADMIN', 'BRANCH_MANAGER'],
+  'loans.correct': ['ADMIN'], // correct a running loan's disbursement date (schedule, penalties and ledger dates follow)
   'cheques.clear': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
   'cheques.cancel': ['ADMIN', 'BRANCH_MANAGER'],
   'repayments.post': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
@@ -141,6 +142,7 @@ export const PERMISSION_GROUPS = [
     ['loans.modify', 'Restructure, top up, settle early, request waivers', ''],
     ['waivers.approve', 'Approve waivers', 'Of penalties, charges or interest'],
     ['loans.writeoff', 'Write off loans', 'Also applies held collateral first'],
+    ['loans.correct', 'Correct disbursement dates', 'Rebuilds the schedule and penalties from the right date'],
     ['collateral.manage', 'Record collateral', 'Vehicles, land documents, equipment'],
     ['collateral.release', 'Release collateral', 'Or mark it sold to recover a debt'],
   ]],

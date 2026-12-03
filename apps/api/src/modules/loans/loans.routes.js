@@ -19,6 +19,7 @@ import { sendPdf } from '../reports/export.js';
 import { schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
 import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
 import { loanDisclosure } from './disclosure.service.js';
+import { correctDisbursementDate } from './correct.service.js';
 import { payUpfront, requirementFor, upfrontInfo } from './upfront.service.js';
 import { decideWaiver, recordRecovery, requestWaiver, restructure, settleEarly, settlementQuote } from './modify.service.js';
 import { Waiver } from '../../models/index.js';
@@ -170,6 +171,15 @@ router.get(
     ok(res, rows);
   }),
 );
+
+/** Correct the disbursement date of a running loan: preview (nothing saved), then save. */
+const correctBody = z.object({ disbursementDate: isoDate, firstRepaymentDate: isoDate.optional().nullable(), reason: z.string().trim().min(10).max(500) });
+router.post('/:id/correct-disbursement/preview', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody.partial({ reason: true }) }), asyncHandler(async (req, res) => {
+  ok(res, await correctDisbursementDate(req, req.params.id, { ...req.body, reason: req.body.reason ?? 'preview' }, { preview: true }));
+}));
+router.post('/:id/correct-disbursement', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody }), asyncHandler(async (req, res) => {
+  ok(res, await correctDisbursementDate(req, req.params.id, req.body));
+}));
 
 /** Affordability and credit score: worked out again while the loan is pending, as stored afterwards. */
 router.get('/:id/assessment', validate({ params: idParam }), asyncHandler(async (req, res) => {
