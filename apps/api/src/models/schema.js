@@ -699,6 +699,13 @@ export function defineSchema(DataTypes) {
         entityId: str(40),
         details: json('details'),
         ip: str(64),
+        // v18: where the action came from — device (from the browser) and location (the device's own GPS, when
+        // the user allows it; accuracy in metres)
+        device: { ...str(160), addedIn: 18 },
+        userAgent: { ...str(400), addedIn: 18 },
+        latitude: { type: DataTypes.DECIMAL(9, 6), allowNull: true, addedIn: 18 },
+        longitude: { type: DataTypes.DECIMAL(9, 6), allowNull: true, addedIn: 18 },
+        locationAccuracy: { ...int(null, true), addedIn: 18 },
       },
       indexes: [{ fields: ['entityType', 'entityId'] }, { fields: ['createdAt'] }],
     },
