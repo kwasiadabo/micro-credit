@@ -65,8 +65,12 @@ export function formatCell(value, type) {
   }
 }
 
-export function sendPdf(res, filename, draw, { landscape = false } = {}) {
-  const doc = new PDFDocument({ size: 'A4', layout: landscape ? 'landscape' : 'portrait', margin: 36, bufferPages: true });
+/** Receipts print on A5 (half an A4 sheet). */
+export const RECEIPT_PAGE = 'A5';
+
+export function sendPdf(res, filename, draw, { landscape = false, size = 'A4' } = {}) {
+  const small = size !== 'A4';
+  const doc = new PDFDocument({ size, layout: landscape ? 'landscape' : 'portrait', margin: small ? 28 : 36, bufferPages: true });
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
   doc.pipe(res);
@@ -77,9 +81,10 @@ export function sendPdf(res, filename, draw, { landscape = false } = {}) {
     // Writing inside the bottom margin would make PDFKit start a new page; lift the margin first.
     const savedBottom = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
-    const bottom = doc.page.height - 24;
-    doc.fontSize(7).fillColor('#888').text(`SikaDesk  ·  Page ${i + 1} of ${range.count}  ·  Generated ${displayDate(new Date())} ${new Date().toISOString().slice(11, 16)} GMT`, 36, bottom, {
-      width: doc.page.width - 72,
+    const bottom = doc.page.height - (small ? 18 : 24);
+    const m = doc.page.margins.left;
+    doc.fontSize(small ? 6 : 7).fillColor('#888').text(`SikaDesk  ·  Page ${i + 1} of ${range.count}  ·  Generated ${displayDate(new Date())} ${new Date().toISOString().slice(11, 16)} GMT`, m, bottom, {
+      width: doc.page.width - 2 * m,
       align: 'right',
       lineBreak: false,
     });

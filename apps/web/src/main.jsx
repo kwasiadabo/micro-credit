@@ -8,6 +8,7 @@ import '@fontsource-variable/montserrat';
 import './index.css';
 import { AuthProvider } from './lib/auth.jsx';
 import App from './App.jsx';
+import DocumentViewer from './components/DocumentViewer.jsx';
 import { startClientContext } from './lib/clientContext.js';
 
 startClientContext(); // device and (if allowed) location, recorded with each action in the audit log
@@ -27,6 +28,7 @@ createRoot(document.getElementById('root')).render(
       <BrowserRouter>
         <AuthProvider>
           <App />
+          <DocumentViewer />
           {/* Phones/tablets: top, clear of the bottom tab bar and thumb zone; desktop: bottom-right, clear of page actions. */}
           <Toaster richColors position={typeof window !== 'undefined' && window.innerWidth < 1024 ? 'top-center' : 'bottom-right'} closeButton />
         </AuthProvider>

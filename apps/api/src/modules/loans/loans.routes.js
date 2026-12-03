@@ -15,7 +15,7 @@ import { postRepayment } from '../repayments/repayments.service.js';
 import { reissueCheque } from '../cheques/cheques.service.js';
 import { photoIdAttr } from '../customers/customers.routes.js';
 import { replacementBody } from '../cheques/cheques.routes.js';
-import { sendPdf } from '../reports/export.js';
+import { RECEIPT_PAGE, sendPdf } from '../reports/export.js';
 import { schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
 import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
 import { loanDisclosure } from './disclosure.service.js';
@@ -309,7 +309,7 @@ router.get(
     const receiver = loan.upfrontReceivedBy ? await User.findByPk(loan.upfrontReceivedBy, { attributes: ['id', 'name'] }) : null;
     const s = await getSettings();
     const settings = { companyName: s.companyName, address: s.address, phone: s.phone, logo: await pdfLogo('full') };
-    sendPdf(res, `receipt-${loan.upfrontReceiptNo}.pdf`, (doc) => upfrontReceiptPdf(doc, loan, receiver, settings));
+    sendPdf(res, `receipt-${loan.upfrontReceiptNo}.pdf`, (doc) => upfrontReceiptPdf(doc, loan, receiver, settings), { size: RECEIPT_PAGE });
   }),
 );
 

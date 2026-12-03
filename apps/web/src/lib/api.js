@@ -1,4 +1,5 @@
 import { clientHeaders, requestLocation } from './clientContext.js';
+import { showDocument } from './docViewer.js';
 
 const TOKEN_KEY = 'mc.token';
 
@@ -99,8 +100,8 @@ export const api = {
       }
     }
   },
-  /** Download (or open) a PDF/Excel file served by the API. */
-  async file(path, params, { download = false } = {}) {
+  /** Download a file served by the API; a PDF opens in the in-app viewer (print or download from there). */
+  async file(path, params, { download = false, title } = {}) {
     const res = await request('GET', path, { params, raw: true });
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -110,9 +111,10 @@ export const api = {
       a.href = url;
       a.download = name;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } else {
-      window.open(url, '_blank', 'noopener');
+      URL.revokeObjectURL(url);
+      showDocument({ blob, name, title: title ?? name.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ') });
     }
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
 };

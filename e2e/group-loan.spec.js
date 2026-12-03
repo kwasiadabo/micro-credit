@@ -95,10 +95,9 @@ test('cashier disburses to every member and records one payment from the group',
   await dlg.getByLabel(/Amount received from the group/).fill('150');
   await expect(dlg.getByText(/Shared GH₵150\.00 of GH₵150\.00/)).toBeVisible();
   await shot(page, 'g3-group-payment');
-  const popup = page.waitForEvent('popup').catch(() => null); // the receipt PDF opens in a new tab
-  await dlg.getByRole('button', { name: 'Record & print receipt' }).click();
-  await expect(page.getByText(/Group payment GR\d{7} recorded/)).toBeVisible();
-  await popup;
+  await dlg.getByRole('button', { name: 'Record payment' }).click();
+  await expect(page.getByText(/Group payment recorded\. Receipt GR\d{7}/)).toBeVisible();
+  await expect(page.getByTestId('document-pages')).toHaveCount(0); // the receipt is not pushed on screen; it is under Receipts
   await page.getByRole('tab', { name: /Group payments/ }).or(page.getByRole('button', { name: /Group payments/ })).first().click();
   await expect(page.getByText(/^GR\d{7}$/).first()).toBeVisible();
   await shot(page, 'g4-group-loan');

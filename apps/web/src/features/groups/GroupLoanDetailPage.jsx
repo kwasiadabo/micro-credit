@@ -365,12 +365,9 @@ function RepayModal({ gl, onClose }) {
   const act = useAction(
     () => api.post(`/group-loans/${gl.id}/repayments`, { ...f, split: members.map((m) => ({ loanId: m.loanId, amount: split[m.loanId] || '0' })) }),
     {
-      success: (r) => `Group payment ${r.receipt.receiptNo} recorded`,
-      invalidate: inv,
-      onSuccess: (r) => {
-        onClose();
-        api.file(`/group-loans/repayments/${r.receipt.id}/receipt`);
-      },
+      success: (r) => `Group payment recorded. Receipt ${r.receipt.receiptNo} — kept under Receipts`,
+      invalidate: [...inv, 'receipts'],
+      onSuccess: () => onClose(),
     },
   );
 
@@ -380,7 +377,7 @@ function RepayModal({ gl, onClose }) {
       onClose={onClose}
       wide
       title={`Group payment — ${gl.group.name}`}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={!balanced || suggestion.isFetching} onClick={() => act.mutate()}>Record & print receipt</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={!balanced || suggestion.isFetching} onClick={() => act.mutate()}>Record payment</Button></>}
     >
       <div className="mb-3 grid grid-cols-2 gap-2 text-center">
         {[['Due now', gl.totals.dueNow], ['Full settlement', gl.totals.outstanding]].map(([label, v]) => (

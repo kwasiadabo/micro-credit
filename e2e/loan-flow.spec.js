@@ -94,12 +94,31 @@ test('manager approves, cashier disburses and posts a repayment', async ({ page 
 
   await page.getByRole('button', { name: 'Post repayment' }).click();
   await page.getByRole('dialog').getByLabel('Amount (GH₵) *').fill('600');
-  const popup = page.waitForEvent('popup').catch(() => null);
-  await page.getByRole('dialog').getByRole('button', { name: 'Post & print receipt' }).click();
-  await popup;
-  await expect(page.getByText(/Repayment RC\d+ posted/)).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Post repayment' }).click();
+  const toast = page.getByText(/Repayment posted\. Receipt RC\d+/);
+  await expect(toast).toBeVisible();
+  const receiptNo = (await toast.textContent()).match(/RC\d+/)[0];
+  await expect(page.getByTestId('document-pages')).toHaveCount(0); // no receipt pushed on screen
   await page.getByRole('button', { name: /Repayments/ }).click();
   await expect(page.getByRole('cell', { name: 'GH₵600.00' }).first()).toBeVisible();
+
+  // Receipts: found again by number, viewed in a window over the page (not a new tab), printed or downloaded.
+  await page.getByRole('link', { name: 'Receipts' }).click();
+  await page.getByLabel('Search receipts').fill(receiptNo);
+  await expect(page.getByText(/^1 receipt · /)).toBeVisible();
+  const opened = page.context().waitForEvent('page', { timeout: 3_000 }).then(() => 'tab').catch(() => null);
+  await page.getByRole('button', { name: 'View' }).click();
+  const viewer = page.getByRole('dialog', { name: `Receipt ${receiptNo}` });
+  await expect(viewer.getByRole('img', { name: new RegExp(`Receipt ${receiptNo} — page 1 of 1`) })).toBeVisible({ timeout: 15_000 });
+  await expect(viewer.getByRole('button', { name: 'Print' })).toBeEnabled();
+  expect(await opened).toBeNull();
+  await shot(page, '05b-receipt-viewer');
+  const dl = page.waitForEvent('download');
+  await viewer.getByRole('button', { name: 'Download' }).click();
+  expect((await dl).suggestedFilename()).toBe(`receipt-${receiptNo}.pdf`);
+  await viewer.getByRole('button', { name: 'Close' }).click();
+  await expect(viewer).toHaveCount(0);
+  await page.goBack(); // back to the loan
   await page.getByRole('button', { name: 'Details' }).click();
   await expect(page.getByRole('cell', { name: `9${stamp}` })).toBeVisible();
   await shot(page, '04b-loan-cheques');
@@ -149,9 +168,9 @@ test('loan officer sees what to collect today; performance reports are separate'
   await expect(page.getByText('Customers to see')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Collect' }).first()).toBeVisible(); // arrears customers
   await shot(page, '13-my-collections');
-  const sheet = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Print sheet' }).click();
-  await sheet;
+  await expect(page.getByTestId('document-pages').getByRole('img').first()).toBeVisible({ timeout: 15_000 }); // opens in the in-app viewer
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 
   await login(page, 'admin@microcredit.local', 'Admin@12345');
   await page.goto('/collections');

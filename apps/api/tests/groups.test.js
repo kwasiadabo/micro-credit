@@ -182,6 +182,23 @@ describe('group repayments', () => {
     expect(pdf.headers['content-type']).toMatch(/pdf/);
   });
 
+  it('the receipt register lists the group receipt once (not each member\'s share), searchable and in scope', async () => {
+    const gr = (await cashier.get(`/group-loans/${groupLoanId}`)).body.data.repayments.find((x) => x.id === receiptId);
+    const found = await cashier.get(`/receipts?q=${gr.receiptNo}`);
+    expect(found.status, JSON.stringify(found.body)).toBe(200);
+    expect(found.body.data).toHaveLength(1);
+    expect(found.body.data[0]).toMatchObject({ kind: 'GROUP', receiptNo: gr.receiptNo, amount: gr.amount, pdf: `/group-loans/repayments/${receiptId}/receipt` });
+    const byGroup = (await cashier.get(`/receipts?kind=GROUP&q=${found.body.data[0].loanNo}`)).body;
+    expect(byGroup.meta.total).toBeGreaterThanOrEqual(2);
+    const memberLoan = (await cashier.get(`/loans/${memberLoans[0]}`)).body.data;
+    const shares = (await cashier.get(`/receipts?kind=REPAYMENT&q=${memberLoan.loanNo}`)).body.data;
+    expect(shares).toHaveLength(0); // members' shares are covered by the group receipt
+    const pdf = await api().get(`/api/v1${found.body.data[0].pdf}`).set('Authorization', cashier.token);
+    expect(pdf.headers['content-type']).toMatch(/pdf/);
+    if (process.env.RECEIPT_SAMPLES) (await import('node:fs')).writeFileSync(`${process.env.RECEIPT_SAMPLES}/group.pdf`, pdf.body);
+    expect((await officer2.get(`/receipts?q=${gr.receiptNo}`)).body.data).toHaveLength(0); // another officer's portfolio
+  });
+
   it('a group receipt is reversed as a whole', async () => {
     const gl = (await manager.get(`/group-loans/${groupLoanId}`)).body.data;
     const part = gl.repayments.find((g) => g.id === receiptId).memberRepayments[0];

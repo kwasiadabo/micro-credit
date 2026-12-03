@@ -95,8 +95,8 @@ export function receiptPdf(doc, r, settings) {
     ['  Penalty', money(r.penaltyPaid)],
     ['Current loan balance', money(r.loan.totalOutstanding)],
     ['Received by', r.receiver?.name],
-  ], 36, doc.y, 320);
-  if (r.reversed) doc.font('Helvetica-Bold').fillColor('#b00').text(`Reversed: ${r.reversalReason}`, 36, end + 6);
+  ], doc.page.margins.left, doc.y, doc.page.width - doc.page.margins.left - doc.page.margins.right);
+  if (r.reversed) doc.font('Helvetica-Bold').fillColor('#b00').text(`Reversed: ${r.reversalReason}`, doc.page.margins.left, end + 6);
 }
 
 /** Receipt for the registration fee and cash collateral paid before a loan is approved. */
@@ -118,10 +118,10 @@ export function upfrontReceiptPdf(doc, loan, receiver, settings) {
     ['Cash collateral', money(loan.collateralAmount)],
     ['Total received', money(loan.processingFee + (loan.supportFee ?? 0) + loan.collateralAmount)],
     ['Received by', receiver?.name],
-  ], 36, doc.y, 320);
+  ], doc.page.margins.left, doc.y, doc.page.width - doc.page.margins.left - doc.page.margins.right);
   doc.font('Helvetica').fontSize(8).fillColor('#555').text(
     'The fees are not refundable. The cash collateral is held in the customer\'s savings account until the loan is fully repaid (or the application is declined), and may be applied to the loan if repayments fall behind.',
-    36, end + 8, { width: 320 },
+    doc.page.margins.left, end + 8, { width: doc.page.width - doc.page.margins.left - doc.page.margins.right },
   );
 }
 
@@ -210,9 +210,9 @@ export function groupReceiptPdf(doc, gr, settings) {
     ['Reference', gr.reference],
     ['Amount received', money(gr.amount)],
     ['Received by', gr.receiver?.name],
-  ], 36, doc.y, 320);
+  ], doc.page.margins.left, doc.y, doc.page.width - doc.page.margins.left - doc.page.margins.right);
   doc.y = end + 10;
-  doc.x = 36;
+  doc.x = doc.page.margins.left;
   doc.font('Helvetica-Bold').fontSize(9).fillColor('#111').text('Shared among members');
   doc.moveDown(0.3);
   const rows = gr.memberRepayments.map((r) => ({
@@ -237,5 +237,5 @@ export function groupReceiptPdf(doc, gr, settings) {
   ];
   const sumOf = (k) => rows.reduce((a, r) => a + Number(r[k] ?? 0), 0);
   drawTable(doc, columns, rows, { member: 'Total', amount: sumOf('amount'), principal: sumOf('principal'), interest: sumOf('interest'), other: sumOf('other'), balance: sumOf('balance') });
-  if (gr.reversed) doc.moveDown(0.6).font('Helvetica-Bold').fontSize(9).fillColor('#b00').text(`Reversed: ${gr.reversalReason}`, 36);
+  if (gr.reversed) doc.moveDown(0.6).font('Helvetica-Bold').fontSize(9).fillColor('#b00').text(`Reversed: ${gr.reversalReason}`, doc.page.margins.left);
 }

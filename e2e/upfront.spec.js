@@ -77,10 +77,8 @@ test('an application cannot be approved until its fee and collateral are paid', 
   const dlg = page.getByRole('dialog');
   await expect(dlg.getByText('Total to receive')).toBeVisible();
   await shot(page, 'u3-pay-modal');
-  const popup = page.waitForEvent('popup').catch(() => null);
   await dlg.getByRole('button', { name: /Record GH₵180\.00/ }).click();
-  await expect(page.getByText(/Receipt UP\d{7}: fee and collateral recorded/)).toBeVisible();
-  await popup;
+  await expect(page.getByText(/Fee and collateral recorded \(receipt UP\d{7}/)).toBeVisible();
   await expect(page.getByText(/GH₵150\.00 held in savings/)).toBeVisible();
   await shot(page, 'u4-paid');
 

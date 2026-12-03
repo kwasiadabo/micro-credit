@@ -4,7 +4,7 @@
  * rejection / write-off, group loans.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { as, login } from './helpers.js';
+import { api, as, login } from './helpers.js';
 
 const PASS = 'Upfront-pass-2026';
 let admin, manager, officer, cashier;
@@ -69,6 +69,12 @@ describe('processing fee and collateral before approval', () => {
     loan = r.body.data;
     expect(loan.upfront).toMatchObject({ paid: true, fee: 2_000, collateral: 10_000, receiptNo: expect.stringMatching(/^UP\d{7}$/), method: 'CASH', collateralHeld: 10_000 });
     expect((await cashier.post(`/loans/${loan.id}/upfront-payment`, { method: 'CASH' })).body.error.code).toBe('ALREADY_PAID');
+    const reg = (await cashier.get(`/receipts?q=${loan.upfront.receiptNo}`)).body.data;
+    expect(reg).toEqual([expect.objectContaining({ kind: 'UPFRONT', amount: 12_000, method: 'CASH', loanId: loan.id, pdf: `/loans/${loan.id}/upfront-receipt` })]);
+    if (process.env.RECEIPT_SAMPLES) {
+      const pdf = await api().get(`/api/v1/loans/${loan.id}/upfront-receipt`).set('Authorization', cashier.token).buffer(true).parse((res, cb) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => cb(null, Buffer.concat(b))); });
+      (await import('node:fs')).writeFileSync(`${process.env.RECEIPT_SAMPLES}/upfront.pdf`, pdf.body);
+    }
 
     const ledger = (await cashier.get(`/loans/${loan.id}/ledger`)).body.data;
     expect(ledger.map((t) => [t.type, t.amount])).toEqual([['FEE', 2_000], ['FEE_PAYMENT', 2_000]]);

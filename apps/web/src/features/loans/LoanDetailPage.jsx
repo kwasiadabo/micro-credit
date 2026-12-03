@@ -183,17 +183,14 @@ function UpfrontModal({ open, loan, onClose }) {
   const u = loan.upfront;
   const [f, setF] = useState({ method: 'CASH', paymentDate: todayIso(), reference: '' });
   const act = useAction(() => api.post(`/loans/${loan.id}/upfront-payment`, { ...f, reference: f.reference || null }), {
-    success: (l) => `Receipt ${l.upfront.receiptNo}: fee and collateral recorded — the loan can now be approved`,
-    invalidate: [...inv, 'accounts'],
-    onSuccess: () => {
-      onClose();
-      api.file(`/loans/${loan.id}/upfront-receipt`);
-    },
+    success: (l) => `Fee and collateral recorded (receipt ${l.upfront.receiptNo} — kept under Receipts). The loan can now be approved`,
+    invalidate: [...inv, 'accounts', 'receipts'],
+    onSuccess: () => onClose(),
   });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   if (!u) return null;
   return (
-    <Modal open={open} onClose={onClose} title={`Fee & collateral — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record {money(u.total)} & print receipt</Button></>}>
+    <Modal open={open} onClose={onClose} title={`Fee & collateral — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record {money(u.total)}</Button></>}>
       <dl className="mb-4 divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
         <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Registration fee · not refundable</dt><dd className="tabular-nums">{money(u.registrationFee)}</dd></div>
         {u.supportFee > 0 && <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Software support fee · not refundable</dt><dd className="tabular-nums">{money(u.supportFee)}</dd></div>}
@@ -550,17 +547,16 @@ function RepayModal({ open, loan, onClose }) {
   const suggested = loan.arrearsAmount || null;
   const [f, setF] = useState({ amount: suggested ? moneyPlain(suggested) : '', paymentDate: todayIso(), method: 'CASH', reference: '', notes: '' });
   const act = useAction(() => api.post(`/loans/${loan.id}/repayments`, f), {
-    success: (r) => `Repayment ${r.receiptNo} posted`,
-    invalidate: inv,
-    onSuccess: (r) => {
+    success: (r) => `Repayment posted. Receipt ${r.receiptNo} — kept under Receipts`,
+    invalidate: [...inv, 'receipts'],
+    onSuccess: () => {
       onClose();
       setF((x) => ({ ...x, amount: '', reference: '', notes: '' }));
-      api.file(`/repayments/${r.id}/receipt`);
     },
   });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
-    <Modal open={open} onClose={onClose} title={`Repayment — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Post & print receipt</Button></>}>
+    <Modal open={open} onClose={onClose} title={`Repayment — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Post repayment</Button></>}>
       <div className="mb-3 grid grid-cols-3 gap-2 text-center">
         {[
           ['Arrears', loan.arrearsAmount],
