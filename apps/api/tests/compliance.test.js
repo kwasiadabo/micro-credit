@@ -458,3 +458,34 @@ describe('savings while a loan is being repaid', () => {
     expect((await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '10' })).status).toBe(201);
   });
 });
+
+describe('customer list report', () => {
+  it('lists customers with savings and loans, filters, respects reach, and downloads as PDF and Excel', async () => {
+    const c = await customer('Listed', { idNumber: 'GHA-555666777-1' });
+    const sav = (await officer.post('/accounts', { customerId: c.id, type: 'SAVINGS' })).body.data;
+    await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '75' });
+
+    const r = (await manager.get(`/reports/customers?branchId=${branchId}`)).body.data;
+    const row = r.rows.find((x) => x.customerNo === c.customerNo);
+    expect(row).toMatchObject({ name: 'Listed Comply', idNumber: 'GHA-555666777-1', kyc: 'Pending', status: 'Active', savings: 7_500, activeLoans: 0, owed: 0, officer: 'Cobby Officer' });
+    expect(r.summary.find((s) => s.label === 'Customers').value).toBe(r.rows.length);
+
+    // Filters
+    expect((await manager.get('/reports/customers?kycStatus=VERIFIED')).body.data.rows.some((x) => x.customerNo === c.customerNo)).toBe(false);
+    expect((await manager.get('/reports/customers?customerStatus=ACTIVE')).body.data.rows.some((x) => x.customerNo === c.customerNo)).toBe(true);
+    expect((await manager.get('/reports/customers?customerStatus=WRONG')).status).toBe(422);
+
+    // Reach: the officer sees only their own customers
+    const mine = (await officer.get('/reports/customers')).body.data.rows;
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((x) => x.officer === 'Cobby Officer')).toBe(true);
+
+    const bin = (res, cb) => { const b = []; res.on('data', (x) => b.push(x)); res.on('end', () => cb(null, Buffer.concat(b))); };
+    const pdf = await api().get('/api/v1/reports/customers?format=pdf').set('Authorization', manager.token).buffer(true).parse(bin);
+    expect(pdf.headers['content-type']).toContain('application/pdf');
+    expect(pdf.body.subarray(0, 4).toString()).toBe('%PDF');
+    const xlsx = await api().get('/api/v1/reports/customers?format=xlsx').set('Authorization', manager.token).buffer(true).parse(bin);
+    expect(xlsx.headers['content-type']).toContain('spreadsheetml');
+    expect(xlsx.headers['content-disposition']).toMatch(/customers\.xlsx/);
+  });
+});

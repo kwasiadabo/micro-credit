@@ -31,6 +31,8 @@ const filters = z.object({
   groupBy: z.enum(['branch', 'product', 'officer']).optional(), // each report has its own default
   date: isoDate.optional(),
   bucket: z.enum(['PAR_1_30', 'PAR_31_60', 'PAR_61_90', 'PAR_90_PLUS']).optional(),
+  customerStatus: z.enum(['ACTIVE', 'INACTIVE', 'BLACKLISTED']).optional(),
+  kycStatus: z.enum(['PENDING', 'VERIFIED', 'REJECTED']).optional(),
 });
 
 router.use(requirePermission('reports.view'));

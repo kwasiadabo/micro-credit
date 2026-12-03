@@ -122,7 +122,7 @@ function MembersTab({ gl }) {
                 { key: 'out', label: 'Outstanding', align: 'right', emphasis: true, render: (m) => money(m.outstanding) },
                 { key: 'due', label: 'Due now', align: 'right', render: (m) => money(m.dueNow) },
                 { key: 'arr', label: 'Arrears', align: 'right', render: (m) => (m.arrears ? <span className="text-rose-600">{money(m.arrears)}</span> : '—') },
-                { key: 'dpd', label: 'DPD', align: 'right', render: (m) => (m.daysPastDue ? <span className={m.daysPastDue > 30 ? 'font-semibold text-rose-600' : 'text-amber-700'}>{m.daysPastDue}</span> : '—') },
+                { key: 'dpd', label: 'Days late', align: 'right', render: (m) => (m.daysPastDue ? <span className={m.daysPastDue > 30 ? 'font-semibold text-rose-600' : 'text-amber-700'}>{m.daysPastDue}</span> : '—') },
               ]
             : [
                 { key: 'net', label: 'Receives', align: 'right', render: (m) => money(m.netDisbursement) },
