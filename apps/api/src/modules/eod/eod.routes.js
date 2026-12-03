@@ -9,6 +9,7 @@ import { isoDate } from '../../lib/schemas.js';
 import { today } from '../../lib/time.js';
 import { EodRun, User } from '../../models/index.js';
 import { runEod } from './eod.service.js';
+import { recalcFlatLoans } from '../loans/recalc.service.js';
 
 const router = Router();
 
@@ -26,5 +27,16 @@ router.post(
     ok(res, run);
   }),
 );
+
+/**
+ * Equal instalments for running flat loans made before instalments were split evenly (one-off maintenance).
+ * GET shows what would change; POST does it. Totals owed and ledger totals don't change.
+ */
+router.get('/recalc-flat', requirePermission('eod.run'), asyncHandler(async (_req, res) => ok(res, await recalcFlatLoans({ apply: false, log: () => {} }))));
+router.post('/recalc-flat', requirePermission('eod.run'), asyncHandler(async (req, res) => {
+  const out = await recalcFlatLoans({ apply: true, log: () => {}, userId: req.user.id });
+  await audit(req, 'loans.recalc_flat_instalments', 'Loan', null, { changed: out.changed.map((c) => c.loanNo), skipped: out.skipped });
+  ok(res, out);
+}));
 
 export default router;

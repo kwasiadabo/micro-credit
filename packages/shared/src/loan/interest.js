@@ -67,14 +67,18 @@ export function flatTotalInterest({ principal, ratePct, rateBasis, frequency, in
  * separately. Interest is split evenly and principal is the rest of each instalment. Any odd pesewas land
  * on the final instalment, so the parts always add up to the totals exactly.
  */
+/** Equal flat instalments for given totals: [{ principal, interest }] per instalment. */
+export function flatParts(principal, totalInterest, n) {
+  const totals = splitEvenly(principal + totalInterest, n);
+  const interestParts = splitEvenly(totalInterest, n);
+  return { principalParts: totals.map((t, i) => t - interestParts[i]), interestParts };
+}
+
 export const flat = {
   name: 'FLAT',
   split(terms) {
     const totalInterest = flatTotalInterest(terms);
-    const n = terms.instalments;
-    const totals = splitEvenly(terms.principal + totalInterest, n);
-    const interestParts = splitEvenly(totalInterest, n);
-    return { totalInterest, principalParts: totals.map((t, i) => t - interestParts[i]), interestParts };
+    return { totalInterest, ...flatParts(terms.principal, totalInterest, terms.instalments) };
   },
 };
 
