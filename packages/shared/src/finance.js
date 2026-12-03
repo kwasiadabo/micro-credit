@@ -25,6 +25,11 @@ export const DEFAULT_FINANCE_SETTINGS = Object.freeze({
     tier1Pct: 13.5, // of the 18.5% total, remitted to SSNIT
     tier2Pct: 5, // to the employee's tier 2 trustee
     ssnitCeiling: 6_900_000, // monthly insurable earnings cap (GH¢69,000)
+    // Monthly schedule: the system prepares the month's payroll on prepareDay; someone else approves and pays it.
+    autoPrepare: true,
+    prepareDay: 25,
+    payDay: 28, // alert if the month's payroll is not approved and paid by this day
+    remindStatutoryDay: 10, // remind to pay last month's PAYE (by the 15th) and SSNIT (by the 14th)
     payeBands: DEFAULT_PAYE_BANDS,
   },
   tax: {

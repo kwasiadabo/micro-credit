@@ -10,6 +10,7 @@ import { sequelize } from './models/index.js';
 import { runEod } from './modules/eod/eod.service.js';
 import { dailyReminders, dispatch } from './modules/sms/sms.service.js';
 import { pollPending } from './modules/momo/momo.service.js';
+import { payrollDaily } from './modules/finance/payroll.service.js';
 import { vendorDaily } from './modules/vendor/vendor.service.js';
 
 const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
@@ -28,6 +29,8 @@ const worker = new Worker(
     if (job.name === 'minute') return { sms: await dispatch(), momo: await pollPending() };
     if (job.name === 'reminders') {
       const r = await dailyReminders();
+      // Payroll: prepared on its day each month; alerts to the people who approve and pay it.
+      await payrollDaily().catch((err) => logger.error({ err }, 'payroll schedule failed'));
       // Software vendor: raise last month's bill on the 1st and remind the administrators.
       await vendorDaily().catch((err) => logger.error({ err }, 'vendor bill job failed'));
       await dispatch();

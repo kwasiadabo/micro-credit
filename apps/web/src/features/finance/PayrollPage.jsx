@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { FileDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, FileDown, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -9,7 +9,7 @@ import { date, money, moneyPlain, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs } from '../../components/ui.jsx';
 import { AccountSelect, useGlAccounts } from '../accounting/common.jsx';
 
-const inv = ['payroll', 'payroll-run', 'employees', 'accounting-dashboard', 'gl-accounts', 'journals'];
+const inv = ['payroll', 'payroll-status', 'payroll-run', 'employees', 'accounting-dashboard', 'gl-accounts', 'journals'];
 const empty = { userId: '', staffNo: '', firstName: '', lastName: '', branchId: '', position: '', phone: '', email: '', ghanaCard: '', ssnitNo: '', bankName: '', bankAccount: '', momoNumber: '', basicSalary: '', allowances: [], deductions: [], ssnitExempt: false, startDate: '', active: true };
 
 function EmployeeModal({ employee, onClose }) {
@@ -63,6 +63,20 @@ function EmployeeModal({ employee, onClose }) {
         {list('deductions', false)}
       </div>
     </Modal>
+  );
+}
+
+/** Dashboard banner: what this month's payroll needs next (prepare, approve, pay, remit PAYE/SSNIT). */
+export function PayrollBanner() {
+  const { can } = useAuth();
+  const { data } = useApi('payroll-status', '/finance/payroll/status', undefined, { enabled: can('payroll.view'), staleTime: 5 * 60_000 });
+  if (!data?.actions?.length) return null;
+  const late = data.actions.some((a) => a.late);
+  return (
+    <Link to={data.run ? `/finance/payroll/${data.run.id}` : '/finance/payroll'} className={`mb-4 flex items-start gap-3 rounded-lg px-4 py-3 text-sm ring-1 ${late ? 'bg-rose-50 text-rose-900 ring-rose-200' : 'bg-amber-50 text-amber-900 ring-amber-200'}`}>
+      <CalendarClock className="mt-0.5 size-4 shrink-0" />
+      <span>{data.actions.map((a) => <span key={a.kind} className="block">{a.text}{a.late ? ' — pay day has passed.' : '.'}</span>)}<span className="font-semibold underline">Open payroll</span></span>
+    </Link>
   );
 }
 
@@ -148,7 +162,7 @@ export function PayrollRunPage() {
       <PageHeader
         back={<Link to="/finance/payroll" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700">← Payroll</Link>}
         title={<span className="flex items-center gap-2">Payroll {run.period} <StatusBadge status={run.status === 'DRAFT' ? 'PENDING' : run.status === 'PAID' ? 'PAID' : 'APPROVED'} /></span>}
-        subtitle={`Prepared by ${run.creator?.name ?? '—'}${run.approver ? ` · approved by ${run.approver.name}` : ''}${run.paidDate ? ` · paid ${date(run.paidDate)}` : ''}`}
+        subtitle={`Prepared by ${run.creator?.name ?? (run.createdBy ? "—" : "the monthly schedule")}${run.approver ? ` · approved by ${run.approver.name}` : ''}${run.paidDate ? ` · paid ${date(run.paidDate)}` : ''}`}
         actions={
           <>
             {run.status === 'DRAFT' && manage && <Button variant="ghost" loading={discard.isPending} onClick={() => window.confirm('Discard this draft payroll?') && discard.mutate()}>Discard</Button>}

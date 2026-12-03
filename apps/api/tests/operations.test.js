@@ -9,7 +9,8 @@ import { today } from '../src/lib/time.js';
 import { checkPromises } from '../src/modules/followup/followup.service.js';
 import { dailyReminders, dispatch } from '../src/modules/sms/sms.service.js';
 import { commissionFor } from '../src/modules/performance/performance.service.js';
-import { SmsMessage } from '../src/models/index.js';
+import { payrollDaily, payrollStatus } from '../src/modules/finance/payroll.service.js';
+import { PayrollRun, SmsMessage } from '../src/models/index.js';
 import { api, as, login } from './helpers.js';
 
 const PASS = 'Ops-pass-2026!';
@@ -295,5 +296,46 @@ describe('reviewing reminders before they are sent', () => {
     const after = (await manager.get('/ops/sms?pageSize=200')).body.data;
     expect(after.find((m) => m.id === keep.id).status).toBe('SENT');
     expect(after.find((m) => m.id === drop.id)).toMatchObject({ status: 'CANCELLED', error: 'Removed by Ophelia Manager' });
+  });
+});
+
+describe('monthly payroll schedule', () => {
+  it('prepares the month on its day, texts payroll staff, reminds on pay day and before PAYE/SSNIT are due', async () => {
+    const phone = `0244${String(Math.floor(100000 + Math.random() * 899999))}`;
+    const u = await admin.post('/users', { mustChangePassword: false, name: 'Payroll Texted', email: `o.payroll${Date.now()}@test.local`, role: 'ADMIN', phone, password: PASS });
+    expect(u.status, JSON.stringify(u.body)).toBe(201);
+    expect((await admin.post('/finance/employees', { staffNo: `S${ref()}`.slice(0, 20), firstName: 'Sched', lastName: 'Uled', branchId, basicSalary: '2000' })).status).toBe(201);
+    const texts = async () => (await SmsMessage.findAll({ where: { event: 'PAYROLL', phone: `233${phone.slice(1)}` } })).map((m) => m.body);
+
+    // Before the prepare day nothing happens; on it the payroll is prepared once.
+    expect(await payrollDaily('2020-01-24')).toMatchObject({ prepared: false });
+    expect(await PayrollRun.findOne({ where: { period: '2020-01' } })).toBeNull();
+    await payrollDaily('2020-01-25');
+    await payrollDaily('2020-01-26');
+    const runs = await PayrollRun.findAll({ where: { period: '2020-01' } });
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ status: 'DRAFT', createdBy: null });
+    expect((await texts()).filter((b) => b.includes('has been prepared'))).toHaveLength(1);
+    expect((await payrollStatus('2020-01-26')).actions.map((a) => a.kind)).toEqual(['APPROVE']);
+
+    // Pay day passed while still waiting: one reminder; any payroll person may approve a scheduled run.
+    await payrollDaily('2020-01-28');
+    await payrollDaily('2020-01-29');
+    expect((await texts()).filter((b) => b.includes('still waiting for approval'))).toHaveLength(1);
+    expect((await payrollStatus('2020-01-29')).actions[0]).toMatchObject({ kind: 'APPROVE', late: true });
+    const ok = await admin.post(`/finance/payroll/${runs[0].id}/approve`);
+    expect(ok.status, JSON.stringify(ok.body)).not.toBe(403); // no "someone else must approve" block (books may not be open in this suite)
+    if (ok.status !== 200) await runs[0].update({ status: 'APPROVED' });
+
+    // Next month: reminder to pay over PAYE and SSNIT on the 10th.
+    await payrollDaily('2020-02-10');
+    expect((await texts()).filter((b) => b.includes('PAYE') && b.includes('January 2020'))).toHaveLength(1);
+    expect((await payrollStatus('2020-02-12')).actions.map((a) => a.kind)).toContain('STATUTORY');
+
+    // Switched off: nothing is prepared.
+    expect((await admin.put('/finance/settings', { payroll: { autoPrepare: false } })).status).toBe(200);
+    await payrollDaily('2020-03-27');
+    expect(await PayrollRun.findOne({ where: { period: '2020-03' } })).toBeNull();
+    expect((await admin.put('/finance/settings', { payroll: { autoPrepare: true } })).status).toBe(200);
   });
 });

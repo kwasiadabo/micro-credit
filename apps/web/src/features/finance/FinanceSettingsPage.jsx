@@ -24,7 +24,7 @@ export default function FinanceSettingsPage() {
   }, [data]);
   const save = useAction(() => api.put('/finance/settings', {
     tax: { vatRegistered: f.tax.vatRegistered, rates: f.tax.rates.filter((r) => r.code && r.name), whtThreshold: f.tax.whtThreshold, wht: f.tax.wht },
-    payroll: { ssnitEmployeePct: f.payroll.ssnitEmployeePct, ssnitEmployerPct: f.payroll.ssnitEmployerPct, tier1Pct: f.payroll.tier1Pct, tier2Pct: f.payroll.tier2Pct, ssnitCeiling: f.payroll.ssnitCeiling, payeBands: f.payroll.payeBands.map(([w, r], i, all) => [i === all.length - 1 || w === '' ? null : w, r]) },
+    payroll: { ssnitEmployeePct: f.payroll.ssnitEmployeePct, ssnitEmployerPct: f.payroll.ssnitEmployerPct, tier1Pct: f.payroll.tier1Pct, tier2Pct: f.payroll.tier2Pct, ssnitCeiling: f.payroll.ssnitCeiling, autoPrepare: f.payroll.autoPrepare, prepareDay: f.payroll.prepareDay, payDay: f.payroll.payDay, remindStatutoryDay: f.payroll.remindStatutoryDay, payeBands: f.payroll.payeBands.map(([w, r], i, all) => [i === all.length - 1 || w === '' ? null : w, r]) },
     prudential: f.prudential,
   }), { success: 'Tax and payroll settings saved', invalidate: ['finance-settings'] });
   if (isLoading || !f) return <Loading />;
@@ -52,6 +52,15 @@ export default function FinanceSettingsPage() {
         <Card title="Withholding tax on supplier payments">
           <Field label="Only on payments above (GH₵)" className="mb-3 max-w-xs">{inp('tax.whtThreshold')}</Field>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{WHT_CATEGORIES.filter((c) => c !== 'NONE').map((c) => <Field key={c} label={`${label[c]} %`}>{inp(`tax.wht.${c}`)}</Field>)}</div>
+        </Card>
+        <Card title="Monthly payroll schedule" className="lg:col-span-2">
+          <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={!manage} className="size-4 accent-brand-700" checked={f.payroll.autoPrepare} onChange={(e) => set('payroll.autoPrepare', e.target.checked)} />Prepare each month's payroll automatically from the employee records (approved commission included)</label>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Field label="Prepare on day" hint="1–28 of each month">{inp('payroll.prepareDay', { inputMode: 'numeric' })}</Field>
+            <Field label="Pay day" hint="Reminder if not approved and paid by then">{inp('payroll.payDay', { inputMode: 'numeric' })}</Field>
+            <Field label="PAYE and SSNIT reminder on day" hint="Of the next month (PAYE due 15th, SSNIT 14th)">{inp('payroll.remindStatutoryDay', { inputMode: 'numeric' })}</Field>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">The prepared payroll still needs approval by someone with payroll responsibility; approving it books the salary costs, PAYE, SSNIT and tier 2, and recording the payment books the money paid out. People who run payroll are texted when it is ready, on pay day if it is still waiting, and before PAYE and SSNIT fall due.</p>
         </Card>
         <Card title="SSNIT">
           <div className="grid grid-cols-2 gap-3">

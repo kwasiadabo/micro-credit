@@ -20,7 +20,7 @@ import { pdfLogo } from '../branding/branding.service.js';
 import { financeSettings, updateFinanceSettings } from './settings.js';
 import { createAsset, disposeAsset, runDepreciation } from './assets.service.js';
 import { actualsAsLines, approveBudget, budgetVsActual, saveBudget } from './budgets.service.js';
-import { approveRun, createRun, deleteRun, payRun } from './payroll.service.js';
+import { approveRun, createRun, deleteRun, payRun, payrollStatus } from './payroll.service.js';
 import { approveBill, createBill, paySupplier, rejectBill, voidBill } from './payables.service.js';
 import { exportLedger } from './export.service.js';
 
@@ -50,6 +50,10 @@ router.put(
         tier2Pct: pct.optional(),
         ssnitCeiling: moneyInput.optional(),
         payeBands: z.array(z.tuple([moneyInput.nullable(), pct])).min(1).max(12).optional(),
+        autoPrepare: z.boolean().optional(),
+        prepareDay: z.coerce.number().int().min(1).max(28).optional(),
+        payDay: z.coerce.number().int().min(1).max(31).optional(),
+        remindStatutoryDay: z.coerce.number().int().min(1).max(14).optional(),
       }).optional(),
       prudential: z.object({ minCapitalAdequacyPct: pct.optional(), minLiquidityPct: pct.optional(), largeExposurePct: pct.optional() }).optional(),
     }),
@@ -172,6 +176,7 @@ router.put('/employees/:id', pmanage, validate({ params: idParam, body: employee
   ok(res, e);
 }));
 
+router.get('/payroll/status', pview, asyncHandler(async (_req, res) => ok(res, await payrollStatus())));
 router.get('/payroll', pview, asyncHandler(async (_req, res) => ok(res, await PayrollRun.findAll({ include: [{ model: User, as: 'creator', attributes: ['id', 'name'] }, { model: User, as: 'approver', attributes: ['id', 'name'] }], order: [['period', 'DESC']] }))));
 router.post('/payroll', pmanage, validate({ body: z.object({ period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM') }) }), asyncHandler(async (req, res) => created(res, await createRun(req, req.body))));
 async function loadRun(runId) {
