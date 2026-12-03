@@ -42,7 +42,7 @@ export function ActionModal({ loan, onClose }) {
 function SettleModal({ loan, onClose }) {
   const [f, setF] = useState({ method: 'CASH', date: todayIso(), reference: '' });
   const q = useApi('settle-quote', `/loans/${loan.id}/settlement-quote`, { date: f.date });
-  const act = useAction(() => api.post(`/loans/${loan.id}/settle`, { ...f, reference: f.reference || null }), { success: (r) => `Loan settled — receipt ${r.repayment.receiptNo}`, invalidate: inv, onSuccess: (r) => { onClose(); api.file(`/repayments/${r.repayment.id}/receipt`); } });
+  const act = useAction(() => api.post(`/loans/${loan.id}/settle`, { ...f, reference: f.reference || null }), { success: (r) => `Loan settled. Receipt ${r.repayment.receiptNo} — kept under Receipts`, invalidate: [...inv, 'receipts'], onSuccess: () => onClose() });
   const d = q.data;
   return (
     <Modal open onClose={onClose} title={`Settle ${loan.loanNo} early`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!d} loading={act.isPending} onClick={() => act.mutate()}>Receive {d ? money(d.total) : ''} & close</Button></>}>
@@ -102,7 +102,7 @@ function RestructureModal({ loan, onClose }) {
 
 function RecoveryModal({ loan, onClose }) {
   const [f, setF] = useState({ amount: '', method: 'CASH', date: todayIso(), reference: '' });
-  const act = useAction(() => api.post(`/loans/${loan.id}/recoveries`, { ...f, reference: f.reference || null }), { success: (r) => `Recovery ${r.receiptNo} recorded`, invalidate: inv, onSuccess: (r) => { onClose(); api.file(`/repayments/${r.id}/receipt`); } });
+  const act = useAction(() => api.post(`/loans/${loan.id}/recoveries`, { ...f, reference: f.reference || null }), { success: (r) => `Recovery recorded. Receipt ${r.receiptNo} — kept under Receipts`, invalidate: [...inv, 'receipts'], onSuccess: () => onClose() });
   const left = loan.writeOffAmount - loan.recoveredAmount;
   return (
     <Modal open onClose={onClose} title={`Recovery on ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!f.amount} loading={act.isPending} onClick={() => act.mutate()}>Record recovery</Button></>}>

@@ -3,7 +3,7 @@ import { addDays, addMonths, daysBetween, displayDate, firstPaymentDate, isBusin
 import ExcelJS from 'exceljs';
 import { today } from '../src/lib/time.js';
 import { Loan, sequelize } from '../src/models/index.js';
-import { as, login } from './helpers.js';
+import { api, as, login } from './helpers.js';
 
 const ADMIN = { email: 'admin@microcredit.local', password: 'Admin@12345' };
 const PASS = 'Passw0rd!123';
@@ -236,6 +236,15 @@ describe('loan lifecycle', () => {
     expect(r.body.data.principalPaid).toBe(333_33);
     const after = (await officer.get(`/loans/${loanId}/schedule`)).body.data;
     expect(after[0].status).toBe('PAID');
+    // Kept in the receipt register: found by receipt number, customer or loan, in the officer's own portfolio only.
+    const reg = await officer.get(`/receipts?q=${r.body.data.receiptNo}`);
+    expect(reg.body.data).toEqual([expect.objectContaining({ kind: 'REPAYMENT', amount: 433_33, method: 'MOBILE_MONEY', loanId, pdf: `/repayments/${r.body.data.id}/receipt` })]);
+    expect(reg.body.meta.totalAmount).toBe(433_33);
+    expect((await officer.get(`/receipts?q=${r.body.data.receiptNo}&kind=UPFRONT`)).body.data).toHaveLength(0);
+    // Printed on A5 (half an A4 sheet), not A4.
+    const pdf = await api().get(`/api/v1/repayments/${r.body.data.id}/receipt`).set('Authorization', officer.token).buffer(true).parse((res, cb) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => cb(null, Buffer.concat(b))); });
+    expect(pdf.body.toString('latin1')).toMatch(/\/MediaBox \[0 0 419\.5\d* 595\.2\d*\]/);
+    if (process.env.RECEIPT_SAMPLES) (await import('node:fs')).writeFileSync(`${process.env.RECEIPT_SAMPLES}/repayment.pdf`, pdf.body);
   });
 
   it('collection sheet rebuilds what was due on a day, what was collected and what is left', async () => {

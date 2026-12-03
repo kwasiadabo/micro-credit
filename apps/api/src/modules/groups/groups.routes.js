@@ -11,7 +11,7 @@ import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { today } from '../../lib/time.js';
 import { Branch, CreditProduct, Customer, Group, GroupLoan, GroupMember, GroupRepayment, Loan, Repayment, User } from '../../models/index.js';
 import { photoIdAttr } from '../customers/customers.routes.js';
-import { sendPdf } from '../reports/export.js';
+import { RECEIPT_PAGE, sendPdf } from '../reports/export.js';
 import { groupReceiptPdf } from '../reports/documents.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { pdfLogo } from '../branding/branding.service.js';
@@ -248,7 +248,7 @@ groupLoansRouter.get(
     assertInScope(req.user, gr.groupLoan);
     const s = await getSettings();
     const logo = await pdfLogo('full');
-    sendPdf(res, `group-receipt-${gr.receiptNo}.pdf`, (doc) => groupReceiptPdf(doc, gr, { companyName: s.companyName, address: s.address, phone: s.phone, logo }));
+    sendPdf(res, `group-receipt-${gr.receiptNo}.pdf`, (doc) => groupReceiptPdf(doc, gr, { companyName: s.companyName, address: s.address, phone: s.phone, logo }), { size: RECEIPT_PAGE, landscape: true });
   }),
 );
 

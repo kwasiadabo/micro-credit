@@ -25,7 +25,7 @@ const NAV = [
   { to: '/groups', label: 'Groups', icon: UsersRound, perm: 'reports.view' },
   { to: '/loans', label: 'Loans', icon: HandCoins, perm: 'reports.view' },
   { to: '/approvals', label: 'Approvals & disbursement', icon: ClipboardCheck, anyPerm: ['loans.approve', 'loans.disburse'] },
-  { to: '/repayments', label: 'Repayments', icon: Receipt, perm: 'reports.view' },
+  { to: '/receipts', label: 'Receipts', icon: Receipt, perm: 'reports.view' },
   { to: '/cheques', label: 'Cheque register', icon: Landmark, perm: 'reports.view' },
   { to: '/reports', label: 'Reports', icon: BarChart3, perm: 'reports.view' },
   { to: '/messages', label: 'Messages', icon: MessageSquare, perm: 'sms.manage' },

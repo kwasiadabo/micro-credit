@@ -9,7 +9,7 @@ import { idParam, isoDate } from '../../lib/schemas.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { Customer, Loan, Repayment, RepaymentAllocation, User, CreditProduct, Branch } from '../../models/index.js';
 import { reverseRepayment } from './repayments.service.js';
-import { sendPdf } from '../reports/export.js';
+import { RECEIPT_PAGE, sendPdf } from '../reports/export.js';
 import { receiptPdf } from '../reports/documents.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { pdfLogo } from '../branding/branding.service.js';
@@ -65,7 +65,7 @@ router.get(
     const r = await loadRepayment(req, req.params.id);
     const s = await getSettings();
     const settings = { companyName: s.companyName, address: s.address, phone: s.phone, logo: await pdfLogo('full') };
-    sendPdf(res, `receipt-${r.receiptNo}.pdf`, (doc) => receiptPdf(doc, r, settings));
+    sendPdf(res, `receipt-${r.receiptNo}.pdf`, (doc) => receiptPdf(doc, r, settings), { size: RECEIPT_PAGE });
   }),
 );
 

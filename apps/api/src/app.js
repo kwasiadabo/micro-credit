@@ -18,6 +18,7 @@ import customerRoutes from './modules/customers/customers.routes.js';
 import accountRoutes from './modules/accounts/accounts.routes.js';
 import loanRoutes from './modules/loans/loans.routes.js';
 import repaymentRoutes from './modules/repayments/repayments.routes.js';
+import receiptRoutes from './modules/receipts/receipts.routes.js';
 import reportRoutes from './modules/reports/reports.routes.js';
 import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 import auditRoutes from './modules/audit/audit.routes.js';
@@ -79,6 +80,7 @@ export function createApp() {
   v1.use('/accounts', accountRoutes);
   v1.use('/loans', loanRoutes);
   v1.use('/repayments', repaymentRoutes);
+  v1.use('/receipts', receiptRoutes);
   v1.use('/reports', reportRoutes);
   v1.use('/dashboard', dashboardRoutes);
   v1.use('/audit', auditRoutes);

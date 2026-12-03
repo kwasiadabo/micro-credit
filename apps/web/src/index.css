@@ -48,3 +48,12 @@
   .filter-bar > .relative, .filter-bar > button { grid-column: 1 / -1; }
   .filter-bar select, .filter-bar input:not([type='checkbox']) { width: 100%; }
 }
+
+/* In-app document viewer: printing shows only the document's pages, one per sheet. */
+#document-print { display: none; }
+@media print {
+  body.printing-document > *:not(#document-print) { display: none !important; }
+  body.printing-document #document-print { display: block; }
+  #document-print img { display: block; width: 100%; height: auto; break-after: page; page-break-after: always; }
+  #document-print img:last-child { break-after: auto; page-break-after: auto; }
+}

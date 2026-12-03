@@ -145,12 +145,11 @@ export function CollectModal({ row, onClose }) {
   const [f, setF] = useState(null);
   const v = f ?? (row && { amount: moneyPlain(row.remaining), method: 'CASH', reference: '' });
   const act = useAction(() => api.post(`/loans/${row.loanId}/repayments`, { ...v, paymentDate: todayIso() }), {
-    success: (r) => `${row.customer}: ${money(r.amount)} received (receipt ${r.receiptNo})`,
-    invalidate: ['collections', 'dashboard', 'loan', 'loans', 'repayments'],
-    onSuccess: (r) => {
+    success: (r) => `${row.customer}: ${money(r.amount)} received. Receipt ${r.receiptNo} — kept under Receipts`,
+    invalidate: ['collections', 'dashboard', 'loan', 'loans', 'repayments', 'receipts'],
+    onSuccess: () => {
       setF(null);
       onClose();
-      api.file(`/repayments/${r.id}/receipt`);
     },
   });
   const set = (k) => (e) => setF({ ...v, [k]: e.target.value });
@@ -159,7 +158,7 @@ export function CollectModal({ row, onClose }) {
       open={!!row}
       onClose={() => { setF(null); onClose(); }}
       title={row ? `Collect from ${row.customer}` : ''}
-      footer={<><Button variant="secondary" onClick={() => { setF(null); onClose(); }}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Post & print receipt</Button></>}
+      footer={<><Button variant="secondary" onClick={() => { setF(null); onClose(); }}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Post payment</Button></>}
     >
       {row && (
         <div className="space-y-3">

@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef } from 'react';
+import { forwardRef, useEffect, useRef, useId } from 'react';
 import clsx from 'clsx';
 import { ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react';
 
@@ -289,6 +289,7 @@ export function Pagination({ meta, onPage }) {
 /** Modal built on the native <dialog> element (focus trap + Esc for free). */
 export function Modal({ open, onClose, title, children, footer, wide }) {
   const ref = useRef(null);
+  const titleId = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -298,6 +299,7 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       className={cx(
@@ -310,7 +312,7 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
       {open && (
         <div>
           <header className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-            <h3 className="text-base font-semibold">{title}</h3>
+            <h3 id={titleId} className="text-base font-semibold">{title}</h3>
             <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Close">
               <X className="size-4" />
             </button>

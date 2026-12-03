@@ -11,7 +11,7 @@ import LoansPage from './features/loans/LoansPage.jsx';
 import NewLoanPage from './features/loans/NewLoanPage.jsx';
 import LoanDetailPage from './features/loans/LoanDetailPage.jsx';
 import ApprovalsPage from './features/loans/ApprovalsPage.jsx';
-import RepaymentsPage from './features/repayments/RepaymentsPage.jsx';
+import ReceiptsPage from './features/receipts/ReceiptsPage.jsx';
 import ReportsPage from './features/reports/ReportsPage.jsx';
 import ReportViewPage from './features/reports/ReportViewPage.jsx';
 import ProductsPage from './features/products/ProductsPage.jsx';
@@ -98,7 +98,8 @@ export default function App() {
         <Route path="loans/new" element={<Guard perm="loans.apply"><NewLoanPage /></Guard>} />
         <Route path="loans/:id" element={<LoanDetailPage />} />
         <Route path="approvals" element={<ApprovalsPage />} />
-        <Route path="repayments" element={<RepaymentsPage />} />
+        <Route path="receipts" element={<Guard perm="reports.view"><ReceiptsPage /></Guard>} />
+        <Route path="repayments" element={<Navigate to="/receipts" replace />} />
         <Route path="cheques" element={<ChequesPage />} />
         <Route path="arrears" element={<Guard perm="reports.view"><ArrearsPage /></Guard>} />
         <Route path="collections" element={<Guard perm="reports.view"><CollectionsPage /></Guard>} />
