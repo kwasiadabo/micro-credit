@@ -8,7 +8,7 @@ import { assertInScope, scopeWhere } from '../../middleware/auth.js';
 import { collectionSheet } from '../collections/collections.service.js';
 import { arrearsList } from '../arrears/arrears.service.js';
 import {
-  AccountTransaction, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment,
+  Account, AccountTransaction, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment,
   RepaymentAllocation, User,
 } from '../../models/index.js';
 
@@ -72,6 +72,72 @@ function groupKey(l, groupBy) {
 }
 
 export const REPORTS = {
+  customers: {
+    title: 'Customer list',
+    description: 'Every customer with contact details, ID, branch, loan officer, KYC and standing, savings balance and what they owe on running loans.',
+    filters: ['branchId', 'officerId', 'from', 'to', 'customerStatus', 'kycStatus'],
+    async run(user, f) {
+      const where = { ...scopeWhere(user) };
+      if (f.branchId && !where.branchId) where.branchId = f.branchId;
+      if (f.officerId && !where.officerId) where.officerId = f.officerId;
+      if (f.customerStatus) where.status = f.customerStatus;
+      if (f.kycStatus) where.kycStatus = f.kycStatus;
+      if (f.from || f.to) where.createdAt = { ...(f.from && { [Op.gte]: new Date(`${f.from}T00:00:00Z`) }), ...(f.to && { [Op.lt]: new Date(`${addDays(f.to, 1)}T00:00:00Z`) }) };
+      const customers = await Customer.findAll({
+        where,
+        include: [{ model: Branch, as: 'branch', attributes: ['name'] }, { model: User, as: 'officer', attributes: ['name'] }],
+        order: [['customerNo', 'ASC']],
+      });
+      const ids = customers.map((c) => c.id);
+      const savings = new Map();
+      const loans = new Map();
+      if (ids.length) {
+        for (const r of await Account.findAll({ attributes: ['customerId', [Account.sequelize.fn('SUM', Account.sequelize.col('balance')), 'total']], where: { customerId: ids, type: ['SAVINGS', 'SUSU'] }, group: ['customerId'], raw: true })) savings.set(r.customerId, Number(r.total ?? 0));
+        for (const r of await Loan.findAll({ attributes: ['customerId', [Loan.sequelize.fn('COUNT', Loan.sequelize.col('id')), 'n'], [Loan.sequelize.fn('SUM', Loan.sequelize.col('totalOutstanding')), 'owed']], where: { customerId: ids, status: 'ACTIVE' }, group: ['customerId'], raw: true })) loans.set(r.customerId, { n: Number(r.n), owed: Number(r.owed ?? 0) });
+      }
+      const columns = [
+        { key: 'customerNo', label: 'Customer no.', type: 'text', width: 1.2 },
+        { key: 'name', label: 'Name', type: 'text', width: 2 },
+        { key: 'phone', label: 'Phone', type: 'text', width: 1.3 },
+        { key: 'idNumber', label: 'ID number', type: 'text', width: 1.6 },
+        { key: 'branch', label: 'Branch', type: 'text', width: 1.3 },
+        { key: 'officer', label: 'Loan officer', type: 'text', width: 1.4 },
+        { key: 'registered', label: 'Registered', type: 'date' },
+        { key: 'kyc', label: 'KYC', type: 'text', width: 0.9 },
+        { key: 'status', label: 'Status', type: 'text', width: 0.9 },
+        { key: 'savings', label: 'Savings', type: 'money' },
+        { key: 'activeLoans', label: 'Loans', type: 'int', sum: true, width: 0.6 },
+        { key: 'owed', label: 'Owed on loans', type: 'money' },
+      ];
+      const word = (s) => (s ? s.charAt(0) + s.slice(1).toLowerCase() : '');
+      const rows = customers.map((c) => ({
+        customerNo: c.customerNo,
+        name: [c.firstName, c.otherNames, c.lastName].filter(Boolean).join(' '),
+        phone: c.phone,
+        idNumber: c.idNumber ?? '',
+        branch: c.branch?.name ?? '',
+        officer: c.officer?.name ?? 'Unassigned',
+        registered: c.createdAt ? new Date(c.createdAt).toISOString().slice(0, 10) : null,
+        kyc: word(c.kycStatus),
+        status: word(c.status),
+        savings: savings.get(c.id) ?? 0,
+        activeLoans: loans.get(c.id)?.n ?? 0,
+        owed: loans.get(c.id)?.owed ?? 0,
+      }));
+      return {
+        columns,
+        rows,
+        totals: totalsFor(rows, columns),
+        summary: [
+          { label: 'Customers', value: rows.length, type: 'int' },
+          { label: 'KYC verified', value: customers.filter((c) => c.kycStatus === 'VERIFIED').length, type: 'int' },
+          { label: 'With a running loan', value: rows.filter((r) => r.activeLoans > 0).length, type: 'int' },
+          { label: 'Savings held', value: sum(rows.map((r) => r.savings)), type: 'money' },
+        ],
+      };
+    },
+  },
+
   'payment-schedule': {
     numbered: false, // instalment number already sequences the rows
     title: 'Payment schedule',
@@ -135,7 +201,7 @@ export const REPORTS = {
         { key: 'principal', label: 'Principal', type: 'money' },
         { key: 'outstanding', label: 'Outstanding', type: 'money' },
         { key: 'arrears', label: 'Arrears', type: 'money' },
-        { key: 'dpd', label: 'DPD', type: 'int', width: 0.6 },
+        { key: 'dpd', label: 'Days late', type: 'int', width: 0.6 },
         { key: 'lastPayment', label: 'Last paid', type: 'date' },
         { key: 'guarantor', label: 'Guarantor', type: 'text' },
       ];
@@ -205,7 +271,7 @@ export const REPORTS = {
         { key: 'product', label: 'Product', type: 'text', width: 0.75 },
         { key: 'missed', label: 'Missed', type: 'int', width: 0.75 },
         { key: 'oldestDue', label: 'Oldest due', type: 'date' },
-        { key: 'daysPastDue', label: 'DPD', type: 'int', width: 0.5 },
+        { key: 'daysPastDue', label: 'Days late', type: 'int', width: 0.5 },
         { key: 'arrearsPrincipal', label: 'Principal', type: 'money' },
         { key: 'arrearsInterest', label: 'Interest', type: 'money' },
         { key: 'arrearsCharges', label: 'Charges', type: 'money' },
@@ -441,7 +507,7 @@ export const REPORTS = {
         { key: 'chargesOs', label: 'Charges o/s', type: 'money' },
         { key: 'penaltyOs', label: 'Penalty o/s', type: 'money' },
         { key: 'totalOs', label: 'Total o/s', type: 'money' },
-        { key: 'dpd', label: 'DPD', type: 'int', width: 0.6 },
+        { key: 'dpd', label: 'Days late', type: 'int', width: 0.6 },
       ];
       const rows = loans.map((l) => ({
         ...loanBase(l),
@@ -515,7 +581,7 @@ export const REPORTS = {
         { key: 'product', label: 'Product', type: 'text', width: 0.9 },
         { key: 'dueToday', label: 'Due today', type: 'money' },
         { key: 'arrears', label: 'Arrears b/f', type: 'money' },
-        { key: 'daysPastDue', label: 'DPD', type: 'int', width: 0.5 },
+        { key: 'daysPastDue', label: 'Days late', type: 'int', width: 0.5 },
         { key: 'toCollect', label: 'To collect', type: 'money' },
         { key: 'collected', label: 'Collected', type: 'money' },
         { key: 'remaining', label: 'Outstanding', type: 'money' },
@@ -802,7 +868,7 @@ export const REPORTS = {
         { key: 'outstanding', label: 'Outstanding', type: 'money' },
         { key: 'arrears', label: 'Arrears', type: 'money' },
         { key: 'inArrears', label: 'Members behind', type: 'int', sum: true, width: 0.8 },
-        { key: 'dpd', label: 'Worst DPD', type: 'int', width: 0.7 },
+        { key: 'dpd', label: 'Most days late', type: 'int', width: 0.7 },
         { key: 'par30', label: 'PAR>30', type: 'pct', width: 0.7 },
       ];
       const rows = gls.map((g) => {

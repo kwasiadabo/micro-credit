@@ -67,3 +67,16 @@ describe('cost of credit (APR)', () => {
     expect(c.totalCostOfCredit).toBe(24_000_00 + 3_000_00);
   });
 });
+
+describe('flat instalments', () => {
+  it('are equal when the total divides evenly: 2,000 + 520 over 12 is 210.00 each, not 209.99', () => {
+    const s = buildSchedule({ principal: 200_000, ratePct: '26', rateBasis: 'PER_LOAN', interestMethod: 'FLAT', frequency: 'MONTHLY', instalments: 12, disbursementDate: '2026-12-03', charges: [] }, cal);
+    expect(new Set(s.rows.map((r) => r.totalDue))).toEqual(new Set([21_000]));
+    expect(s.rows.reduce((a, r) => a + r.principalDue, 0)).toBe(200_000);
+    expect(s.rows.reduce((a, r) => a + r.interestDue, 0)).toBe(52_000);
+  });
+  it('put odd pesewas only on the last instalment', () => {
+    const s = buildSchedule({ principal: 100_000, ratePct: '10', rateBasis: 'PER_MONTH', interestMethod: 'FLAT', frequency: 'MONTHLY', instalments: 3, disbursementDate: '2026-12-03', charges: [] }, cal);
+    expect(s.rows.map((r) => r.totalDue)).toEqual([43_333, 43_333, 43_334]);
+  });
+});

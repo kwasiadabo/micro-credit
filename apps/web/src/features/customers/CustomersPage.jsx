@@ -1,7 +1,8 @@
 import { companyWide } from '@mc/shared';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Search } from 'lucide-react';
+import { FileSpreadsheet, Plus, Printer, Search } from 'lucide-react';
+import { api } from '../../lib/api.js';
 import { useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useBranches, toOptions } from '../../lib/lookups.js';
@@ -16,13 +17,25 @@ export default function CustomersPage() {
   const { data, isFetching } = useList('customers', '/customers', params);
   const branches = useBranches();
   const set = (k) => (e) => setParams((p) => ({ ...p, [k]: e.target.value, page: 1 }));
+  // Download the customer list report with the same branch / KYC choice as the screen.
+  const download = (format) => ({ format, ...(params.branchId && { branchId: params.branchId }), ...(params.kycStatus && { kycStatus: params.kycStatus }) });
 
   return (
     <>
       <PageHeader
         title="Customers"
         subtitle="Registered borrowers and their KYC status"
-        actions={can('customers.manage') && <Button icon={Plus} onClick={() => nav('/customers/new')}>New customer</Button>}
+        actions={
+          <>
+            {can('reports.view') && (
+              <>
+                <Button variant="secondary" icon={FileSpreadsheet} onClick={() => api.file('/reports/customers', download('xlsx'))} title="The customer list report, with the branch and KYC filters chosen below">Excel</Button>
+                <Button variant="secondary" icon={Printer} onClick={() => api.file('/reports/customers', download('pdf'))}>PDF</Button>
+              </>
+            )}
+            {can('customers.manage') && <Button icon={Plus} onClick={() => nav('/customers/new')}>New customer</Button>}
+          </>
+        }
       />
       <Card bodyClassName="p-0">
         <div className="filter-bar flex flex-wrap gap-2 border-b border-slate-100 p-3">

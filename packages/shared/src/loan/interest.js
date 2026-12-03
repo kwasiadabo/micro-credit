@@ -62,18 +62,19 @@ export function flatTotalInterest({ principal, ratePct, rateBasis, frequency, in
 }
 
 /**
- * Flat method: principal and interest are each split evenly across instalments; the rounding
- * remainder lands on the final instalment so the parts always add up to the totals exactly.
+ * Flat method: the total repayable (principal + interest) is split evenly first, so every instalment is the
+ * same amount — 2,000 + 520 over 12 gives 210.00 each, not 209.99 from rounding principal and interest down
+ * separately. Interest is split evenly and principal is the rest of each instalment. Any odd pesewas land
+ * on the final instalment, so the parts always add up to the totals exactly.
  */
 export const flat = {
   name: 'FLAT',
   split(terms) {
     const totalInterest = flatTotalInterest(terms);
-    return {
-      totalInterest,
-      principalParts: splitEvenly(terms.principal, terms.instalments),
-      interestParts: splitEvenly(totalInterest, terms.instalments),
-    };
+    const n = terms.instalments;
+    const totals = splitEvenly(terms.principal + totalInterest, n);
+    const interestParts = splitEvenly(totalInterest, n);
+    return { totalInterest, principalParts: totals.map((t, i) => t - interestParts[i]), interestParts };
   },
 };
 

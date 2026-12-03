@@ -15,7 +15,7 @@ export function LoanTable({ rows, onRowClick, extra = [], startIndex = 0 }) {
         { key: 'terms', label: 'Terms', render: (l) => `${l.instalments} × ${l.frequency.toLowerCase()}` },
         { key: 'out', label: 'Outstanding', align: 'right', emphasis: true, render: (l) => (['ACTIVE', 'CLOSED'].includes(l.status) ? money(l.totalOutstanding) : '—') },
         { key: 'arr', label: 'Arrears', align: 'right', render: (l) => (l.arrearsAmount ? <span className="text-rose-600">{money(l.arrearsAmount)}</span> : '—') },
-        { key: 'dpd', label: 'DPD', align: 'right', render: (l) => (l.daysPastDue ? <span className={l.daysPastDue > 30 ? 'font-semibold text-rose-600' : 'text-amber-700'}>{l.daysPastDue}</span> : '—') },
+        { key: 'dpd', label: 'Days late', align: 'right', render: (l) => (l.daysPastDue ? <span className={l.daysPastDue > 30 ? 'font-semibold text-rose-600' : 'text-amber-700'}>{l.daysPastDue}</span> : '—') },
         { key: 'next', label: 'Next due', render: (l) => date(l.nextDueDate) },
         { key: 'officer', label: 'Officer', render: (l) => l.officer?.name ?? '—' },
         { key: 'status', label: 'Status', render: (l) => <span className="flex gap-1"><StatusBadge status={l.status} />{l.isDefaulted && l.status === 'ACTIVE' && <Badge tone="red">Defaulter</Badge>}</span> },

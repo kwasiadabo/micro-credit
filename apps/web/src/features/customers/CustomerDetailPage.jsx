@@ -134,7 +134,7 @@ export default function CustomerDetailPage() {
                 { key: 'principal', label: 'Principal', align: 'right', render: (l) => money(l.principal) },
                 { key: 'out', label: 'Outstanding', align: 'right', emphasis: true, render: (l) => money(l.totalOutstanding) },
                 { key: 'arr', label: 'Arrears', align: 'right', render: (l) => (l.arrearsAmount ? <span className="text-rose-600">{money(l.arrearsAmount)}</span> : '—') },
-                { key: 'dpd', label: 'DPD', align: 'right', render: (l) => l.daysPastDue || '—' },
+                { key: 'dpd', label: 'Days late', align: 'right', render: (l) => l.daysPastDue || '—' },
                 { key: 'disb', label: 'Disbursed', render: (l) => date(l.disbursementDate) },
                 { key: 'status', label: 'Status', render: (l) => <span className="flex gap-1"><StatusBadge status={l.status} />{l.isDefaulted && l.status === 'ACTIVE' && <Badge tone="red">Defaulter</Badge>}</span> },
               ]}

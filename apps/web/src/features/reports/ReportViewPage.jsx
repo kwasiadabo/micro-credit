@@ -127,13 +127,23 @@ export default function ReportViewPage() {
           {has('branchId') && isAdmin && <Field label="Branch"><Select className="w-44" value={filters.branchId ?? ''} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
           {has('officerId') && !portfolioOnly(user) && <Field label="Loan officer"><Select className="w-44" value={filters.officerId ?? ''} onChange={set('officerId')} placeholder="All officers" options={toOptions(officers.data)} /></Field>}
           {has('productId') && <Field label="Product"><Select className="w-44" value={filters.productId ?? ''} onChange={set('productId')} placeholder="All products" options={toOptions(products.data, (p) => p.code)} /></Field>}
+          {has('customerStatus') && (
+            <Field label="Customer status">
+              <Select className="w-36" value={filters.customerStatus ?? ''} onChange={set('customerStatus')} placeholder="Any" options={[{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }, { value: 'BLACKLISTED', label: 'Blacklisted' }]} />
+            </Field>
+          )}
+          {has('kycStatus') && (
+            <Field label="KYC">
+              <Select className="w-36" value={filters.kycStatus ?? ''} onChange={set('kycStatus')} placeholder="Any" options={[{ value: 'PENDING', label: 'Pending' }, { value: 'VERIFIED', label: 'Verified' }, { value: 'REJECTED', label: 'Rejected' }]} />
+            </Field>
+          )}
           {has('bucket') && (
             <Field label="Days late">
               <Select className="w-36" value={filters.bucket ?? ''} onChange={set('bucket')} placeholder="Any" options={[{ value: 'PAR_1_30', label: '1–30 days' }, { value: 'PAR_31_60', label: '31–60 days' }, { value: 'PAR_61_90', label: '61–90 days' }, { value: 'PAR_90_PLUS', label: 'Over 90 days' }]} />
             </Field>
           )}
-          {has('minDpd') && <Field label="Min DPD"><Input type="number" min={0} className="w-24" value={filters.minDpd ?? ''} onChange={set('minDpd')} placeholder="auto" /></Field>}
-          {has('maxDpd') && <Field label="Max DPD"><Input type="number" min={0} className="w-24" value={filters.maxDpd ?? ''} onChange={set('maxDpd')} /></Field>}
+          {has('minDpd') && <Field label="Min days late"><Input type="number" min={0} className="w-24" value={filters.minDpd ?? ''} onChange={set('minDpd')} placeholder="auto" /></Field>}
+          {has('maxDpd') && <Field label="Max days late"><Input type="number" min={0} className="w-24" value={filters.maxDpd ?? ''} onChange={set('maxDpd')} /></Field>}
           {has('groupBy') && (
             <Field label="Group by">
               <Select className="w-36" value={filters.groupBy ?? meta.defaultGroupBy} onChange={set('groupBy')} options={[{ value: 'branch', label: 'Branch' }, { value: 'product', label: 'Product' }, { value: 'officer', label: 'Loan officer' }]} />
