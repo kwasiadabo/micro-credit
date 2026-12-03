@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Building2, Copy, Lock, Plus, Trash2, UserRound, Users } from 'lucide-react';
+import { Building2, Copy, Lock, MapPin, Plus, Trash2, UserRound, Users } from 'lucide-react';
 import { ADMIN_LOCKED_PERMISSIONS, PERMISSION_GROUPS, ROLE_SCOPE_LABELS, ROLE_SCOPES, codeFromName } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -13,7 +13,7 @@ const SCOPE_INFO = {
   PORTFOLIO: { icon: UserRound, text: 'Sees only customers assigned to them, and can be given customers like a loan officer' },
 };
 const ALL = PERMISSION_GROUPS.flatMap(([, list]) => list.map(([k]) => k));
-const blank = { name: '', code: '', description: '', scope: 'BRANCH', permissions: [], active: true };
+const blank = { name: '', code: '', description: '', scope: 'BRANCH', permissions: [], active: true, requireLocation: false };
 
 /** Administration → Roles: create roles and add or take away responsibilities. */
 export default function RolesPage() {
@@ -27,7 +27,7 @@ export default function RolesPage() {
 
   useEffect(() => {
     if (selected === 'new') return;
-    if (current) setF({ name: current.name, code: current.code, description: current.description ?? '', scope: current.scope, permissions: current.permissions ?? [], active: current.active });
+    if (current) setF({ name: current.name, code: current.code, description: current.description ?? '', scope: current.scope, permissions: current.permissions ?? [], active: current.active, requireLocation: !!current.requireLocation });
   }, [current?.id, roles.dataUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isNew = selected === 'new';
@@ -37,10 +37,10 @@ export default function RolesPage() {
     if (!f) return { added: [], removed: [] };
     return { added: f.permissions.filter((p) => !original.includes(p)), removed: original.filter((p) => !f.permissions.includes(p)) };
   }, [f, original]);
-  const dirty = f && (isNew || changes.added.length || changes.removed.length || f.name !== current?.name || f.scope !== current?.scope || (f.description ?? '') !== (current?.description ?? '') || f.active !== current?.active);
+  const dirty = f && (isNew || changes.added.length || changes.removed.length || f.name !== current?.name || f.scope !== current?.scope || (f.description ?? '') !== (current?.description ?? '') || f.active !== current?.active || f.requireLocation !== !!current?.requireLocation);
 
   const save = useAction(
-    () => (isNew ? api.post('/roles', { ...f, code: f.code || null, description: f.description || null }) : api.put(`/roles/${current.id}`, { name: f.name, description: f.description || null, scope: f.scope, permissions: f.permissions, active: f.active })),
+    () => (isNew ? api.post('/roles', { ...f, code: f.code || null, description: f.description || null }) : api.put(`/roles/${current.id}`, { name: f.name, description: f.description || null, scope: f.scope, permissions: f.permissions, active: f.active, requireLocation: f.requireLocation })),
     { success: (r) => (isNew ? `Role ${r.name} (${r.code}) created` : `${r.name} saved — people on this role get the change when they next sign in`), invalidate: ['roles'], onSuccess: (r) => setSelected(r.id) },
   );
   const remove = useAction(() => api.del(`/roles/${current.id}`), { success: 'Role removed', invalidate: ['roles'], onSuccess: () => setSelected(null) });
@@ -72,6 +72,7 @@ export default function RolesPage() {
                     {ROLE_SCOPE_LABELS[r.scope]} · {r.permissions.length} of {ALL.length}
                     {r.isSystem && <Badge>Built-in</Badge>}
                     {!r.active && <Badge tone="amber">Off</Badge>}
+                    {r.requireLocation && <Badge tone="blue"><MapPin className="inline size-3" /> Location</Badge>}
                   </span>
                 </button>
               </li>
@@ -118,6 +119,14 @@ export default function RolesPage() {
                 );
               })}
             </div>
+
+            <label className="mt-4 flex items-start gap-2.5 rounded-lg bg-slate-50 px-3 py-2.5 text-sm ring-1 ring-slate-200">
+              <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-700" checked={f.requireLocation} disabled={!manage} onChange={(e) => setF({ ...f, requireLocation: e.target.checked })} />
+              <span>
+                <span className="flex items-center gap-1.5 font-medium"><MapPin className="size-3.5 text-brand-700" />Location required</span>
+                <span className="block text-xs text-slate-500">People on this role must let their device share its location. Until it does, the app stays on a "Turn on location" screen, and they cannot record payments or make any change. Use it for field staff.</span>
+              </span>
+            </label>
 
             {!isNew && (changes.added.length > 0 || changes.removed.length > 0) && (
               <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">

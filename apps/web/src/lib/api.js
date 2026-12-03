@@ -1,4 +1,4 @@
-import { clientHeaders } from './clientContext.js';
+import { clientHeaders, requestLocation } from './clientContext.js';
 
 const TOKEN_KEY = 'mc.token';
 
@@ -62,6 +62,7 @@ async function request(method, path, { body, params, raw, signal } = {}) {
   if (raw && res.ok) return res;
   const json = await res.json().catch(() => null);
   if (res.status === 401 && !path.startsWith('/auth/login')) onUnauthorized();
+  if (res.status === 428) requestLocation(); // field role without a recent position: try again for one
   if (!res.ok) throw new ApiError(res.status, json);
   return params?.withMeta ? json : json.data;
 }

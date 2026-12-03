@@ -214,7 +214,7 @@ test.describe('on a phone', () => {
 
 test.describe('customer photo', () => {
   // Chrome's built-in fake camera (enabled in playwright.config.js) stands in for a webcam.
-  test.use({ permissions: ['camera'] });
+  test.use({ permissions: ['camera', 'geolocation'] });
 
   test('take a customer photo with the webcam', async ({ page }) => {
     await login(page, 'kofi@microcredit.local');

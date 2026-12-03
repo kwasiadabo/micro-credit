@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { can, companyWide, portfolioOnly } from '@mc/shared';
 import { withRole } from '../lib/roles.js';
+import { hasFreshLocation } from '../lib/device.js';
 import env from '../config/env.js';
 import { AppError, forbidden, unauthorized } from '../lib/errors.js';
 import { User } from '../models/index.js';
@@ -52,6 +53,10 @@ export async function authenticate(req, _res, next) {
       throw new AppError(403, 'PASSWORD_CHANGE_REQUIRED', 'Choose your own password before continuing');
     }
     req.user = await withRole(plain); // permissions, reach and role name from the role's current settings
+    // Field roles: no change without a recent position from the device (reading is still allowed).
+    if (req.user.requireLocation && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.originalUrl.startsWith('/api/v1/auth/') && !hasFreshLocation(req)) {
+      throw new AppError(428, 'LOCATION_REQUIRED', 'Turn on location on this device: your role must share where each action is done');
+    }
     next();
   } catch (err) {
     next(err);

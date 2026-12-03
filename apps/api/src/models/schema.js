@@ -158,6 +158,8 @@ export function defineSchema(DataTypes) {
         permissions: json('permissions'),
         isSystem: bool(false),
         active: bool(true),
+        // v19: people on this role must share their device's location to make any change (field staff)
+        requireLocation: { ...bool(false), addedIn: 19 },
       },
       indexes: [{ unique: true, fields: ['code'], name: 'ux_roles_code' }],
     },
