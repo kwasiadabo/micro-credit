@@ -26,7 +26,7 @@ const {
   GlAccount, Journal, JournalLine, CashCount, BankStatementLine,
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
-  SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role,
+  SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -144,6 +144,11 @@ SupplierPayment.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 
 SmsMessage.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
 SmsMessage.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+SmsMessage.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+SmsMessage.belongsTo(Broadcast, { as: 'broadcast', foreignKey: 'broadcastId' });
+Broadcast.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+Broadcast.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Broadcast.hasMany(SmsMessage, { as: 'messages', foreignKey: 'broadcastId' });
 MomoTransaction.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
 MomoTransaction.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
 MomoTransaction.belongsTo(User, { as: 'initiator', foreignKey: 'initiatedBy' });
@@ -195,5 +200,5 @@ export {
   GlAccount, Journal, JournalLine, CashCount, BankStatementLine,
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
-  SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role,
+  SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast,
 };

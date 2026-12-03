@@ -89,6 +89,7 @@ export const PERMISSIONS = {
   'loans.modify': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
   'waivers.approve': ['ADMIN', 'BRANCH_MANAGER'],
   'sms.manage': ['ADMIN', 'BRANCH_MANAGER'], // send messages, see the outbox; settings: admin
+  'sms.broadcast': ['ADMIN', 'BRANCH_MANAGER'], // one message to many customers and/or staff (a manager: their branch)
   'momo.use': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
   'ops.settings': ['ADMIN'],
   'commission.manage': ['ADMIN', 'ACCOUNTANT'],
@@ -156,6 +157,7 @@ export const PERMISSION_GROUPS = [
     ['followup.assign', 'Assign recovery officers', ''],
     ['momo.use', 'MTN MoMo requests and payouts', ''],
     ['sms.manage', 'Customer text messages', 'Outbox and manual messages'],
+    ['sms.broadcast', 'Broadcast text messages', 'One message to many customers and staff at once'],
   ]],
   ['Savings', [
     ['accounts.manage', 'Open savings and susu accounts', ''],

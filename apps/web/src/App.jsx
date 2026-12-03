@@ -48,6 +48,7 @@ import FinanceSettingsPage, { ExportPage } from './features/finance/FinanceSetti
 import ImportPage from './features/admin/ImportPage.jsx';
 import FollowUpPage from './features/ops/FollowUpPage.jsx';
 import MessagesPage, { OpsSettingsPage } from './features/ops/MessagesPage.jsx';
+import BroadcastPage from './features/ops/BroadcastPage.jsx';
 import PerformancePage from './features/ops/PerformancePage.jsx';
 import FieldPage from './features/ops/FieldPage.jsx';
 import SecurityPage from './features/security/SecurityPage.jsx';
@@ -139,6 +140,7 @@ export default function App() {
         <Route path="admin/import" element={<Guard perm="data.import"><ImportPage /></Guard>} />
         <Route path="followup" element={<Guard perm="followup.log"><FollowUpPage /></Guard>} />
         <Route path="messages" element={<Guard perm="sms.manage"><MessagesPage /></Guard>} />
+        <Route path="broadcast" element={<Guard perm="sms.broadcast"><BroadcastPage /></Guard>} />
         <Route path="performance" element={<Guard perm="performance.view"><PerformancePage /></Guard>} />
         <Route path="field" element={<Guard perm="repayments.post"><FieldPage /></Guard>} />
         <Route path="admin/operations" element={<Guard perm="ops.settings"><OpsSettingsPage /></Guard>} />

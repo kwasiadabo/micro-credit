@@ -982,6 +982,22 @@ export function defineSchema(DataTypes) {
     },
     // --- v13: SMS, mobile money, arrears follow-up, waivers, commission -------------------------------------
     {
+      // v20: a message the institution sent to many customers and/or staff at once
+      model: 'Broadcast',
+      table: 'Broadcasts',
+      addedIn: 20,
+      attributes: {
+        id,
+        body: str(640, false),
+        audience: json('audience'), // { customers: {...filters} | null, staff: {...filters} | null }
+        branchId: fk('Branches', true), // the sender's branch when their reach is one branch
+        recipients: int(0), // messages queued
+        excluded: int(0), // opted out, no valid number, or the same number twice
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ fields: ['createdAt'], name: 'ix_broadcasts_created' }],
+    },
+    {
       model: 'SmsMessage',
       table: 'SmsMessages',
       addedIn: 13,
@@ -1000,8 +1016,11 @@ export function defineSchema(DataTypes) {
         dedupeKey: str(120), // one reminder per loan, event and day
         sentAt: ts(),
         createdBy: fk('Users', true),
+        // v20: a message sent as part of a broadcast, and the staff member it went to (staff are not customers)
+        broadcastId: { ...fk('Broadcasts', true), addedIn: 20 },
+        userId: { ...fk('Users', true), addedIn: 20 },
       },
-      indexes: [{ fields: ['status', 'id'], name: 'ix_sms_status' }, { fields: ['dedupeKey'], name: 'ix_sms_dedupe' }, { fields: ['customerId'], name: 'ix_sms_customer' }],
+      indexes: [{ fields: ['status', 'id'], name: 'ix_sms_status' }, { fields: ['dedupeKey'], name: 'ix_sms_dedupe' }, { fields: ['customerId'], name: 'ix_sms_customer' }, { fields: ['broadcastId'], name: 'ix_sms_broadcast', addedIn: 20 }],
     },
     {
       model: 'MomoTransaction',

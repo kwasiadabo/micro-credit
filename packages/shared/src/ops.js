@@ -55,3 +55,35 @@ export function msisdn(phone) {
   if (/^\d{9}$/.test(d)) return `233${d}`;
   return null;
 }
+
+// --- Broadcast text messages ----------------------------------------------------------------------------------
+/** Placeholders a broadcast may use; each recipient gets their own first name. */
+export const BROADCAST_PLACEHOLDERS = { name: "Recipient's first name", company: 'Company name' };
+export const BROADCAST_MAX = 480; // three SMS parts
+export const BROADCAST_LOAN_FILTERS = {
+  ALL: 'All customers',
+  ACTIVE_LOAN: 'With a running loan',
+  IN_ARREARS: 'In arrears',
+  NO_LOAN: 'Without a running loan',
+};
+
+// GSM 03.38 characters (the extension table counts twice); anything else makes the message Unicode.
+const GSM = '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
+const GSM_EXT = '^{}\\[~]|€';
+
+/** How a text is billed: { chars, parts, unicode, perPart }. One SMS is 160 GSM characters (153 each when split), or 70 Unicode (67). */
+export function smsParts(text) {
+  const t = String(text ?? '');
+  let unicode = false;
+  let chars = 0;
+  for (const ch of t) {
+    if (GSM.includes(ch)) chars += 1;
+    else if (GSM_EXT.includes(ch)) chars += 2;
+    else { unicode = true; break; }
+  }
+  if (unicode) chars = [...t].length;
+  const single = unicode ? 70 : 160;
+  const multi = unicode ? 67 : 153;
+  const parts = chars === 0 ? 0 : chars <= single ? 1 : Math.ceil(chars / multi);
+  return { chars, parts, unicode, perPart: parts > 1 ? multi : single };
+}

@@ -9,7 +9,7 @@ export const useList = (key, path, params, options = {}) =>
   useQuery({ queryKey: [key, path, params], queryFn: () => api.list(path, params), placeholderData: (prev) => prev, ...options });
 
 /** Mutation that toasts success/failure and invalidates the given query keys. */
-export function useAction(fn, { success, invalidate = [], onSuccess } = {}) {
+export function useAction(fn, { success, invalidate = [], onSuccess, onError } = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
@@ -18,6 +18,9 @@ export function useAction(fn, { success, invalidate = [], onSuccess } = {}) {
       invalidate.forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       onSuccess?.(data, vars);
     },
-    onError: (err) => toast.error(err.message, { description: err.details?.map((d) => `${d.field.replace(/^body\./, '')}: ${d.message}`).join('\n') }),
+    onError: (err, vars) => {
+      toast.error(err.message, { description: err.details?.map((d) => `${d.field.replace(/^body\./, '')}: ${d.message}`).join('\n') });
+      onError?.(err, vars);
+    },
   });
 }

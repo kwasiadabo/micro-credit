@@ -339,3 +339,65 @@ describe('monthly payroll schedule', () => {
     expect((await admin.put('/finance/settings', { payroll: { autoPrepare: true } })).status).toBe(200);
   });
 });
+
+describe('broadcast text messages', () => {
+  it('one message to the branch\'s customers and staff: filtered, personalised, once per number, opted-out left out', async () => {
+    const tag = Date.now().toString(36).slice(-5);
+    const staffPhone = `0245${String(Math.floor(100000 + Math.random() * 899999))}`;
+    expect((await admin.post('/users', { mustChangePassword: false, name: `Bea Staff${tag}`, email: `o.bea${tag}@test.local`, role: 'CASHIER', branchId, phone: staffPhone, password: PASS })).status).toBe(201);
+    const keen = await customer(`Keen${tag}`);
+    const quiet = await customer(`Quiet${tag}`);
+    await (await import('../src/models/index.js')).Customer.update({ smsOptOut: true }, { where: { id: quiet.id } });
+    const arrears = await loanInArrears(40, '100');
+    const audience = { customers: { loans: 'ALL' }, staff: { roles: [] } };
+
+    expect((await officer.post('/ops/sms/broadcasts/preview', { message: 'Hi', audience })).status).toBe(403);
+    const pv = await manager.post('/ops/sms/broadcasts/preview', { message: 'Dear {name}, our office is closed on Friday. {company}', audience });
+    expect(pv.status, JSON.stringify(pv.body)).toBe(200);
+    expect(pv.body.data).toMatchObject({ parts: 1, unicode: false });
+    expect(pv.body.data.staff).toBeGreaterThanOrEqual(1);
+    expect(pv.body.data.optedOut).toBeGreaterThanOrEqual(1);
+    expect(pv.body.data.total).toBe(pv.body.data.customers + pv.body.data.staff);
+    expect(pv.body.data.smsUnits).toBe(pv.body.data.total);
+
+    // Loan position: arrears only, or customers without a running loan.
+    const inArrears = (await manager.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { customers: { loans: 'IN_ARREARS' } } })).body.data;
+    const noLoan = (await manager.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { customers: { loans: 'NO_LOAN' } } })).body.data;
+    expect(inArrears.customers).toBeGreaterThanOrEqual(1);
+    expect(inArrears.customers + noLoan.customers).toBeLessThanOrEqual(pv.body.data.customers);
+    expect((await manager.post('/ops/sms/broadcasts/preview', { message: 'x', audience: {} })).status).toBe(400);
+
+    // The number changed since the confirmation: refused.
+    const stale = await manager.post('/ops/sms/broadcasts', { message: 'Dear {name}, our office is closed on Friday.', audience, expectedTotal: pv.body.data.total + 1 });
+    expect(stale.status).toBe(400);
+    expect(stale.body.error.message).toMatch(/list has changed/);
+    const sent = await manager.post('/ops/sms/broadcasts', { message: 'Dear {name}, our office is closed on Friday.', audience, expectedTotal: pv.body.data.total });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    const bId = sent.body.data.id;
+    const msgs = await SmsMessage.findAll({ where: { broadcastId: bId } });
+    expect(msgs).toHaveLength(pv.body.data.total);
+    expect(msgs.find((m) => m.customerId === keen.id).body).toBe(`Dear Keen${tag}, our office is closed on Friday.`);
+    expect(msgs.find((m) => m.customerId === quiet.id)).toBeUndefined();
+    expect(msgs.find((m) => m.customerId === arrears.customer?.id || m.customerId === arrears.customerId)).toBeTruthy();
+    const staffMsg = msgs.find((m) => m.phone === `233${staffPhone.slice(1)}`);
+    expect(staffMsg).toMatchObject({ event: 'BROADCAST', body: 'Dear Bea, our office is closed on Friday.' });
+    expect(staffMsg.userId).toBeTruthy();
+    expect(new Set(msgs.map((m) => m.phone)).size).toBe(msgs.length); // once per number
+
+    const list = (await manager.get('/ops/sms/broadcasts')).body.data;
+    expect(list[0]).toMatchObject({ id: bId, recipients: pv.body.data.total, creator: { name: 'Ophelia Manager' } });
+    const outbox = (await manager.get(`/ops/sms?broadcastId=${bId}`)).body;
+    expect(outbox.meta.total).toBeGreaterThanOrEqual(pv.body.data.customers);
+    const audit = (await admin.get(`/audit?entityType=Broadcast&entityId=${bId}`)).body.data;
+    expect(audit[0].action).toBe('sms.broadcast');
+  });
+
+  it('a branch manager reaches only their own branch; an administrator can choose any', async () => {
+    const other = (await admin.post('/branches', { code: `BX${Date.now().toString(36).slice(-4).toUpperCase()}`, name: 'Elsewhere' })).body.data.id;
+    const mine = (await manager.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { customers: { branchId: other } } })).body.data;
+    const all = (await manager.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { customers: {} } })).body.data;
+    expect(mine.customers).toBe(all.customers); // the branch choice is ignored outside their reach
+    const adm = (await admin.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { customers: { branchId: other } } })).body.data;
+    expect(adm.customers).toBe(0);
+  });
+});

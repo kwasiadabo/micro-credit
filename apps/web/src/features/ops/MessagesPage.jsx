@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Send } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi, useList } from '../../lib/hooks.js';
@@ -12,8 +13,10 @@ import { useRoles } from '../../lib/lookups.js';
 export default function MessagesPage() {
   const { can } = useAuth();
   const ops = useOpsSettings();
+  const [search] = useSearchParams();
+  const broadcastId = search.get('broadcastId') || undefined; // from Broadcast SMS → Messages
   const [params, setParams] = useState({ page: 1, status: '', q: '' });
-  const { data } = useList('sms', '/ops/sms', { ...params, status: params.status || undefined });
+  const { data } = useList('sms', '/ops/sms', { ...params, status: params.status || undefined, broadcastId });
   const waiting = useList('sms-review', '/ops/sms', { status: 'REVIEW', pageSize: 1 });
   const waitingCount = waiting.data?.meta?.total ?? 0;
   const send = useAction(() => api.post('/ops/sms/dispatch'), { success: (r) => `${r.sent} sent, ${r.failed} failed`, invalidate: ['sms'] });
@@ -59,7 +62,7 @@ export default function MessagesPage() {
           columns={[
             ...(selectable.length && can('sms.manage') ? [{ key: 'pick', label: '', render: (m) => ((m.status === 'REVIEW' || m.status === 'QUEUED') ? <input type="checkbox" className="size-4 accent-brand-700" checked={picked.has(m.id)} onChange={() => toggle(m.id)} onClick={(e) => e.stopPropagation()} aria-label={`Select message to ${m.customer ? fullName(m.customer) : m.phone}`} /> : null) }] : []),
             { key: 'at', label: 'When', render: (m) => <span className="text-xs">{dateTime(m.createdAt)}</span> },
-            { key: 'to', label: 'To', render: (m) => <span>{m.customer ? fullName(m.customer) : ''}<span className="block text-xs text-slate-500">{m.phone}</span></span> },
+            { key: 'to', label: 'To', render: (m) => <span>{m.customer ? fullName(m.customer) : m.user ? <>{m.user.name} <Badge>Staff</Badge></> : ''}<span className="block text-xs text-slate-500">{m.phone}</span></span> },
             { key: 'event', label: 'Kind', render: (m) => humanize(m.event) },
             { key: 'body', label: 'Message', primary: true, render: (m) => <span className="text-xs">{m.body}</span> },
             { key: 'status', label: 'Status', render: (m) => <span title={m.error ?? ''}><StatusBadge status={m.status} />{m.error && <span className="block text-[11px] text-slate-500">{m.error}</span>}</span> },

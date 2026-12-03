@@ -17,3 +17,20 @@ describe('ops helpers', () => {
     expect(msisdn('12345')).toBeNull();
   });
 });
+
+describe('smsParts', () => {
+  it('counts GSM messages: 160 in one part, 153 per part when split; extension characters count twice', async () => {
+    const { smsParts } = await import('../src/ops.js');
+    expect(smsParts('')).toMatchObject({ chars: 0, parts: 0 });
+    expect(smsParts('a'.repeat(160))).toMatchObject({ chars: 160, parts: 1, unicode: false });
+    expect(smsParts('a'.repeat(161))).toMatchObject({ parts: 2, perPart: 153 });
+    expect(smsParts('a'.repeat(306))).toMatchObject({ parts: 2 });
+    expect(smsParts('a'.repeat(307))).toMatchObject({ parts: 3 });
+    expect(smsParts('Pay GH€5 [now]')).toMatchObject({ chars: 17, unicode: false });
+  });
+  it('a character outside GSM (e.g. ¢ or an emoji) makes it Unicode: 70, then 67 per part', async () => {
+    const { smsParts } = await import('../src/ops.js');
+    expect(smsParts('GH¢ 50')).toMatchObject({ unicode: true, chars: 6, parts: 1 });
+    expect(smsParts('😀'.repeat(71))).toMatchObject({ unicode: true, parts: 2, perPart: 67 });
+  });
+});
