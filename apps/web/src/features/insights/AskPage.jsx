@@ -268,7 +268,7 @@ function HistoryList({ conversations, activeId, onOpen, onNew, onDelete }) {
 }
 
 export default function AskPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['insights', 'status'], queryFn: () => api.get('/insights/status') });
   const conversations = useQuery({ queryKey: ['insights', 'conversations'], queryFn: () => api.get('/insights/conversations') });
@@ -398,7 +398,7 @@ export default function AskPage() {
           <div className="card p-6 text-sm text-slate-600">
             <p className="font-medium text-slate-900">Ask FTG is not switched on yet.</p>
             <p className="mt-1">
-              {user?.role === 'ADMIN'
+              {can('company.manage')
                 ? 'Add an Anthropic API key as ANTHROPIC_API_KEY in the server settings (Dokploy → Environment), then redeploy.'
                 : 'Ask your system administrator to switch it on.'}
             </p>

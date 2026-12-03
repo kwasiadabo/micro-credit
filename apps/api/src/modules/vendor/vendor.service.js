@@ -1,5 +1,5 @@
 /**
- * The software vendor's monthly bill (Variable-x Solutions).
+ * The software vendor's monthly bill (Variable-X Solutions).
  *
  * Every loan whose fees are paid in a month carries the software support fee (company settings; default
  * GH¢10 from SOFTWARE_SUPPORT_FEE).
@@ -23,6 +23,7 @@ import { sequelize, Loan, User, VendorInvoice } from '../../models/index.js';
 import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
 import { queueSms } from '../sms/sms.service.js';
 import { getSettings } from '../calendar/calendar.service.js';
+import { roleCodesWith } from '../../lib/roles.js';
 import { supportFeeMinor } from '../loans/upfront.service.js';
 
 const ghs = (m) => `GH¢${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
@@ -56,7 +57,7 @@ export function withAmountDue(inv, asOf = today()) {
 
 /** Reminder text messages to every active administrator with a phone number. */
 async function remind(inv, asOf, why) {
-  const admins = await User.findAll({ where: { role: 'ADMIN', active: true, phone: { [Op.ne]: null } } });
+  const admins = await User.findAll({ where: { role: await roleCodesWith('vendor.pay'), active: true, phone: { [Op.ne]: null } } }); // whoever can pay the bill
   const d = withAmountDue(inv, asOf);
   const body = d.overdue
     ? `${env.VENDOR_NAME}: the software support bill for ${inv.period} is ${d.daysLate} day(s) late. Now ${ghs(d.totalDue)} (5% added daily). Pay by MoMo to ${env.VENDOR_MOMO_NUMBER} and record it under Administration > Software vendor.`

@@ -54,6 +54,8 @@ import SecurityPage from './features/security/SecurityPage.jsx';
 import CompliancePage from './features/compliance/CompliancePage.jsx';
 import VendorPage from './features/vendor/VendorPage.jsx';
 import SavingsPage from './features/savings/SavingsPage.jsx';
+import RolesPage from './features/admin/RolesPage.jsx';
+import ChoosePasswordPage from './features/auth/ChoosePasswordPage.jsx';
 
 function BillRoute() {
   const { id } = useParams();
@@ -74,6 +76,7 @@ export default function App() {
   const { user, loading } = useAuth();
   if (loading) return <Loading />;
   if (!user) return <LoginPage />;
+  if (user.mustChangePassword) return <ChoosePasswordPage />; // a password set by someone else is replaced first
   return (
     <Routes>
       <Route element={<Layout />}>
@@ -102,6 +105,7 @@ export default function App() {
         <Route path="products/:id" element={<Guard perm="products.manage"><ProductFormPage /></Guard>} />
         <Route path="admin/branches" element={<Guard perm="branches.manage"><BranchesPage /></Guard>} />
         <Route path="admin/users" element={<Guard perm="users.manage"><UsersPage /></Guard>} />
+        <Route path="admin/roles" element={<AnyGuard perms={['roles.manage', 'users.manage']}><RolesPage /></AnyGuard>} />
         <Route path="admin/calendar" element={<Guard perm="calendar.manage"><CalendarPage /></Guard>} />
         <Route path="admin/company" element={<Guard perm="company.manage"><CompanyPage /></Guard>} />
         <Route path="admin/bank-accounts" element={<Guard perm="bankaccounts.manage"><BankAccountsPage /></Guard>} />

@@ -1,4 +1,4 @@
-# FTG Micro Credit — production web server.
+# SikaDesk — production web server.
 # SITE_ADDRESS: your domain (e.g. loans.ftgconsult.com) for automatic HTTPS via Let's Encrypt,
 # or ":80" for a private-network pilot without a domain.
 {

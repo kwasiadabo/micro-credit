@@ -10,20 +10,21 @@
  * approved run is added to that month's payroll as a taxable "Commission" allowance.
  */
 import { Op } from 'sequelize';
-import { COMPANY_WIDE_ROLES, commissionFactor, percentOf } from '@mc/shared';
+import { commissionFactor, percentOf, companyWide, portfolioOnly } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { today } from '../../lib/time.js';
 import { CollectionAction, CommissionRun, Customer, Loan, LoanSchedule, Repayment, User } from '../../models/index.js';
+import { portfolioRoleCodes } from '../../lib/roles.js';
 import { opsSettings } from '../ops/settings.js';
 
 const range = (from, to) => ({ [Op.gte]: from, [Op.lte]: to });
 const pct = (a, b) => (b ? Math.round((a / b) * 10000) / 100 : 0);
 
 export async function officerPerformance(user, { from, to, branchId }) {
-  const company = COMPANY_WIDE_ROLES.includes(user.role);
+  const company = companyWide(user);
   const officers = await User.findAll({
-    where: { role: 'LOAN_OFFICER', ...(user.role === 'LOAN_OFFICER' ? { id: user.id } : !company ? { branchId: user.branchId } : branchId ? { branchId } : {}) },
+    where: { role: await portfolioRoleCodes(), ...(portfolioOnly(user) ? { id: user.id } : !company ? { branchId: user.branchId } : branchId ? { branchId } : {}) },
     attributes: ['id', 'name', 'branchId', 'active'],
     order: [['name', 'ASC']],
   });
@@ -59,7 +60,7 @@ export async function createCommissionRun(req, { period }) {
   if (period > today().slice(0, 7)) throw badRequest('Commission can be prepared for this month or earlier');
   if (await CommissionRun.findOne({ where: { period } })) throw conflict(`Commission for ${period} has already been prepared`, 'DUPLICATE_PERIOD');
   const rules = (await opsSettings()).commission;
-  const perf = await officerPerformance({ role: 'ADMIN' }, monthRange(period));
+  const perf = await officerPerformance({ scope: 'COMPANY' }, monthRange(period));
   const lines = perf.filter((p) => p.active || p.income).map((p) => {
     const factor = commissionFactor(p.par30Pct, rules);
     const amount = Math.round(percentOf(p.income, String(rules.ratePct)) * factor);

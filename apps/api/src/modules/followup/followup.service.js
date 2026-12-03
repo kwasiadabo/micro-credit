@@ -1,3 +1,4 @@
+import { companyWide } from '@mc/shared';
 /**
  * Arrears follow-up: every call, visit, message or promise to pay on a loan in arrears is logged, with the
  * next action date. Promises are checked each end of day: KEPT when the customer paid at least the promised
@@ -8,6 +9,7 @@ import { badRequest, forbidden } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { today } from '../../lib/time.js';
 import { assertInScope, scopeWhere } from '../../middleware/auth.js';
+import { roleCodesWith, withRole } from '../../lib/roles.js';
 import { sequelize, CollectionAction, Customer, Loan, Repayment, User } from '../../models/index.js';
 
 export const ACTION_TYPES = ['CALL', 'VISIT', 'SMS', 'LETTER', 'NOTE', 'PROMISE'];
@@ -102,8 +104,8 @@ export async function assignRecovery(req, loanId, { userId }) {
   assertInScope(req.user, loan);
   if (userId) {
     const u = await User.findByPk(userId);
-    if (!u || !u.active || !['LOAN_OFFICER', 'BRANCH_MANAGER', 'CASHIER'].includes(u.role)) throw badRequest('Choose an active member of staff');
-    if (req.user.role !== 'ADMIN' && u.branchId !== loan.branchId) throw forbidden('Choose someone from the loan\'s branch');
+    if (!u || !u.active || !(await roleCodesWith('followup.log')).includes(u.role) || companyWide(await withRole(u.get({ plain: true })))) throw badRequest('Choose an active member of staff');
+    if (!companyWide(req.user) && u.branchId !== loan.branchId) throw forbidden('Choose someone from the loan\'s branch');
   }
   await loan.update({ recoveryOfficerId: userId ?? null });
   await audit(req, 'followup.assign', 'Loan', loan.id, { userId });

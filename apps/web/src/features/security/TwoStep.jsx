@@ -26,8 +26,8 @@ export function RecoveryCodes({ codes, onDone, doneLabel = 'I have saved them' }
   const text = codes.join('\n');
   const download = () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([`FTG Micro Credit recovery codes\nEach code works once if you lose your phone.\n\n${text}\n`], { type: 'text/plain' }));
-    a.download = 'ftg-recovery-codes.txt';
+    a.href = URL.createObjectURL(new Blob([`SikaDesk recovery codes\nEach code works once if you lose your phone.\n\n${text}\n`], { type: 'text/plain' }));
+    a.download = 'sikadesk-recovery-codes.txt';
     a.click();
     URL.revokeObjectURL(a.href);
   };

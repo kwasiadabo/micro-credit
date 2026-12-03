@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, ROLES, can } from '@mc/shared';
+import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, can } from '@mc/shared';
 import { assertInScope, requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -40,7 +40,7 @@ router.put(
       maxDtiPct: z.coerce.number().min(5).max(100).optional(),
       creditCheckFrom: moneyInput.nullable().optional(),
       ctrThreshold: positiveMoney.optional(),
-      twoFactorRoles: z.array(z.enum(ROLES)).optional(),
+      twoFactorRoles: z.array(z.string().trim().toUpperCase().max(20)).max(50).optional(),
       screenOnSave: z.boolean().optional(),
     }),
   }),
@@ -60,7 +60,7 @@ router.post('/customers/:id/screen', requirePermission('customers.manage'), vali
   if (!c) throw notFound('Customer');
   assertInScope(req.user, c);
   await screenCustomer(c);
-  ok(res, { amlStatus: c.amlStatus, amlCheckedAt: c.amlCheckedAt, matches: can(req.user.role, 'compliance.view') ? c.amlMatches : undefined });
+  ok(res, { amlStatus: c.amlStatus, amlCheckedAt: c.amlCheckedAt, matches: can(req.user, 'compliance.view') ? c.amlMatches : undefined });
 }));
 
 router.post(

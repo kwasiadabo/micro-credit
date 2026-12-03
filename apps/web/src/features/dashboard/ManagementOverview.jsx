@@ -1,3 +1,4 @@
+import { companyWide } from '@mc/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -93,7 +94,7 @@ export default function ManagementOverview() {
   const [period, setPeriod] = useState('month');
   const [branchId, setBranchId] = useState('');
   const { data: d, isLoading, error } = useApi('overview', '/dashboard/overview', { period, branchId: branchId || undefined }, { placeholderData: (prev) => prev });
-  const seeAll = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role);
+  const seeAll = companyWide(user);
 
   return (
     <section className="mt-8 border-t border-slate-200 pt-6" aria-labelledby="mgmt-title">

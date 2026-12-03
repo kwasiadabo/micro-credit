@@ -11,7 +11,7 @@
  * manual journal, wait for approval by someone else. A branch manager may approve their own branch's
  * vouchers and transfers; manual journals need the accountant or an administrator.
  */
-import { COMPANY_WIDE_ROLES } from '@mc/shared';
+import { companyWide } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -128,7 +128,7 @@ async function lockPending(req, id, transaction) {
   if (!j) throw notFound('Journal');
   if (j.status !== 'PENDING') throw conflict(`This entry is ${j.status.toLowerCase()}, not awaiting approval`, 'INVALID_STATUS');
   if (j.createdBy === req.user.id) throw forbidden('An entry must be approved by someone other than the person who prepared it');
-  if (!COMPANY_WIDE_ROLES.includes(req.user.role)) {
+  if (!companyWide(req.user)) {
     if (j.sourceType === 'JOURNAL') throw forbidden('Manual journals are approved by the accountant or an administrator');
     if (j.branchId !== req.user.branchId) throw forbidden('This entry belongs to another branch');
   }

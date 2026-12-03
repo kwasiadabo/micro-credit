@@ -1,8 +1,8 @@
-# FTG Consult — Micro Credit
+# SikaDesk
 
-Authored by **Variable-x Solutions** (0500008001).
+**SikaDesk** by **Variable-X Solutions** (0500008001): micro-credit software for lending companies.
 
-Built for **First Time Grade Consult Ltd.** ("Your Success, Our Priority"). Brand name, tagline and colours live in `BRAND` (`packages/shared/src/constants.js`); logo files are in `apps/web/public/brand/` and `apps/api/assets/`.
+First client: **First Time Grade Consult Ltd.** ("Your Success, Our Priority"). Brand name, tagline and colours live in `BRAND` (`packages/shared/src/constants.js`); logo files are in `apps/web/public/brand/` and `apps/api/assets/`.
 
 Loan management for a single lending company with branches: credit products, customers and accounts, loan origination with maker-checker approval, disbursement, repayments, penalties, arrears and defaulter tracking, and micro-credit reports (PDF and Excel).
 
@@ -65,7 +65,14 @@ Admin login: `admin@microcredit.local` / `Admin@12345` (set `SEED_ADMIN_*` in `.
 | Accountant | The general ledger for every branch: vouchers, journals, bank reconciliation, provisioning, period close, financial statements. Read-only on lending |
 | Auditor | Read-only access to everything, including the audit log |
 
-The person who captures a loan cannot approve it. The full permission list is in `packages/shared/src/constants.js`.
+These six are the built-in roles. Under **Administration → Roles & responsibilities** an administrator can add or take away any of the 56 responsibilities from a role, or create a new role with its own name, reach and responsibilities (optionally starting from a copy of an existing role):
+
+- **Reach**: *whole company* (every branch), *their branch*, or *their own customers* (loan-officer style; such a role can be given customers).
+- Changes apply at once: people on a changed role are signed out so their menus reload. Every change is in the audit log.
+- Safeguards: built-in roles can be changed but not removed; a role in use can't be removed or switched off; you can't take user or role management away from your own role, and at least one active user must keep both.
+- A new role that may approve loans needs an approval limit (**Operations settings → Approval limits**) before it can approve.
+
+Roles are stored in the `Roles` table; the defaults for the built-in roles are in `packages/shared/src/constants.js` (`PERMISSIONS`), and the descriptions shown on the page in `PERMISSION_GROUPS`. The person who captures a loan still cannot approve it, whatever their role.
 
 ### Reports
 
@@ -161,8 +168,8 @@ Settings for all of this: **Administration → Operations settings** (administra
 | Collateral register | Vehicles, land documents, equipment and so on, with market and forced-sale values, the documents held and where they are kept (customer page, loan → **Security**, **Compliance → Collateral register**). The loan shows its coverage and everything the guarantor stands behind. A manager releases collateral, or marks it sold to recover the debt. |
 | KYC / AML | Ghana Card numbers must look like `GHA-123456789-0`. A manager records the NIA check (**Verify ID**), never the person who registered the customer. Customers are screened against uploaded sanctions and PEP lists when registered or renamed, and everyone is re-screened when a list changes. A possible match stops new loans until compliance decides. Any staff member can **report a suspicion**; only compliance sees the reports and files them with the FIC. **Cash transactions** lists cash of GH¢50,000 or more a day per customer, in one go or several. |
 | Two-step sign-in | Any user can turn it on (user menu → **Two-step sign-in**) with an authenticator app; roles ticked in **Compliance → Settings** must use it and are taken through the set-up at their next sign-in. Each user gets 8 one-time recovery codes. An administrator can reset it for a lost phone (**Users**), and `ADMIN_PASSWORD_RESET` also clears it for the administrator. |
-| Savings & deposits | Savings products pay interest monthly on the lowest balance (none below the product's minimum), run by the accountant (**Savings & deposits → Interest & commission**). Fixed deposits: chosen term, simple interest paid at maturity to savings or in cash, rolled over, or broken early with part of the interest forfeited. Susu: an agreed daily contribution collected on the agent's sheet; at the end of each 31-day cycle one day's contribution is kept as commission (end of day). |
-| Software vendor | Every loan processed carries the software support fee for Variable-x Solutions. On the 1st the bill for last month's loans is raised and the administrators are reminded on the dashboard and by text (again two days before it is due, and on the first late day). It is paid by MoMo to `VENDOR_MOMO_NUMBER` by the 12th; from the 13th, 5% of the bill is added each day. Record the payment with its MoMo ID under **Administration → Software vendor**. |
+| Savings & deposits | While a customer is repaying a loan, their savings can't be withdrawn or moved into a fixed deposit; they can still be used to pay the loan, and deposits are always accepted. Savings products pay interest monthly on the lowest balance (none below the product's minimum), run by the accountant (**Savings & deposits → Interest & commission**). Fixed deposits: chosen term, simple interest paid at maturity to savings or in cash, rolled over, or broken early with part of the interest forfeited. Susu: an agreed daily contribution collected on the agent's sheet; at the end of each 31-day cycle one day's contribution is kept as commission (end of day). |
+| Software vendor | Every loan processed carries the software support fee for Variable-X Solutions. On the 1st the bill for last month's loans is raised and the administrators are reminded on the dashboard and by text (again two days before it is due, and on the first late day). It is paid by MoMo to `VENDOR_MOMO_NUMBER` by the 12th; from the 13th, 5% of the bill is added each day. Record the payment with its MoMo ID under **Administration → Software vendor**. |
 
 ### Group lending
 
@@ -224,7 +231,7 @@ The full assessment is in [`docs/FTG-Micro-Credit-Security-Assessment.pdf`](docs
 | Area | How it works |
 |---|---|
 | Sign-in | The username is the user's email address. An account locks for 15 minutes after 5 wrong passwords or codes, and administrators can unlock it from **Users**. Two-step sign-in (authenticator app, RFC 6238) can be required per role; the secrets are encrypted and recovery codes stored only as hashes. |
-| Passwords | At least 10 characters with letters and numbers (`packages/shared/src/password.js`). |
+| Passwords | At least 10 characters with letters and numbers (`packages/shared/src/password.js`). A password set by someone else — a new account, an administrator's reset, the first production administrator, or `ADMIN_PASSWORD_RESET` — must be replaced at the next sign-in: until then the server refuses everything but changing it (`PASSWORD_CHANGE_REQUIRED`). An administrator can untick this when setting a password. |
 | Sessions | Signing out, changing a password, changing a role, branch or email, or disabling a user revokes all of that user's sessions. Each token carries a session version, and the user's role is always read from the database. |
 | Network | In development, SQL Server, Redis and the API listen on `127.0.0.1`. Only the web dev server is reachable on the network. |
 | Production | The API refuses to start with a placeholder `JWT_SECRET`, an unencrypted or unverified database connection, or the `sa` login. |

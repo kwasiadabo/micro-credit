@@ -7,7 +7,7 @@
  *   Void          the bill's journal reversed (unpaid bills only)
  * Bills above the approval limit wait for approval by someone other than the preparer.
  */
-import { COMPANY_WIDE_ROLES, computeBillTaxes, computeWithholding } from '@mc/shared';
+import { computeBillTaxes, computeWithholding, companyWide } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -77,7 +77,7 @@ async function lockPendingBill(req, id, transaction) {
   if (!bill) throw notFound('Bill');
   if (bill.status !== 'PENDING') throw conflict(`This bill is ${bill.status.toLowerCase()}`, 'INVALID_STATUS');
   if (bill.createdBy === req.user.id) throw forbidden('A bill must be approved by someone other than the person who entered it');
-  if (!COMPANY_WIDE_ROLES.includes(req.user.role) && bill.branchId !== req.user.branchId) throw forbidden('This bill belongs to another branch');
+  if (!companyWide(req.user) && bill.branchId !== req.user.branchId) throw forbidden('This bill belongs to another branch');
   return bill;
 }
 

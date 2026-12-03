@@ -1,7 +1,8 @@
 import jwt from 'jsonwebtoken';
-import { can } from '@mc/shared';
+import { can, companyWide, portfolioOnly } from '@mc/shared';
+import { withRole } from '../lib/roles.js';
 import env from '../config/env.js';
-import { forbidden, unauthorized } from '../lib/errors.js';
+import { AppError, forbidden, unauthorized } from '../lib/errors.js';
 import { User } from '../models/index.js';
 
 /*
@@ -46,7 +47,11 @@ export async function authenticate(req, _res, next) {
     if ((payload.sv ?? -1) !== user.sessionVersion) throw unauthorized('You have been signed out. Please sign in again.');
     const plain = user.get({ plain: true });
     delete plain.sessionVersion;
-    req.user = plain;
+    // A password set by someone else: only the sign-in endpoints (profile, change password, sign out) until it's replaced.
+    if (plain.mustChangePassword && !req.originalUrl.startsWith('/api/v1/auth/')) {
+      throw new AppError(403, 'PASSWORD_CHANGE_REQUIRED', 'Choose your own password before continuing');
+    }
+    req.user = await withRole(plain); // permissions, reach and role name from the role's current settings
     next();
   } catch (err) {
     next(err);
@@ -54,17 +59,17 @@ export async function authenticate(req, _res, next) {
 }
 
 export const requirePermission = (permission) => (req, _res, next) =>
-  can(req.user?.role, permission) ? next() : next(forbidden());
+  can(req.user, permission) ? next() : next(forbidden());
 
 /**
- * Data scope for the current user:
- *  ADMIN, AUDITOR                -> everything
- *  BRANCH_MANAGER, CASHIER       -> their branch
- *  LOAN_OFFICER                  -> customers/loans assigned to them
+ * Data scope for the current user, from their role's reach:
+ *  COMPANY    -> everything
+ *  BRANCH     -> their branch
+ *  PORTFOLIO  -> customers/loans assigned to them
  */
 export function scopeWhere(user, { branchField = 'branchId', officerField = 'officerId' } = {}) {
-  if (['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role)) return {};
-  if (user.role === 'LOAN_OFFICER' && officerField) return { [officerField]: user.id };
+  if (companyWide(user)) return {};
+  if (portfolioOnly(user) && officerField) return { [officerField]: user.id };
   return { [branchField]: user.branchId ?? -1 };
 }
 
@@ -76,7 +81,7 @@ export function assertInScope(user, record, opts) {
 /** Staff below manager may only record transactions dated within the last few days (anti-fraud). */
 export const BACKDATE_DAYS = 3;
 export function assertBackdateAllowed(user, isoDate, today, label = 'Date') {
-  if (['ADMIN', 'BRANCH_MANAGER'].includes(user.role)) return;
+  if (can(user, 'transactions.backdate')) return;
   const limit = new Date(Date.parse(`${today}T00:00:00Z`) - BACKDATE_DAYS * 86_400_000).toISOString().slice(0, 10);
   if (isoDate < limit) throw forbidden(`${label} more than ${BACKDATE_DAYS} days in the past needs a branch manager`);
 }

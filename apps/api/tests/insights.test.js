@@ -66,8 +66,8 @@ beforeAll(async () => {
   admin = as(await login('admin@microcredit.local', 'Admin@12345'));
   branchA = (await admin.post('/branches', { code: 'AIA', name: 'Insight Alpha' })).body.data;
   branchB = (await admin.post('/branches', { code: 'AIB', name: 'Insight Beta' })).body.data;
-  await admin.post('/users', { name: 'Insight Manager', email: 'ai.mgr@test.local', role: 'BRANCH_MANAGER', branchId: branchA.id, password: 'Insight-pass-2026' });
-  await admin.post('/users', { name: 'Insight Officer', email: 'ai.off@test.local', role: 'LOAN_OFFICER', branchId: branchA.id, password: 'Insight-pass-2026' });
+  await admin.post('/users', { mustChangePassword: false, name: 'Insight Manager', email: 'ai.mgr@test.local', role: 'BRANCH_MANAGER', branchId: branchA.id, password: 'Insight-pass-2026' });
+  await admin.post('/users', { mustChangePassword: false, name: 'Insight Officer', email: 'ai.off@test.local', role: 'LOAN_OFFICER', branchId: branchA.id, password: 'Insight-pass-2026' });
   manager = as(await login('ai.mgr@test.local', 'Insight-pass-2026'));
   officer = as(await login('ai.off@test.local', 'Insight-pass-2026'));
 });

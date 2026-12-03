@@ -28,6 +28,7 @@ import { openAccount } from '../accounts/accounts.service.js';
 import { collateralHeld, post } from '../accounts/ledger.service.js';
 import { engineTerms, refreshLoan, snapshotProduct } from '../loans/loans.service.js';
 import { loadCalendar } from '../calendar/calendar.service.js';
+import { portfolioRoleCodes } from '../../lib/roles.js';
 import { bookSettings, postJournal, systemAccount } from '../accounting/gl.service.js';
 
 /** Template columns: key, heading, required, example, help. */
@@ -195,7 +196,7 @@ async function migrationJournal(narration, lines, req, transaction) {
 // --- Importers (each row inside the caller's transaction) -------------------------------------------------
 async function importCustomers(req, rows, t, out) {
   const branches = new Map((await Branch.findAll({ transaction: t })).map((b) => [b.code.toUpperCase(), b]));
-  const officers = new Map((await User.findAll({ where: { role: 'LOAN_OFFICER' }, transaction: t })).map((u) => [u.email.toLowerCase(), u]));
+  const officers = new Map((await User.findAll({ where: { role: await portfolioRoleCodes() }, transaction: t })).map((u) => [u.email.toLowerCase(), u]));
   const seen = new Set();
   for (const r of rows) {
     const errors = [];
@@ -259,7 +260,7 @@ async function importSavings(req, rows, t, out) {
 async function importLoans(req, rows, t, out) {
   const calendar = await loadCalendar(t);
   const products = new Map((await CreditProduct.findAll({ include: [{ model: ProductCharge, as: 'charges', required: false, where: { active: true } }], transaction: t })).map((p) => [p.code.toUpperCase(), p]));
-  const officers = new Map((await User.findAll({ where: { role: 'LOAN_OFFICER' }, transaction: t })).map((u) => [u.email.toLowerCase(), u]));
+  const officers = new Map((await User.findAll({ where: { role: await portfolioRoleCodes() }, transaction: t })).map((u) => [u.email.toLowerCase(), u]));
   const seen = new Set();
   const asOf = today();
   const gl = new Map(); // branchId -> { principal, collateral }

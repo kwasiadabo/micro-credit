@@ -26,7 +26,7 @@ beforeAll(async () => {
   admin = as(await login('admin@microcredit.local', 'Admin@12345'));
   branchId = (await admin.post('/branches', { code: 'UPF', name: 'Upfront Branch' })).body.data.id;
   const mk = async (name, email, role) => {
-    const r = await admin.post('/users', { name, email, role, branchId, password: PASS });
+    const r = await admin.post('/users', { mustChangePassword: false, name, email, role, branchId, password: PASS });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     return as(await login(email, PASS));
   };

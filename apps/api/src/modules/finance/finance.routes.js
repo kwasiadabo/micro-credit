@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { ASSET_CATEGORIES, COMPANY_WIDE_ROLES, WHT_CATEGORIES } from '@mc/shared';
+import { ASSET_CATEGORIES, WHT_CATEGORIES, companyWide } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -26,7 +26,7 @@ import { exportLedger } from './export.service.js';
 
 const router = Router();
 const id = z.coerce.number().int().positive();
-const branchFor = (user, requested) => (COMPANY_WIDE_ROLES.includes(user.role) ? requested : user.branchId);
+const branchFor = (user, requested) => (companyWide(user) ? requested : user.branchId);
 const view = requirePermission('accounting.view');
 
 // --- Settings ----------------------------------------------------------------------------------------
@@ -285,7 +285,7 @@ router.get(
   '/export',
   validate({ query: z.object({ format: z.enum(['xero', 'quickbooks', 'iif', 'accounts']), from: isoDate.optional(), to: isoDate.optional() }) }),
   asyncHandler(async (req, res) => {
-    if (!COMPANY_WIDE_ROLES.includes(req.user.role)) throw forbidden('Only the accountant, an administrator or the auditor can export the ledger');
+    if (!companyWide(req.user)) throw forbidden('Only the accountant, an administrator or the auditor can export the ledger');
     const file = await exportLedger(req.validatedQuery);
     await audit(req, 'ledger.export', 'Journal', null, req.validatedQuery);
     res.setHeader('Content-Type', `${file.type}; charset=utf-8`);

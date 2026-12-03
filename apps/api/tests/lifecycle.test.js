@@ -19,7 +19,7 @@ beforeAll(async () => {
   expect(b.status).toBe(201);
   branchId = b.body.data.id;
   const mk = async (name, email, role) => {
-    const r = await admin.post('/users', { name, email, role, branchId, password: PASS });
+    const r = await admin.post('/users', { mustChangePassword: false, name, email, role, branchId, password: PASS });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     return as(await login(email, PASS));
   };
@@ -27,7 +27,7 @@ beforeAll(async () => {
   officer = await mk('Kofi Officer', 'officer@test.local', 'LOAN_OFFICER');
   officer2 = await mk('Yaw Officer', 'officer2@test.local', 'LOAN_OFFICER');
   cashier = await mk('Esi Cashier', 'cashier@test.local', 'CASHIER');
-  const a = await admin.post('/users', { name: 'Audrey Auditor', email: 'auditor@test.local', role: 'AUDITOR', password: PASS });
+  const a = await admin.post('/users', { mustChangePassword: false, name: 'Audrey Auditor', email: 'auditor@test.local', role: 'AUDITOR', password: PASS });
   expect(a.status).toBe(201);
   auditor = as(await login('auditor@test.local', PASS));
 });

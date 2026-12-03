@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileSpreadsheet, HandCoins, Printer, Search } from 'lucide-react';
-import { PAYMENT_METHODS } from '@mc/shared';
+import { PAYMENT_METHODS, companyWide, portfolioOnly } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -11,7 +11,7 @@ import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, PageHeader
 
 export default function CollectionsPage() {
   const { user, can } = useAuth();
-  const isOfficer = user.role === 'LOAN_OFFICER';
+  const isOfficer = portfolioOnly(user);
   const branches = useBranches();
   const [f, setF] = useState({ date: todayIso(), officerId: '', branchId: '', q: '', show: 'pending' });
   const officers = useOfficers(f.branchId || undefined);
@@ -45,7 +45,7 @@ export default function CollectionsPage() {
       <Card className="mb-4">
         <div className="filter-bar flex flex-wrap items-end gap-3">
           <Field label="Collection date"><Input type="date" max={todayIso()} value={f.date} onChange={set('date')} /></Field>
-          {['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+          {companyWide(user) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
           {!isOfficer && <Field label="Loan officer"><Select className="w-48" value={f.officerId} onChange={set('officerId')} placeholder="All officers" options={toOptions(officers.data)} /></Field>}
           <Field label="Show">
             <Select className="w-44" value={f.show} onChange={set('show')} options={[{ value: 'pending', label: 'Still to collect' }, { value: 'collected', label: 'Collected' }, { value: 'all', label: 'Everyone' }]} />

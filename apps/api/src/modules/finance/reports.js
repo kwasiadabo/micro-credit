@@ -7,7 +7,7 @@
  * not replace, the official templates submitted to the Bank of Ghana.
  */
 import { Op, fn, col } from 'sequelize';
-import { COMPANY_WIDE_ROLES, displayDate, percentOf } from '@mc/shared';
+import { displayDate, percentOf, companyWide } from '@mc/shared';
 import { badRequest } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { Account, Bill, Branch, Customer, Employee, FixedAsset, GlAccount, Loan, PayrollRun, Payslip, Supplier, SupplierPayment } from '../../models/index.js';
@@ -16,7 +16,7 @@ import { financeSettings } from './settings.js';
 import { provisionRates } from '../accounting/close.service.js';
 import { bookSettings } from '../accounting/gl.service.js';
 
-const scoped = (user, f) => ({ ...f, branchId: COMPANY_WIDE_ROLES.includes(user.role) ? f.branchId : user.branchId });
+const scoped = (user, f) => ({ ...f, branchId: companyWide(user) ? f.branchId : user.branchId });
 const sumBy = (rows, k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
 const name = (p) => [p.firstName, p.lastName].filter(Boolean).join(' ');
 const range = (from, to) => ({ ...(from && { [Op.gte]: from }), ...(to && { [Op.lte]: to }) });

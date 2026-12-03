@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
-import { MEETING_DAYS, MEETING_FREQUENCIES } from '@mc/shared';
+import { MEETING_DAYS, MEETING_FREQUENCIES, companyWide, portfolioOnly } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -14,7 +14,7 @@ export const meetingText = (g) => [g.meetingFrequency && humanize(g.meetingFrequ
 /** Create or edit a group. */
 export function GroupFormModal({ open, onClose, group, onSaved }) {
   const { user } = useAuth();
-  const company = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role);
+  const company = companyWide(user);
   const [f, setF] = useState(() => ({
     name: group?.name ?? '',
     branchId: group?.branchId ?? (company ? '' : user.branchId),
@@ -32,7 +32,7 @@ export function GroupFormModal({ open, onClose, group, onSaved }) {
   const body = () => ({
     name: f.name,
     branchId: f.branchId ? Number(f.branchId) : null,
-    officerId: user.role === 'LOAN_OFFICER' ? undefined : f.officerId ? Number(f.officerId) : null,
+    officerId: portfolioOnly(user) ? undefined : f.officerId ? Number(f.officerId) : null,
     meetingDay: f.meetingDay || null,
     meetingFrequency: f.meetingFrequency || null,
     meetingPlace: f.meetingPlace || null,
@@ -60,7 +60,7 @@ export function GroupFormModal({ open, onClose, group, onSaved }) {
         {company && (
           <Field label="Branch *"><Select value={f.branchId} onChange={set('branchId')} placeholder="Select branch" options={toOptions(branches.data)} disabled={!!group && group.members?.length > 0} /></Field>
         )}
-        {user.role !== 'LOAN_OFFICER' && (
+        {!portfolioOnly(user) && (
           <Field label="Loan officer"><Select value={f.officerId} onChange={set('officerId')} placeholder="Unassigned" options={toOptions(officers.data)} /></Field>
         )}
         <Field label="Meets"><Select value={f.meetingFrequency} onChange={set('meetingFrequency')} placeholder="—" options={MEETING_FREQUENCIES.map((v) => ({ value: v, label: humanize(v) }))} /></Field>
@@ -96,7 +96,7 @@ export default function GroupsPage() {
             <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
             <Input placeholder="Search group name or number" value={params.q} onChange={set('q')} className="pl-9" />
           </div>
-          {['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) && <Select value={params.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} className="w-44" />}
+          {companyWide(user) && <Select value={params.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} className="w-44" />}
           <Select value={params.status} onChange={set('status')} placeholder="Any status" className="w-36" options={[{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }]} />
         </div>
         <Table

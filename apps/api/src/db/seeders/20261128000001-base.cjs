@@ -64,6 +64,8 @@ module.exports = {
         passwordHash: await argon2.hash(process.env.SEED_ADMIN_PASSWORD || 'Admin@12345'),
         role: 'ADMIN',
         active: true,
+        // The setup password sits in the server's settings: in production it must be replaced at first sign-in.
+        mustChangePassword: process.env.NODE_ENV === 'production',
         ...ts,
       }]);
     }

@@ -1,3 +1,4 @@
+import { portfolioOnly, companyWide } from '@mc/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
@@ -14,7 +15,8 @@ import { openAccount } from './accounts.service.js';
 import { collateralHeld, post } from './ledger.service.js';
 import { heldFor } from '../loans/upfront.service.js';
 import { postSavings } from '../accounting/postings.js';
-import { assertMinimum, assertProduct } from '../savings/savings.service.js';
+import { withRole } from '../../lib/roles.js';
+import { assertMinimum, assertNoActiveLoan, assertProduct } from '../savings/savings.service.js';
 
 const router = Router();
 const custInclude = { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone', 'branchId', 'officerId'] };
@@ -79,11 +81,11 @@ router.post(
     if (type === 'SUSU' && !req.body.susuDailyAmount) throw badRequest('Enter the agreed daily contribution');
     if (req.body.agentId) {
       const agent = await User.findByPk(req.body.agentId);
-      if (!agent?.active || (agent.branchId !== customer.branchId && agent.role !== 'ADMIN')) throw badRequest('The susu agent must be an active staff member of the customer\'s branch');
+      if (!agent?.active || (agent.branchId !== customer.branchId && !companyWide(await withRole(agent.get({ plain: true }))))) throw badRequest('The susu agent must be an active staff member of the customer\'s branch');
     }
     const account = await sequelize.transaction(async (transaction) => {
       const a = await openAccount({ customer, type, userId: req.user.id, openedDate: today() }, transaction);
-      await a.update({ savingsProductId: product?.id ?? null, ...(type === 'SUSU' && { susuDailyAmount: req.body.susuDailyAmount, susuCycleStart: today(), agentId: req.body.agentId ?? (req.user.role === 'LOAN_OFFICER' ? req.user.id : null) }) }, { transaction });
+      await a.update({ savingsProductId: product?.id ?? null, ...(type === 'SUSU' && { susuDailyAmount: req.body.susuDailyAmount, susuCycleStart: today(), agentId: req.body.agentId ?? (portfolioOnly(req.user) ? req.user.id : null) }) }, { transaction });
       await audit(req, 'account.open', 'Account', a.id, { accountNo: a.accountNo, type, savingsProductId: product?.id }, transaction);
       return a;
     });
@@ -146,7 +148,10 @@ for (const [path, type, direction] of [
         const account = await findForUpdate(Account, { id: req.params.id }, { transaction });
         if (account.type === 'LOAN') throw badRequest('Deposits and withdrawals are only allowed on savings and susu accounts');
         if (account.status !== 'ACTIVE') throw badRequest('Account is not active');
-        if (path === 'withdraw') await assertMinimum(account, req.body.amount, transaction);
+        if (path === 'withdraw') {
+          await assertNoActiveLoan(account, transaction);
+          await assertMinimum(account, req.body.amount, transaction);
+        }
         const t = await post(account, { ...req.body, type, direction, txnDate: today(), userId: req.user.id }, transaction);
         await postSavings(account, { kind: path, amount: req.body.amount, date: today(), userId: req.user.id, reference: req.body.reference }, transaction);
         await audit(req, `account.${path}`, 'Account', account.id, { amount: req.body.amount }, transaction);

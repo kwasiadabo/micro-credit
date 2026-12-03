@@ -2,7 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { COMPANY_WIDE_ROLES, can } from '@mc/shared';
+import { can, companyWide, portfolioOnly } from '@mc/shared';
 import { assertInScope, requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -52,7 +52,7 @@ router.get('/sms', requirePermission('sms.manage'), validate({ query: z.object({
   const q = req.validatedQuery;
   const where = { ...(q.status && { status: q.status }), ...(q.customerId && { customerId: q.customerId }) };
   if (q.q) where[Op.or] = [{ phone: { [Op.like]: `%${q.q}%` } }, { body: { [Op.like]: `%${q.q}%` } }];
-  const branchScope = COMPANY_WIDE_ROLES.includes(req.user.role) ? {} : { branchId: req.user.branchId };
+  const branchScope = companyWide(req.user) ? {} : { branchId: req.user.branchId };
   const { rows, count } = await SmsMessage.findAndCountAll({ where, include: [{ model: Customer, as: 'customer', where: branchScope, required: !!branchScope.branchId, attributes: ['id', 'customerNo', 'firstName', 'lastName'] }], order: [['id', 'DESC']], ...pageOpts(q) });
   ok(res, rows, pageMeta(q, count));
 }));
@@ -71,7 +71,7 @@ router.post('/sms/reminders', requirePermission('ops.settings'), asyncHandler(as
 // --- MTN MoMo ----------------------------------------------------------------------------------------
 router.get('/momo', requirePermission('momo.use'), validate({ query: z.object({ ...pageQuery, loanId: id.optional(), status: z.enum(['PENDING', 'SUCCESSFUL', 'FAILED']).optional() }) }), asyncHandler(async (req, res) => {
   const q = req.validatedQuery;
-  const scope = COMPANY_WIDE_ROLES.includes(req.user.role) ? {} : req.user.role === 'LOAN_OFFICER' ? { officerId: req.user.id } : { branchId: req.user.branchId };
+  const scope = companyWide(req.user) ? {} : portfolioOnly(req.user) ? { officerId: req.user.id } : { branchId: req.user.branchId };
   const { rows, count } = await MomoTransaction.findAndCountAll({
     where: { ...(q.loanId && { loanId: q.loanId }), ...(q.status && { status: q.status }) },
     include: [{ model: Loan, as: 'loan', where: scope, attributes: ['id', 'loanNo'] }, { model: Customer, as: 'customer', attributes: ['id', 'firstName', 'lastName'] }, { model: User, as: 'initiator', attributes: ['id', 'name'] }],
@@ -135,7 +135,7 @@ router.delete('/commission/:id', requirePermission('commission.manage'), validat
 // --- Field app (works offline; syncs when there is signal) -------------------------------------------
 router.get('/field/bundle', requirePermission('repayments.post'), asyncHandler(async (req, res) => {
   const date = today();
-  const sheet = await collectionSheet(req.user, { date, ...(req.user.role === 'LOAN_OFFICER' ? { officerId: req.user.id } : {}) });
+  const sheet = await collectionSheet(req.user, { date, ...(portfolioOnly(req.user) ? { officerId: req.user.id } : {}) });
   ok(res, { date, downloadedAt: new Date().toISOString(), user: { id: req.user.id, name: req.user.name }, rows: sheet.rows });
 }));
 const syncItem = z.object({
@@ -158,7 +158,7 @@ router.post('/field/sync', requirePermission('repayments.post'), validate({ body
         const r = await postRepayment(req, item.loanId, { amount: item.amount, method: item.method ?? 'CASH', paymentDate: day > today() ? today() : day, reference: item.reference ?? null, notes: 'Collected in the field (offline app)', clientRef: item.clientRef });
         results.push({ clientRef: item.clientRef, ok: true, receiptNo: r.receiptNo });
       } else {
-        if (!can(req.user.role, 'followup.log')) throw forbidden();
+        if (!can(req.user, 'followup.log')) throw forbidden();
         if (!item.action) throw badRequest('Action details missing');
         await logAction(req, item.loanId, { ...item.action, clientRef: item.clientRef });
         results.push({ clientRef: item.clientRef, ok: true });

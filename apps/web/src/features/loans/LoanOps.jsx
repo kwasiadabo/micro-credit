@@ -6,6 +6,7 @@ import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { date, dateTime, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
+import { useRoles } from '../../lib/lookups.js';
 import { Button, Card, Field, Input, Loading, Modal, Select, StatusBadge, Table, Textarea } from '../../components/ui.jsx';
 
 const inv = ['loan', 'loans', 'schedule', 'repayments', 'ledger', 'dashboard', 'customer', 'loan-actions', 'followup', 'waivers', 'momo'];
@@ -190,6 +191,8 @@ export function FollowUpTab({ loan: l }) {
   const actions = useApi('loan-actions', `/ops/loans/${l.id}/actions`);
   const sms = useApi('loan-sms', '/ops/sms', { customerId: l.customerId }, { enabled: can('sms.manage') });
   const staff = useApi('users', '/users', { branchId: l.branchId, active: 'true' }, { enabled: can('followup.assign') });
+  const roles = useRoles();
+  const roleMap = new Map((roles.data ?? []).map((r) => [r.code, r]));
   const assign = useAction((userId) => api.put(`/ops/loans/${l.id}/recovery-officer`, { userId: userId ? Number(userId) : null }), { success: 'Recovery officer updated', invalidate: inv });
   const decide = useAction(({ id, ok }) => api.post(`/loans/waivers/${id}/${ok ? 'approve' : 'reject'}`), { success: 'Waiver decided', invalidate: inv });
   if (actions.isLoading) return <Loading />;
@@ -197,7 +200,7 @@ export function FollowUpTab({ loan: l }) {
     <div className="space-y-4">
       {can('followup.assign') && (
         <Card>
-          <Field label="Recovery officer" className="max-w-sm"><Select value={l.recoveryOfficerId ?? ''} onChange={(e) => assign.mutate(e.target.value)} placeholder="Not assigned (the loan officer follows up)" options={(staff.data ?? []).filter((u) => ['LOAN_OFFICER', 'BRANCH_MANAGER', 'CASHIER'].includes(u.role)).map((u) => ({ value: u.id, label: u.name }))} /></Field>
+          <Field label="Recovery officer" className="max-w-sm"><Select value={l.recoveryOfficerId ?? ''} onChange={(e) => assign.mutate(e.target.value)} placeholder="Not assigned (the loan officer follows up)" options={(staff.data ?? []).filter((u) => { const r = roleMap.get(u.role); return r?.permissions.includes('followup.log') && r.scope !== 'COMPANY'; }).map((u) => ({ value: u.id, label: u.name }))} /></Field>
         </Card>
       )}
       <Card title="Follow-up history" bodyClassName="p-0">

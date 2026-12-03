@@ -38,7 +38,7 @@ beforeAll(async () => {
   admin = as(await login('admin@microcredit.local', 'Admin@12345'));
   branchId = (await admin.post('/branches', { code: 'LDG', name: 'Ledger Branch' })).body.data.id;
   const mk = async (name, email, role, b = branchId) => {
-    const r = await admin.post('/users', { name, email, role, ...(b && { branchId: b }), password: PASS });
+    const r = await admin.post('/users', { mustChangePassword: false, name, email, role, ...(b && { branchId: b }), password: PASS });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     return as(await login(email, PASS));
   };
@@ -160,7 +160,8 @@ describe('automatic postings keep the ledger equal to the loan and savings recor
     const sav = (await cashier.get(`/accounts?type=SAVINGS&customerId=${cust}`)).body.data[0];
     savingsAccountId = sav.id;
     expect((await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '250' })).status).toBe(201);
-    expect((await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '50' })).status).toBe(201);
+    // The customer is repaying loanB: savings can't be withdrawn, only used to pay the loan.
+    expect((await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '50' })).body.error.code).toBe('LOAN_IN_PROGRESS');
     expect((await cashier.post(`/loans/${loanB.id}/repayments`, { amount: '100', method: 'SAVINGS' })).status).toBe(201);
     const applied = await manager.post(`/loans/${loanB.id}/apply-collateral`, { amount: '40' });
     expect(applied.status).toBe(201);

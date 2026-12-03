@@ -29,8 +29,8 @@ test.beforeAll(async ({ request }) => {
   const users = (await (await request.get('/api/v1/users', { headers })).json()).data;
   const existing = users.find((u) => u.email === ACCOUNTANT.email);
   const r = existing
-    ? await request.put(`/api/v1/users/${existing.id}`, { headers, data: { password: ACCOUNTANT.password, active: true } })
-    : await request.post('/api/v1/users', { headers, data: { name: 'Akosua Mensah', email: ACCOUNTANT.email, role: 'ACCOUNTANT', password: ACCOUNTANT.password } });
+    ? await request.put(`/api/v1/users/${existing.id}`, { headers, data: { password: ACCOUNTANT.password, active: true, mustChangePassword: false } })
+    : await request.post('/api/v1/users', { headers, data: { mustChangePassword: false, name: 'Akosua Mensah', email: ACCOUNTANT.email, role: 'ACCOUNTANT', password: ACCOUNTANT.password } });
   expect(r.ok(), await r.text()).toBe(true);
   // Clear counts an earlier run left waiting, so today's count can be recorded.
   const acc = (await (await request.post('/api/v1/auth/login', { data: ACCOUNTANT })).json()).data.token;

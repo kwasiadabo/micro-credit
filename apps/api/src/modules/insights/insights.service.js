@@ -1,3 +1,4 @@
+import { companyWide, can } from '@mc/shared';
 /**
  * "Ask FTG": natural-language analytics for management, answered by Claude from the app's own reports.
  *
@@ -86,7 +87,7 @@ export async function usageStatus(user) {
     model: env.AI_MODEL,
     questionsToday: todayCount,
     dailyLimit: env.AI_DAILY_QUESTIONS,
-    ...(user.role === 'ADMIN' && { spentThisMonthUsd: Math.round(spentUsd * 100) / 100, monthlyBudgetUsd: env.AI_MONTHLY_BUDGET_USD }),
+    ...(can(user, 'company.manage') && { spentThisMonthUsd: Math.round(spentUsd * 100) / 100, monthlyBudgetUsd: env.AI_MONTHLY_BUDGET_USD }),
     budgetReached: spentUsd >= env.AI_MONTHLY_BUDGET_USD,
   };
 }
@@ -184,7 +185,7 @@ export async function ask(user, { question, conversationId }, emit, { signal } =
       if (conv.questionCount >= MAX_QUESTIONS_PER_CONVERSATION) throw new AppError(400, 'AI_CONVERSATION_FULL', 'This conversation is full. Start a new one.');
     }
     const settings = await getSettings();
-    const branch = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) ? null : await Branch.findByPk(user.branchId, { attributes: ['name'] });
+    const branch = companyWide(user) ? null : await Branch.findByPk(user.branchId, { attributes: ['name'] });
     const messages = [...(conv?.messages ?? [])];
     messages.push({ role: 'user', content: [{ type: 'text', text: `${questionPrefix(today(), branch?.name)}\n\n${question}` }] });
 

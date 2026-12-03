@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, Banknote, CalendarClock, ClipboardCheck, HandCoins, TrendingUp, Users, Wallet } from 'lucide-react';
-import { PAR_BUCKETS } from '@mc/shared';
+import { PAR_BUCKETS, portfolioOnly } from '@mc/shared';
 import { useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { date, money, pct } from '../../lib/format.js';
@@ -16,7 +16,7 @@ const short = (minor) => {
 const monthLabel = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const { data, isLoading, error } = useApi('dashboard', '/dashboard');
   const today = useApi('collections', '/collections');
   if (isLoading) return <Loading />;
@@ -37,7 +37,7 @@ export default function DashboardPage() {
         <Stat label="PAR > 30 days" value={pct(data.par30Pct)} tone={data.par30Pct > 5 ? 'red' : 'green'} sub={`Arrears ${money(data.arrears)}`} icon={AlertTriangle} />
         <Link to="/collections" className="block transition-opacity hover:opacity-90">
           <Stat
-            label={user.role === 'LOAN_OFFICER' ? 'My collections today' : 'To collect today'}
+            label={portfolioOnly(user) ? 'My collections today' : 'To collect today'}
             value={c ? money(c.toCollect) : '…'}
             sub={c ? `Collected ${money(c.collected)} · ${c.customers} customer${c.customers === 1 ? '' : 's'}` : undefined}
             icon={CalendarClock}
@@ -95,7 +95,7 @@ export default function DashboardPage() {
           </div>
         </Card>
       </div>
-      {['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) && <ManagementOverview />}
+      {can('performance.view') && <ManagementOverview />}
     </>
   );
 }

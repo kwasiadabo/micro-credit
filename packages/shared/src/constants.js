@@ -1,3 +1,6 @@
+/** The software product (the same for every lending company that uses it). */
+export const PRODUCT = Object.freeze({ name: 'SikaDesk', vendor: 'Variable-X Solutions', vendorPhone: '0500008001' });
+
 /** Lender identity shown in the app and on documents. */
 export const BRAND = Object.freeze({
   name: 'First Time Grade Consult Ltd.',
@@ -6,7 +9,21 @@ export const BRAND = Object.freeze({
   colors: { blue: '#012891', green: '#06770d', gold: '#f9ac06' },
 });
 
+/** The built-in roles. More can be created under Administration → Roles; these six can be edited but not removed. */
 export const ROLES = ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR'];
+
+/**
+ * How far a role reaches: COMPANY = every branch; BRANCH = the user's branch; PORTFOLIO = the customers and loans
+ * assigned to the user (a role with this reach can also be given customers, like a loan officer).
+ */
+export const ROLE_SCOPES = ['COMPANY', 'BRANCH', 'PORTFOLIO'];
+export const ROLE_SCOPE_LABELS = { COMPANY: 'Whole company', BRANCH: 'Their branch', PORTFOLIO: 'Their own customers' };
+export const DEFAULT_ROLE_SCOPE = { ADMIN: 'COMPANY', ACCOUNTANT: 'COMPANY', AUDITOR: 'COMPANY', BRANCH_MANAGER: 'BRANCH', CASHIER: 'BRANCH', LOAN_OFFICER: 'PORTFOLIO' };
+const scopeOf = (user) => user?.scope ?? DEFAULT_ROLE_SCOPE[user?.role] ?? 'BRANCH';
+/** Sees every branch. */
+export const companyWide = (user) => scopeOf(user) === 'COMPANY';
+/** Works only their own customers (loan-officer style). */
+export const portfolioOnly = (user) => scopeOf(user) === 'PORTFOLIO';
 /** Roles that see every branch (everyone else is limited to their branch or portfolio). */
 export const COMPANY_WIDE_ROLES = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'];
 
@@ -32,6 +49,9 @@ export const KYC_STATUSES = ['PENDING', 'VERIFIED', 'REJECTED'];
 /** What each role can do. Checked by the API (`requirePermission`) and used by the web app to hide actions. */
 export const PERMISSIONS = {
   'users.manage': ['ADMIN'],
+  'roles.manage': ['ADMIN'], // create roles and change what each role may do
+  'transactions.backdate': ['ADMIN', 'BRANCH_MANAGER'], // record transactions more than 3 days in the past
+  'accounting.reopen': ['ADMIN'], // re-open a closed accounting period
   'branches.manage': ['ADMIN'],
   'calendar.manage': ['ADMIN'],
   'company.manage': ['ADMIN'],
@@ -94,4 +114,93 @@ export const PERMISSIONS = {
   'susu.collect': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'], // daily susu collection by field agents
 };
 
-export const can = (role, permission) => (PERMISSIONS[permission] ?? []).includes(role);
+/**
+ * Can this user (or role code) do it? A user carries the permissions of their role (loaded from the database,
+ * where roles are edited); a bare role code falls back to the built-in defaults above.
+ */
+export const can = (who, permission) => {
+  if (who && typeof who === 'object') return Array.isArray(who.permissions) ? who.permissions.includes(permission) : (PERMISSIONS[permission] ?? []).includes(who.role);
+  return (PERMISSIONS[permission] ?? []).includes(who);
+};
+
+/** The built-in permissions of a role code. */
+export const defaultPermissions = (role) => Object.keys(PERMISSIONS).filter((p) => PERMISSIONS[p].includes(role));
+
+/** Every permission, grouped and explained for the roles page. Keys must match PERMISSIONS. */
+export const PERMISSION_GROUPS = [
+  ['Customers', [
+    ['customers.manage', 'Register and edit customers', 'Add customers, guarantors, photos and documents'],
+    ['customers.verify', 'Verify customers (KYC)', 'Ghana Card check, KYC status, risk rating, blacklisting'],
+    ['groups.manage', 'Solidarity groups', 'Form groups and add or remove members'],
+    ['creditcheck.record', 'Record credit bureau checks', 'With the customer\'s written consent'],
+  ]],
+  ['Loans', [
+    ['loans.apply', 'Apply for loans', 'Capture applications and print the loan documents'],
+    ['loans.approve', 'Approve or reject loans', 'Within the role\'s approval limit (Operations settings)'],
+    ['loans.disburse', 'Disburse loans', 'Pay out approved loans by cash, cheque, transfer, MoMo or savings'],
+    ['loans.modify', 'Restructure, top up, settle early, request waivers', ''],
+    ['waivers.approve', 'Approve waivers', 'Of penalties, charges or interest'],
+    ['loans.writeoff', 'Write off loans', 'Also applies held collateral first'],
+    ['collateral.manage', 'Record collateral', 'Vehicles, land documents, equipment'],
+    ['collateral.release', 'Release collateral', 'Or mark it sold to recover a debt'],
+  ]],
+  ['Cash and collections', [
+    ['repayments.post', 'Post repayments', 'Also the offline field app'],
+    ['repayments.reverse', 'Reverse repayments', 'With a reason'],
+    ['cheques.clear', 'Clear cheques', ''],
+    ['cheques.cancel', 'Cancel cheques', ''],
+    ['transactions.backdate', 'Backdate transactions', 'Record anything more than 3 days in the past'],
+    ['followup.log', 'Log arrears follow-up', 'Calls, visits, promises to pay'],
+    ['followup.assign', 'Assign recovery officers', ''],
+    ['momo.use', 'MTN MoMo requests and payouts', ''],
+    ['sms.manage', 'Customer text messages', 'Outbox and manual messages'],
+  ]],
+  ['Savings', [
+    ['accounts.manage', 'Open savings and susu accounts', ''],
+    ['savings.transact', 'Savings deposits and withdrawals', ''],
+    ['susu.collect', 'Susu collection', 'Daily collection sheet'],
+    ['deposits.manage', 'Fixed deposits', 'Open, pay out, break early'],
+    ['savings.runs', 'Savings interest and susu commission runs', ''],
+    ['savings.products', 'Savings products', ''],
+  ]],
+  ['Accounting and finance', [
+    ['accounting.view', 'View the books', 'Ledgers, trial balance, financial reports (own branch unless company-wide)'],
+    ['accounting.post', 'Post vouchers and journals', ''],
+    ['accounting.approve', 'Approve vouchers and cash counts', 'Never their own'],
+    ['accounting.cashcount', 'Count cash', ''],
+    ['accounting.manage', 'Chart of accounts, opening balances, period close', ''],
+    ['accounting.reopen', 'Re-open a closed period', ''],
+    ['payroll.view', 'View payroll', 'Confidential'],
+    ['payroll.manage', 'Run payroll', 'Employees, monthly runs'],
+    ['commission.manage', 'Officer commission', ''],
+    ['vendor.billing', 'See the software vendor bill', ''],
+    ['vendor.pay', 'Pay the software vendor', ''],
+  ]],
+  ['Reports and oversight', [
+    ['reports.view', 'Reports and dashboards', 'Within the role\'s reach'],
+    ['performance.view', 'Staff performance', ''],
+    ['insights.ask', 'Ask the AI assistant', ''],
+    ['audit.view', 'Audit log', ''],
+  ]],
+  ['Compliance', [
+    ['aml.raise', 'Report a suspicion', 'Only compliance sees the reports'],
+    ['compliance.view', 'View compliance', 'Name matches, suspicious reports, cash transaction report'],
+    ['compliance.manage', 'Manage compliance', 'Watchlists, match decisions, compliance settings'],
+    ['bureau.report', 'Credit bureau data file', ''],
+  ]],
+  ['Administration', [
+    ['users.manage', 'Users', 'Create staff accounts, reset passwords and two-step sign-in'],
+    ['roles.manage', 'Roles', 'Create roles and change their responsibilities'],
+    ['branches.manage', 'Branches', ''],
+    ['company.manage', 'Company settings', 'Fees, logo, contact details'],
+    ['bankaccounts.manage', 'Company bank accounts', ''],
+    ['products.manage', 'Credit products', ''],
+    ['calendar.manage', 'Calendar and holidays', ''],
+    ['ops.settings', 'Operations settings', 'Messages, approval limits, settlement, commission'],
+    ['eod.run', 'Run end of day', ''],
+    ['data.import', 'Data import', 'Bring data over from an old system'],
+  ]],
+];
+
+/** Permissions a role must keep so nobody can lock the company out of user and role management. */
+export const ADMIN_LOCKED_PERMISSIONS = ['users.manage', 'roles.manage'];

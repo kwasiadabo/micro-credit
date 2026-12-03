@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { dateTime, fullName, humanize, money } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Loading, PageHeader, Pagination, Select, StatusBadge, Table, Tabs, Textarea, pageStart } from '../../components/ui.jsx';
 import { useOpsSettings } from '../loans/LoanOps.jsx';
+import { useRoles } from '../../lib/lookups.js';
 
 /** The SMS outbox. */
 export default function MessagesPage() {
@@ -53,6 +54,7 @@ const cedi = (m) => (m == null ? '' : (m / 100).toFixed(2));
 /** SMS wording, approval limits, early settlement and commission rules. */
 export function OpsSettingsPage() {
   const { data, isLoading } = useOpsSettings();
+  const roles = useRoles();
   const [f, setF] = useState(null);
   const [tab, setTab] = useState('sms');
   useEffect(() => {
@@ -91,9 +93,13 @@ export function OpsSettingsPage() {
       )}
       {tab === 'approvals' && (
         <Card>
-          <p className="mb-3 text-sm text-slate-600">The largest loan (or group loan total) each role may approve alone. Blank = no limit. Loans at or above the committee amount need two different approvers.</p>
+          <p className="mb-3 text-sm text-slate-600">The largest loan (or group loan total) each role may approve alone. Blank = no limit. A role that may approve loans but has no limit set cannot approve until one is entered. Loans at or above the committee amount need two different approvers.</p>
           <div className="grid gap-3 sm:grid-cols-3">
-            {Object.keys(f.approvals.limits).map((r) => <Field key={r} label={`${ROLE_LABEL[r] ?? r} limit (GH₵)`}><Input inputMode="decimal" value={f.approvals.limits[r]} onChange={(e) => set(`approvals.limits.${r}`, e.target.value)} placeholder="No limit" /></Field>)}
+            {[...new Set([...(roles.data ?? []).filter((r) => r.active && r.permissions.includes('loans.approve')).map((r) => r.code), ...Object.keys(f.approvals.limits)])].map((r) => {
+              const configured = Object.hasOwn(f.approvals.limits, r);
+              const name = roles.data?.find((x) => x.code === r)?.name ?? ROLE_LABEL[r] ?? r;
+              return <Field key={r} label={`${name} limit (GH₵)`} hint={configured ? undefined : 'Not set: this role can\'t approve yet'}><Input inputMode="decimal" value={configured ? f.approvals.limits[r] : ''} onChange={(e) => set(`approvals.limits.${r}`, e.target.value)} placeholder={configured ? 'No limit' : 'Not set'} /></Field>;
+            })}
             <Field label="Credit committee from (GH₵)"><Input inputMode="decimal" value={f.approvals.committeeFrom} onChange={(e) => set('approvals.committeeFrom', e.target.value)} placeholder="Never" /></Field>
           </div>
         </Card>

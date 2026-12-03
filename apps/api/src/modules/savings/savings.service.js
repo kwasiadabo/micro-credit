@@ -11,7 +11,7 @@
  *                     company keeps one day's contribution as commission: Dr Susu deposits  Cr Susu commission.
  */
 import { Op } from 'sequelize';
-import { addDays, addMonths, daysBetween, percentOf } from '@mc/shared';
+import { addDays, addMonths, daysBetween, percentOf, companyWide, portfolioOnly } from '@mc/shared';
 import { audit } from '../../lib/audit.js';
 import { codeFor } from '../../lib/codes.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
@@ -19,7 +19,7 @@ import { findForUpdate } from '../../lib/locking.js';
 import { nextNumber } from '../../lib/numbering.js';
 import { today } from '../../lib/time.js';
 import { assertInScope } from '../../middleware/auth.js';
-import { sequelize, Account, AccountTransaction, Customer, FixedDeposit, SavingsProduct, SavingsRun } from '../../models/index.js';
+import { sequelize, Account, AccountTransaction, Customer, FixedDeposit, Loan, SavingsProduct, SavingsRun } from '../../models/index.js';
 import { post } from '../accounts/ledger.service.js';
 import { cashAccount, paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
 
@@ -58,6 +58,16 @@ export async function assertMinimum(account, amount, transaction) {
   if (account.type !== 'SAVINGS' || !account.savingsProductId) return;
   const p = await SavingsProduct.findByPk(account.savingsProductId, { transaction });
   if (p?.minBalance && account.balance - amount < p.minBalance) throw badRequest(`${p.name} keeps a minimum balance of ${ghs(p.minBalance)}`);
+}
+
+/**
+ * While a customer is repaying a loan their savings stay with the company: no cash withdrawals and no moving
+ * savings into a fixed deposit. (Repaying the loan from savings, and applying collateral, are still allowed.)
+ */
+export async function assertNoActiveLoan(account, transaction) {
+  if (account.type !== 'SAVINGS') return;
+  const loans = await Loan.findAll({ where: { customerId: account.customerId, status: 'ACTIVE' }, attributes: ['loanNo'], transaction });
+  if (loans.length) throw conflict(`Savings can't be withdrawn while the customer is repaying a loan (${loans.map((l) => l.loanNo).join(', ')}). The savings can be used to pay the loan instead.`, 'LOAN_IN_PROGRESS');
 }
 
 // --- Monthly interest on savings ---------------------------------------------------------------------
@@ -146,6 +156,7 @@ export async function openFixedDeposit(req, input) {
       const s = await Account.findOne({ where: { customerId: customer.id, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
       if (!s) throw badRequest('The customer has no active savings account');
       const locked = await findForUpdate(Account, { id: s.id }, { transaction });
+      await assertNoActiveLoan(locked, transaction);
       await assertMinimum(locked, input.amount, transaction);
       await post(locked, { type: 'FD_PLACEMENT', direction: 'DEBIT', amount: input.amount, txnDate: startDate, userId: req.user.id, reference: depositNo, narration: `Moved to fixed deposit ${depositNo}` }, transaction);
       debit = await systemAccount('SAVINGS', transaction);
@@ -238,8 +249,8 @@ export async function collectSusu(req, { date, items, clientRef }) {
 export async function susuSheet(req, { agentId }) {
   const where = { type: 'SUSU', status: 'ACTIVE' };
   if (agentId) where.agentId = agentId;
-  else if (req.user.role === 'LOAN_OFFICER') where.agentId = req.user.id;
-  else if (!['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(req.user.role)) where.branchId = req.user.branchId;
+  else if (portfolioOnly(req.user)) where.agentId = req.user.id;
+  else if (!companyWide(req.user)) where.branchId = req.user.branchId;
   const rows = await Account.findAll({ where, include: [{ model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone', 'address'] }, { model: SavingsProduct, as: 'savingsProduct', attributes: ['id', 'name', 'susuCycleDays', 'susuCommissionDays'] }], order: [['id', 'ASC']] });
   const asOf = today();
   const out = [];
