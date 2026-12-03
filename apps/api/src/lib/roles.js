@@ -12,7 +12,7 @@ const TTL = 60_000; // other API processes pick up changes within a minute
 export async function ensureBuiltInRoles() {
   const existing = new Set((await Role.findAll({ attributes: ['code'], raw: true })).map((r) => r.code));
   for (const code of ROLES) {
-    if (!existing.has(code)) await Role.create({ code, name: ROLE_LABELS[code], scope: DEFAULT_ROLE_SCOPE[code], permissions: defaultPermissions(code), isSystem: true, active: true }).catch(() => {});
+    if (!existing.has(code)) await Role.create({ code, name: ROLE_LABELS[code], scope: DEFAULT_ROLE_SCOPE[code], permissions: defaultPermissions(code), isSystem: true, active: true, requireLocation: DEFAULT_ROLE_SCOPE[code] === 'PORTFOLIO' }).catch(() => {});
   }
   await grantNewPermissions();
 }
@@ -47,7 +47,7 @@ export async function loadRoles({ force = false } = {}) {
   if (cache && !force && Date.now() - loadedAt < TTL) return cache;
   await ensureBuiltInRoles();
   const rows = await Role.findAll({ order: [['isSystem', 'DESC'], ['name', 'ASC']] });
-  cache = new Map(rows.map((r) => [r.code, { code: r.code, name: r.name, scope: r.scope, permissions: r.permissions ?? [], isSystem: r.isSystem, active: r.active, description: r.description }]));
+  cache = new Map(rows.map((r) => [r.code, { code: r.code, name: r.name, scope: r.scope, permissions: r.permissions ?? [], isSystem: r.isSystem, active: r.active, description: r.description, requireLocation: !!r.requireLocation }]));
   loadedAt = Date.now();
   return cache;
 }
@@ -58,7 +58,7 @@ export const invalidateRoles = () => { cache = null; };
 export function roleOf(code) {
   const r = cache?.get(code);
   if (r?.active) return r;
-  return { code, name: code, scope: DEFAULT_ROLE_SCOPE[code] ?? 'BRANCH', permissions: [], active: false };
+  return { code, name: code, scope: DEFAULT_ROLE_SCOPE[code] ?? 'BRANCH', permissions: [], active: false, requireLocation: false };
 }
 
 /** Codes of the roles that hold their own portfolio of customers (loan-officer style). */
@@ -77,5 +77,5 @@ export async function roleCodesWith(permission) {
 export async function withRole(user) {
   await loadRoles();
   const r = roleOf(user.role);
-  return Object.assign(user, { permissions: r.permissions, scope: r.scope, roleName: r.name });
+  return Object.assign(user, { permissions: r.permissions, scope: r.scope, roleName: r.name, requireLocation: r.requireLocation });
 }

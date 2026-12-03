@@ -25,6 +25,7 @@ const body = z.object({
   scope: z.enum(ROLE_SCOPES),
   permissions: z.array(z.enum(ALL)).max(ALL.length),
   active: z.boolean().optional(),
+  requireLocation: z.boolean().optional(),
 });
 
 /** Every role, with how many users hold it. */
@@ -64,7 +65,7 @@ router.put('/:id', requirePermission('roles.manage'), validate({ params: idParam
     if (role.code === req.user.role && patch.permissions && ADMIN_LOCKED_PERMISSIONS.some((p) => (role.permissions ?? []).includes(p) && !patch.permissions.includes(p))) {
       throw badRequest('You cannot remove user or role management from your own role');
     }
-    const before = { permissions: role.permissions, scope: role.scope };
+    const before = { permissions: role.permissions, scope: role.scope, requireLocation: role.requireLocation };
     await role.update(patch, { transaction });
     await assertSomeoneCanAdminister(transaction);
     const added = (role.permissions ?? []).filter((p) => !(before.permissions ?? []).includes(p));
@@ -73,7 +74,7 @@ router.put('/:id', requirePermission('roles.manage'), validate({ params: idParam
     if (added.length || removed.length || before.scope !== role.scope) {
       await User.increment('sessionVersion', { where: { role: role.code, id: { [Op.ne]: req.user.id } }, transaction });
     }
-    await audit(req, 'role.update', 'Role', role.id, { code: role.code, added, removed, scope: before.scope !== role.scope ? `${before.scope} → ${role.scope}` : undefined, name: patch.name }, transaction);
+    await audit(req, 'role.update', 'Role', role.id, { code: role.code, added, removed, scope: before.scope !== role.scope ? `${before.scope} → ${role.scope}` : undefined, requireLocation: before.requireLocation !== role.requireLocation ? role.requireLocation : undefined, name: patch.name }, transaction);
     return role;
   });
   invalidateRoles();

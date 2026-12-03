@@ -36,7 +36,7 @@ const profile = async (id) => {
   if (u) {
     u.dataValues.mfaRequired = (await complianceSettings()).twoFactorRoles.includes(u.role);
     const r = await withRole({ role: u.role });
-    Object.assign(u.dataValues, { permissions: r.permissions, scope: r.scope, roleName: r.roleName });
+    Object.assign(u.dataValues, { permissions: r.permissions, scope: r.scope, roleName: r.roleName, requireLocation: r.requireLocation });
   }
   return u;
 };

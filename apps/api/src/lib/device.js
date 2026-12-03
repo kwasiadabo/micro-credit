@@ -4,7 +4,7 @@
  *   Device: worked out from the browser's User-Agent, plus the X-Client-Device hint the web app sends
  *   ("model|platform|platformVersion" from Chrome's client hints, which carry the phone model the User-Agent no
  *   longer does).
- *   Location: X-Client-Location "lat,lng,accuracyMetres" from the device's own GPS, sent only when the user
+ *   Location: X-Client-Location "lat,lng,accuracyMetres,ageSeconds" from the device's own GPS, sent only when the user
  *   allowed location in the browser. Both headers come from the client, so they are checked and trimmed, and
  *   are evidence rather than proof.
  */
@@ -60,12 +60,12 @@ export function describeDevice(userAgent, hint) {
 
 /** { latitude, longitude, accuracy } from "lat,lng,acc", or null when missing or not a valid position. */
 export function parseLocation(header) {
-  const m = String(header ?? '').match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?))?\s*$/);
+  const m = String(header ?? '').match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?))?(?:\s*,\s*(\d{1,7}))?\s*$/);
   if (!m) return null;
   const latitude = Number(Number(m[1]).toFixed(6));
   const longitude = Number(Number(m[2]).toFixed(6));
   if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
-  return { latitude, longitude, accuracy: m[3] == null ? null : Math.min(Math.round(Number(m[3])), 1_000_000) };
+  return { latitude, longitude, accuracy: m[3] == null ? null : Math.min(Math.round(Number(m[3])), 1_000_000), ageSeconds: m[4] == null ? null : Number(m[4]) };
 }
 
 /** Audit columns for a request (empty for the scheduler and other system work). */
@@ -80,4 +80,13 @@ export function requestOrigin(req) {
     longitude: loc?.longitude ?? null,
     locationAccuracy: loc?.accuracy ?? null,
   };
+}
+
+/** How old a position may be for a role that requires location. */
+export const LOCATION_MAX_AGE_SECONDS = 15 * 60;
+
+/** A recent position from the device (for roles that require location). */
+export function hasFreshLocation(req) {
+  const loc = parseLocation(req?.headers?.['x-client-location']);
+  return !!loc && loc.ageSeconds != null && loc.ageSeconds <= LOCATION_MAX_AGE_SECONDS;
 }

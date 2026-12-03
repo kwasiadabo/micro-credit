@@ -1,11 +1,19 @@
 /**
  * Where requests come from, for the audit log: the device (phone model and platform version from Chrome's client
  * hints, which the User-Agent no longer carries) and the device's own location when the user allows it.
- * Sent as headers on every API call; nothing is sent while location is not allowed.
+ * Sent as headers on every API call; nothing is sent while location is not allowed. Roles that require location
+ * (field staff) cannot make changes without a recent position.
  */
+import { useSyncExternalStore } from 'react';
+
 let device = '';
-let location = '';
+let fix = null; // { lat, lng, acc, at }
+let status = 'pending'; // pending | ok | denied | unavailable
+const listeners = new Set();
 const LOCATION_EVERY = 5 * 60_000;
+export const LOCATION_MAX_AGE = 15 * 60_000; // the server refuses older positions for field roles
+
+const notify = () => listeners.forEach((l) => l());
 
 async function readDevice() {
   try {
@@ -18,26 +26,48 @@ async function readDevice() {
   }
 }
 
-function readLocation() {
-  if (!navigator.geolocation) return;
+/** Ask the device for its position (shows the browser's permission prompt the first time). */
+export function requestLocation() {
+  if (!navigator.geolocation) {
+    status = 'unavailable';
+    notify();
+    return;
+  }
   navigator.geolocation.getCurrentPosition(
-    (p) => (location = `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)},${Math.round(p.coords.accuracy)}`),
-    () => {}, // refused or unavailable: keep the last known position (if any)
-    { enableHighAccuracy: true, timeout: 15_000, maximumAge: LOCATION_EVERY },
+    (p) => {
+      fix = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: p.timestamp || Date.now() };
+      status = 'ok';
+      notify();
+    },
+    (err) => {
+      // Refused, or no fix: keep the last position while it is recent enough.
+      if (err.code === 1) status = 'denied';
+      else if (!fix || Date.now() - fix.at > LOCATION_MAX_AGE) status = 'unavailable';
+      notify();
+    },
+    { enableHighAccuracy: true, timeout: 20_000, maximumAge: LOCATION_EVERY },
   );
 }
 
 /** Start once when the app loads: device now, location now and every few minutes while the app is open. */
 export function startClientContext() {
   readDevice();
-  readLocation();
-  setInterval(() => document.visibilityState === 'visible' && readLocation(), LOCATION_EVERY);
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && readLocation());
+  requestLocation();
+  setInterval(() => document.visibilityState === 'visible' && requestLocation(), LOCATION_EVERY);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && requestLocation());
+  // Allowed later from the browser's site settings: pick it up straight away.
+  navigator.permissions?.query({ name: 'geolocation' }).then((p) => { p.onchange = () => requestLocation(); }).catch(() => {});
 }
 
 export function clientHeaders() {
   const h = {};
   if (device) h['X-Client-Device'] = device;
-  if (location) h['X-Client-Location'] = location;
+  if (fix) h['X-Client-Location'] = `${fix.lat.toFixed(6)},${fix.lng.toFixed(6)},${Math.round(fix.acc)},${Math.max(0, Math.round((Date.now() - fix.at) / 1000))}`;
   return h;
+}
+
+const snapshot = () => (status === 'ok' && fix && Date.now() - fix.at > LOCATION_MAX_AGE ? 'stale' : status);
+/** 'pending' | 'ok' | 'stale' | 'denied' | 'unavailable' */
+export function useLocationStatus() {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, snapshot);
 }

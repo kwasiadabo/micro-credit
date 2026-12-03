@@ -56,6 +56,8 @@ import VendorPage from './features/vendor/VendorPage.jsx';
 import SavingsPage from './features/savings/SavingsPage.jsx';
 import RolesPage from './features/admin/RolesPage.jsx';
 import ChoosePasswordPage from './features/auth/ChoosePasswordPage.jsx';
+import LocationRequiredPage from './features/auth/LocationRequiredPage.jsx';
+import { useLocationStatus } from './lib/clientContext.js';
 
 function BillRoute() {
   const { id } = useParams();
@@ -74,9 +76,11 @@ function AnyGuard({ perms, children }) {
 
 export default function App() {
   const { user, loading } = useAuth();
+  const location = useLocationStatus();
   if (loading) return <Loading />;
   if (!user) return <LoginPage />;
   if (user.mustChangePassword) return <ChoosePasswordPage />; // a password set by someone else is replaced first
+  if (user.requireLocation && location !== 'ok') return <LocationRequiredPage status={location} />; // field staff share where they work
   return (
     <Routes>
       <Route element={<Layout />}>
