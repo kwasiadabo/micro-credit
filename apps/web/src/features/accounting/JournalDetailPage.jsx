@@ -1,3 +1,4 @@
+import { companyWide } from '@mc/shared';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Paperclip, Printer, RotateCcw, X } from 'lucide-react';
@@ -40,7 +41,7 @@ export default function JournalDetailPage() {
   if (isLoading) return <Loading />;
   if (error) return <ErrorBox error={error} />;
   const entered = ENTERED.includes(j.sourceType) || j.sourceType === 'CASH_COUNT';
-  const canDecide = j.status === 'PENDING' && can('accounting.approve') && j.createdBy !== user.id && (j.sourceType !== 'JOURNAL' || ['ADMIN', 'ACCOUNTANT'].includes(user.role));
+  const canDecide = j.status === 'PENDING' && can('accounting.approve') && j.createdBy !== user.id && (j.sourceType !== 'JOURNAL' || companyWide(user));
   const canReverse = j.status === 'POSTED' && entered && !j.reversalOfId && !j.reversedBy && can('accounting.post');
   const dr = j.lines.reduce((a, l) => a + l.debit, 0);
   const cr = j.lines.reduce((a, l) => a + l.credit, 0);

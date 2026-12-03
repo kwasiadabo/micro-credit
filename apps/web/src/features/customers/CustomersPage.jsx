@@ -1,3 +1,4 @@
+import { companyWide } from '@mc/shared';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
@@ -29,7 +30,7 @@ export default function CustomersPage() {
             <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
             <Input placeholder="Search name, phone, customer no. or ID number" value={params.q} onChange={set('q')} className="pl-9" />
           </div>
-          {['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) && (
+          {companyWide(user) && (
             <Select value={params.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} className="w-44" />
           )}
           <Select value={params.kycStatus} onChange={set('kycStatus')} placeholder="Any KYC status" className="w-40" options={['PENDING', 'VERIFIED', 'REJECTED'].map((v) => ({ value: v, label: v[0] + v.slice(1).toLowerCase() }))} />

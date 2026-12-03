@@ -99,7 +99,7 @@ export default function CloseBooksPage() {
               <div className="flex flex-wrap items-end gap-2">
                 <Field label="Close through"><Input type="date" min={s.booksOpenedDate} max={todayIso()} value={through} onChange={(e) => setThrough(e.target.value)} /></Field>
                 {manage && <Button disabled={!through} onClick={() => setConfirm({ kind: 'close' })}>Close</Button>}
-                {user.role === 'ADMIN' && s.booksClosedThrough && <Button variant="ghost" onClick={() => setConfirm({ kind: 'reopen' })}>Re-open all</Button>}
+                {can('accounting.reopen') && s.booksClosedThrough && <Button variant="ghost" onClick={() => setConfirm({ kind: 'reopen' })}>Re-open all</Button>}
               </div>
             </Card>
             <Card title="Year-end">

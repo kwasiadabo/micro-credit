@@ -1,3 +1,4 @@
+import { companyWide, portfolioOnly } from '@mc/shared';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -78,7 +79,7 @@ export default function ReportViewPage() {
   if (!meta) return list.isLoading ? <Loading /> : <ErrorBox error={{ message: 'Report not found' }} />;
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
   const has = (f) => meta.filters.includes(f);
-  const isAdmin = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role);
+  const isAdmin = companyWide(user);
   const r = report.data;
 
   const run = () => setApplied(Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '' && v != null)));
@@ -124,7 +125,7 @@ export default function ReportViewPage() {
             </Field>
           )}
           {has('branchId') && isAdmin && <Field label="Branch"><Select className="w-44" value={filters.branchId ?? ''} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
-          {has('officerId') && user.role !== 'LOAN_OFFICER' && <Field label="Loan officer"><Select className="w-44" value={filters.officerId ?? ''} onChange={set('officerId')} placeholder="All officers" options={toOptions(officers.data)} /></Field>}
+          {has('officerId') && !portfolioOnly(user) && <Field label="Loan officer"><Select className="w-44" value={filters.officerId ?? ''} onChange={set('officerId')} placeholder="All officers" options={toOptions(officers.data)} /></Field>}
           {has('productId') && <Field label="Product"><Select className="w-44" value={filters.productId ?? ''} onChange={set('productId')} placeholder="All products" options={toOptions(products.data, (p) => p.code)} /></Field>}
           {has('bucket') && (
             <Field label="Days late">

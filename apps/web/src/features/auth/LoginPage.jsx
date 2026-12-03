@@ -90,7 +90,7 @@ function TwoStepPanel({ step, onBack, remember }) {
   return (
     <form onSubmit={verify} className="mx-auto w-full max-w-sm space-y-4" noValidate>
       <h2 className="font-display text-2xl font-bold text-slate-900">Enter your code</h2>
-      <p className="flex gap-2 text-sm text-slate-600"><Smartphone className="mt-0.5 size-4 shrink-0 text-brand-700" />{recovery ? 'Type one of the recovery codes you saved when you set up two-step sign-in.' : 'Open the authenticator app on your phone and type the six-digit code for FTG Micro Credit.'}</p>
+      <p className="flex gap-2 text-sm text-slate-600"><Smartphone className="mt-0.5 size-4 shrink-0 text-brand-700" />{recovery ? 'Type one of the recovery codes you saved when you set up two-step sign-in.' : 'Open the authenticator app on your phone and type the six-digit code for SikaDesk.'}</p>
       {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error.message}</div>}
       <CodeInput value={code} onChange={setCode} recovery={recovery} />
       <button type="submit" disabled={busy || (recovery ? code.length < 10 : code.length !== 6)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-brand-500 to-brand-700 py-3.5 text-sm font-bold tracking-wide text-white shadow-[0_12px_24px_-10px_rgba(1,40,145,0.7)] transition hover:brightness-105 disabled:opacity-60">
@@ -215,7 +215,7 @@ export default function LoginPage() {
         </section>
       </main>
       <footer className="text-center text-xs text-slate-500">
-        Authored by <span className="font-medium text-slate-700">Variable-x Solutions</span> (<a href="tel:0500008001" className="font-medium text-slate-700 hover:text-brand-700 hover:underline">0500008001</a>)
+        <span className="font-semibold text-slate-700">SikaDesk</span> by <span className="font-medium text-slate-700">Variable-X Solutions</span> (<a href="tel:0500008001" className="font-medium text-slate-700 hover:text-brand-700 hover:underline">0500008001</a>)
       </footer>
     </div>
   );

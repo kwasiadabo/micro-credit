@@ -78,7 +78,7 @@ export function sendPdf(res, filename, draw, { landscape = false } = {}) {
     const savedBottom = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
     const bottom = doc.page.height - 24;
-    doc.fontSize(7).fillColor('#888').text(`Page ${i + 1} of ${range.count}  ·  Generated ${displayDate(new Date())} ${new Date().toISOString().slice(11, 16)} GMT`, 36, bottom, {
+    doc.fontSize(7).fillColor('#888').text(`SikaDesk  ·  Page ${i + 1} of ${range.count}  ·  Generated ${displayDate(new Date())} ${new Date().toISOString().slice(11, 16)} GMT`, 36, bottom, {
       width: doc.page.width - 72,
       align: 'right',
       lineBreak: false,

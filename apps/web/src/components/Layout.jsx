@@ -4,7 +4,7 @@ import {
   AlertTriangle, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
-  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert,
+  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound,
 } from 'lucide-react';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -47,10 +47,11 @@ const NAV = [
   { to: '/finance/budgets', label: 'Budgets', icon: PiggyBank, perm: 'accounting.view' },
   { to: '/finance/settings', label: 'Tax & payroll settings', icon: SlidersHorizontal, perm: 'accounting.view' },
   { to: '/finance/export', label: 'Export (QuickBooks / Xero)', icon: Download, perm: 'accounting.manage' },
-  { section: 'Administration', anyPerm: ['products.manage', 'users.manage', 'audit.view', 'vendor.billing'] },
+  { section: 'Administration', anyPerm: ['products.manage', 'users.manage', 'roles.manage', 'audit.view', 'vendor.billing'] },
   { to: '/products', label: 'Credit products', icon: Package, perm: 'products.manage' },
   { to: '/admin/branches', label: 'Branches', icon: Building2, perm: 'branches.manage' },
   { to: '/admin/users', label: 'Users', icon: UserCog, perm: 'users.manage' },
+  { to: '/admin/roles', label: 'Roles & responsibilities', icon: KeyRound, anyPerm: ['roles.manage', 'users.manage'] },
   { to: '/admin/company', label: 'Company settings', icon: Settings, perm: 'company.manage' },
   { to: '/admin/bank-accounts', label: 'Bank accounts', icon: Landmark, perm: 'bankaccounts.manage' },
   { to: '/admin/calendar', label: 'Calendar & holidays', icon: CalendarDays, perm: 'calendar.manage' },
@@ -185,7 +186,7 @@ export default function Layout() {
         </span>
         <span className="min-w-0 leading-tight">
           <span className="block truncate font-semibold tracking-tight text-white" title={brand.companyName}>{brand.hasCustomLogo ? brand.companyName : BRAND.shortName}</span>
-          <span className="block truncate text-[11px] font-medium text-gold-400">Micro Credit</span>
+          <span className="block truncate text-[11px] font-medium text-gold-400">SikaDesk</span>
         </span>
       </div>
       {nav}

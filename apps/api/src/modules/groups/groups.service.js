@@ -11,9 +11,7 @@
  * group action either completes for every member or for none.
  */
 import { Op } from 'sequelize';
-import {
-  GROUP_MAX_MEMBERS, GROUP_MIN_LOAN_MEMBERS, GROUP_MIN_MEMBERS, GROUP_OFFICER_ROLES, instalmentOutstanding, splitGroupPayment, sum, toIso,
-} from '@mc/shared';
+import { GROUP_MAX_MEMBERS, GROUP_MIN_LOAN_MEMBERS, GROUP_MIN_MEMBERS, GROUP_OFFICER_ROLES, instalmentOutstanding, splitGroupPayment, sum, toIso, companyWide, portfolioOnly } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -26,6 +24,7 @@ import { postRepayment, reverseRepayment } from '../repayments/repayments.servic
 import { payUpfront, requirementFor } from '../loans/upfront.service.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { recordApproval } from '../ops/settings.js';
+import { portfolioRoleCodes } from '../../lib/roles.js';
 import { syncGroupLoanStatus } from './group-status.js';
 
 const OPEN_LOAN = ['PENDING', 'APPROVED', 'ACTIVE'];
@@ -35,7 +34,7 @@ const customerName = (c) => [c.firstName, c.lastName].filter(Boolean).join(' ');
 async function checkOfficer(req, officerId, branchId, transaction) {
   if (!officerId) return null;
   const officer = await User.findByPk(officerId, { transaction });
-  if (!officer || !officer.active || officer.role !== 'LOAN_OFFICER') throw badRequest('The group\'s officer must be an active loan officer');
+  if (!officer || !officer.active || !(await portfolioRoleCodes()).includes(officer.role)) throw badRequest('The group\'s officer must be an active loan officer');
   if (officer.branchId !== branchId) throw badRequest('The group\'s officer must work in the group\'s branch');
   return officer;
 }
@@ -45,8 +44,8 @@ function placeGroup(req, input, existing) {
   const u = req.user;
   let branchId = input.branchId ?? existing?.branchId;
   let officerId = input.officerId === undefined ? existing?.officerId ?? null : input.officerId;
-  if (!['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(u.role)) branchId = u.branchId;
-  if (u.role === 'LOAN_OFFICER') {
+  if (!companyWide(u)) branchId = u.branchId;
+  if (portfolioOnly(u)) {
     if (input.officerId && input.officerId !== u.id) throw forbidden('Loan officers can only run their own groups');
     officerId = u.id;
   }

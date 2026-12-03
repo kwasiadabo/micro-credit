@@ -4,13 +4,13 @@
  * a branch manager always sees their own branch.
  */
 import { Op } from 'sequelize';
-import { COMPANY_WIDE_ROLES, displayDate } from '@mc/shared';
+import { displayDate, companyWide } from '@mc/shared';
 import { badRequest } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { Branch, GlAccount, Journal, JournalLine } from '../../models/index.js';
 import { accountTotals, bookSettings, signedBalance } from './gl.service.js';
 
-const scoped = (user, f) => ({ ...f, branchId: COMPANY_WIDE_ROLES.includes(user.role) ? f.branchId : user.branchId });
+const scoped = (user, f) => ({ ...f, branchId: companyWide(user) ? f.branchId : user.branchId });
 const TYPE_LABEL = { ASSET: 'Assets', LIABILITY: 'Liabilities', EQUITY: 'Equity', INCOME: 'Income', EXPENSE: 'Expenses' };
 
 export async function financialYearStart(date = today()) {

@@ -136,8 +136,27 @@ export function defineSchema(DataTypes) {
         totpEnabledAt: { ...ts(), addedIn: 14 },
         totpLastStep: { ...int(0), addedIn: 14 }, // last 30-second step used: a code can't be replayed
         totpRecoveryCodes: { ...json('totpRecoveryCodes'), addedIn: 14 },
+        // v16: a password set by someone else must be replaced by the user's own at their next sign-in
+        mustChangePassword: { ...bool(false), addedIn: 16 },
       },
       indexes: [{ unique: true, fields: ['email'] }],
+    },
+    {
+      // v15 roles and what each may do (the six built-in roles are created from the code's defaults)
+      model: 'Role',
+      table: 'Roles',
+      addedIn: 15,
+      attributes: {
+        id,
+        code: str(20, false), // stored on Users.role
+        name: str(60, false),
+        description: str(255),
+        scope: str(12, false, { defaultValue: 'BRANCH' }), // COMPANY | BRANCH | PORTFOLIO
+        permissions: json('permissions'),
+        isSystem: bool(false),
+        active: bool(true),
+      },
+      indexes: [{ unique: true, fields: ['code'], name: 'ux_roles_code' }],
     },
     {
       model: 'Holiday',

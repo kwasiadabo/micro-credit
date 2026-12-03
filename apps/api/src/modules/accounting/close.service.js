@@ -8,7 +8,7 @@
  *                 branch, and the year is closed.
  */
 import { Op, fn, col } from 'sequelize';
-import { PAR_BUCKETS, addDays, percentOf } from '@mc/shared';
+import { PAR_BUCKETS, addDays, percentOf, can } from '@mc/shared';
 import { badRequest, conflict, forbidden } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -89,7 +89,7 @@ export async function closePeriod(req, { through }) {
     if (!s.booksOpenedDate) throw badRequest('The books are not open yet');
     if (through === null) {
       // Re-open every period (administrator only).
-      if (req.user.role !== 'ADMIN') throw forbidden('Only an administrator can re-open a closed period');
+      if (!can(req.user, 'accounting.reopen')) throw forbidden('Your role cannot re-open a closed period');
       const previous = s.booksClosedThrough;
       await s.update({ booksClosedThrough: null }, { transaction });
       await audit(req, 'books.reopen', 'Setting', 1, { through: null, previous }, transaction);
@@ -97,7 +97,7 @@ export async function closePeriod(req, { through }) {
     }
     if (through > today()) throw badRequest('You can only close a period that has ended');
     if (through < s.booksOpenedDate) throw badRequest('That date is before the books were opened');
-    if (s.booksClosedThrough && through < s.booksClosedThrough && req.user.role !== 'ADMIN') throw forbidden('Only an administrator can re-open a closed period');
+    if (s.booksClosedThrough && through < s.booksClosedThrough && !can(req.user, 'accounting.reopen')) throw forbidden('Only an administrator can re-open a closed period');
     const pending = await Journal.count({ where: { status: 'PENDING', date: { [Op.lte]: through } }, transaction });
     if (pending) throw conflict(`${pending} entr${pending === 1 ? 'y is' : 'ies are'} dated in this period and still waiting for approval`, 'PENDING_ENTRIES');
     const previous = s.booksClosedThrough;

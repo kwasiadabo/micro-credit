@@ -49,7 +49,7 @@ router.get(
 
 async function loadRepayment(req, id) {
   const r = await Repayment.findByPk(id, {
-    include: [loanInclude({ role: 'ADMIN' }), { model: User, as: 'receiver', attributes: ['id', 'name'] }, { model: RepaymentAllocation, as: 'allocations' }],
+    include: [loanInclude({ scope: 'COMPANY' }), { model: User, as: 'receiver', attributes: ['id', 'name'] }, { model: RepaymentAllocation, as: 'allocations' }],
   });
   if (!r) throw notFound('Repayment');
   assertInScope(req.user, r.loan);

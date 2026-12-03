@@ -1,3 +1,4 @@
+import { companyWide } from '@mc/shared';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
@@ -50,7 +51,7 @@ function EntryFormPage({ kind }) {
   const postable = (a) => !CONTROL_KEYS.includes(a.systemKey);
   const set = (key) => (e) => setF({ ...f, [key]: e?.target ? e.target.value : e });
   const setLine = (i, patch) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  const company = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role);
+  const company = companyWide(user);
   const cashAccount = all.find((a) => a.id === f.cashAccountId);
 
   const total = kind === 'transfer' ? toMinor(f.amount) : lines.reduce((a, l) => a + toMinor(l.amount), 0);

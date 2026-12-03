@@ -17,7 +17,7 @@ let admin, mgrA, offA, offA2, cashA, mgrB, offB;
 let branchA, branchB, productId, customerId, loanId, repaymentId, savingsId, docId, offAId, bankB;
 
 async function mkUser(name, email, role, branchId) {
-  const r = await admin.post('/users', { name, email, role, branchId, password: PASS });
+  const r = await admin.post('/users', { mustChangePassword: false, name, email, role, branchId, password: PASS });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   return r.body.data;
 }
@@ -142,7 +142,7 @@ describe('authentication & tokens', () => {
 
   it('enforces the password policy when admins create users', async () => {
     for (const password of ['short', 'alllettersnodigits', 'Admin@12345', 'weakuser.x-2026']) {
-      const r = await admin.post('/users', { name: 'Weak', email: 'weakuser.x@sec.test', role: 'CASHIER', branchId: branchA, password });
+      const r = await admin.post('/users', { mustChangePassword: false, name: 'Weak', email: 'weakuser.x@sec.test', role: 'CASHIER', branchId: branchA, password });
       expect(r.status, password).toBe(400);
     }
   });
@@ -165,7 +165,7 @@ describe('authorization', () => {
   it('blocks role escalation and admin-only actions for staff', async () => {
     const meId = offAId;
     expect((await offA.put(`/users/${meId}`, { role: 'ADMIN' })).status).toBe(403);
-    expect((await mgrA.post('/users', { name: 'X', email: 'x@sec.test', role: 'ADMIN', password: PASS })).status).toBe(403);
+    expect((await mgrA.post('/users', { mustChangePassword: false, name: 'X', email: 'x@sec.test', role: 'ADMIN', password: PASS })).status).toBe(403);
     expect((await offA.post('/products', {})).status).toBe(403);
     expect((await offA.post('/eod/run', {})).status).toBe(403);
     expect((await offA.get('/audit')).status).toBe(403);

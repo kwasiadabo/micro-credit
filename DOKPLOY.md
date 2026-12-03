@@ -1,4 +1,4 @@
-# Deploying FTG Micro Credit on Dokploy
+# Deploying SikaDesk on Dokploy
 
 [Dokploy](https://dokploy.com) builds and runs the app from GitHub with Docker Compose. Its built-in Traefik provides the domain and the HTTPS certificate. This guide uses **`docker-compose.dokploy.yml`**.
 
@@ -31,7 +31,7 @@ Keep the output for step 3, and save it in a password manager: you need these va
 
 ## 2. Create the service
 
-1. In Dokploy, **Projects → Create Project**, e.g. "FTG Micro Credit".
+1. In Dokploy, **Projects → Create Project**, e.g. "SikaDesk – FTG".
 2. Inside it, **Create Service → Compose**, named e.g. `microcredit`.
 3. **General → Provider: GitHub** (or Git), with:
    - Repository: `kwasiadabo/micro-credit`
@@ -81,7 +81,7 @@ SEED_ADMIN_PASSWORD=<a strong password, 12+ characters>
 
 # Software vendor bill (defaults shown; the fee can also be set in Company settings, minimum GH¢10)
 # SOFTWARE_SUPPORT_FEE=10
-# VENDOR_NAME=Variable-x Solutions
+# VENDOR_NAME=Variable-X Solutions
 # VENDOR_MOMO_NUMBER=0500008001
 
 # Optional (defaults shown)

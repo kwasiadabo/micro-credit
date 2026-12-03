@@ -15,7 +15,7 @@ import { autoMatch, importStatement, matchLine, recordFromStatement, reconciliat
 import { closePeriod, provisionPreview, provisionRates, runProvision, updateBookSettings, yearEnd } from './close.service.js';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { COMPANY_WIDE_ROLES, can, nextGlCode } from '@mc/shared';
+import { can, nextGlCode, companyWide } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -31,12 +31,12 @@ import { SYSTEM_COMPUTED, controlCheck, openBooks, systemOpeningLines } from './
 const router = Router();
 // Cashiers reach only the cash-count screens; everything else needs accounting.view.
 router.use((req, res, next) => {
-  if (req.path.startsWith('/cash-counts') && can(req.user?.role, 'accounting.cashcount')) return next();
+  if (req.path.startsWith('/cash-counts') && can(req.user, 'accounting.cashcount')) return next();
   return requirePermission('accounting.view')(req, res, next);
 });
 const id = z.coerce.number().int().positive();
 /** Branch managers see their own branch; the accountant, admin and auditor the whole company. */
-const branchFor = (user, requested) => (COMPANY_WIDE_ROLES.includes(user.role) ? requested : user.branchId);
+const branchFor = (user, requested) => (companyWide(user) ? requested : user.branchId);
 
 /** Cash-in-hand accounts for every branch and ledger accounts for every company bank account exist. */
 async function ensureCashAndBank() {

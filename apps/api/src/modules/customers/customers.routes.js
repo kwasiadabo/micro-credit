@@ -5,7 +5,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { can, ghanaCardProblem, KYC_STATUSES } from '@mc/shared';
+import { can, ghanaCardProblem, KYC_STATUSES, portfolioOnly, companyWide } from '@mc/shared';
 import { complianceSettings } from '../compliance/settings.js';
 import { screenCustomer } from '../compliance/screening.service.js';
 import env from '../../config/env.js';
@@ -97,7 +97,7 @@ function enforceOwnership(req, data, existing) {
   // Only an actual change counts — resubmitting the current value with other edits is fine.
   const DEFAULTS = { kycStatus: 'PENDING', status: 'ACTIVE', isPep: false, riskRating: 'LOW' };
   const changes = (k) => data[k] !== undefined && data[k] !== (existing ? existing[k] : DEFAULTS[k]);
-  if ((changes('kycStatus') || changes('status') || changes('isPep') || changes('riskRating')) && !can(req.user.role, 'customers.verify')) {
+  if ((changes('kycStatus') || changes('status') || changes('isPep') || changes('riskRating')) && !can(req.user, 'customers.verify')) {
     throw forbidden('Only a branch manager or administrator can change KYC status, risk rating, PEP status or customer standing');
   }
   if (data.idNumber && (data.idType ?? existing?.idType ?? 'GHANA_CARD') === 'GHANA_CARD') {
@@ -107,9 +107,9 @@ function enforceOwnership(req, data, existing) {
   }
   // A new ID number needs verifying again.
   if (existing && data.idNumber && data.idNumber !== existing.idNumber) Object.assign(data, { idVerifiedAt: null, idVerifiedBy: null });
-  if (req.user.role === 'ADMIN') return;
+  if (companyWide(req.user)) return;
   if (data.branchId && data.branchId !== req.user.branchId) throw forbidden('You can only register customers in your branch');
-  if (req.user.role === 'LOAN_OFFICER' && data.officerId && data.officerId !== req.user.id) throw forbidden('Loan officers can only assign customers to themselves');
+  if (portfolioOnly(req.user) && data.officerId && data.officerId !== req.user.id) throw forbidden('Loan officers can only assign customers to themselves');
 }
 
 router.get(
@@ -137,7 +137,7 @@ router.post(
   validate({ body: customerBody.extend({ guarantors: z.array(guarantorBody).max(10).default([]), openSavings: z.boolean().default(false) }) }),
   asyncHandler(async (req, res) => {
     const { guarantors, openSavings, ...data } = req.body;
-    if (req.user.role === 'LOAN_OFFICER' && !data.officerId) data.officerId = req.user.id;
+    if (portfolioOnly(req.user) && !data.officerId) data.officerId = req.user.id;
     enforceOwnership(req, data);
     const customer = await sequelize.transaction(async (transaction) => {
       const customerNo = await nextNumber('customer', { prefix: 'CUS', width: 6, transaction });

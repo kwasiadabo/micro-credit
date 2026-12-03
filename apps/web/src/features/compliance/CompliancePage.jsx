@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, FileSpreadsheet, Printer, Trash2, Upload } from 'lucide-react';
-import { ROLE_LABELS, ROLES, RECOMMENDED_TWO_FACTOR_ROLES } from '@mc/shared';
+import { ROLE_LABELS, RECOMMENDED_TWO_FACTOR_ROLES } from '@mc/shared';
+import { useRoles } from '../../lib/lookups.js';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -192,6 +193,7 @@ function CollateralRegister() {
 
 function Settings() {
   const { data } = useApi('compliance-settings', '/compliance/settings');
+  const roles = useRoles();
   const [f, setF] = useState(null);
   useEffect(() => {
     if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave });
@@ -212,7 +214,7 @@ function Settings() {
       <Card title="Two-step sign-in" actions={<Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}>
         <p className="mb-3 text-sm text-slate-600">Roles ticked must confirm every sign-in with a code from an authenticator app; they are taken through the set-up the next time they sign in. Recommended: {RECOMMENDED_TWO_FACTOR_ROLES.map((r) => ROLE_LABELS[r].toLowerCase()).join(', ')}.</p>
         <div className="grid gap-2 sm:grid-cols-2">
-          {ROLES.map((r) => <label key={r} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.twoFactorRoles.includes(r)} onChange={() => toggleRole(r)} />{ROLE_LABELS[r]}</label>)}
+          {(roles.data ?? []).filter((r) => r.active).map((r) => <label key={r.code} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.twoFactorRoles.includes(r.code)} onChange={() => toggleRole(r.code)} />{r.name}</label>)}
         </div>
       </Card>
     </div>

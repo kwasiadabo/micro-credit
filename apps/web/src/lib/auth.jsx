@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { can as canDo } from '@mc/shared';
 import { api, setUnauthorizedHandler, tokenStore } from './api.js';
 
 const AuthContext = createContext(null);
@@ -75,7 +74,7 @@ export function AuthProvider({ children }) {
     return u;
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, begin, refresh, logout, can: (p) => !!user && canDo(user.role, p) }), [user, loading, login, begin, refresh, logout]);
+  const value = useMemo(() => ({ user, loading, login, begin, refresh, logout, can: (p) => !!user && (user.permissions ?? []).includes(p) }), [user, loading, login, begin, refresh, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

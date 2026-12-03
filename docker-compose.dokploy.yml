@@ -1,4 +1,4 @@
-# FTG Micro Credit — Docker Compose for Dokploy.
+# SikaDesk — Docker Compose for Dokploy.
 #
 # Dokploy's Traefik owns ports 80/443 and issues the HTTPS certificate, so the "web" service only
 # exposes port 80 inside Docker; attach your domain to service "web", port 80, in Dokploy's Domains tab.

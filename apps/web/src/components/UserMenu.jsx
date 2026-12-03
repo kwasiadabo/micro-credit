@@ -32,7 +32,7 @@ export default function UserMenu({ onChangePassword }) {
     };
   }, [open]);
 
-  const role = ROLE_LABELS[user.role];
+  const role = user.roleName ?? ROLE_LABELS[user.role] ?? user.role;
   const where = user.branch?.name ?? 'All branches';
 
   return (

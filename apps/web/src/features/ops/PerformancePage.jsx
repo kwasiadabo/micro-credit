@@ -1,3 +1,4 @@
+import { companyWide } from '@mc/shared';
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -19,7 +20,7 @@ function Performance() {
         <div className="filter-bar flex flex-wrap items-end gap-3">
           <Field label="From"><Input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
           <Field label="To"><Input type="date" max={todayIso()} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
-          {['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+          {companyWide(user) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
         </div>
       </Card>
       <Card bodyClassName="p-0">

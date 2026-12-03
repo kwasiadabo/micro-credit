@@ -42,7 +42,7 @@ test.describe.configure({ mode: 'serial' });
 test('two-step sign-in: set up from the user menu, then asked for a code', async ({ page, request }) => {
   const admin = await api(request, 'admin@microcredit.local', 'Admin@12345');
   const email = `twostep${stamp}@microcredit.local`;
-  const r = await request.post('/api/v1/users', { ...admin, data: { name: 'Tina Twostep', email, role: 'AUDITOR', password: 'Twostep-pass-2026' } });
+  const r = await request.post('/api/v1/users', { ...admin, data: { mustChangePassword: false, name: 'Tina Twostep', email, role: 'AUDITOR', password: 'Twostep-pass-2026' } });
   expect(r.status(), await r.text()).toBe(201);
   await login(page, email, 'Twostep-pass-2026');
   await home(page);

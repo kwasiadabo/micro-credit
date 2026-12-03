@@ -1,3 +1,4 @@
+import { companyWide, portfolioOnly } from '@mc/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileSpreadsheet, FileText, HandCoins, Search } from 'lucide-react';
@@ -13,7 +14,7 @@ const BUCKET_TONE = { PAR_1_30: 'amber', PAR_31_60: 'amber', PAR_61_90: 'red', P
 
 export default function ArrearsPage() {
   const { user, can } = useAuth();
-  const isOfficer = user.role === 'LOAN_OFFICER';
+  const isOfficer = portfolioOnly(user);
   const branches = useBranches();
   const products = useProducts('');
   const [f, setF] = useState({ bucket: '', branchId: '', officerId: '', productId: '', q: '' });
@@ -67,7 +68,7 @@ export default function ArrearsPage() {
                 <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
                 <Input className="pl-9" placeholder="Customer, phone, loan no., guarantor or location" value={f.q} onChange={set('q')} />
               </div>
-              {['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+              {companyWide(user) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
               {!isOfficer && <Field label="Loan officer"><Select className="w-44" value={f.officerId} onChange={set('officerId')} placeholder="All officers" options={toOptions(officers.data)} /></Field>}
               <Field label="Product"><Select className="w-36" value={f.productId} onChange={set('productId')} placeholder="All products" options={toOptions(products.data, (p) => p.code)} /></Field>
             </div>

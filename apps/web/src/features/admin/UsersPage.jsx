@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { PASSWORD_HINT, ROLE_LABELS, ROLES } from '@mc/shared';
+import { PASSWORD_HINT, ROLE_SCOPE_LABELS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
-import { useBranches, toOptions } from '../../lib/lookups.js';
+import { useBranches, useRoles, toOptions } from '../../lib/lookups.js';
 import { dateTime } from '../../lib/format.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table } from '../../components/ui.jsx';
 
 export default function UsersPage() {
   const { data } = useApi('users', '/users');
+  const roles = useRoles();
+  const roleName = (code) => roles.data?.find((r) => r.code === code)?.name ?? code;
   const [edit, setEdit] = useState(null);
   return (
     <>
@@ -21,7 +23,7 @@ export default function UsersPage() {
           columns={[
             { key: 'name', label: 'Name', render: (u) => <span className="font-medium">{u.name}</span> },
             { key: 'email', label: 'Email' },
-            { key: 'role', label: 'Role', render: (u) => ROLE_LABELS[u.role] },
+            { key: 'role', label: 'Role', render: (u) => roleName(u.role) },
             { key: 'branch', label: 'Branch', render: (u) => u.branch?.name ?? 'All branches' },
             { key: 'last', label: 'Last sign-in', render: (u) => dateTime(u.lastLoginAt) },
             {
@@ -32,6 +34,7 @@ export default function UsersPage() {
                   <Badge tone={u.active ? 'green' : 'slate'}>{u.active ? 'Active' : 'Disabled'}</Badge>
                   {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <Badge tone="red">Locked</Badge>}
                   {u.totpEnabled && <Badge tone="blue">Two-step</Badge>}
+                  {u.mustChangePassword && <Badge tone="amber">New password due</Badge>}
                 </span>
               ),
             },
@@ -77,27 +80,33 @@ function UnlockButton({ user }) {
 
 function UserModal({ user, onClose }) {
   const branches = useBranches();
-  const [f, setF] = useState({ name: user.name, email: user.email, phone: user.phone ?? '', role: user.role, branchId: user.branchId ?? '', active: user.active, password: '' });
+  const [f, setF] = useState({ name: user.name, email: user.email, phone: user.phone ?? '', role: user.role, branchId: user.branchId ?? '', active: user.active, password: '', mustChangePassword: true });
   const save = useAction((b) => (user.id ? api.put(`/users/${user.id}`, b) : api.post('/users', b)), { success: 'User saved', invalidate: ['users'], onSuccess: onClose });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const submit = () => {
     const body = { ...f, branchId: f.branchId ? Number(f.branchId) : null, phone: f.phone || null };
-    if (!body.password) delete body.password;
+    if (!body.password) {
+      delete body.password;
+      delete body.mustChangePassword; // only applies to a password being set now
+    }
     save.mutate(body);
   };
-  const branchless = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(f.role);
+  const roles = useRoles();
+  const role = roles.data?.find((r) => r.code === f.role);
+  const branchless = role?.scope === 'COMPANY';
   return (
     <Modal open onClose={onClose} title={user.id ? `Edit ${user.name}` : 'New user'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={submit}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Full name *"><Input value={f.name} onChange={set('name')} /></Field>
         <Field label="Email *"><Input type="email" value={f.email} onChange={set('email')} /></Field>
         <Field label="Phone"><Input value={f.phone} onChange={set('phone')} /></Field>
-        <Field label="Role *"><Select value={f.role} onChange={set('role')} options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} /></Field>
-        <Field label={branchless ? 'Branch (optional)' : 'Branch *'} hint={branchless ? 'Admins and auditors see all branches' : undefined}>
+        <Field label="Role *" hint={role ? `Reach: ${ROLE_SCOPE_LABELS[role.scope].toLowerCase()}` : undefined}><Select value={f.role} onChange={set('role')} options={(roles.data ?? []).filter((r) => r.active || r.code === f.role).map((r) => ({ value: r.code, label: r.name }))} /></Field>
+        <Field label={branchless ? 'Branch (optional)' : 'Branch *'} hint={branchless ? 'This role sees all branches' : undefined}>
           <Select value={f.branchId} onChange={set('branchId')} placeholder="—" options={toOptions(branches.data)} />
         </Field>
         <Field label={user.id ? 'New password' : 'Password *'} hint={`${PASSWORD_HINT}${user.id ? ' Setting one signs the user out everywhere.' : ''}`}><Input type="password" autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active} onChange={set('active')} className="size-4 rounded border-slate-300" /> Active</label>
+        {f.password && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={f.mustChangePassword} onChange={set('mustChangePassword')} className="size-4 rounded border-slate-300" /> Must choose their own password at first sign-in</label>}
       </div>
     </Modal>
   );

@@ -1,3 +1,4 @@
+import { portfolioOnly, companyWide } from '@mc/shared';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -22,7 +23,7 @@ export default function CustomerFormPage() {
   const existing = useApi('customer', `/customers/${id}`, undefined, { enabled: !!id });
   const branches = useBranches();
   const { register, handleSubmit, reset, watch, control, formState: { errors } } = useForm({
-    defaultValues: { branchId: user.branchId ?? '', idType: 'GHANA_CARD', openSavings: true, guarantors: [], officerId: user.role === 'LOAN_OFFICER' ? user.id : '' },
+    defaultValues: { branchId: user.branchId ?? '', idType: 'GHANA_CARD', openSavings: true, guarantors: [], officerId: portfolioOnly(user) ? user.id : '' },
   });
   const guarantors = useFieldArray({ control, name: 'guarantors' });
   const officers = useOfficers(watch('branchId') || undefined);
@@ -58,7 +59,7 @@ export default function CustomerFormPage() {
       ...v,
       // Disabled selects are left out of form values, so fall back to the record / signed-in user.
       branchId: Number(v.branchId || existing.data?.branchId || user.branchId),
-      officerId: user.role === 'LOAN_OFFICER' ? (existing.data?.officerId ?? user.id) : v.officerId ? Number(v.officerId) : null,
+      officerId: portfolioOnly(user) ? (existing.data?.officerId ?? user.id) : v.officerId ? Number(v.officerId) : null,
       gender: v.gender || null,
       dateOfBirth: v.dateOfBirth || null,
       monthlyIncome: v.monthlyIncome === '' ? null : v.monthlyIncome,
@@ -149,10 +150,10 @@ export default function CustomerFormPage() {
           <Card title="Assignment">
             <div className="space-y-3">
               <Field label="Branch *">
-                <Select {...register('branchId', req)} placeholder="Select branch" options={toOptions(branches.data)} disabled={user.role !== 'ADMIN'} />
+                <Select {...register('branchId', req)} placeholder="Select branch" options={toOptions(branches.data)} disabled={!companyWide(user)} />
               </Field>
               <Field label="Loan officer">
-                <Select {...register('officerId')} placeholder="Unassigned" options={toOptions(officers.data)} disabled={user.role === 'LOAN_OFFICER'} />
+                <Select {...register('officerId')} placeholder="Unassigned" options={toOptions(officers.data)} disabled={portfolioOnly(user)} />
               </Field>
               {id && (
                 <>

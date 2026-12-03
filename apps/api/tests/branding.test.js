@@ -29,7 +29,7 @@ describe('company branding', () => {
     expect((await api().post('/api/v1/branding/logo').attach('file', PNG, 'logo.png')).status).toBe(401);
     expect((await api().put('/api/v1/branding').send({ companyName: 'Hacked' })).status).toBe(401);
     const r = await admin.post('/branches', { code: 'BR1', name: 'Brand branch' });
-    await admin.post('/users', { name: 'Brand Manager', email: 'brand.mgr@test.local', role: 'BRANCH_MANAGER', branchId: r.body.data.id, password: 'Brand-pass-2026' });
+    await admin.post('/users', { mustChangePassword: false, name: 'Brand Manager', email: 'brand.mgr@test.local', role: 'BRANCH_MANAGER', branchId: r.body.data.id, password: 'Brand-pass-2026' });
     const mgr = as(await login('brand.mgr@test.local', 'Brand-pass-2026'));
     expect((await uploadAs(mgr, PNG, 'logo.png', 'image/png')).status).toBe(403);
     expect((await mgr.put('/branding', { companyName: 'Hacked' })).status).toBe(403);

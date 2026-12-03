@@ -14,10 +14,10 @@ const csv = (rows) => rows.map((r) => r.join(',')).join('\n');
 beforeAll(async () => {
   admin = as(await login('admin@microcredit.local', 'Admin@12345'));
   const b = (await admin.post('/branches', { code: 'MIG', name: 'Migrated Branch' })).body.data.id;
-  const r = await admin.post('/users', { name: 'Mira Manager', email: 'm.manager@test.local', role: 'BRANCH_MANAGER', branchId: b, password: PASS });
+  const r = await admin.post('/users', { mustChangePassword: false, name: 'Mira Manager', email: 'm.manager@test.local', role: 'BRANCH_MANAGER', branchId: b, password: PASS });
   expect(r.status).toBe(201);
   manager = as(await login('m.manager@test.local', PASS));
-  await admin.post('/users', { name: 'Moses Officer', email: 'm.officer@test.local', role: 'LOAN_OFFICER', branchId: b, password: PASS });
+  await admin.post('/users', { mustChangePassword: false, name: 'Moses Officer', email: 'm.officer@test.local', role: 'LOAN_OFFICER', branchId: b, password: PASS });
   const p = await admin.post('/products', { code: 'MIG-W', name: 'Migrated Weekly', minPrincipal: '100', maxPrincipal: '10000', minInstalments: 2, maxInstalments: 52, frequencies: ['WEEKLY'], ratePct: '20', rateBasis: 'PER_LOAN', requireGuarantor: false, defaultDpdThreshold: 30 });
   expect(p.status, JSON.stringify(p.body)).toBe(201);
 });

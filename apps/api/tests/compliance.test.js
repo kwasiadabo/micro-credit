@@ -24,14 +24,14 @@ beforeAll(async () => {
   admin = as(await login('admin@microcredit.local', 'Admin@12345'));
   branchId = (await admin.post('/branches', { code: 'CMP', name: 'Compliance Branch' })).body.data.id;
   const mk = async (name, email, role) => {
-    const r = await admin.post('/users', { name, email, role, branchId, password: PASS });
+    const r = await admin.post('/users', { mustChangePassword: false, name, email, role, branchId, password: PASS });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     return as(await login(email, PASS));
   };
   manager = await mk('Cora Manager', 'c.manager@test.local', 'BRANCH_MANAGER');
   officer = await mk('Cobby Officer', 'c.officer@test.local', 'LOAN_OFFICER');
   cashier = await mk('Cleo Cashier', 'c.cashier@test.local', 'CASHIER');
-  expect((await admin.post('/users', { name: 'Ama Accounts', email: 'c.accountant@test.local', role: 'ACCOUNTANT', password: PASS })).status).toBe(201);
+  expect((await admin.post('/users', { mustChangePassword: false, name: 'Ama Accounts', email: 'c.accountant@test.local', role: 'ACCOUNTANT', password: PASS })).status).toBe(201);
   accountantClient = as(await login('c.accountant@test.local', PASS));
   const product = (code, interestMethod, extra = {}) => admin.post('/products', {
     code, name: code, minPrincipal: '100', maxPrincipal: '200000', minInstalments: 1, maxInstalments: 36, frequencies: ['MONTHLY', 'WEEKLY'],
@@ -244,7 +244,7 @@ describe('two-step sign-in', () => {
 
   it('a user turns it on with an authenticator app, then needs a code to sign in', async () => {
     const email = 'c.twostep@test.local';
-    expect((await admin.post('/users', { name: 'Tess Twostep', email, role: 'CASHIER', branchId, password: PASS })).status).toBe(201);
+    expect((await admin.post('/users', { mustChangePassword: false, name: 'Tess Twostep', email, role: 'CASHIER', branchId, password: PASS })).status).toBe(201);
     const t = as(await login(email, PASS));
     const [setup, twin] = await Promise.all([raw('/auth/mfa/setup', {}, t.token), raw('/auth/mfa/setup', {}, t.token)]);
     expect(twin.body.data.secret).toBe(setup.body.data.secret); // simultaneous requests get the same secret
@@ -286,7 +286,7 @@ describe('two-step sign-in', () => {
 
   it('roles that must use it are taken through the set-up at sign-in', async () => {
     const email = 'c.mustenrol@test.local';
-    expect((await admin.post('/users', { name: 'Mo Mustenrol', email, role: 'ACCOUNTANT', password: PASS })).status).toBe(201);
+    expect((await admin.post('/users', { mustChangePassword: false, name: 'Mo Mustenrol', email, role: 'ACCOUNTANT', password: PASS })).status).toBe(201);
     expect((await admin.put('/compliance/settings', { twoFactorRoles: ['ACCOUNTANT'] })).status).toBe(200);
     try {
       const first = await signIn(email, PASS);
@@ -407,7 +407,7 @@ describe('software support fee and the vendor bill', () => {
       const period = new Date().toISOString().slice(0, 7);
       const d = new Date(`${period}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1);
       const first = d.toISOString().slice(0, 10);
-      expect((await admin.post('/users', { name: 'Phone Admin', email: 'c.phoneadmin@test.local', role: 'ADMIN', phone: '0241112233', password: PASS })).status).toBe(201);
+      expect((await admin.post('/users', { mustChangePassword: false, name: 'Phone Admin', email: 'c.phoneadmin@test.local', role: 'ADMIN', phone: '0241112233', password: PASS })).status).toBe(201);
       await VendorInvoice.destroy({ where: { period } });
       const inv = await vendorDaily(first);
       expect(inv).toMatchObject({ period, status: 'DUE' });
@@ -419,7 +419,7 @@ describe('software support fee and the vendor bill', () => {
       expect(await SmsMessage.count({ where: { event: 'VENDOR_BILL', phone: { [(await import('sequelize')).Op.like]: '%241112233' } } })).toBe(1);
 
       const status = (await admin.get('/vendor')).body.data;
-      expect(status.vendor).toMatchObject({ name: 'Variable-x Solutions', momoNumber: '0500008001', feePerLoan: 1_000 });
+      expect(status.vendor).toMatchObject({ name: 'Variable-X Solutions', momoNumber: '0500008001', feePerLoan: 1_000 });
       expect(status.open.find((b) => b.period === period)).toMatchObject({ totalDue: inv.amount, overdue: false });
       expect((await manager.get('/vendor')).status).toBe(403);
       expect((await accountant().get('/vendor')).status).toBe(200);
@@ -431,5 +431,30 @@ describe('software support fee and the vendor bill', () => {
     } finally {
       await admin.put('/calendar/settings', { registrationFee: '0', softwareSupportFee: null }); // back to the test default (0)
     }
+  });
+});
+
+describe('savings while a loan is being repaid', () => {
+  it('no withdrawals or fixed deposits from savings until the loan is paid off', async () => {
+    const c = await customer('Kwaku');
+    const sav = (await officer.post('/accounts', { customerId: c.id, type: 'SAVINGS' })).body.data;
+    expect((await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '500' })).status).toBe(201);
+    const loan = (await officer.post('/loans', { customerId: c.id, productId: flatId, principal: '200', instalments: 1, frequency: 'MONTHLY' })).body.data;
+    expect((await manager.post(`/loans/${loan.id}/approve`)).status).toBe(200);
+    expect((await cashier.post(`/loans/${loan.id}/disburse`, { method: 'CASH' })).status).toBe(200);
+
+    const w = await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '10' });
+    expect(w.status).toBe(409);
+    expect(w.body.error.message).toMatch(/repaying a loan \(LN\d+\)/);
+    const fdProduct = (await officer.get('/savings/products')).body.data.find((p) => p.kind === 'FIXED_DEPOSIT');
+    const fd = await cashier.post('/savings/fixed-deposits', { customerId: c.id, productId: fdProduct.id, amount: '500', termMonths: Number(fdProduct.terms.split(',')[0]), fundedFrom: 'SAVINGS' });
+    expect(fd.body.error?.code).toBe('LOAN_IN_PROGRESS');
+    expect((await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '50' })).status).toBe(201); // deposits are fine
+
+    // Paying the loan off from savings is allowed, and then withdrawals are too.
+    const owed = (await officer.get(`/loans/${loan.id}`)).body.data.totalOutstanding;
+    expect((await cashier.post(`/loans/${loan.id}/repayments`, { amount: (owed / 100).toFixed(2), method: 'SAVINGS' })).status).toBe(201);
+    expect((await officer.get(`/loans/${loan.id}`)).body.data.status).toBe('CLOSED');
+    expect((await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '10' })).status).toBe(201);
   });
 });

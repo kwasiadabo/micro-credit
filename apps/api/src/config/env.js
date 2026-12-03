@@ -14,9 +14,9 @@ const schema = z.object({
   WEB_ORIGIN: z.string().default('http://localhost:5174'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
-  // Software vendor (Variable-x Solutions): support fee per loan and where the monthly bill is paid.
+  // Software vendor (Variable-X Solutions): support fee per loan and where the monthly bill is paid.
   SOFTWARE_SUPPORT_FEE: z.coerce.number().min(0).max(1000).default(10), // GH¢ per loan, until set in the company settings
-  VENDOR_NAME: z.string().default('Variable-x Solutions'),
+  VENDOR_NAME: z.string().default('Variable-X Solutions'),
   VENDOR_MOMO_NUMBER: z.string().default('0500008001'),
   TOTP_ENCRYPTION_KEY: z.string().min(32).optional(), // encrypts two-step sign-in secrets; default: derived from JWT_SECRET
   JWT_EXPIRES_IN: z.string().default('8h'),

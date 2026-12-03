@@ -1,4 +1,4 @@
-import { BANK_DISBURSEMENT_METHODS, buildSchedule, instalmentStatus, isDefaulter, loanPosition, toIso } from '@mc/shared';
+import { BANK_DISBURSEMENT_METHODS, buildSchedule, instalmentStatus, isDefaulter, loanPosition, toIso, portfolioOnly, companyWide } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -19,6 +19,7 @@ import { postDisbursement, postWriteOff } from '../accounting/postings.js';
 import { recordApproval } from '../ops/settings.js';
 import { dmy, ghs, loanValues, queueSms } from '../sms/sms.service.js';
 import { assertApprovable, assess } from '../risk/risk.service.js';
+import { portfolioRoleCodes } from '../../lib/roles.js';
 import { assertNotUnderReview } from '../compliance/screening.service.js';
 
 /** Terms frozen onto the loan at application so later product edits never change an existing loan. */
@@ -164,13 +165,13 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
     const assessment = await assess({ customer, principal: input.principal, frequency: input.frequency, firstInstalment: preview.rows[0].totalDue, input: { otherDebts: input.otherDebts ?? undefined }, topUpOfLoanId: input.topUpOfLoanId }, transaction);
 
     // Who may own the loan: officers only themselves; managers an officer of the customer's branch.
-    let officerId = input.officerId ?? customer.officerId ?? (req.user.role === 'LOAN_OFFICER' ? req.user.id : null);
-    if (req.user.role === 'LOAN_OFFICER' && input.officerId && input.officerId !== req.user.id) throw forbidden('Loan officers can only capture loans for themselves');
-    if (req.user.role === 'LOAN_OFFICER') officerId = req.user.id;
+    let officerId = input.officerId ?? customer.officerId ?? (portfolioOnly(req.user) ? req.user.id : null);
+    if (portfolioOnly(req.user) && input.officerId && input.officerId !== req.user.id) throw forbidden('Loan officers can only capture loans for themselves');
+    if (portfolioOnly(req.user)) officerId = req.user.id;
     if (officerId && officerId !== req.user.id) {
       const officer = await User.findByPk(officerId, { transaction });
-      if (!officer || !officer.active || officer.role !== 'LOAN_OFFICER') throw badRequest('Assigned officer must be an active loan officer');
-      if (req.user.role !== 'ADMIN' && officer.branchId !== customer.branchId) throw forbidden('Assigned officer must work in the customer\'s branch');
+      if (!officer || !officer.active || !(await portfolioRoleCodes()).includes(officer.role)) throw badRequest('Assigned officer must be an active loan officer');
+      if (!companyWide(req.user) && officer.branchId !== customer.branchId) throw forbidden('Assigned officer must work in the customer\'s branch');
     }
 
     const loanNo = await nextNumber('loan', { prefix: 'LN', width: 7, transaction });

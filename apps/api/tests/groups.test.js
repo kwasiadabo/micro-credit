@@ -27,7 +27,7 @@ beforeAll(async () => {
   branchId = (await admin.post('/branches', { code: 'GRP', name: 'Group Branch' })).body.data.id;
   otherBranchId = (await admin.post('/branches', { code: 'GRX', name: 'Other Group Branch' })).body.data.id;
   const mk = async (name, email, role, b = branchId) => {
-    const r = await admin.post('/users', { name, email, role, branchId: b, password: PASS });
+    const r = await admin.post('/users', { mustChangePassword: false, name, email, role, branchId: b, password: PASS });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     return as(await login(email, PASS));
   };

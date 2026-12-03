@@ -10,11 +10,12 @@
  */
 import { z } from 'zod';
 import { Op } from 'sequelize';
-import { addDays, addMonths, PAR_BUCKETS } from '@mc/shared';
+import { addDays, addMonths, PAR_BUCKETS, companyWide } from '@mc/shared';
 import { today } from '../../lib/time.js';
 import { scopeWhere } from '../../middleware/auth.js';
 import { Branch, CreditProduct, Customer, Loan, LoanSchedule, Repayment, User } from '../../models/index.js';
 import { REPORTS, runReport } from '../reports/reports.service.js';
+import { portfolioRoleCodes } from '../../lib/roles.js';
 import { overview } from '../dashboard/overview.service.js';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
@@ -131,7 +132,7 @@ async function trend(user, { measure, from, to, interval, splitBy, branchId, off
 async function referenceData(user) {
   const scope = scopeWhere(user);
   const branchWhere = scope.branchId ? { id: scope.branchId } : {};
-  const officerWhere = { role: 'LOAN_OFFICER', ...(scope.branchId && { branchId: scope.branchId }), ...(scope.officerId && { id: scope.officerId }) };
+  const officerWhere = { role: await portfolioRoleCodes(), ...(scope.branchId && { branchId: scope.branchId }), ...(scope.officerId && { id: scope.officerId }) };
   const [branches, products, officers] = await Promise.all([
     Branch.findAll({ where: branchWhere, attributes: ['id', 'code', 'name', 'active'], order: [['name', 'ASC']] }),
     CreditProduct.findAll({ attributes: ['id', 'code', 'name', 'active'], order: [['name', 'ASC']] }),
@@ -139,7 +140,7 @@ async function referenceData(user) {
   ]);
   return {
     today: today(),
-    yourAccess: ['ADMIN', 'ACCOUNTANT', 'AUDITOR'].includes(user.role) ? 'whole company' : `branch ${branches[0]?.name ?? user.branchId} only`,
+    yourAccess: companyWide(user) ? 'whole company' : `branch ${branches[0]?.name ?? user.branchId} only`,
     branches: branches.map((b) => b.get({ plain: true })),
     products: products.map((p) => p.get({ plain: true })),
     loanOfficers: officers.map((o) => o.get({ plain: true })),

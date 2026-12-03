@@ -5,7 +5,7 @@
  * overage is posted:  shortage  Dr Cash shortages and overages  Cr Cash on hand;  overage: the reverse.
  */
 import { Op } from 'sequelize';
-import { COMPANY_WIDE_ROLES } from '@mc/shared';
+import { companyWide, can } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -13,7 +13,7 @@ import { today } from '../../lib/time.js';
 import { sequelize, Branch, CashCount, GlAccount } from '../../models/index.js';
 import { accountTotals, bookSettings, postJournal, signedBalance, systemAccount } from './gl.service.js';
 
-const own = (user) => (COMPANY_WIDE_ROLES.includes(user.role) ? null : user.branchId);
+const own = (user) => (companyWide(user) ? null : user.branchId);
 
 /** Every cash, bank and mobile money account with its balance, and today's money in and out. */
 export async function cashPosition(user, { branchId, date = today() } = {}) {
@@ -64,7 +64,7 @@ async function lockCount(req, id, transaction) {
   if (c.status !== 'PENDING') throw conflict(`This count is ${c.status.toLowerCase()}`, 'INVALID_STATUS');
   if (c.countedBy === req.user.id) throw forbidden('A cash count must be approved by someone other than the person who counted');
   if (own(req.user) && c.branchId !== req.user.branchId) throw forbidden('This count belongs to another branch');
-  if (!['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER'].includes(req.user.role)) throw forbidden('Cash counts are approved by a manager or the accountant');
+  if (!can(req.user, 'accounting.approve')) throw forbidden('Cash counts are approved by a manager or the accountant');
   return c;
 }
 

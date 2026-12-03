@@ -36,6 +36,7 @@ import opsRoutes, { momoCallbackRouter } from './modules/ops/ops.routes.js';
 import complianceRoutes from './modules/compliance/compliance.routes.js';
 import savingsRoutes from './modules/savings/savings.routes.js';
 import vendorRoutes from './modules/vendor/vendor.routes.js';
+import rolesRoutes from './modules/roles/roles.routes.js';
 
 export function createApp() {
   const app = express();
@@ -96,6 +97,7 @@ export function createApp() {
   v1.use('/compliance', complianceRoutes);
   v1.use('/savings', savingsRoutes);
   v1.use('/vendor', vendorRoutes);
+  v1.use('/roles', rolesRoutes);
   app.use('/api/v1', v1);
 
   app.use(notFoundHandler);

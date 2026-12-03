@@ -63,6 +63,7 @@ export default function CustomerDetailPage() {
   if (error) return <ErrorBox error={error} />;
   const hasSavings = c.accounts.some((a) => a.type === 'SAVINGS' && a.status === 'ACTIVE');
   const hasSusu = c.accounts.some((a) => a.type === 'SUSU' && a.status === 'ACTIVE');
+  const repaying = c.loans.filter((l) => l.status === 'ACTIVE').map((l) => l.loanNo); // savings stay put while a loan runs
 
   return (
     <>
@@ -170,7 +171,16 @@ export default function CustomerDetailPage() {
                       {a.type !== 'LOAN' && a.status === 'ACTIVE' && can('savings.transact') && (
                         <>
                           <Button size="sm" variant="secondary" icon={ArrowDownToLine} onClick={() => setTxn({ account: a, kind: 'deposit' })}>Deposit</Button>
-                          <Button size="sm" variant="secondary" icon={ArrowUpFromLine} onClick={() => setTxn({ account: a, kind: 'withdraw' })}>Withdraw</Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={ArrowUpFromLine}
+                            disabled={a.type === 'SAVINGS' && repaying.length > 0}
+                            title={a.type === 'SAVINGS' && repaying.length ? `No withdrawals while ${repaying.join(', ')} is being repaid — the savings can pay the loan instead` : undefined}
+                            onClick={() => setTxn({ account: a, kind: 'withdraw' })}
+                          >
+                            Withdraw
+                          </Button>
                         </>
                       )}
                       <Button size="sm" variant="ghost" icon={FileText} onClick={() => setStatement(a)} title="Statement" aria-label="Statement" />

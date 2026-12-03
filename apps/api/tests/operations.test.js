@@ -49,7 +49,7 @@ beforeAll(async () => {
   admin = as(await login('admin@microcredit.local', 'Admin@12345'));
   branchId = (await admin.post('/branches', { code: 'OPS', name: 'Operations Branch' })).body.data.id;
   const mk = async (name, email, role, b = branchId) => {
-    const r = await admin.post('/users', { name, email, role, ...(b && { branchId: b }), password: PASS });
+    const r = await admin.post('/users', { mustChangePassword: false, name, email, role, ...(b && { branchId: b }), password: PASS });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     return [as(await login(email, PASS)), r.body.data.id];
   };

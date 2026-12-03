@@ -1,4 +1,4 @@
-# FTG Micro Credit — production stack.
+# SikaDesk — production stack.
 #   docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 # See DEPLOYMENT.md. Only the web server (Caddy) is published; everything else is on a private network.
 name: ftg-microcredit

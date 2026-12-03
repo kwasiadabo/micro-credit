@@ -1,6 +1,6 @@
 {
-  "name": "FTG Micro Credit — Field",
-  "short_name": "FTG Field",
+  "name": "SikaDesk — Field",
+  "short_name": "SikaDesk",
   "description": "Collections and customer visits, also without signal.",
   "start_url": "/field",
   "scope": "/",

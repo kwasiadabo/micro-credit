@@ -1,4 +1,4 @@
-# Deploying FTG Micro Credit
+# Deploying SikaDesk
 
 This guide takes a fresh Linux server to a running, HTTPS-secured system. Everything runs in Docker containers.
 
@@ -161,7 +161,7 @@ $C run --rm api npx sequelize-cli db:seed --seed 20261128000001-base.cjs
 | `MOMO_DISBURSEMENT_KEY` / `_USER` / `_API_KEY` | MTN MoMo Disbursements product (paying loans out to a wallet) |
 | `MOMO_CALLBACK_URL` | `https://<your domain>/api/v1/momo/callback`. Optional: pending payments are also checked every minute. |
 | `SOFTWARE_SUPPORT_FEE` | Software support fee per loan (GH¢, default 10) until an amount is saved in **Company settings** (which can't go below GH¢10) |
-| `VENDOR_NAME` / `VENDOR_MOMO_NUMBER` | Who the monthly software support bill is paid to, by mobile money (default Variable-x Solutions, 0500008001) |
+| `VENDOR_NAME` / `VENDOR_MOMO_NUMBER` | Who the monthly software support bill is paid to, by mobile money (default Variable-X Solutions, 0500008001) |
 | `TOTP_ENCRYPTION_KEY` | Encrypts two-step sign-in secrets (32+ characters). Default: derived from `JWT_SECRET`; changing either means everyone sets up their authenticator again. |
 | `MOMO_BASE_URL` / `MOMO_TARGET_ENV` / `MOMO_CURRENCY` | Overrides; normally left out (set from the mode) |
 

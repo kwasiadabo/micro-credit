@@ -6,6 +6,7 @@ import { passwordProblem } from '@mc/shared';
 import env from '../../config/env.js';
 import { authenticate, readMfaTicket, signMfaTicket, signToken } from '../../middleware/auth.js';
 import { complianceSettings } from '../compliance/settings.js';
+import { withRole } from '../../lib/roles.js';
 import { matchRecoveryCode, newRecoveryCodes, newSecret, openSecret, otpauthUrl, sealSecret, verifyCode } from '../../lib/totp.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, ok } from '../../lib/response.js';
@@ -32,7 +33,11 @@ const DUMMY_HASH = await argon2.hash('timing-equaliser-not-a-real-password');
 
 const profile = async (id) => {
   const u = await User.findByPk(id, { include: [{ model: Branch, as: 'branch', attributes: ['id', 'code', 'name'] }] });
-  if (u) u.dataValues.mfaRequired = (await complianceSettings()).twoFactorRoles.includes(u.role);
+  if (u) {
+    u.dataValues.mfaRequired = (await complianceSettings()).twoFactorRoles.includes(u.role);
+    const r = await withRole({ role: u.role });
+    Object.assign(u.dataValues, { permissions: r.permissions, scope: r.scope, roleName: r.roleName });
+  }
   return u;
 };
 
@@ -161,7 +166,7 @@ router.post('/mfa/setup', codeLimiter, validate({ body: z.object({ mfaToken: z.s
     await user.reload();
   }
   const secret = openSecret(user.totpSecret);
-  const issuer = 'FTG Micro Credit';
+  const issuer = 'SikaDesk'; // name shown in the authenticator app
   ok(res, { secret: secret.match(/.{1,4}/g).join(' '), otpauthUrl: otpauthUrl(secret, user.email, issuer), account: user.email, issuer });
 }));
 
@@ -227,7 +232,7 @@ router.post(
     const problem = passwordProblem(req.body.newPassword, { email: user.email });
     if (problem) throw badRequest(problem);
     if (await argon2.verify(user.passwordHash, req.body.newPassword).catch(() => false)) throw badRequest('Choose a password different from your current one');
-    await user.update({ passwordHash: await argon2.hash(req.body.newPassword), passwordChangedAt: new Date(), sessionVersion: user.sessionVersion + 1 });
+    await user.update({ passwordHash: await argon2.hash(req.body.newPassword), passwordChangedAt: new Date(), sessionVersion: user.sessionVersion + 1, mustChangePassword: false });
     await audit(req, 'auth.change_password', 'User', user.id);
     // Other devices are signed out; this one gets a fresh token.
     ok(res, { changed: true, token: signToken(user) });
