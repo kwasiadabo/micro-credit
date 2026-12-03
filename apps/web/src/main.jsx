@@ -8,6 +8,9 @@ import '@fontsource-variable/montserrat';
 import './index.css';
 import { AuthProvider } from './lib/auth.jsx';
 import App from './App.jsx';
+import { startClientContext } from './lib/clientContext.js';
+
+startClientContext(); // device and (if allowed) location, recorded with each action in the audit log
 
 // The service worker (offline app shell for the field app) runs only in the built app, not under the dev server.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

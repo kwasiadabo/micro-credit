@@ -1,3 +1,5 @@
+import { clientHeaders } from './clientContext.js';
+
 const TOKEN_KEY = 'mc.token';
 
 let memoryToken = null; // fallback when browser storage is blocked
@@ -47,7 +49,7 @@ function qs(params) {
 }
 
 async function request(method, path, { body, params, raw, signal } = {}) {
-  const headers = {};
+  const headers = clientHeaders();
   const token = tokenStore.get();
   if (token) headers.Authorization = `Bearer ${token}`;
   let payload;
