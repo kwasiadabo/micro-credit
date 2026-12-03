@@ -49,7 +49,7 @@ const NALO_ERRORS = {
 };
 
 /** Nalo Solutions JSON API: POST {base}/send-message/ with an auth key, or username and password. */
-async function sendNalo(to, body) {
+export async function sendNalo(to, body) {
   if (!env.NALO_AUTH_KEY && !(env.NALO_USERNAME && env.NALO_PASSWORD)) throw new Error('Nalo: set NALO_AUTH_KEY, or NALO_USERNAME and NALO_PASSWORD');
   const auth = env.NALO_AUTH_KEY ? { key: env.NALO_AUTH_KEY } : { username: env.NALO_USERNAME, password: env.NALO_PASSWORD };
   const res = await fetch(`${env.NALO_BASE_URL.replace(/\/$/, '')}/send-message/`, {
