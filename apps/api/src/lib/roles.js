@@ -2,8 +2,8 @@
  * Role registry: what each role may do and how far it reaches, read from the Roles table and cached.
  * The six built-in roles are created from the code's defaults the first time (and keep any later edits).
  */
-import { DEFAULT_ROLE_SCOPE, ROLE_LABELS, ROLES, defaultPermissions } from '@mc/shared';
-import { Role } from '../models/index.js';
+import { DEFAULT_ROLE_SCOPE, PERMISSIONS, ROLE_LABELS, ROLES, defaultPermissions } from '@mc/shared';
+import { Role, Setting } from '../models/index.js';
 
 let cache = null; // Map code -> { code, name, scope, permissions, isSystem, active }
 let loadedAt = 0;
@@ -14,7 +14,34 @@ export async function ensureBuiltInRoles() {
   for (const code of ROLES) {
     if (!existing.has(code)) await Role.create({ code, name: ROLE_LABELS[code], scope: DEFAULT_ROLE_SCOPE[code], permissions: defaultPermissions(code), isSystem: true, active: true }).catch(() => {});
   }
+  await grantNewPermissions();
 }
+
+/**
+ * A permission added in a newer version goes to the built-in roles that have it by default. Settings.knownPermissions
+ * remembers what has been handed out, so a permission an administrator later takes away is not given back.
+ */
+async function grantNewPermissions() {
+  const settings = await Setting.findByPk(1);
+  if (!settings) return;
+  const all = Object.keys(PERMISSIONS);
+  const known = settings.knownPermissions;
+  if (!known) {
+    // First run of this version: everything the roles were given so far counts as handed out.
+    await settings.update({ knownPermissions: all.filter((p) => !LATER_PERMISSIONS.includes(p)) });
+    return grantNewPermissions();
+  }
+  const fresh = all.filter((p) => !known.includes(p));
+  if (!fresh.length) return;
+  for (const role of await Role.findAll({ where: { isSystem: true } })) {
+    const add = fresh.filter((p) => PERMISSIONS[p].includes(role.code) && !(role.permissions ?? []).includes(p));
+    if (add.length) await role.update({ permissions: [...(role.permissions ?? []), ...add] });
+  }
+  await settings.update({ knownPermissions: all });
+}
+
+/** Permissions introduced after roles moved into the database (v15); newest last. */
+const LATER_PERMISSIONS = ['loans.correct'];
 
 export async function loadRoles({ force = false } = {}) {
   if (cache && !force && Date.now() - loadedAt < TTL) return cache;

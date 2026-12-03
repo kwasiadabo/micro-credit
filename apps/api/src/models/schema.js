@@ -96,6 +96,9 @@ export function defineSchema(DataTypes) {
         registrationFee: { ...money('registrationFee'), addedIn: 14 },
         enforceCollateral: { ...bool(false), addedIn: 14 },
         softwareSupportFee: { ...money('softwareSupportFee', { allowNull: true }), addedIn: 14 }, // per loan, for the vendor; null = SOFTWARE_SUPPORT_FEE
+        // v17: permissions the built-in roles have already been given, so permissions added in later versions
+        // reach them automatically without restoring ones an administrator took away
+        knownPermissions: { ...json('knownPermissions'), addedIn: 17 },
       },
     },
     {

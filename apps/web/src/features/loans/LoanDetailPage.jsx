@@ -11,6 +11,7 @@ import { FollowUpTab, LoanLinks, LoanOpsActions } from './LoanOps.jsx';
 import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal } from '../cheques/ChequeModals.jsx';
 import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso, rateText } from '../../lib/format.js';
 import DisclosureTab from './DisclosureTab.jsx';
+import CorrectDatesButton from './CorrectDates.jsx';
 import { AssessmentTab, SecurityTab } from './LoanRisk.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 
@@ -64,6 +65,7 @@ export default function LoanDetailPage() {
             {l.status === 'ACTIVE' && can('loans.writeoff') && <Button variant="secondary" icon={Ban} onClick={() => setModal('writeoff')}>Write off</Button>}
             {l.status === 'ACTIVE' && can('repayments.post') && <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>}
             <LoanOpsActions loan={l} />
+            <CorrectDatesButton loan={l} />
             {l.disbursementDate && <Button variant="secondary" icon={Printer} onClick={() => api.file(`/loans/${id}/schedule`, { format: 'pdf' })}>Schedule PDF</Button>}
           </>
         }
