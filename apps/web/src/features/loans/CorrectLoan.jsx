@@ -1,0 +1,112 @@
+import { useState } from 'react';
+import { PencilRuler } from 'lucide-react';
+import { FREQUENCIES } from '@mc/shared';
+import { api } from '../../lib/api.js';
+import { useAuth } from '../../lib/auth.jsx';
+import { useAction } from '../../lib/hooks.js';
+import { date, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
+import { Button, ErrorBox, Field, Input, Modal, Select, Textarea } from '../../components/ui.jsx';
+
+const PAID_INTO = { CASH: 'the branch cash', MOBILE_MONEY: 'mobile money', BANK_TRANSFER: 'the bank account', CHEQUE: 'the bank account', SAVINGS: "the customer's savings" };
+const BASIS = { PER_ANNUM: 'a year', PER_MONTH: 'a month', PER_PERIOD: 'per instalment', PER_LOAN: 'for the loan' };
+
+/**
+ * Correct a running loan that was booked wrongly: principal, interest rate, instalments, frequency, disbursement
+ * or first payment date. Preview what changes, then save with a reason.
+ */
+export default function CorrectLoanButton({ loan: l }) {
+  const { can } = useAuth();
+  const start = () => ({ principal: moneyPlain(l.principal), ratePct: String(Number(l.ratePct)), instalments: String(l.instalments), frequency: l.frequency, disbursementDate: l.disbursementDate ?? '', firstRepaymentDate: '', reason: '' });
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState(start);
+  const [pv, setPv] = useState(null);
+  // Only what differs from the loan is sent.
+  const body = () => {
+    const b = {};
+    if (f.principal && Math.round(Number(f.principal) * 100) !== l.principal) b.principal = f.principal;
+    if (f.ratePct !== '' && Number(f.ratePct) !== Number(l.ratePct)) b.ratePct = f.ratePct;
+    if (f.instalments && Number(f.instalments) !== l.instalments) b.instalments = Number(f.instalments);
+    if (f.frequency !== l.frequency) b.frequency = f.frequency;
+    if (f.disbursementDate && f.disbursementDate !== l.disbursementDate) b.disbursementDate = f.disbursementDate;
+    if (f.firstRepaymentDate) b.firstRepaymentDate = f.firstRepaymentDate;
+    if (f.reason.trim()) b.reason = f.reason.trim();
+    return b;
+  };
+  const preview = useAction(() => api.post(`/loans/${l.id}/correct/preview`, body()), { onSuccess: setPv });
+  const save = useAction(() => api.post(`/loans/${l.id}/correct`, body()), {
+    success: (r) => `${r.loanNo} corrected: schedule, payments and books updated`,
+    invalidate: ['loan', 'loans', 'schedule', 'ledger', 'repayments', 'receipts'],
+    onSuccess: () => { setOpen(false); setPv(null); },
+  });
+  if (!can('loans.correct') || l.status !== 'ACTIVE' || l.groupLoan) return null;
+  const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setPv(null); };
+  const rows = pv && [
+    ['Principal', money(pv.before.principal), money(pv.after.principal)],
+    ['Interest rate', `${pv.before.ratePct}% ${BASIS[l.rateBasis] ?? ''}`, `${pv.after.ratePct}% ${BASIS[l.rateBasis] ?? ''}`],
+    ['Instalments', `${pv.before.instalments} × ${humanize(pv.before.frequency).toLowerCase()}`, `${pv.after.instalments} × ${humanize(pv.after.frequency).toLowerCase()}`],
+    ['Each instalment', money(pv.before.instalment), money(pv.after.instalment)],
+    ['Total interest', money(pv.before.interest), money(pv.after.interest)],
+    ['Total to repay', money(pv.before.repayable), money(pv.after.repayable)],
+    ['Paid out (after deducted fees)', money(pv.before.net), money(pv.after.net)],
+    ['Paid out on', date(pv.before.disbursementDate), date(pv.after.disbursementDate)],
+    ['First payment', date(pv.before.firstDue), date(pv.after.firstDue)],
+    ['Last payment', date(pv.before.maturity), date(pv.after.maturity)],
+    ['Penalties charged', money(pv.before.penalties), money(pv.after.penalties)],
+    ['Days late', pv.before.daysLate || '—', pv.after.daysLate || '—'],
+    ['Arrears', money(pv.before.arrears), money(pv.after.arrears)],
+  ];
+  const nothing = Object.keys(body()).filter((k) => k !== 'reason').length === 0;
+  return (
+    <>
+      <Button variant="secondary" icon={PencilRuler} onClick={() => { setF(start()); setPv(null); setOpen(true); }}>Correct loan</Button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        wide
+        title={`Correct ${l.loanNo}`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button variant="secondary" loading={preview.isPending} disabled={nothing} onClick={() => preview.mutate()}>Preview</Button>
+            <Button loading={save.isPending} disabled={!pv || f.reason.trim().length < 10} onClick={() => save.mutate()}>Save correction</Button>
+          </>
+        }
+      >
+        <p className="mb-3 text-sm text-slate-600">
+          Use this when a paid-out loan was booked with the wrong amount, rate, term or dates. Change only what is wrong. The schedule is rebuilt, the payments already received are applied again in date order, penalties are worked out again, and the books are adjusted. The loan keeps its number, payments and receipts. Recorded in the audit log.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Principal (GH₵)" hint={`Booked: ${money(l.principal)}`}><Input inputMode="decimal" value={f.principal} onChange={set('principal')} /></Field>
+          <Field label={`Interest rate (% ${BASIS[l.rateBasis] ?? ''})`} hint={`Booked: ${Number(l.ratePct)}%`}><Input inputMode="decimal" value={f.ratePct} onChange={set('ratePct')} /></Field>
+          <Field label="Number of instalments" hint={`Booked: ${l.instalments}`}><Input inputMode="numeric" value={f.instalments} onChange={set('instalments')} /></Field>
+          <Field label="Repayment frequency"><Select value={f.frequency} onChange={set('frequency')} options={FREQUENCIES.map((v) => ({ value: v, label: humanize(v) }))} /></Field>
+          <Field label="Disbursement date" hint={`Booked: ${date(l.disbursementDate)}`}><Input type="date" min={l.applicationDate} max={todayIso()} value={f.disbursementDate} onChange={set('disbursementDate')} /></Field>
+          <Field label="First payment date" hint="Blank: from the product's grace period"><Input type="date" value={f.firstRepaymentDate} onChange={set('firstRepaymentDate')} /></Field>
+          <Field label="Reason *" className="sm:col-span-3" hint="At least 10 characters"><Textarea rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Approved and paid out as GHS 1,500; keyed as 2,000" /></Field>
+        </div>
+        {(preview.error || save.error) && <div className="mt-3"><ErrorBox error={save.error ?? preview.error} /></div>}
+        {pv && (
+          <>
+            <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full text-sm">
+                <thead><tr className="bg-slate-50 text-left text-xs text-slate-500"><th className="px-3 py-2 font-medium"></th><th className="px-3 py-2 font-medium">Now</th><th className="px-3 py-2 font-medium">After correction</th></tr></thead>
+                <tbody>
+                  {rows.map(([k, a, b]) => (
+                    <tr key={k} className="border-t border-slate-100"><td className="px-3 py-2 text-slate-600">{k}</td><td className="px-3 py-2 tabular-nums">{a}</td><td className={`px-3 py-2 tabular-nums ${a !== b ? 'font-semibold text-brand-700' : ''}`}>{b}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {pv.paidOutChange !== 0 && (
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                The books will show <b>{money(Math.abs(pv.paidOutChange))} {pv.paidOutChange > 0 ? 'more' : 'less'}</b> paid out from {PAID_INTO[pv.paidInto] ?? 'the account it was paid from'}. Save only if the corrected amount is what the customer really received; if not, settle the difference with the customer first.
+              </p>
+            )}
+            {pv.migrated && pv.after.principal !== pv.before.principal && <p className="mt-3 text-xs text-slate-500">This loan was brought over from the old system: the difference adjusts Opening balance equity, not cash.</p>}
+            {pv.collateralHeld > 0 && pv.after.principal !== pv.before.principal && <p className="mt-2 text-xs text-slate-500">Cash collateral held stays at {money(pv.collateralHeld)}; release or apply it on the loan if it should change.</p>}
+          </>
+        )}
+      </Modal>
+    </>
+  );
+}

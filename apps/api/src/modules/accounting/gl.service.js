@@ -153,7 +153,7 @@ export async function bookSettings(transaction) {
   return s;
 }
 
-const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY', 'SAVINGS_INTEREST', 'SUSU_COMMISSION', 'FIXED_DEPOSIT', 'VENDOR']);
+const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY', 'SAVINGS_INTEREST', 'SUSU_COMMISSION', 'FIXED_DEPOSIT', 'VENDOR', 'LOAN_CORRECTION']);
 
 /**
  * Post one journal. `lines`: [{ account (GlAccount) | accountId, debit?, credit?, memo?, branchId? }].

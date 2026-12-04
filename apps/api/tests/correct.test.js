@@ -64,3 +64,41 @@ it('moves the schedule to the right date and recalculates penalties', async () =
   expect(bad.status).toBe(400);
   expect(bad.body.error.message).toMatch(/payment was received/);
 });
+
+it('corrects the principal, rate and instalments of a running loan; payments are applied again', async () => {
+  const c = (await officer.post('/customers', { branchId, firstName: 'Wrong', lastName: 'Amount', phone: '0244112299' })).body.data;
+  const loan = (await officer.post('/loans', { customerId: c.id, productId, principal: '2000', instalments: 10, frequency: 'WEEKLY' })).body.data;
+  const { Loan } = await import('../src/models/index.js');
+  await Loan.update({ applicationDate: addDays(T, -40) }, { where: { id: loan.id } });
+  await manager.post(`/loans/${loan.id}/approve`);
+  expect((await manager.post(`/loans/${loan.id}/disburse`, { method: 'CASH', disbursementDate: addDays(T, -30) })).status).toBe(200);
+  expect((await manager.post(`/loans/${loan.id}/repayments`, { amount: '240', method: 'CASH', paymentDate: addDays(T, -20) })).status).toBe(201);
+
+  expect((await admin.post(`/loans/${loan.id}/correct/preview`, {})).body.error.message).toMatch(/Nothing to correct/);
+  expect((await manager.post(`/loans/${loan.id}/correct/preview`, { principal: '1500' })).status).toBe(403);
+  const pv = (await admin.post(`/loans/${loan.id}/correct/preview`, { principal: '1500', ratePct: '10', instalments: 6 })).body.data;
+  expect(pv).toMatchObject({ preview: true, changed: ['principal', 'ratePct', 'instalments'] });
+  expect(pv.after).toMatchObject({ principal: 150_000, interest: 15_000, repayable: 165_000, instalments: 6, instalment: 27_500 });
+  expect(pv.before).toMatchObject({ principal: 200_000, instalments: 10 });
+  expect((await officer.get(`/loans/${loan.id}`)).body.data.principal).toBe(200_000); // nothing saved
+
+  const r = await admin.post(`/loans/${loan.id}/correct`, { principal: '1500', ratePct: '10', instalments: 6, reason: 'Loan was GHS 1,500 at 10% over 6 weeks' });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  const after = (await officer.get(`/loans/${loan.id}`)).body.data;
+  expect(after).toMatchObject({ principal: 150_000, instalments: 6, totalRepayable: 165_000 });
+  const rows = await LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']] });
+  expect(rows).toHaveLength(6);
+  expect(rows.reduce((a, x) => a + x.principalDue + x.interestDue, 0)).toBe(165_000);
+  // The GH₵240 payment is applied to the new first instalment, which was late by then: its GH₵10 penalty first.
+  expect(rows[0].penaltyPaid).toBe(1_000);
+  expect(rows[0].principalPaid + rows[0].interestPaid + rows[0].penaltyPaid).toBe(24_000);
+  expect((await officer.get(`/loans/${loan.id}/ledger`)).body.data.at(-1).balanceAfter).toBe(after.totalOutstanding);
+  const audit = (await admin.get(`/audit?entityType=Loan&entityId=${loan.id}`)).body.data.find((a) => a.action === 'loan.correct');
+  expect(audit.details.changes.principal).toEqual({ from: 200_000, to: 150_000 });
+
+  // Too small for what was already paid: refused, nothing changes.
+  const tooSmall = await admin.post(`/loans/${loan.id}/correct`, { principal: '100', ratePct: '0', instalments: 1, reason: 'Testing the overpayment rule' });
+  expect(tooSmall.status).toBe(400);
+  expect(tooSmall.body.error.message).toMatch(/already have been paid off/);
+  expect((await officer.get(`/loans/${loan.id}`)).body.data.principal).toBe(150_000);
+});

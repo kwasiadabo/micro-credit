@@ -19,7 +19,7 @@ import { RECEIPT_PAGE, sendPdf } from '../reports/export.js';
 import { schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
 import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
 import { loanDisclosure } from './disclosure.service.js';
-import { correctDisbursementDate } from './correct.service.js';
+import { correctDisbursementDate, correctLoan } from './correct.service.js';
 import { payUpfront, requirementFor, upfrontInfo } from './upfront.service.js';
 import { decideWaiver, recordRecovery, requestWaiver, restructure, settleEarly, settlementQuote } from './modify.service.js';
 import { Waiver } from '../../models/index.js';
@@ -172,8 +172,25 @@ router.get(
   }),
 );
 
-/** Correct the disbursement date of a running loan: preview (nothing saved), then save. */
-const correctBody = z.object({ disbursementDate: isoDate, firstRepaymentDate: isoDate.optional().nullable(), reason: z.string().trim().min(10).max(500) });
+/**
+ * Correct a running loan booked wrongly — principal, interest rate, instalments, frequency, disbursement or first
+ * payment date: preview (nothing saved), then save. `/correct-disbursement` is the original dates-only form.
+ */
+const correctBody = z.object({
+  principal: positiveMoney.optional(),
+  ratePct: z.coerce.number().min(0).max(1000).optional(),
+  instalments: z.coerce.number().int().min(1).max(1000).optional(),
+  frequency: z.enum(FREQUENCIES).optional(),
+  disbursementDate: isoDate.optional(),
+  firstRepaymentDate: isoDate.optional().nullable(),
+  reason: z.string().trim().min(10).max(500),
+});
+router.post('/:id/correct/preview', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody.partial({ reason: true }) }), asyncHandler(async (req, res) => {
+  ok(res, await correctLoan(req, req.params.id, { ...req.body, reason: req.body.reason ?? 'preview' }, { preview: true }));
+}));
+router.post('/:id/correct', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody }), asyncHandler(async (req, res) => {
+  ok(res, await correctLoan(req, req.params.id, req.body));
+}));
 router.post('/:id/correct-disbursement/preview', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody.partial({ reason: true }) }), asyncHandler(async (req, res) => {
   ok(res, await correctDisbursementDate(req, req.params.id, { ...req.body, reason: req.body.reason ?? 'preview' }, { preview: true }));
 }));
