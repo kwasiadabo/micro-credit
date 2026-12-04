@@ -153,3 +153,37 @@ it('a loan priced on the wrong rate basis: 5,000 at 28% for 16 weeks becomes 28%
   expect(after).toMatchObject({ rateBasis: 'PER_LOAN', totalInterest: 140_000, totalRepayable: 640_000 });
   expect((await officer.get(`/loans/${loan.id}/ledger`)).body.data.at(-1).balanceAfter).toBe(after.totalOutstanding);
 });
+
+it('a charge that should not be on the loan: removed, the loan comes to 6,400 and 400 a week; a charge can also be changed', async () => {
+  const withCharge = (await admin.post('/products', {
+    name: 'Weekly 28 with charge', minPrincipal: '100', maxPrincipal: '10000', minInstalments: 1, maxInstalments: 52, frequencies: ['WEEKLY'], ratePct: '28', rateBasis: 'PER_LOAN', penaltyMode: 'NONE',
+    charges: [{ name: 'Admin charge', calcType: 'FIXED', amount: '433.36', timing: 'CAPITALISED' }],
+  })).body.data;
+  const c = (await officer.post('/customers', { branchId, firstName: 'Sandra', lastName: 'Charge', phone: '0244112255' })).body.data;
+  const loan = (await officer.post('/loans', { customerId: c.id, productId: withCharge.id, principal: '5000', instalments: 16, frequency: 'WEEKLY' })).body.data;
+  await manager.post(`/loans/${loan.id}/approve`);
+  expect((await manager.post(`/loans/${loan.id}/disburse`, { method: 'CASH' })).status).toBe(200);
+  const booked = (await officer.get(`/loans/${loan.id}`)).body.data;
+  expect(booked.totalRepayable).toBe(683_336); // 5,000 + 1,400 + 433.36
+  const code = booked.terms.charges[0].code;
+
+  // Change the charge: shown in the preview, nothing saved.
+  const half = (await admin.post(`/loans/${loan.id}/correct/preview`, { charges: [{ code, amount: '160' }] })).body.data;
+  expect(half.after).toMatchObject({ repayable: 656_000, instalment: 41_000 });
+  expect(half.changed).toEqual(['charges']);
+  expect((await admin.post(`/loans/${loan.id}/correct/preview`, { charges: [{ code: 'NOPE' }] })).body.error.message).toMatch(/no charge with code NOPE/);
+
+  // Remove it: 6,400 in total, 400 every week.
+  const r = await admin.post(`/loans/${loan.id}/correct`, { charges: [], reason: 'No admin charge on this loan' });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  expect(r.body.data.after).toMatchObject({ repayable: 640_000, instalment: 40_000, charges: 0 });
+  expect(r.body.data.after.chargeLines).toEqual([]);
+  const after = (await officer.get(`/loans/${loan.id}`)).body.data;
+  expect(after).toMatchObject({ totalRepayable: 640_000, totalCharges: 0 });
+  expect(after.terms.charges).toEqual([]);
+  const rows = await LoanSchedule.findAll({ where: { loanId: loan.id } });
+  expect(new Set(rows.map((x) => x.principalDue + x.interestDue + x.chargesDue))).toEqual(new Set([40_000]));
+  expect((await officer.get(`/loans/${loan.id}/ledger`)).body.data.at(-1).balanceAfter).toBe(after.totalOutstanding);
+  const audit = (await admin.get(`/audit?entityType=Loan&entityId=${loan.id}`)).body.data.find((a) => a.action === 'loan.correct');
+  expect(audit.details.changes.charges.to).toEqual([]);
+});
