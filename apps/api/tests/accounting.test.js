@@ -630,3 +630,25 @@ describe('phase 2: budgets, Bank of Ghana returns and export', () => {
     expect((await control()).ok).toBe(true);
   });
 });
+
+// Last, so the totals checked by the earlier tests are not affected.
+describe('correcting a booked loan', () => {
+  it('correcting a loan\'s principal adjusts the portfolio, the cash paid out and the deducted fee; the ledger still agrees', async () => {
+    const loan = await payUpfrontApproveDisburse(await newLoan('Corrie', '1000'));
+    expect((await cashier.post(`/loans/${loan.id}/repayments`, { amount: '100', method: 'CASH' })).status).toBe(201);
+    // Booked as GH₵1,000 but the customer was really given a GH₵800 loan.
+    const pv = (await admin.post(`/loans/${loan.id}/correct/preview`, { principal: '800' })).body.data;
+    expect(pv).toMatchObject({ preview: true, changed: ['principal'], paidOutChange: -19_600 });
+    expect(pv.after.principal).toBe(80_000);
+    const r = await admin.post(`/loans/${loan.id}/correct`, { principal: '800', reason: 'Approved and paid out as GHS 800; keyed as 1,000' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const corr = (await journalsFor('LOAN_CORRECTION'))[0];
+    const lines = (await accountant.get(`/accounting/journals/${corr.id}`)).body.data.lines.map((x) => [x.account.code, x.debit, x.credit]);
+    expect(lines).toEqual(expect.arrayContaining([['1200', 0, 20_000], [cashGl.code, 19_600, 0], ['4030', 400, 0]]));
+    const after = (await officer.get(`/loans/${loan.id}`)).body.data;
+    expect(after).toMatchObject({ principal: 80_000, netDisbursement: 78_400 });
+    expect((await officer.get(`/loans/${loan.id}/ledger`)).body.data.at(-1).balanceAfter).toBe(after.totalOutstanding);
+    const c = await control();
+    expect(c.ok, JSON.stringify(c.checks)).toBe(true);
+  });
+});
