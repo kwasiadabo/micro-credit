@@ -181,6 +181,7 @@ const correctBody = z.object({
   ratePct: z.coerce.number().min(0).max(1000).optional(),
   rateBasis: z.enum(RATE_BASES).optional(),
   interestMethod: z.enum(INTEREST_METHODS).optional(),
+  charges: z.array(z.object({ code: z.string().trim().max(20), amount: moneyInput.optional().nullable(), ratePct: z.coerce.number().min(0).max(100).optional().nullable() })).max(20).optional(),
   instalments: z.coerce.number().int().min(1).max(1000).optional(),
   frequency: z.enum(FREQUENCIES).optional(),
   applicationDate: isoDate.optional(),

@@ -8,6 +8,8 @@ import { date, humanize, money, moneyPlain, todayIso } from '../../lib/format.js
 import { Button, ErrorBox, Field, Input, Modal, Select, Textarea } from '../../components/ui.jsx';
 
 const PAID_INTO = { CASH: 'the branch cash', MOBILE_MONEY: 'mobile money', BANK_TRANSFER: 'the bank account', CHEQUE: 'the bank account', SAVINGS: "the customer's savings" };
+const TIMING = { UPFRONT_DEDUCTED: 'taken from the amount paid out', UPFRONT_PAID: 'paid at payout', CAPITALISED: 'spread over the instalments', PER_INSTALMENT: 'on every instalment' };
+const chargeValue = (c) => (c.calcType === 'FIXED' ? moneyPlain(c.amount) : String(Number(c.ratePct ?? 0)));
 const BASIS = { PER_ANNUM: 'a year', PER_MONTH: 'a month', PER_PERIOD: 'per instalment', PER_LOAN: 'for the whole loan' };
 
 /**
@@ -16,7 +18,7 @@ const BASIS = { PER_ANNUM: 'a year', PER_MONTH: 'a month', PER_PERIOD: 'per inst
  */
 export default function CorrectLoanButton({ loan: l }) {
   const { can } = useAuth();
-  const start = () => ({ principal: moneyPlain(l.principal), ratePct: String(Number(l.ratePct)), rateBasis: l.rateBasis, interestMethod: l.interestMethod, instalments: String(l.instalments), frequency: l.frequency, applicationDate: l.applicationDate ?? '', disbursementDate: l.disbursementDate ?? '', firstRepaymentDate: '', recalculate: false, reason: '' });
+  const start = () => ({ principal: moneyPlain(l.principal), ratePct: String(Number(l.ratePct)), rateBasis: l.rateBasis, interestMethod: l.interestMethod, instalments: String(l.instalments), frequency: l.frequency, applicationDate: l.applicationDate ?? '', charges: (l.terms?.charges ?? []).map((c) => ({ ...c, keep: true, value: chargeValue(c) })), disbursementDate: l.disbursementDate ?? '', firstRepaymentDate: '', recalculate: false, reason: '' });
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(start);
   const [pv, setPv] = useState(null);
@@ -26,6 +28,10 @@ export default function CorrectLoanButton({ loan: l }) {
     if (f.principal && Math.round(Number(f.principal) * 100) !== l.principal) b.principal = f.principal;
     if (f.ratePct !== '' && Number(f.ratePct) !== Number(l.ratePct)) b.ratePct = f.ratePct;
     if (f.rateBasis !== l.rateBasis) b.rateBasis = f.rateBasis;
+    const kept = f.charges.filter((c) => c.keep);
+    if (kept.length !== f.charges.length || kept.some((c) => c.value !== chargeValue(c))) {
+      b.charges = kept.map((c) => (c.calcType === 'FIXED' ? { code: c.code, amount: c.value } : { code: c.code, ratePct: c.value }));
+    }
     if (f.interestMethod !== l.interestMethod) b.interestMethod = f.interestMethod;
     if (f.instalments && Number(f.instalments) !== l.instalments) b.instalments = Number(f.instalments);
     if (f.frequency !== l.frequency) b.frequency = f.frequency;
@@ -51,6 +57,11 @@ export default function CorrectLoanButton({ loan: l }) {
     ['Instalments', `${pv.before.instalments} × ${humanize(pv.before.frequency).toLowerCase()}`, `${pv.after.instalments} × ${humanize(pv.after.frequency).toLowerCase()}`],
     ['Each instalment', money(pv.before.instalment), money(pv.after.instalment)],
     ['Total interest', money(pv.before.interest), money(pv.after.interest)],
+    ...[...new Map([...pv.before.chargeLines, ...pv.after.chargeLines].map((c) => [c.code, c.name])).entries()].map(([code, name]) => [
+      `${name} (charge)`,
+      money(pv.before.chargeLines.find((c) => c.code === code)?.total ?? 0),
+      pv.after.chargeLines.some((c) => c.code === code) ? money(pv.after.chargeLines.find((c) => c.code === code).total) : 'Removed',
+    ]),
     ['Total to repay', money(pv.before.repayable), money(pv.after.repayable)],
     ['Paid out (after deducted fees)', money(pv.before.net), money(pv.after.net)],
     ['Applied for on', date(pv.before.applicationDate), date(pv.after.applicationDate)],
@@ -91,6 +102,24 @@ export default function CorrectLoanButton({ loan: l }) {
           <Field label="Application date" hint={`Booked: ${date(l.applicationDate)}. Move it back if the loan was entered late.`}><Input type="date" max={todayIso()} value={f.applicationDate} onChange={set('applicationDate')} /></Field>
           <Field label="Disbursement date" hint={`Booked: ${date(l.disbursementDate)}`}><Input type="date" min={f.applicationDate || undefined} max={todayIso()} value={f.disbursementDate} onChange={set('disbursementDate')} /></Field>
           <Field label="First payment date" hint="Blank: from the product's grace period"><Input type="date" value={f.firstRepaymentDate} onChange={set('firstRepaymentDate')} /></Field>
+          {f.charges.length > 0 && (
+            <fieldset className="rounded-lg p-3 ring-1 ring-slate-200 sm:col-span-3">
+              <legend className="px-1 text-sm font-medium text-slate-700">Charges on this loan</legend>
+              <p className="mb-2 text-xs text-slate-500">Untick a charge that should not be on this loan, or change its amount. Changes here affect only this loan; fix the product under Credit products for new loans.</p>
+              <ul className="space-y-2">
+                {f.charges.map((c, i) => {
+                  const upd = (patch) => { setF({ ...f, charges: f.charges.map((x, j) => (j === i ? { ...x, ...patch } : x)) }); setPv(null); };
+                  return (
+                    <li key={c.code} className="flex flex-wrap items-center gap-3 text-sm">
+                      <label className="flex min-w-48 flex-1 items-center gap-2"><input type="checkbox" className="size-4 accent-brand-700" checked={c.keep} onChange={(e) => upd({ keep: e.target.checked })} aria-label={`Keep ${c.name}`} /><span><b className={c.keep ? '' : 'text-slate-400 line-through'}>{c.name}</b> <span className="text-xs text-slate-500">{TIMING[c.timing] ?? c.timing}</span></span></label>
+                      {c.keep && <Input className="w-32" inputMode="decimal" aria-label={`${c.name} ${c.calcType === 'FIXED' ? 'amount (GH₵)' : 'rate (%)'}`} value={c.value} onChange={(e) => upd({ value: e.target.value })} />}
+                      {c.keep && <span className="text-xs text-slate-500">{c.calcType === 'FIXED' ? 'GH₵' : '%'}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </fieldset>
+          )}
           <label className="flex items-start gap-2 text-sm sm:col-span-3"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.recalculate} onChange={(e) => { setF({ ...f, recalculate: e.target.checked }); setPv(null); }} /><span><b>Recalculate</b> — apply the payments again and work out penalties afresh, even if nothing above changes. Use it after entering payments with their earlier dates.</span></label>
           <Field label="Reason *" className="sm:col-span-3" hint="At least 10 characters"><Textarea rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Approved and paid out as GHS 1,500; keyed as 2,000" /></Field>
         </div>

@@ -34,7 +34,7 @@ import { engineTerms, refreshLoan, toEngine } from './loans.service.js';
 
 const FIELDS = ['principalPaid', 'interestPaid', 'chargesPaid', 'penaltyPaid'];
 const DISBURSEMENT_TYPES = ['DISBURSEMENT', 'INTEREST', 'CHARGE', 'FEE', 'FEE_PAYMENT'];
-export const CORRECTABLE = ['principal', 'ratePct', 'rateBasis', 'interestMethod', 'instalments', 'frequency', 'applicationDate', 'disbursementDate', 'firstRepaymentDate'];
+export const CORRECTABLE = ['principal', 'ratePct', 'rateBasis', 'interestMethod', 'charges', 'instalments', 'frequency', 'applicationDate', 'disbursementDate', 'firstRepaymentDate'];
 class Preview extends Error {}
 
 const ghs = (m) => `GH₵${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
@@ -76,6 +76,22 @@ async function correct(req, loanId, input, transaction) {
   };
   const firstRepaymentDate = input.firstRepaymentDate ? toIso(input.firstRepaymentDate) : null;
   const applicationDate = input.applicationDate ? toIso(input.applicationDate) : loan.applicationDate;
+  // Charges: the loan's own (copied from the product when it was applied for). `input.charges` lists the ones to
+  // keep, each with an optional new amount (fixed) or rate (percentage); any left out is removed from this loan.
+  const oldCharges = loan.terms?.charges ?? [];
+  let charges = oldCharges;
+  if (input.charges) {
+    const byCode = new Map(oldCharges.map((c) => [c.code, c]));
+    charges = input.charges.map((c) => {
+      const was = byCode.get(c.code);
+      if (!was) throw badRequest(`This loan has no charge with code ${c.code}`);
+      return {
+        ...was,
+        ...(was.calcType === 'FIXED' && c.amount != null && { amount: c.amount }),
+        ...(was.calcType === 'PERCENT' && c.ratePct != null && { ratePct: String(c.ratePct) }),
+      };
+    });
+  }
   const changed = {
     principal: next.principal !== loan.principal,
     ratePct: Number(next.ratePct) !== Number(loan.ratePct),
@@ -86,6 +102,7 @@ async function correct(req, loanId, input, transaction) {
     disbursementDate: next.disbursementDate !== oldDate,
     firstRepaymentDate: !!firstRepaymentDate,
     applicationDate: applicationDate !== loan.applicationDate,
+    charges: JSON.stringify(charges) !== JSON.stringify(oldCharges),
   };
   if (!Object.values(changed).some(Boolean) && !input.recalculate) throw badRequest('Nothing to correct: every value is the same as on the loan');
   const newDate = next.disbursementDate;
@@ -117,12 +134,13 @@ async function correct(req, loanId, input, transaction) {
   const plain = loan.get({ plain: true });
   const oldSchedule = buildSchedule(engineTerms(loan, { disbursementDate: oldDate, firstRepaymentDate: loan.requestedFirstRepaymentDate && loan.requestedFirstRepaymentDate > oldDate ? loan.requestedFirstRepaymentDate : null }, calendar), calendar);
   const keepFirst = !changed.frequency && !changed.instalments && loan.requestedFirstRepaymentDate && loan.requestedFirstRepaymentDate > newDate ? loan.requestedFirstRepaymentDate : null;
-  const schedule = buildSchedule(engineTerms({ ...plain, ...next, terms: loan.terms }, { disbursementDate: newDate, firstRepaymentDate: firstRepaymentDate ?? keepFirst }, calendar), calendar);
+  const schedule = buildSchedule(engineTerms({ ...plain, ...next, terms: { ...loan.terms, charges } }, { disbursementDate: newDate, firstRepaymentDate: firstRepaymentDate ?? keepFirst }, calendar), calendar);
   const oldRows = await LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']], transaction });
   const before = {
     principal: loan.principal, ratePct: Number(loan.ratePct), rateBasis: loan.rateBasis, interestMethod: loan.interestMethod, instalments: loan.instalments, frequency: loan.frequency, disbursementDate: oldDate, applicationDate: loan.applicationDate,
     interest: loan.totalInterest, charges: loan.totalCharges, net: loan.netDisbursement, repayable: loan.totalRepayable,
     firstDue: loan.firstRepaymentDate, maturity: loan.maturityDate, penalties: sum(oldRows.map((r) => r.penaltyDue)), daysLate: loan.daysPastDue, arrears: loan.arrearsAmount,
+    chargeLines: oldSchedule.charges.lines.map((c) => ({ code: c.code, name: c.name, timing: c.timing, total: c.total })),
     dates: oldRows.map((r) => r.dueDate), instalment: oldRows[0] ? oldRows[0].principalDue + oldRows[0].interestDue + oldRows[0].chargesDue : 0,
   };
 
@@ -255,6 +273,7 @@ async function correct(req, loanId, input, transaction) {
     instalments: next.instalments,
     frequency: next.frequency,
     applicationDate,
+    ...(changed.charges && { terms: { ...loan.terms, charges } }),
     disbursementDate: newDate,
     netDisbursement: schedule.netDisbursement,
     totalInterest: schedule.totals.interest,
@@ -271,10 +290,11 @@ async function correct(req, loanId, input, transaction) {
     principal: loan.principal, ratePct: Number(loan.ratePct), rateBasis: loan.rateBasis, interestMethod: loan.interestMethod, instalments: loan.instalments, frequency: loan.frequency, disbursementDate: newDate,
     interest: loan.totalInterest, charges: loan.totalCharges, net: loan.netDisbursement, repayable: loan.totalRepayable,
     firstDue: loan.firstRepaymentDate, maturity: loan.maturityDate, penalties, daysLate: loan.daysPastDue, arrears: loan.arrearsAmount,
+    chargeLines: schedule.charges.lines.map((c) => ({ code: c.code, name: c.name, timing: c.timing, total: c.total })),
     dates: rows.map((r) => r.dueDate), instalment: rows[0] ? rows[0].principalDue + rows[0].interestDue + rows[0].chargesDue : 0,
   };
   after.applicationDate = applicationDate;
-  const changes = Object.fromEntries(Object.entries(changed).filter(([, v]) => v).map(([k]) => [k, k === 'firstRepaymentDate' ? { to: firstRepaymentDate } : { from: before[k], to: after[k] }]));
+  const changes = Object.fromEntries(Object.entries(changed).filter(([, v]) => v).map(([k]) => [k, k === 'firstRepaymentDate' ? { to: firstRepaymentDate } : k === 'charges' ? { from: oldCharges, to: charges } : { from: before[k], to: after[k] }]));
   await audit(req, 'loan.correct', 'Loan', loan.id, { changes, recalculateOnly: !Object.keys(changes).length, reason: input.reason, netPaidOutChange: dNet, penaltiesBefore: before.penalties, penaltiesAfter: penalties, journalId: correctionJournal?.id ?? null }, transaction);
   return {
     loanNo: loan.loanNo, from: oldDate, to: newDate, changed: Object.keys(changes), before, after,
