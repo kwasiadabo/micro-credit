@@ -181,8 +181,10 @@ const correctBody = z.object({
   ratePct: z.coerce.number().min(0).max(1000).optional(),
   instalments: z.coerce.number().int().min(1).max(1000).optional(),
   frequency: z.enum(FREQUENCIES).optional(),
+  applicationDate: isoDate.optional(),
   disbursementDate: isoDate.optional(),
   firstRepaymentDate: isoDate.optional().nullable(),
+  recalculate: z.boolean().optional(),
   reason: z.string().trim().min(10).max(500),
 });
 router.post('/:id/correct/preview', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody.partial({ reason: true }) }), asyncHandler(async (req, res) => {

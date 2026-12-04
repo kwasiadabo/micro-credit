@@ -102,3 +102,36 @@ it('corrects the principal, rate and instalments of a running loan; payments are
   expect(tooSmall.body.error.message).toMatch(/already have been paid off/);
   expect((await officer.get(`/loans/${loan.id}`)).body.data.principal).toBe(150_000);
 });
+
+it('a loan booked late: application and disbursement dates go back together; old payments are entered, then recalculated', async () => {
+  const c = (await officer.post('/customers', { branchId, firstName: 'Booked', lastName: 'Late', phone: '0244112277' })).body.data;
+  const loan = (await officer.post('/loans', { customerId: c.id, productId, principal: '1200', instalments: 12, frequency: 'WEEKLY' })).body.data;
+  await manager.post(`/loans/${loan.id}/approve`);
+  expect((await manager.post(`/loans/${loan.id}/disburse`, { method: 'CASH' })).status).toBe(200); // booked today
+  const real = addDays(T, -60);
+
+  // Moving only the disbursement date is refused, pointing at the application date.
+  const refused = await admin.post(`/loans/${loan.id}/correct/preview`, { disbursementDate: real });
+  expect(refused.body.error.message).toMatch(/correct the application date as well/);
+  const r = await admin.post(`/loans/${loan.id}/correct`, { applicationDate: addDays(real, -3), disbursementDate: real, reason: 'Paid out in August; entered in December' });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  expect(r.body.data.changed).toEqual(expect.arrayContaining(['applicationDate', 'disbursementDate']));
+  const moved = (await officer.get(`/loans/${loan.id}`)).body.data;
+  expect(moved).toMatchObject({ applicationDate: addDays(real, -3), disbursementDate: real });
+  expect(moved.penaltyOutstanding).toBeGreaterThan(0); // no payments yet: every instalment so far is late
+
+  // The payments the customer made since then are entered with their real dates (a manager may backdate)…
+  const sched = (await officer.get(`/loans/${loan.id}/schedule`)).body.data;
+  for (const row of sched.filter((x) => x.dueDate < T)) {
+    const p = await manager.post(`/loans/${loan.id}/repayments`, { amount: ((row.principalDue + row.interestDue) / 100).toFixed(2), method: 'CASH', paymentDate: row.dueDate });
+    expect(p.status, JSON.stringify(p.body)).toBe(201);
+  }
+  // …which still leaves the penalties charged as if nothing had been paid, until the loan is recalculated.
+  expect((await admin.post(`/loans/${loan.id}/correct`, { reason: 'Nothing changed here' })).body.error.message).toMatch(/Nothing to correct/);
+  const re = await admin.post(`/loans/${loan.id}/correct`, { recalculate: true, reason: 'Payments since August entered with their dates' });
+  expect(re.status, JSON.stringify(re.body)).toBe(200);
+  const fixed = (await officer.get(`/loans/${loan.id}`)).body.data;
+  expect(fixed.penaltyOutstanding).toBe(0); // every instalment was paid on its due date
+  expect(fixed.daysPastDue).toBe(0);
+  expect((await officer.get(`/loans/${loan.id}/ledger`)).body.data.at(-1).balanceAfter).toBe(fixed.totalOutstanding);
+});

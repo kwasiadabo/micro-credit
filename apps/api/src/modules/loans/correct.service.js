@@ -1,6 +1,7 @@
 /**
  * Correct a running loan that was booked wrongly: its principal, interest rate, number of instalments, repayment
- * frequency, disbursement date or first payment date. The loan keeps its number, its payments and its receipts.
+ * frequency, application date, disbursement date or first payment date. With `recalculate` and no change, it only
+ * applies the payments again and reworks penalties (e.g. after payments were entered with their earlier dates). The loan keeps its number, its payments and its receipts.
  *
  *   1. The schedule is rebuilt from the corrected terms with the product's rules (charges included).
  *   2. The payments already received are replayed day by day in date order, with penalties accrued each day as
@@ -33,7 +34,7 @@ import { engineTerms, refreshLoan, toEngine } from './loans.service.js';
 
 const FIELDS = ['principalPaid', 'interestPaid', 'chargesPaid', 'penaltyPaid'];
 const DISBURSEMENT_TYPES = ['DISBURSEMENT', 'INTEREST', 'CHARGE', 'FEE', 'FEE_PAYMENT'];
-export const CORRECTABLE = ['principal', 'ratePct', 'instalments', 'frequency', 'disbursementDate', 'firstRepaymentDate'];
+export const CORRECTABLE = ['principal', 'ratePct', 'instalments', 'frequency', 'applicationDate', 'disbursementDate', 'firstRepaymentDate'];
 class Preview extends Error {}
 
 const ghs = (m) => `GH₵${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
@@ -72,6 +73,7 @@ async function correct(req, loanId, input, transaction) {
     disbursementDate: input.disbursementDate ? toIso(input.disbursementDate) : oldDate,
   };
   const firstRepaymentDate = input.firstRepaymentDate ? toIso(input.firstRepaymentDate) : null;
+  const applicationDate = input.applicationDate ? toIso(input.applicationDate) : loan.applicationDate;
   const changed = {
     principal: next.principal !== loan.principal,
     ratePct: Number(next.ratePct) !== Number(loan.ratePct),
@@ -79,8 +81,9 @@ async function correct(req, loanId, input, transaction) {
     frequency: next.frequency !== loan.frequency,
     disbursementDate: next.disbursementDate !== oldDate,
     firstRepaymentDate: !!firstRepaymentDate,
+    applicationDate: applicationDate !== loan.applicationDate,
   };
-  if (!Object.values(changed).some(Boolean)) throw badRequest('Nothing to correct: every value is the same as on the loan');
+  if (!Object.values(changed).some(Boolean) && !input.recalculate) throw badRequest('Nothing to correct: every value is the same as on the loan');
   const newDate = next.disbursementDate;
   if (next.principal <= 0) throw badRequest('The principal must be more than zero');
   if (Number(next.ratePct) < 0) throw badRequest('The interest rate cannot be negative');
@@ -90,7 +93,12 @@ async function correct(req, loanId, input, transaction) {
     if (product && !product.frequencies.split(',').includes(next.frequency)) throw badRequest(`${product.name} does not allow ${next.frequency.toLowerCase()} repayments`);
   }
   if (newDate > today()) throw badRequest('The disbursement date cannot be in the future');
-  if (newDate < loan.applicationDate) throw badRequest(`The loan was applied for on ${loan.applicationDate}; it cannot have been paid out before that`);
+  if (applicationDate > today()) throw badRequest('The application date cannot be in the future');
+  if (newDate < applicationDate) {
+    throw badRequest(changed.applicationDate
+      ? 'The application date must be on or before the disbursement date'
+      : `The loan was recorded as applied for on ${applicationDate}, after ${newDate}. If it was booked late, correct the application date as well.`);
+  }
   const repayments = await Repayment.findAll({ where: { loanId: loan.id, reversed: false }, order: [['paymentDate', 'ASC'], ['id', 'ASC']], transaction });
   const firstPaid = repayments.find((r) => !r.isRecovery)?.paymentDate;
   if (firstPaid && firstPaid < newDate) throw badRequest(`A payment was received on ${firstPaid}, before ${newDate}: the loan must have been paid out by then`);
@@ -107,7 +115,7 @@ async function correct(req, loanId, input, transaction) {
   const schedule = buildSchedule(engineTerms({ ...plain, ...next, terms: loan.terms }, { disbursementDate: newDate, firstRepaymentDate: firstRepaymentDate ?? keepFirst }, calendar), calendar);
   const oldRows = await LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']], transaction });
   const before = {
-    principal: loan.principal, ratePct: Number(loan.ratePct), instalments: loan.instalments, frequency: loan.frequency, disbursementDate: oldDate,
+    principal: loan.principal, ratePct: Number(loan.ratePct), instalments: loan.instalments, frequency: loan.frequency, disbursementDate: oldDate, applicationDate: loan.applicationDate,
     interest: loan.totalInterest, charges: loan.totalCharges, net: loan.netDisbursement, repayable: loan.totalRepayable,
     firstDue: loan.firstRepaymentDate, maturity: loan.maturityDate, penalties: sum(oldRows.map((r) => r.penaltyDue)), daysLate: loan.daysPastDue, arrears: loan.arrearsAmount,
     dates: oldRows.map((r) => r.dueDate), instalment: oldRows[0] ? oldRows[0].principalDue + oldRows[0].interestDue + oldRows[0].chargesDue : 0,
@@ -239,6 +247,7 @@ async function correct(req, loanId, input, transaction) {
     ratePct: next.ratePct,
     instalments: next.instalments,
     frequency: next.frequency,
+    applicationDate,
     disbursementDate: newDate,
     netDisbursement: schedule.netDisbursement,
     totalInterest: schedule.totals.interest,
@@ -257,8 +266,9 @@ async function correct(req, loanId, input, transaction) {
     firstDue: loan.firstRepaymentDate, maturity: loan.maturityDate, penalties, daysLate: loan.daysPastDue, arrears: loan.arrearsAmount,
     dates: rows.map((r) => r.dueDate), instalment: rows[0] ? rows[0].principalDue + rows[0].interestDue + rows[0].chargesDue : 0,
   };
+  after.applicationDate = applicationDate;
   const changes = Object.fromEntries(Object.entries(changed).filter(([, v]) => v).map(([k]) => [k, k === 'firstRepaymentDate' ? { to: firstRepaymentDate } : { from: before[k], to: after[k] }]));
-  await audit(req, 'loan.correct', 'Loan', loan.id, { changes, reason: input.reason, netPaidOutChange: dNet, penaltiesBefore: before.penalties, penaltiesAfter: penalties, journalId: correctionJournal?.id ?? null }, transaction);
+  await audit(req, 'loan.correct', 'Loan', loan.id, { changes, recalculateOnly: !Object.keys(changes).length, reason: input.reason, netPaidOutChange: dNet, penaltiesBefore: before.penalties, penaltiesAfter: penalties, journalId: correctionJournal?.id ?? null }, transaction);
   return {
     loanNo: loan.loanNo, from: oldDate, to: newDate, changed: Object.keys(changes), before, after,
     paidOutChange: migrated ? 0 : dNet, migrated: !!migrated, paidInto: loan.disbursementMethod, collateralHeld: loan.collateralHeld ?? 0,
