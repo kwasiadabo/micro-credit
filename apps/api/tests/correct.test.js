@@ -135,3 +135,21 @@ it('a loan booked late: application and disbursement dates go back together; old
   expect(fixed.daysPastDue).toBe(0);
   expect((await officer.get(`/loans/${loan.id}/ledger`)).body.data.at(-1).balanceAfter).toBe(fixed.totalOutstanding);
 });
+
+it('a loan priced on the wrong rate basis: 5,000 at 28% for 16 weeks becomes 28% for the loan (6,400; 400 a week)', async () => {
+  const yearly = (await admin.post('/products', { name: 'Weekly 28 yearly', minPrincipal: '100', maxPrincipal: '10000', minInstalments: 1, maxInstalments: 52, frequencies: ['WEEKLY'], ratePct: '28', rateBasis: 'PER_ANNUM', penaltyMode: 'NONE' })).body.data.id;
+  const c = (await officer.post('/customers', { branchId, firstName: 'Sandra', lastName: 'Basis', phone: '0244112266' })).body.data;
+  const loan = (await officer.post('/loans', { customerId: c.id, productId: yearly, principal: '5000', instalments: 16, frequency: 'WEEKLY' })).body.data;
+  await manager.post(`/loans/${loan.id}/approve`);
+  expect((await manager.post(`/loans/${loan.id}/disburse`, { method: 'CASH' })).status).toBe(200);
+  const booked = (await officer.get(`/loans/${loan.id}`)).body.data;
+  expect(booked.totalRepayable).not.toBe(640_000); // 28% a year, pro-rated over 16 weeks
+
+  expect((await admin.post(`/loans/${loan.id}/correct/preview`, { interestMethod: 'REDUCING', rateBasis: 'PER_LOAN' })).body.error.message).toMatch(/Reducing-balance interest needs/);
+  const r = await admin.post(`/loans/${loan.id}/correct`, { rateBasis: 'PER_LOAN', reason: '28% is for the whole loan, not a year' });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  expect(r.body.data.after).toMatchObject({ interest: 140_000, repayable: 640_000, instalment: 40_000, rateBasis: 'PER_LOAN' });
+  const after = (await officer.get(`/loans/${loan.id}`)).body.data;
+  expect(after).toMatchObject({ rateBasis: 'PER_LOAN', totalInterest: 140_000, totalRepayable: 640_000 });
+  expect((await officer.get(`/loans/${loan.id}/ledger`)).body.data.at(-1).balanceAfter).toBe(after.totalOutstanding);
+});

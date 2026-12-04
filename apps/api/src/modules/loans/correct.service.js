@@ -34,7 +34,7 @@ import { engineTerms, refreshLoan, toEngine } from './loans.service.js';
 
 const FIELDS = ['principalPaid', 'interestPaid', 'chargesPaid', 'penaltyPaid'];
 const DISBURSEMENT_TYPES = ['DISBURSEMENT', 'INTEREST', 'CHARGE', 'FEE', 'FEE_PAYMENT'];
-export const CORRECTABLE = ['principal', 'ratePct', 'instalments', 'frequency', 'applicationDate', 'disbursementDate', 'firstRepaymentDate'];
+export const CORRECTABLE = ['principal', 'ratePct', 'rateBasis', 'interestMethod', 'instalments', 'frequency', 'applicationDate', 'disbursementDate', 'firstRepaymentDate'];
 class Preview extends Error {}
 
 const ghs = (m) => `GH₵${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
@@ -68,6 +68,8 @@ async function correct(req, loanId, input, transaction) {
   const next = {
     principal: input.principal ?? loan.principal,
     ratePct: input.ratePct != null ? String(input.ratePct) : String(loan.ratePct),
+    rateBasis: input.rateBasis ?? loan.rateBasis,
+    interestMethod: input.interestMethod ?? loan.interestMethod,
     instalments: input.instalments ?? loan.instalments,
     frequency: input.frequency ?? loan.frequency,
     disbursementDate: input.disbursementDate ? toIso(input.disbursementDate) : oldDate,
@@ -77,6 +79,8 @@ async function correct(req, loanId, input, transaction) {
   const changed = {
     principal: next.principal !== loan.principal,
     ratePct: Number(next.ratePct) !== Number(loan.ratePct),
+    rateBasis: next.rateBasis !== loan.rateBasis,
+    interestMethod: next.interestMethod !== loan.interestMethod,
     instalments: next.instalments !== loan.instalments,
     frequency: next.frequency !== loan.frequency,
     disbursementDate: next.disbursementDate !== oldDate,
@@ -87,6 +91,7 @@ async function correct(req, loanId, input, transaction) {
   const newDate = next.disbursementDate;
   if (next.principal <= 0) throw badRequest('The principal must be more than zero');
   if (Number(next.ratePct) < 0) throw badRequest('The interest rate cannot be negative');
+  if (next.interestMethod !== 'FLAT' && next.rateBasis === 'PER_LOAN') throw badRequest('Reducing-balance interest needs a rate per year, month or period, not one rate for the whole loan');
   if (!Number.isInteger(next.instalments) || next.instalments < 1) throw badRequest('There must be at least one instalment');
   if (changed.frequency) {
     const product = await CreditProduct.findByPk(loan.productId, { attributes: ['name', 'frequencies'], transaction });
@@ -115,7 +120,7 @@ async function correct(req, loanId, input, transaction) {
   const schedule = buildSchedule(engineTerms({ ...plain, ...next, terms: loan.terms }, { disbursementDate: newDate, firstRepaymentDate: firstRepaymentDate ?? keepFirst }, calendar), calendar);
   const oldRows = await LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']], transaction });
   const before = {
-    principal: loan.principal, ratePct: Number(loan.ratePct), instalments: loan.instalments, frequency: loan.frequency, disbursementDate: oldDate, applicationDate: loan.applicationDate,
+    principal: loan.principal, ratePct: Number(loan.ratePct), rateBasis: loan.rateBasis, interestMethod: loan.interestMethod, instalments: loan.instalments, frequency: loan.frequency, disbursementDate: oldDate, applicationDate: loan.applicationDate,
     interest: loan.totalInterest, charges: loan.totalCharges, net: loan.netDisbursement, repayable: loan.totalRepayable,
     firstDue: loan.firstRepaymentDate, maturity: loan.maturityDate, penalties: sum(oldRows.map((r) => r.penaltyDue)), daysLate: loan.daysPastDue, arrears: loan.arrearsAmount,
     dates: oldRows.map((r) => r.dueDate), instalment: oldRows[0] ? oldRows[0].principalDue + oldRows[0].interestDue + oldRows[0].chargesDue : 0,
@@ -245,6 +250,8 @@ async function correct(req, loanId, input, transaction) {
   await loan.update({
     principal: next.principal,
     ratePct: next.ratePct,
+    rateBasis: next.rateBasis,
+    interestMethod: next.interestMethod,
     instalments: next.instalments,
     frequency: next.frequency,
     applicationDate,
@@ -261,7 +268,7 @@ async function correct(req, loanId, input, transaction) {
   }, { transaction });
   await refreshLoan(loan, today(), transaction, rows);
   const after = {
-    principal: loan.principal, ratePct: Number(loan.ratePct), instalments: loan.instalments, frequency: loan.frequency, disbursementDate: newDate,
+    principal: loan.principal, ratePct: Number(loan.ratePct), rateBasis: loan.rateBasis, interestMethod: loan.interestMethod, instalments: loan.instalments, frequency: loan.frequency, disbursementDate: newDate,
     interest: loan.totalInterest, charges: loan.totalCharges, net: loan.netDisbursement, repayable: loan.totalRepayable,
     firstDue: loan.firstRepaymentDate, maturity: loan.maturityDate, penalties, daysLate: loan.daysPastDue, arrears: loan.arrearsAmount,
     dates: rows.map((r) => r.dueDate), instalment: rows[0] ? rows[0].principalDue + rows[0].interestDue + rows[0].chargesDue : 0,

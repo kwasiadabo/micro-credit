@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { DISBURSEMENT_METHODS, FREQUENCIES, LOAN_STATUSES, PAYMENT_METHODS, UPFRONT_PAYMENT_METHODS } from '@mc/shared';
+import { DISBURSEMENT_METHODS, FREQUENCIES, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS } from '@mc/shared';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -179,6 +179,8 @@ router.get(
 const correctBody = z.object({
   principal: positiveMoney.optional(),
   ratePct: z.coerce.number().min(0).max(1000).optional(),
+  rateBasis: z.enum(RATE_BASES).optional(),
+  interestMethod: z.enum(INTEREST_METHODS).optional(),
   instalments: z.coerce.number().int().min(1).max(1000).optional(),
   frequency: z.enum(FREQUENCIES).optional(),
   applicationDate: isoDate.optional(),
