@@ -42,6 +42,7 @@ x-app-env: &app-env
   NALO_USERNAME: ${NALO_USERNAME:-}
   NALO_PASSWORD: ${NALO_PASSWORD:-}
   NALO_BASE_URL: ${NALO_BASE_URL:-}
+  NALO_NUMBER_FORMAT: ${NALO_NUMBER_FORMAT:-}
   # Software vendor bill: support fee per loan until set in Company settings (GH¢, minimum 10 there), and where it is paid
   SOFTWARE_SUPPORT_FEE: ${SOFTWARE_SUPPORT_FEE:-}
   VENDOR_NAME: ${VENDOR_NAME:-}

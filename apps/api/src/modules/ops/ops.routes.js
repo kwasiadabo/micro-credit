@@ -15,6 +15,7 @@ import { CollectionAction, CommissionRun, Customer, Loan, MomoTransaction, SmsMe
 import { opsSettings, updateOpsSettings } from './settings.js';
 import { dailyReminders, dispatch, dispatchSoon, queueSms } from '../sms/sms.service.js';
 import { listBroadcasts, previewBroadcast, sendBroadcast } from '../sms/broadcast.service.js';
+import { holidayGreetings, nextHolidayGreeting } from '../sms/holiday.service.js';
 import { checkTransaction, startCollection, startPayout } from '../momo/momo.service.js';
 import { momoEnabled } from '../momo/momo.client.js';
 import { ACTION_TYPES, OUTCOMES, assignRecovery, followupQueue, logAction } from '../followup/followup.service.js';
@@ -40,6 +41,7 @@ router.put(
         templates: z.record(z.enum(['REPAYMENT', 'DISBURSEMENT', 'DUE_REMINDER', 'ARREARS', 'PROMISE']), z.string().trim().min(5).max(480)).optional(),
         reminderDaysBefore: z.coerce.number().int().min(0).max(7).optional(),
         arrearsDays: z.array(z.coerce.number().int().min(1).max(365)).max(10).optional(),
+        holidayGreetings: z.object({ enabled: z.boolean().optional(), staff: z.boolean().optional(), template: z.string().trim().min(5).max(480).optional() }).optional(),
       }).optional(),
       approvals: z.object({ limits: z.record(z.string(), moneyInput.nullable()).optional(), committeeFrom: moneyInput.nullable().optional() }).optional(),
       settlement: z.object({ rebatePct: z.coerce.number().min(0).max(100) }).optional(),
@@ -112,6 +114,10 @@ router.get('/sms/broadcasts', requirePermission('sms.broadcast'), validate({ que
   const { rows, count } = await listBroadcasts(req, pageOpts(q));
   ok(res, rows, pageMeta(q, count));
 }));
+
+// Holiday greetings: what goes out next, and sending today's now (once per holiday, like the 08:00 job).
+router.get('/sms/holiday-greetings/next', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await nextHolidayGreeting())));
+router.post('/sms/holiday-greetings', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await holidayGreetings())));
 
 router.post('/sms/dispatch', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await dispatch())));
 router.post('/sms/reminders', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await dailyReminders())));

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Send } from 'lucide-react';
+import { PartyPopper, Send } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { smsParts } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi, useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { dateTime, fullName, humanize, money } from '../../lib/format.js';
+import { date, dateTime, fullName, humanize, money, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Loading, PageHeader, Pagination, Select, StatusBadge, Table, Tabs, Textarea, pageStart } from '../../components/ui.jsx';
 import { useOpsSettings } from '../loans/LoanOps.jsx';
 import { useRoles } from '../../lib/lookups.js';
@@ -89,7 +90,7 @@ export function OpsSettingsPage() {
     if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])) }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
-    sms: { enabled: f.sms.enabled, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
+    sms: { enabled: f.sms.enabled, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
     approvals: { committeeFrom: f.approvals.committeeFrom || null, limits: Object.fromEntries(Object.entries(f.approvals.limits).map(([k, v]) => [k, v || null])) },
     settlement: { rebatePct: Number(f.settlement.rebatePct) },
     commission: Object.fromEntries(Object.entries(f.commission).map(([k, v]) => [k, Number(v)])),
@@ -118,6 +119,7 @@ export function OpsSettingsPage() {
             ))}
           </div>
           <p className="mt-2 text-xs text-slate-500">Placeholders: {'{name} {loanNo} {amount} {balance} {dueDate} {receiptNo} {days} {arrears} {instalment} {company}'}. Customers who opt out (customer record) get nothing.</p>
+          <HolidayGreetings value={f.sms.holidayGreetings} onChange={(v) => set('sms.holidayGreetings', v)} />
         </Card>
       )}
       {tab === 'approvals' && (
@@ -149,5 +151,41 @@ export function OpsSettingsPage() {
         </div>
       )}
     </>
+  );
+}
+
+/** Holiday greetings: on/off, wording, and what goes out next (sent by the 08:00 job on every public holiday). */
+function HolidayGreetings({ value, onChange }) {
+  const v = value ?? { enabled: true, staff: false, template: '' };
+  const next = useApi('holiday-next', '/ops/sms/holiday-greetings/next');
+  const sendNow = useAction(() => api.post('/ops/sms/holiday-greetings'), {
+    success: (r) => (r.sent ? `${r.holiday}: greeting sent to ${r.total} people` : r.reason),
+    invalidate: ['holiday-next', 'broadcasts', 'sms'],
+  });
+  const n = next.data;
+  const isToday = n && n.date === todayIso();
+  const parts = smsParts(v.template.replace('{holiday}', 'Independence Day').replace('{name}', 'Abenaa').replace('{company}', 'First Time Grade Consult'));
+  return (
+    <section className="mt-6 border-t border-slate-100 pt-5" aria-labelledby="holiday-greetings">
+      <h3 id="holiday-greetings" className="flex items-center gap-2 font-semibold"><PartyPopper className="size-4 text-brand-700" />Holiday greetings</h3>
+      <p className="mt-1 text-sm text-slate-600">At 08:00 on every public holiday in <Link className="text-brand-700 underline" to="/admin/calendar">Calendar &amp; holidays</Link>, every active customer gets a greeting (once per holiday). A holiday can have its own message, or none.</p>
+      <div className="mt-3 flex flex-wrap gap-4">
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={v.enabled} onChange={(e) => onChange({ ...v, enabled: e.target.checked })} />Send holiday greetings</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={v.staff} onChange={(e) => onChange({ ...v, staff: e.target.checked })} />Greet staff too</label>
+      </div>
+      <Field className="mt-3" label="Greeting (holidays without their own message)" hint={`Placeholders: {holiday} {name} {company}. About ${parts.chars} characters: ${parts.parts} SMS each${parts.unicode ? ' (a special character makes it Unicode: write GHS, plain quotes)' : ''}.`}>
+        <Textarea rows={2} value={v.template} onChange={(e) => onChange({ ...v, template: e.target.value })} />
+      </Field>
+      <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm ring-1 ring-slate-200">
+        {next.isLoading ? 'Looking for the next holiday…' : !n ? 'No holidays with a greeting in the next year. Add them under Calendar & holidays.' : (
+          <>
+            <p><span className="text-slate-500">{isToday ? 'Today' : 'Next'}:</span> <b>{n.holiday}</b>, {date(n.date)} {n.custom && <Badge tone="blue">Own message</Badge>} {n.sent && <Badge tone="green">Sent to {n.sent.recipients}</Badge>}</p>
+            <p className="mt-1 text-slate-600">“{n.message}”</p>
+            {isToday && !n.sent && v.enabled && <Button className="mt-2" size="sm" icon={Send} loading={sendNow.isPending} onClick={() => sendNow.mutate()}>Send today's greeting now</Button>}
+          </>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Save the page to keep changes. Sent greetings are listed under Broadcast SMS.</p>
+    </section>
   );
 }

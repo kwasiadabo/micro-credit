@@ -11,6 +11,7 @@ import { runEod } from './modules/eod/eod.service.js';
 import { dailyReminders, dispatch } from './modules/sms/sms.service.js';
 import { pollPending } from './modules/momo/momo.service.js';
 import { payrollDaily } from './modules/finance/payroll.service.js';
+import { holidayGreetings } from './modules/sms/holiday.service.js';
 import { vendorDaily } from './modules/vendor/vendor.service.js';
 
 const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
@@ -22,11 +23,17 @@ await queue.upsertJobScheduler('daily-eod', { pattern: env.EOD_CRON, tz: env.TZ_
 // Every minute: send queued text messages and check pending MTN MoMo transactions. Daily at 07:00: reminders.
 await queue.upsertJobScheduler('every-minute', { pattern: '0 * * * * *', tz: env.TZ_BUSINESS }, { name: 'minute' });
 await queue.upsertJobScheduler('daily-reminders', { pattern: '0 0 7 * * *', tz: env.TZ_BUSINESS }, { name: 'reminders' });
+// Daily at 08:00: on a public holiday, greet customers (once per holiday). If the worker was down at 08:00 and
+// starts later in the day (before 20:00), it greets on start-up instead.
+await queue.upsertJobScheduler('holiday-greetings', { pattern: '0 0 8 * * *', tz: env.TZ_BUSINESS }, { name: 'holiday-greetings' });
+const hourNow = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: env.TZ_BUSINESS }).format(new Date()));
+if (hourNow >= 8 && hourNow < 20) await queue.add('holiday-greetings', {}, { jobId: `holiday-greetings-startup-${Date.now()}` });
 
 const worker = new Worker(
   'eod',
   async (job) => {
     if (job.name === 'minute') return { sms: await dispatch(), momo: await pollPending() };
+    if (job.name === 'holiday-greetings') return holidayGreetings();
     if (job.name === 'reminders') {
       const r = await dailyReminders();
       // Payroll: prepared on its day each month; alerts to the people who approve and pay it.

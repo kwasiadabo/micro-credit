@@ -58,7 +58,7 @@ router.get(
   }),
 );
 
-const holidayBody = z.object({ date: isoDate, name: z.string().trim().min(2).max(120), recurring: z.boolean().default(false) });
+const holidayBody = z.object({ date: isoDate, name: z.string().trim().min(2).max(120), recurring: z.boolean().default(false), greet: z.boolean().optional(), greeting: z.string().trim().max(480).optional().nullable().transform((v) => v || null) });
 
 router.post(
   '/holidays',

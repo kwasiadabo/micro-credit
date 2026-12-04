@@ -166,7 +166,12 @@ export function defineSchema(DataTypes) {
     {
       model: 'Holiday',
       table: 'Holidays',
-      attributes: { id, date: date(false), name: str(120, false), recurring: bool(false) },
+      attributes: {
+        id, date: date(false), name: str(120, false), recurring: bool(false),
+        // v21: greeting texted to customers on the day (blank: the default wording); greet false = no message
+        greet: { ...bool(true), addedIn: 21 },
+        greeting: { ...str(480), addedIn: 21 },
+      },
       indexes: [{ unique: true, fields: ['date'] }],
     },
     {
@@ -993,9 +998,10 @@ export function defineSchema(DataTypes) {
         branchId: fk('Branches', true), // the sender's branch when their reach is one branch
         recipients: int(0), // messages queued
         excluded: int(0), // opted out, no valid number, or the same number twice
-        createdBy: fk('Users', true),
+        createdBy: fk('Users', true), // null: sent by the system (holiday greetings)
+        holidayDate: { ...date(), addedIn: 21 }, // a holiday greeting: the day it was for (sent once)
       },
-      indexes: [{ fields: ['createdAt'], name: 'ix_broadcasts_created' }],
+      indexes: [{ fields: ['createdAt'], name: 'ix_broadcasts_created' }, { fields: ['holidayDate'], name: 'ix_broadcasts_holiday', addedIn: 21 }],
     },
     {
       model: 'SmsMessage',
