@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PencilRuler } from 'lucide-react';
-import { FREQUENCIES } from '@mc/shared';
+import { FREQUENCIES, INTEREST_METHOD_LABELS, INTEREST_METHODS, RATE_BASES } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction } from '../../lib/hooks.js';
@@ -8,7 +8,7 @@ import { date, humanize, money, moneyPlain, todayIso } from '../../lib/format.js
 import { Button, ErrorBox, Field, Input, Modal, Select, Textarea } from '../../components/ui.jsx';
 
 const PAID_INTO = { CASH: 'the branch cash', MOBILE_MONEY: 'mobile money', BANK_TRANSFER: 'the bank account', CHEQUE: 'the bank account', SAVINGS: "the customer's savings" };
-const BASIS = { PER_ANNUM: 'a year', PER_MONTH: 'a month', PER_PERIOD: 'per instalment', PER_LOAN: 'for the loan' };
+const BASIS = { PER_ANNUM: 'a year', PER_MONTH: 'a month', PER_PERIOD: 'per instalment', PER_LOAN: 'for the whole loan' };
 
 /**
  * Correct a running loan that was booked wrongly: principal, interest rate, instalments, frequency, disbursement
@@ -16,7 +16,7 @@ const BASIS = { PER_ANNUM: 'a year', PER_MONTH: 'a month', PER_PERIOD: 'per inst
  */
 export default function CorrectLoanButton({ loan: l }) {
   const { can } = useAuth();
-  const start = () => ({ principal: moneyPlain(l.principal), ratePct: String(Number(l.ratePct)), instalments: String(l.instalments), frequency: l.frequency, applicationDate: l.applicationDate ?? '', disbursementDate: l.disbursementDate ?? '', firstRepaymentDate: '', recalculate: false, reason: '' });
+  const start = () => ({ principal: moneyPlain(l.principal), ratePct: String(Number(l.ratePct)), rateBasis: l.rateBasis, interestMethod: l.interestMethod, instalments: String(l.instalments), frequency: l.frequency, applicationDate: l.applicationDate ?? '', disbursementDate: l.disbursementDate ?? '', firstRepaymentDate: '', recalculate: false, reason: '' });
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(start);
   const [pv, setPv] = useState(null);
@@ -25,6 +25,8 @@ export default function CorrectLoanButton({ loan: l }) {
     const b = {};
     if (f.principal && Math.round(Number(f.principal) * 100) !== l.principal) b.principal = f.principal;
     if (f.ratePct !== '' && Number(f.ratePct) !== Number(l.ratePct)) b.ratePct = f.ratePct;
+    if (f.rateBasis !== l.rateBasis) b.rateBasis = f.rateBasis;
+    if (f.interestMethod !== l.interestMethod) b.interestMethod = f.interestMethod;
     if (f.instalments && Number(f.instalments) !== l.instalments) b.instalments = Number(f.instalments);
     if (f.frequency !== l.frequency) b.frequency = f.frequency;
     if (f.applicationDate && f.applicationDate !== l.applicationDate) b.applicationDate = f.applicationDate;
@@ -44,7 +46,8 @@ export default function CorrectLoanButton({ loan: l }) {
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setPv(null); };
   const rows = pv && [
     ['Principal', money(pv.before.principal), money(pv.after.principal)],
-    ['Interest rate', `${pv.before.ratePct}% ${BASIS[l.rateBasis] ?? ''}`, `${pv.after.ratePct}% ${BASIS[l.rateBasis] ?? ''}`],
+    ['Interest rate', `${pv.before.ratePct}% ${BASIS[pv.before.rateBasis] ?? ''}`, `${pv.after.ratePct}% ${BASIS[pv.after.rateBasis] ?? ''}`],
+    ['Interest method', INTEREST_METHOD_LABELS[pv.before.interestMethod], INTEREST_METHOD_LABELS[pv.after.interestMethod]],
     ['Instalments', `${pv.before.instalments} × ${humanize(pv.before.frequency).toLowerCase()}`, `${pv.after.instalments} × ${humanize(pv.after.frequency).toLowerCase()}`],
     ['Each instalment', money(pv.before.instalment), money(pv.after.instalment)],
     ['Total interest', money(pv.before.interest), money(pv.after.interest)],
@@ -80,7 +83,9 @@ export default function CorrectLoanButton({ loan: l }) {
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Principal (GH₵)" hint={`Booked: ${money(l.principal)}`}><Input inputMode="decimal" value={f.principal} onChange={set('principal')} /></Field>
-          <Field label={`Interest rate (% ${BASIS[l.rateBasis] ?? ''})`} hint={`Booked: ${Number(l.ratePct)}%`}><Input inputMode="decimal" value={f.ratePct} onChange={set('ratePct')} /></Field>
+          <Field label="Interest rate (%)" hint={`Booked: ${Number(l.ratePct)}% ${BASIS[l.rateBasis] ?? ''}`}><Input inputMode="decimal" value={f.ratePct} onChange={set('ratePct')} /></Field>
+          <Field label="Rate is charged" hint={`Booked: ${BASIS[l.rateBasis] ?? l.rateBasis}`}><Select value={f.rateBasis} onChange={set('rateBasis')} options={RATE_BASES.map((v) => ({ value: v, label: BASIS[v][0].toUpperCase() + BASIS[v].slice(1) }))} /></Field>
+          <Field label="Interest method" hint={`Booked: ${INTEREST_METHOD_LABELS[l.interestMethod]}`}><Select value={f.interestMethod} onChange={set('interestMethod')} options={INTEREST_METHODS.map((v) => ({ value: v, label: INTEREST_METHOD_LABELS[v] }))} /></Field>
           <Field label="Number of instalments" hint={`Booked: ${l.instalments}`}><Input inputMode="numeric" value={f.instalments} onChange={set('instalments')} /></Field>
           <Field label="Repayment frequency"><Select value={f.frequency} onChange={set('frequency')} options={FREQUENCIES.map((v) => ({ value: v, label: humanize(v) }))} /></Field>
           <Field label="Application date" hint={`Booked: ${date(l.applicationDate)}. Move it back if the loan was entered late.`}><Input type="date" max={todayIso()} value={f.applicationDate} onChange={set('applicationDate')} /></Field>
