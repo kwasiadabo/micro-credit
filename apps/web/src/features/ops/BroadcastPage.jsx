@@ -22,6 +22,7 @@ function useDebounced(value, ms = 400) {
 /** One line describing who a broadcast went to. */
 function describe(a, roles) {
   const out = [];
+  if (a?.holiday) out.push(`Holiday greeting: ${a.holiday.name}`);
   if (a?.customers) out.push(`${BROADCAST_LOAN_FILTERS[a.customers.loans ?? 'ALL'].toLowerCase()}${a.customers.status === 'ANY' ? ' (incl. inactive)' : ''}`);
   if (a?.staff) out.push(a.staff.roles?.length ? `staff: ${a.staff.roles.map((c) => roles?.find((r) => r.code === c)?.name ?? c).join(', ')}` : 'all staff');
   return out.join(' · ');
@@ -152,7 +153,7 @@ export default function BroadcastPage() {
           startIndex={pageStart(hist.data?.meta)}
           columns={[
             { key: 'at', label: 'When', render: (b) => <span className="text-xs">{dateTime(b.createdAt)}</span> },
-            { key: 'by', label: 'By', render: (b) => b.creator?.name ?? '—' },
+            { key: 'by', label: 'By', render: (b) => b.creator?.name ?? <span className="text-slate-500">System</span> },
             { key: 'body', label: 'Message', primary: true, className: 'max-w-md', render: (b) => <span className="line-clamp-2 text-xs">{b.body}</span> },
             { key: 'to', label: 'To', render: (b) => <span className="text-xs text-slate-600">{describe(b.audience, roles.data)}</span> },
             { key: 'n', label: 'People', align: 'right', render: (b) => <span className="tabular-nums">{n(b.recipients)}</span> },

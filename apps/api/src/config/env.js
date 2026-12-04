@@ -52,6 +52,9 @@ const schema = z.object({
   NALO_USERNAME: z.string().optional(),
   NALO_PASSWORD: z.string().optional(),
   NALO_BASE_URL: z.string().url().default('https://sms.nalosolutions.com/smsbackend/Resl_Nalo'),
+  // How numbers are sent to Nalo. Tested on 2026-12-03: messages to 233XXXXXXXXX were accepted (1701) but never
+  // delivered, while 0XXXXXXXXX arrived, so the Ghana local form is the default.
+  NALO_NUMBER_FORMAT: z.enum(['local', 'international']).default('local'),
   // MTN MoMo API (collections and disbursements). 'off' hides it; 'mock' simulates it for testing.
   MOMO_MODE: z.enum(['off', 'mock', 'sandbox', 'production']).default('off'),
   MOMO_BASE_URL: z.string().optional(), // default: sandbox or production host for the mode

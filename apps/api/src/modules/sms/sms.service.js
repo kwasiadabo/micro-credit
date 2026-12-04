@@ -48,6 +48,9 @@ const NALO_ERRORS = {
   1707: 'sender ID not approved', 1708: 'invalid dlr value', 1709: 'user validation failed', 1710: 'Nalo internal error', 1025: 'insufficient credit', 1026: 'insufficient credit (reseller)',
 };
 
+/** 233XXXXXXXXX → 0XXXXXXXXX (Nalo delivers the local form; see NALO_NUMBER_FORMAT). */
+export const naloNumber = (to, format = env.NALO_NUMBER_FORMAT) => (format === 'local' && /^233\d{9}$/.test(to) ? `0${to.slice(3)}` : to);
+
 /** Nalo Solutions JSON API: POST {base}/send-message/ with an auth key, or username and password. */
 export async function sendNalo(to, body) {
   if (!env.NALO_AUTH_KEY && !(env.NALO_USERNAME && env.NALO_PASSWORD)) throw new Error('Nalo: set NALO_AUTH_KEY, or NALO_USERNAME and NALO_PASSWORD');
@@ -55,7 +58,7 @@ export async function sendNalo(to, body) {
   const res = await fetch(`${env.NALO_BASE_URL.replace(/\/$/, '')}/send-message/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...auth, msisdn: to, message: body, sender_id: env.SMS_SENDER_ID }),
+    body: JSON.stringify({ ...auth, msisdn: naloNumber(to), message: body, sender_id: env.SMS_SENDER_ID }),
     signal: AbortSignal.timeout(15_000),
   });
   const text = (await res.text()).trim();
@@ -100,10 +103,15 @@ async function send(msg) {
 }
 
 let running = false;
+let again = false; // asked to send while already sending: the running pass goes round once more
 /** Send queued messages (up to `limit`); failures are retried up to three times. */
 export async function dispatch({ limit = 100 } = {}) {
-  if (running) return { sent: 0, failed: 0 };
+  if (running) {
+    again = true;
+    return { sent: 0, failed: 0, busy: true };
+  }
   running = true;
+  again = false;
   let sent = 0;
   let failed = 0;
   try {
@@ -130,8 +138,9 @@ export const dispatchSoon = () => setImmediate(async () => {
   try {
     // Keep going while full batches go out (a broadcast queues many at once); the worker picks up anything left.
     for (let i = 0; i < 50; i += 1) {
-      const { sent, failed } = await dispatch();
-      if (sent + failed < 100) break;
+      const { sent, failed, busy } = await dispatch();
+      if (busy) break; // the pass already running will go round again
+      if (sent + failed < 100 && !again) break;
     }
   } catch (err) {
     logger.error({ err }, 'SMS dispatch failed');

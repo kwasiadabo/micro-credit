@@ -14,11 +14,19 @@ it('sends through Nalo and reads its status codes', async () => {
     const ok = await SmsMessage.create({ phone: '233241234567', event: 'CUSTOM', body: 'Hello', status: 'QUEUED' });
     const bad = await SmsMessage.create({ phone: '233241234568', event: 'CUSTOM', body: 'Hi', status: 'QUEUED' });
     await dispatch();
-    expect(calls[0]).toEqual({ url: 'https://sms.nalosolutions.com/smsbackend/Resl_Nalo/send-message/', body: { key: 'k(ey)#1', msisdn: '233241234567', message: 'Hello', sender_id: 'FTG' } });
+    // Stored as 233…, sent to Nalo in the local form it delivers (0…).
+    expect(calls[0]).toEqual({ url: 'https://sms.nalosolutions.com/smsbackend/Resl_Nalo/send-message/', body: { key: 'k(ey)#1', msisdn: '0241234567', message: 'Hello', sender_id: 'FTG' } });
     expect((await ok.reload()).toJSON()).toMatchObject({ status: 'SENT', provider: 'nalo', providerRef: 'api.0000011.20261205.0000001' });
     expect((await bad.reload()).error).toBe('Nalo 1707: sender ID not approved');
   } finally {
     vi.unstubAllGlobals();
     Object.assign(env, saved);
   }
+});
+
+it('the Nalo number format can be switched back to international', async () => {
+  const { naloNumber } = await import('../src/modules/sms/sms.service.js');
+  expect(naloNumber('233241234567', 'local')).toBe('0241234567');
+  expect(naloNumber('233241234567', 'international')).toBe('233241234567');
+  expect(naloNumber('0241234567', 'local')).toBe('0241234567');
 });

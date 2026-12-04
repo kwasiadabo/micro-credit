@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { MessageSquareText, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { displayDayMonth } from '@mc/shared';
 import { date, todayIso } from '../../lib/format.js';
-import { Badge, Button, Card, Field, Input, Loading, PageHeader, Select, Table } from '../../components/ui.jsx';
+import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Select, Table, Textarea } from '../../components/ui.jsx';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -24,6 +24,8 @@ export default function CalendarPage() {
   const saveSettings = useAction((b) => api.put('/calendar/settings', b), { success: 'Settings saved', invalidate: ['settings', 'cal-check'] });
   const addHoliday = useAction((b) => api.post('/calendar/holidays', b), { success: 'Holiday added', invalidate: ['holidays', 'cal-check'], onSuccess: () => setH({ date: '', name: '', recurring: false }) });
   const delHoliday = useAction((id) => api.del(`/calendar/holidays/${id}`), { success: 'Holiday removed', invalidate: ['holidays', 'cal-check'] });
+  const [greet, setGreet] = useState(null); // holiday whose greeting is being edited
+  const saveGreet = useAction(() => api.put(`/calendar/holidays/${greet.id}`, { greet: greet.greet, greeting: greet.greeting || null }), { success: 'Greeting saved', invalidate: ['holidays', 'holiday-next'], onSuccess: () => setGreet(null) });
 
   if (!s) return <Loading />;
   const toggleDay = (d) => setS({ ...s, weekendDays: s.weekendDays.includes(d) ? s.weekendDays.filter((x) => x !== d) : [...s.weekendDays, d] });
@@ -86,10 +88,36 @@ export default function CalendarPage() {
               { key: 'date', label: 'Date', render: (x) => (x.recurring ? `${displayDayMonth(x.date)} (every year)` : date(x.date)) },
               { key: 'name', label: 'Holiday', render: (x) => <span className="font-medium">{x.name}</span> },
               { key: 'recurring', label: 'Type', render: (x) => <Badge tone={x.recurring ? 'violet' : 'slate'}>{x.recurring ? 'Fixed date' : 'This year only'}</Badge> },
-              { key: 'a', label: '', align: 'right', render: (x) => <Button size="sm" variant="ghost" icon={Trash2} onClick={() => confirm(`Remove ${x.name}?`) && delHoliday.mutate(x.id)} aria-label="Remove" /> },
+              { key: 'greeting', label: 'Greeting', render: (x) => (x.greet === false ? <Badge>None</Badge> : x.greeting ? <Badge tone="blue">Own message</Badge> : <Badge tone="green">Default</Badge>) },
+              {
+                key: 'a', label: '', align: 'right',
+                render: (x) => (
+                  <span className="inline-flex gap-1">
+                    <Button size="sm" variant="ghost" icon={MessageSquareText} onClick={() => setGreet({ id: x.id, name: x.name, greet: x.greet !== false, greeting: x.greeting ?? '' })} aria-label={`Greeting for ${x.name}`} />
+                    <Button size="sm" variant="ghost" icon={Trash2} onClick={() => confirm(`Remove ${x.name}?`) && delHoliday.mutate(x.id)} aria-label="Remove" />
+                  </span>
+                ),
+              },
             ]}
             empty={<p className="py-8 text-center text-sm text-slate-500">No holidays for {year}.</p>}
           />
+          <Modal
+            open={!!greet}
+            onClose={() => setGreet(null)}
+            title={greet ? `Greeting for ${greet.name}` : ''}
+            footer={<><Button variant="secondary" onClick={() => setGreet(null)}>Cancel</Button><Button loading={saveGreet.isPending} onClick={() => saveGreet.mutate()}>Save</Button></>}
+          >
+            {greet && (
+              <div className="space-y-3">
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={greet.greet} onChange={(e) => setGreet({ ...greet, greet: e.target.checked })} />Text customers a greeting on this day (08:00)</label>
+                {greet.greet && (
+                  <Field label="Own message (optional)" hint="Blank: the default greeting from Operations settings → Text messages. Placeholders: {holiday} {name} {company}.">
+                    <Textarea rows={3} maxLength={480} value={greet.greeting} onChange={(e) => setGreet({ ...greet, greeting: e.target.value })} placeholder="e.g. Eid Mubarak, {name}! Wishing you peace and blessings. {company}" />
+                  </Field>
+                )}
+              </div>
+            )}
+          </Modal>
           <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">Movable holidays (Easter, Eid, Farmers&apos; Day) must be added each year once the dates are gazetted.</p>
         </Card>
       </div>

@@ -18,6 +18,13 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
     },
     reminderDaysBefore: 1,
     arrearsDays: [1, 7, 30], // arrears notices on these days past due
+    // On every public holiday (Calendar & holidays) at 08:00, a greeting to all active customers. A holiday can
+    // have its own message or none. {holiday} {name} {company}
+    holidayGreetings: {
+      enabled: true,
+      staff: false, // also greet staff
+      template: 'Happy {holiday}, {name}! Thank you for being with us. {company}',
+    },
   },
   approvals: {
     // Largest single loan (or group loan total) each role may approve alone, in pesewas; null = no limit.

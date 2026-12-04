@@ -67,7 +67,7 @@ export async function previewBroadcast(req, { message, audience }) {
   return { ...summary, ...parts, smsUnits: parts.parts * summary.total, sample: fillTemplate(message ?? '', { name: req.user.name.split(' ')[0], company }) };
 }
 
-export async function sendBroadcast(req, { message, audience, expectedTotal }) {
+export async function sendBroadcast(req, { message, audience, expectedTotal }, { holidayDate = null } = {}) {
   const ops = await opsSettings();
   if (!ops.sms.enabled) throw badRequest('Text messages are switched off (Operations settings → Text messages)');
   const { recipients, summary } = await resolveAudience(req, audience);
@@ -83,6 +83,7 @@ export async function sendBroadcast(req, { message, audience, expectedTotal }) {
       recipients: summary.total,
       excluded: summary.optedOut + summary.noPhone + summary.duplicate,
       createdBy: req.user.id,
+      holidayDate,
     }, { transaction });
     const rows = recipients.map((r) => ({
       customerId: r.customerId ?? null,

@@ -292,7 +292,7 @@ describe('reviewing reminders before they are sent', () => {
     expect((await officer.post('/ops/sms/remove', { ids: [drop.id] })).status).toBe(403);
     expect((await manager.post('/ops/sms/remove', { ids: [drop.id] })).body.data.removed).toBe(1);
     expect((await manager.post('/ops/sms/release', { ids: [keep.id, drop.id] })).body.data.released).toBe(1); // a removed one can't be sent
-    await dispatch();
+    for (let i = 0; i < 50 && (await dispatch()).busy; i += 1) await new Promise((r) => setTimeout(r, 100)); // wait for any send already under way
     const after = (await manager.get('/ops/sms?pageSize=200')).body.data;
     expect(after.find((m) => m.id === keep.id).status).toBe('SENT');
     expect(after.find((m) => m.id === drop.id)).toMatchObject({ status: 'CANCELLED', error: 'Removed by Ophelia Manager' });
@@ -304,7 +304,8 @@ describe('monthly payroll schedule', () => {
     const phone = `0244${String(Math.floor(100000 + Math.random() * 899999))}`;
     const u = await admin.post('/users', { mustChangePassword: false, name: 'Payroll Texted', email: `o.payroll${Date.now()}@test.local`, role: 'ADMIN', phone, password: PASS });
     expect(u.status, JSON.stringify(u.body)).toBe(201);
-    expect((await admin.post('/finance/employees', { staffNo: `S${ref()}`.slice(0, 20), firstName: 'Sched', lastName: 'Uled', branchId, basicSalary: '2000' })).status).toBe(201);
+    const emp = await admin.post('/finance/employees', { staffNo: `S${ref()}`.slice(0, 20), firstName: 'Sched', lastName: 'Uled', branchId, basicSalary: '2000' });
+    expect(emp.status).toBe(201);
     const texts = async () => (await SmsMessage.findAll({ where: { event: 'PAYROLL', phone: `233${phone.slice(1)}` } })).map((m) => m.body);
 
     // Before the prepare day nothing happens; on it the payroll is prepared once.
@@ -337,6 +338,8 @@ describe('monthly payroll schedule', () => {
     await payrollDaily('2020-03-27');
     expect(await PayrollRun.findOne({ where: { period: '2020-03' } })).toBeNull();
     expect((await admin.put('/finance/settings', { payroll: { autoPrepare: true } })).status).toBe(200);
+    // Leave no active employee behind: other suites run this month's payroll and count employees.
+    await (await import('../src/models/index.js')).Employee.update({ active: false }, { where: { id: emp.body.data.id } });
   });
 });
 
@@ -399,5 +402,48 @@ describe('broadcast text messages', () => {
     expect(mine.customers).toBe(all.customers); // the branch choice is ignored outside their reach
     const adm = (await admin.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { customers: { branchId: other } } })).body.data;
     expect(adm.customers).toBe(0);
+  });
+});
+
+describe('holiday greetings (08:00 job)', () => {
+  it('greets customers on a holiday once, with its own message or the default; skips holidays set to send nothing', async () => {
+    const { holidayGreetings, holidayOn, nextHolidayGreeting } = await import('../src/modules/sms/holiday.service.js');
+    const tag = Date.now().toString(36).slice(-4);
+    const greeted = await customer(`Holi${tag}`);
+    // A one-off holiday with its own message, an "every year" one using the default, and one set to send nothing.
+    expect((await admin.post('/calendar/holidays', { date: '2031-03-14', name: `Founders ${tag}`, greeting: 'Dear {name}, happy {holiday} from all of us at {company}!' })).status).toBe(201);
+    expect((await admin.post('/calendar/holidays', { date: '2020-11-11', name: `Harvest ${tag}`, recurring: true })).status).toBe(201);
+    expect((await admin.post('/calendar/holidays', { date: '2031-06-02', name: `Quiet ${tag}`, greet: false })).status).toBe(201);
+
+    expect((await holidayGreetings('2031-03-13')).reason).toBe('Not a holiday');
+    const r = await holidayGreetings('2031-03-14');
+    expect(r).toMatchObject({ sent: true, holiday: `Founders ${tag}` });
+    expect(r.customers).toBeGreaterThanOrEqual(1);
+    const b = await (await import('../src/models/index.js')).Broadcast.findOne({ where: { holidayDate: '2031-03-14' } });
+    expect(b).toMatchObject({ createdBy: null, recipients: r.total });
+    const mine = await SmsMessage.findOne({ where: { broadcastId: b.id, customerId: greeted.id } });
+    expect(mine.body).toMatch(new RegExp(`^Dear Holi${tag}, happy Founders ${tag} from all of us at .+!$`));
+    expect((await holidayGreetings('2031-03-14')).reason).toMatch(/already been greeted/); // the job ran again: nothing more
+
+    // Every year: matched on day and month, default wording.
+    expect((await holidayOn('2033-11-11')).name).toBe(`Harvest ${tag}`);
+    const y = await holidayGreetings('2033-11-11');
+    expect(y.sent).toBe(true);
+    const yb = await (await import('../src/models/index.js')).Broadcast.findOne({ where: { holidayDate: '2033-11-11' } });
+    expect((await SmsMessage.findOne({ where: { broadcastId: yb.id, customerId: greeted.id } })).body).toMatch(new RegExp(`^Happy Harvest ${tag}, Holi${tag}! Thank you for being with us\\.`));
+    expect((await holidayGreetings('2031-06-02')).reason).toBe(`No greeting set for Quiet ${tag}`);
+
+    // Switched off: nothing is sent.
+    expect((await admin.put('/ops/settings', { sms: { holidayGreetings: { enabled: false } } })).status).toBe(200);
+    expect((await holidayGreetings('2034-11-11')).reason).toMatch(/switched off/);
+    expect((await admin.put('/ops/settings', { sms: { holidayGreetings: { enabled: true } } })).status).toBe(200);
+
+    // The settings page shows what goes out next; managers cannot run it.
+    const next = await nextHolidayGreeting('2031-03-10');
+    expect(next).toMatchObject({ date: '2031-03-14', custom: true, sent: { broadcastId: b.id } });
+    expect((await admin.get('/ops/sms/holiday-greetings/next')).status).toBe(200);
+    expect((await manager.post('/ops/sms/holiday-greetings')).status).toBe(403);
+    const audit = (await admin.get(`/audit?entityType=Broadcast&entityId=${b.id}`)).body.data[0];
+    expect(audit).toMatchObject({ action: 'sms.broadcast', userId: null, ip: 'scheduler' });
   });
 });
