@@ -148,6 +148,16 @@ async function correct(req, loanId, input, transaction) {
   const allocated = repayments.filter((r) => !r.isRecovery);
   const oldSplits = allocated.map(repaymentSplit);
   await RepaymentAllocation.destroy({ where: { repaymentId: allocated.length ? allocated.map((r) => r.id) : [0] }, transaction });
+  // A loan brought over from the old system had no back-penalties for the time before the import, and the penalties
+  // owed then were brought in as a figure: keep its penalties exactly as they are rather than working them out again.
+  const migrated = loan.terms?.migration;
+  const keptPenalties = migrated ? new Map(oldRows.map((r) => [r.instalmentNo, { due: r.penaltyDue, last: r.penaltyLastDate }])) : null;
+  // Imported with "balance still owed": that balance stays, so what was repaid before the import follows the new total.
+  let paidBeforeImport = migrated?.amountPaid ?? 0;
+  if (migrated && input.migrationBasis === 'OWED') {
+    paidBeforeImport = schedule.totals.repayable - (loan.totalRepayable - (migrated.amountPaid ?? 0));
+    if (paidBeforeImport < 0) throw badRequest(`Keeping the balance owed at import (${ghs(loan.totalRepayable - (migrated.amountPaid ?? 0))}) would mean more is owed than the corrected loan's ${ghs(schedule.totals.repayable)}`);
+  }
   let rows;
   if (schedule.rows.length === oldRows.length) {
     rows = oldRows; // same number of instalments: keep the rows (and their ids)
@@ -160,10 +170,18 @@ async function correct(req, loanId, input, transaction) {
   const rule = loan.terms?.penalty;
   const order = loan.terms.allocationOrder;
   const byNo = new Map(rows.map((r) => [r.instalmentNo, r]));
-  const migrated = loan.terms?.migration;
-  if (migrated?.amountPaid > 0) {
-    const base = allocatePayment(migrated.amountPaid, rows.map((r) => ({ ...toEngine(r), penaltyDue: 0 })), order);
-    if (base.unallocated > 0) throw badRequest(`${ghs(migrated.amountPaid)} was already repaid before the loan was brought over, more than the corrected loan's ${ghs(schedule.totals.repayable)}`);
+  if (keptPenalties) {
+    let leftover = 0;
+    for (const [no, p] of keptPenalties) {
+      const row = byNo.get(no);
+      if (row) Object.assign(row, { penaltyDue: p.due, penaltyLastDate: p.last });
+      else leftover += p.due;
+    }
+    if (leftover) rows[0].penaltyDue += leftover; // fewer instalments now: their penalties stay on the first
+  }
+  if (paidBeforeImport > 0) {
+    const base = allocatePayment(paidBeforeImport, rows.map((r) => ({ ...toEngine(r), penaltyDue: 0 })), order);
+    if (base.unallocated > 0) throw badRequest(`${ghs(paidBeforeImport)} was already repaid before the loan was brought over, more than the corrected loan's ${ghs(schedule.totals.repayable)}`);
     for (const u of base.instalments) for (const f of FIELDS) if (f !== 'penaltyPaid') byNo.get(u.instalmentNo)[f] = u[f];
   }
   const pending = [...allocated];
@@ -183,7 +201,7 @@ async function correct(req, loanId, input, transaction) {
       await RepaymentAllocation.bulkCreate(res.allocations.map((a) => ({ repaymentId: r.id, scheduleId: byNo.get(a.instalmentNo).id, instalmentNo: a.instalmentNo, component: a.component, amount: a.amount })), { transaction });
       await r.update({ principalPaid: res.totals.PRINCIPAL, interestPaid: res.totals.INTEREST, chargesPaid: res.totals.CHARGES, penaltyPaid: res.totals.PENALTY }, { transaction });
     }
-    if (!rule || rule.mode === 'NONE') continue;
+    if (!rule || rule.mode === 'NONE' || keptPenalties) continue;
     for (const row of rows) {
       if (row.dueDate >= d) continue;
       const { amount, lastDate } = accruePenalty(toEngine(row), rule, d);
@@ -218,6 +236,10 @@ async function correct(req, loanId, input, transaction) {
     await post(account, { ...ref, type: 'FEE_PAYMENT', direction: dFees > 0 ? 'CREDIT' : 'DEBIT', amount: Math.abs(dFees), narration: `Fees at payout corrected: ${why}` }, transaction);
   }
   if (penalties !== before.penalties) await adjust('PENALTY', penalties - before.penalties, 'Penalties recalculated');
+  const dPaidBefore = paidBeforeImport - (migrated?.amountPaid ?? 0);
+  if (dPaidBefore) {
+    await post(account, { ...ref, type: 'BALANCE_BROUGHT_FORWARD', direction: dPaidBefore > 0 ? 'CREDIT' : 'DEBIT', amount: Math.abs(dPaidBefore), narration: `Repaid before the import corrected (balance owed at import kept): ${why}` }, transaction);
+  }
 
   // The customer's savings account, when the loan was paid into it.
   if (dNet && !migrated && loan.disbursementMethod === 'SAVINGS') {
@@ -273,7 +295,7 @@ async function correct(req, loanId, input, transaction) {
     instalments: next.instalments,
     frequency: next.frequency,
     applicationDate,
-    ...(changed.charges && { terms: { ...loan.terms, charges } }),
+    ...((changed.charges || dPaidBefore) && { terms: { ...loan.terms, ...(changed.charges && { charges }), ...(dPaidBefore && { migration: { ...migrated, amountPaid: paidBeforeImport } }) } }),
     disbursementDate: newDate,
     netDisbursement: schedule.netDisbursement,
     totalInterest: schedule.totals.interest,
@@ -295,9 +317,10 @@ async function correct(req, loanId, input, transaction) {
   };
   after.applicationDate = applicationDate;
   const changes = Object.fromEntries(Object.entries(changed).filter(([, v]) => v).map(([k]) => [k, k === 'firstRepaymentDate' ? { to: firstRepaymentDate } : k === 'charges' ? { from: oldCharges, to: charges } : { from: before[k], to: after[k] }]));
-  await audit(req, 'loan.correct', 'Loan', loan.id, { changes, recalculateOnly: !Object.keys(changes).length, reason: input.reason, netPaidOutChange: dNet, penaltiesBefore: before.penalties, penaltiesAfter: penalties, journalId: correctionJournal?.id ?? null }, transaction);
+  await audit(req, 'loan.correct', 'Loan', loan.id, { changes, recalculateOnly: !Object.keys(changes).length, migrationBasis: migrated ? input.migrationBasis ?? 'PAID' : undefined, paidBeforeImport: dPaidBefore ? { from: migrated.amountPaid, to: paidBeforeImport } : undefined, reason: input.reason, netPaidOutChange: dNet, penaltiesBefore: before.penalties, penaltiesAfter: penalties, journalId: correctionJournal?.id ?? null }, transaction);
   return {
     loanNo: loan.loanNo, from: oldDate, to: newDate, changed: Object.keys(changes), before, after,
     paidOutChange: migrated ? 0 : dNet, migrated: !!migrated, paidInto: loan.disbursementMethod, collateralHeld: loan.collateralHeld ?? 0,
+    paidBeforeImport: migrated ? { before: migrated.amountPaid ?? 0, after: paidBeforeImport } : null,
   };
 }

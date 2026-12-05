@@ -5,6 +5,7 @@ import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { date, money } from '../../lib/format.js';
 import { Badge, Button, Card, Loading, PageHeader } from '../../components/ui.jsx';
+import RateFixCard from './RateFixCard.jsx';
 
 const STEPS = [
   { kind: 'customers', n: 1, text: 'Every customer with their old ID, phone and branch. The old ID links their savings and loans in the next steps.' },
@@ -101,6 +102,7 @@ export default function ImportPage() {
       </div>
       <div className="space-y-5">
         {STEPS.map((st) => <Step key={st.kind} step={st} template={s.templates[st.kind]} onDone={() => status.refetch()} />)}
+        <RateFixCard />
       </div>
     </>
   );
