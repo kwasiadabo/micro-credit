@@ -489,3 +489,38 @@ describe('customer list report', () => {
     expect(xlsx.headers['content-disposition']).toMatch(/customers\.xlsx/);
   });
 });
+
+describe('verify every pending customer at once', () => {
+  it('marks pending customers KYC verified with a reason; blacklisted, rejected and name matches are left out', async () => {
+    const { Customer } = await import('../src/models/index.js');
+    const admin = as(await login('admin@microcredit.local', 'Admin@12345'));
+    const counts = (await admin.get('/customers/kyc/bulk-verify')).body.data;
+    expect(counts).toMatchObject({ toVerify: expect.any(Number), leftOut: expect.any(Object) });
+    // One customer under name-match review stays pending.
+    const pending = await Customer.findAll({ where: { kycStatus: 'PENDING', status: 'ACTIVE' }, limit: 1 });
+    let held;
+    let heldAml;
+    if (pending.length) {
+      held = pending[0];
+      heldAml = held.amlStatus;
+      await held.update({ amlStatus: 'POSSIBLE_MATCH' });
+    }
+    const before = (await admin.get('/customers/kyc/bulk-verify')).body.data;
+    expect((await admin.post('/customers/kyc/bulk-verify', { reason: 'short', expected: before.toVerify })).status).toBe(422);
+    expect((await admin.post('/customers/kyc/bulk-verify', { reason: 'All Ghana Cards checked at the branch', expected: before.toVerify + 1 })).body.error.message).toMatch(/number has changed/);
+    const idChecked = await Customer.count({ where: { idVerifiedAt: { [(await import('sequelize')).Op.ne]: null } } });
+    const r = await admin.post('/customers/kyc/bulk-verify', { reason: 'All Ghana Cards checked at the branch', expected: before.toVerify });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.data.verified).toBe(before.toVerify);
+    const after = (await admin.get('/customers/kyc/bulk-verify')).body.data;
+    expect(after.toVerify).toBe(0);
+    // Only the KYC status changes: Ghana Card checks are not recorded for anyone.
+    expect(await Customer.count({ where: { idVerifiedAt: { [(await import('sequelize')).Op.ne]: null } } })).toBe(idChecked);
+    if (held) {
+      expect((await held.reload()).kycStatus).toBe('PENDING');
+      await held.update({ amlStatus: heldAml }); // leave the customer as other tests expect it
+    }
+    const log = (await admin.get('/audit?q=kyc_bulk_verify')).body.data[0];
+    expect(log.details).toMatchObject({ count: before.toVerify, reason: 'All Ghana Cards checked at the branch' });
+  });
+});

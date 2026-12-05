@@ -513,6 +513,7 @@ export function defineSchema(DataTypes) {
         collateralReleasedDate: { ...date(), addedIn: 9 },
         upfrontReceiptNo: { ...str(20), addedIn: 9 },
         upfrontPaidDate: { ...date(), addedIn: 9 },
+        upfrontPaidAt: { ...ts(), addedIn: 22 }, // v22: when the fee and collateral were recorded (time of payment)
         upfrontMethod: { ...str(20), addedIn: 9 },
         upfrontReference: { ...str(100), addedIn: 9 },
         upfrontReceivedBy: { ...fk('Users', true), addedIn: 9 },

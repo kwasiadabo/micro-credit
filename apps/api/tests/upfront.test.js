@@ -71,6 +71,8 @@ describe('processing fee and collateral before approval', () => {
     expect((await cashier.post(`/loans/${loan.id}/upfront-payment`, { method: 'CASH' })).body.error.code).toBe('ALREADY_PAID');
     const reg = (await cashier.get(`/receipts?q=${loan.upfront.receiptNo}`)).body.data;
     expect(reg).toEqual([expect.objectContaining({ kind: 'UPFRONT', amount: 12_000, method: 'CASH', loanId: loan.id, pdf: `/loans/${loan.id}/upfront-receipt` })]);
+    expect(Date.now() - new Date(reg[0].createdAt).getTime()).toBeLessThan(60_000); // the time it was paid is kept
+    expect(loan.upfront.paidAt).toBeTruthy();
     if (process.env.RECEIPT_SAMPLES) {
       const pdf = await api().get(`/api/v1/loans/${loan.id}/upfront-receipt`).set('Authorization', cashier.token).buffer(true).parse((res, cb) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => cb(null, Buffer.concat(b))); });
       (await import('node:fs')).writeFileSync(`${process.env.RECEIPT_SAMPLES}/upfront.pdf`, pdf.body);

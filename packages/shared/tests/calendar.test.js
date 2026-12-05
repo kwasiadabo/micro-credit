@@ -87,3 +87,13 @@ describe('displayDate', async () => {
     expect(displayDayMonth('2026-12-25')).toBe('25th Dec.');
   });
 });
+
+describe('time of payment', () => {
+  it('shows the time it was recorded; a payment entered on a later day says when', async () => {
+    const { displayPaidAt, displayTime } = await import('../src/loan/calendar.js');
+    expect(displayTime('2026-12-04T14:32:10Z')).toBe('14:32');
+    expect(displayPaidAt('2026-12-04', '2026-12-04T14:32:10Z')).toBe('4th Dec. 26, 14:32');
+    expect(displayPaidAt('2026-08-29', '2026-12-04T09:05:00Z')).toBe('29th Aug. 26 (recorded 4th Dec. 26, 09:05)');
+    expect(displayPaidAt('2026-08-29', null)).toBe('29th Aug. 26');
+  });
+});

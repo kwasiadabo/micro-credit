@@ -107,6 +107,7 @@ Single-loan documents:
 - `GET /loans/:id/schedule?format=pdf`: printable schedule.
 - `GET /repayments/:id/receipt`: repayment receipt.
 - `GET /receipts`: the receipt register — every receipt issued (repayments, settlements and recoveries `RC…`, fee & collateral `UP…`, group payments `GR…`; members' shares of a group payment are covered by the group receipt). Search `q` (receipt no., customer or group, number, loan, phone), `kind`, `method`, `branchId`, `from`/`to`; `meta.totalAmount` is the total received (reversed receipts excluded). Each row has `pdf`, the path of its receipt.
+- Payments show the **time** they were recorded with their date — on receipts, the loan and group pages, the Receipts register and the collections report: "4th Dec. 26, 14:32". A payment entered on a later day than it is dated says so: "29th Aug. 26 (recorded 4th Dec. 26, 09:05)". Registration fee and collateral payments keep their time from v22 (`Loans.upfrontPaidAt`); older ones show the date only.
 - Receipts are printed on **A5** (group receipts A5 landscape). Posting a payment no longer opens the receipt: it is kept under **Receipts**, where it can be viewed, printed or downloaded. Every PDF in the app (receipts, schedules, reports) opens in an in-app viewer rendered with pdf.js, never a new browser tab, so it works on phones; **Print** prints just the document at its own paper size.
 
 ### Accounting (general ledger)

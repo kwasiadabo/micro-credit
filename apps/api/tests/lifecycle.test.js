@@ -240,6 +240,10 @@ describe('loan lifecycle', () => {
     const reg = await officer.get(`/receipts?q=${r.body.data.receiptNo}`);
     expect(reg.body.data).toEqual([expect.objectContaining({ kind: 'REPAYMENT', amount: 433_33, method: 'MOBILE_MONEY', loanId, pdf: `/repayments/${r.body.data.id}/receipt` })]);
     expect(reg.body.meta.totalAmount).toBe(433_33);
+    // The collections report gives the time it was recorded; dated earlier than entered, it also says the day.
+    const report = (await manager.get(`/reports/collections?from=${sched[0].dueDate}&to=${sched[0].dueDate}`)).body.data;
+    const line = report.rows.find((x) => x.receiptNo === r.body.data.receiptNo);
+    expect(line.time).toMatch(/^\d\d:\d\d( \(.+\))?$/);
     expect((await officer.get(`/receipts?q=${r.body.data.receiptNo}&kind=UPFRONT`)).body.data).toHaveLength(0);
     // Printed on A5 (half an A4 sheet), not A4.
     const pdf = await api().get(`/api/v1/repayments/${r.body.data.id}/receipt`).set('Authorization', officer.token).buffer(true).parse((res, cb) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => cb(null, Buffer.concat(b))); });

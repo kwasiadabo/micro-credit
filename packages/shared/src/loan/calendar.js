@@ -199,5 +199,26 @@ export function displayDate(value) {
   return `${ordinal(d.getUTCDate())} ${MONTHS_SHORT[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`;
 }
 
+/** "14:32" — time of day in the lender's time zone (Africa/Accra = UTC). */
+export function displayTime(value) {
+  if (value == null || value === '') return '';
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * When a payment was made: its date and the time it was recorded — "4th Dec. 26, 14:32". A payment recorded on a
+ * later day than it is dated (entered afterwards) says so: "29th Aug. 26 (recorded 4th Dec. 26, 14:32)".
+ * Without a recorded time (older fee payments) just the date.
+ */
+export function displayPaidAt(paymentDate, recordedAt) {
+  if (!recordedAt) return displayDate(paymentDate);
+  const rec = recordedAt instanceof Date ? recordedAt : new Date(recordedAt);
+  if (Number.isNaN(rec.getTime())) return displayDate(paymentDate);
+  const day = String(paymentDate ?? '').slice(0, 10);
+  return rec.toISOString().slice(0, 10) === day || !day ? `${displayDate(day || rec)}, ${displayTime(rec)}` : `${displayDate(day)} (recorded ${displayDate(rec)}, ${displayTime(rec)})`;
+}
+
 /** "2nd Nov." — day and month only (recurring holidays). */
 export const displayDayMonth = (value) => displayDate(value).split(' ').slice(0, 2).join(' ');

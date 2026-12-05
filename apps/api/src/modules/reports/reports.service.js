@@ -1,7 +1,7 @@
 import { Op } from 'sequelize';
 import { ACCOUNTING_REPORTS } from '../accounting/reports.js';
 import { FINANCE_REPORTS } from '../finance/reports.js';
-import { addDays, can, displayDate, PAR_BUCKETS, sum } from '@mc/shared';
+import { addDays, can, displayDate, PAR_BUCKETS, sum, displayTime } from '@mc/shared';
 import { badRequest, forbidden } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { assertInScope, scopeWhere } from '../../middleware/auth.js';
@@ -420,6 +420,7 @@ export const REPORTS = {
       });
       const columns = [
         { key: 'date', label: 'Date', type: 'date' },
+        { key: 'time', label: 'Time', type: 'text', width: 0.8 },
         { key: 'receiptNo', label: 'Receipt', type: 'text', width: 1.3 },
         { key: 'loanNo', label: 'Loan no.', type: 'text', width: 1.3 },
         { key: 'customer', label: 'Customer', type: 'text' },
@@ -434,6 +435,8 @@ export const REPORTS = {
       ];
       const rows = reps.map((r) => ({
         date: r.paymentDate,
+        // Time it was recorded; one entered on a later day shows that day too.
+        time: r.createdAt ? (new Date(r.createdAt).toISOString().slice(0, 10) === r.paymentDate ? displayTime(r.createdAt) : `${displayTime(r.createdAt)} (${displayDate(r.createdAt)})`) : '',
         receiptNo: r.receiptNo,
         loanNo: r.loan.loanNo,
         customer: customerName(r.loan.customer),
