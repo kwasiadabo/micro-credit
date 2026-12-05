@@ -9,11 +9,16 @@ import { badRequest } from '../../lib/errors.js';
 import { Account, Customer, Loan } from '../../models/index.js';
 import { bookSettings } from '../accounting/gl.service.js';
 import { TEMPLATES, parseFile, runImport, templateWorkbook } from './migration.service.js';
+import { applyRateFix, rateFixCandidates } from './rate-fix.service.js';
 
 const router = Router();
 router.use(requirePermission('data.import'));
 const kind = z.object({ kind: z.enum(Object.keys(TEMPLATES)) });
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+// Imported loans whose rate came in as a fraction (0.26 instead of 26): list them, then correct the chosen ones.
+router.get('/rate-fix', validate({ query: z.object({ branchId: z.coerce.number().int().optional(), below: z.coerce.number().positive().max(100).default(1) }) }), asyncHandler(async (req, res) => ok(res, await rateFixCandidates(req, req.validatedQuery))));
+router.post('/rate-fix', validate({ body: z.object({ loanIds: z.array(z.number().int().positive()).min(1).max(2000), basis: z.enum(['PAID', 'OWED']), reason: z.string().trim().min(10).max(300) }) }), asyncHandler(async (req, res) => ok(res, await applyRateFix(req, req.body))));
 
 router.get('/status', asyncHandler(async (_req, res) => {
   const s = await bookSettings();

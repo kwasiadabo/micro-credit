@@ -188,6 +188,7 @@ const correctBody = z.object({
   disbursementDate: isoDate.optional(),
   firstRepaymentDate: isoDate.optional().nullable(),
   recalculate: z.boolean().optional(),
+  migrationBasis: z.enum(['PAID', 'OWED']).optional(),
   reason: z.string().trim().min(10).max(500),
 });
 router.post('/:id/correct/preview', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody.partial({ reason: true }) }), asyncHandler(async (req, res) => {

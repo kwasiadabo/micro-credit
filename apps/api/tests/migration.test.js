@@ -126,3 +126,38 @@ describe('loans in progress', () => {
     if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
   });
 });
+
+describe('imported rates entered as fractions (0.2 instead of 20)', () => {
+  it('lists them and corrects each: amount repaid kept, or balance owed kept; penalties stay as imported', async () => {
+    const head = ['Old loan number', 'Old customer ID', 'Product code', 'Amount disbursed', 'Disbursement date', 'Repayment frequency', 'Number of instalments', 'Interest rate %', 'Amount repaid so far', 'Balance still owed', 'Penalties owed'];
+    const disbursed = addDays(T, -70);
+    const r = await upload('loans', 'import', csv([head, ['L-200', 'OLD-1', 'MIG-W', '1000', disbursed, 'WEEKLY', '12', '0.2', '300', '', '15'], ['L-201', 'OLD-2', 'MIG-W', '600', disbursed, 'WEEKLY', '12', '0.2', '', '400', '']]), 'loans.csv');
+    expect(r.body.data, JSON.stringify(r.body.data.rows)).toMatchObject({ committed: true, ok: 2 });
+
+    const list = (await admin.get('/migration/rate-fix')).body.data;
+    const a = list.rows.find((x) => x.externalRef === 'L-200');
+    const b = list.rows.find((x) => x.externalRef === 'L-201');
+    expect(a).toMatchObject({ rate: 0.2, newRate: 20, repayable: 100_200, newRepayable: 120_000 });
+    expect(b).toMatchObject({ rate: 0.2, newRate: 20, repayable: 60_120, newRepayable: 72_000, balanceIfOwedKept: b.balance });
+    expect(a.balanceIfPaidKept).toBe(a.balance + 19_800);
+    expect((await manager.get('/migration/rate-fix')).status).toBe(403);
+    const before = { a: (await admin.get(`/loans/${a.id}`)).body.data, b: (await admin.get(`/loans/${b.id}`)).body.data };
+
+    // L-200 was imported with the amount repaid; L-201 with the balance owed.
+    const fixA = (await admin.post('/migration/rate-fix', { loanIds: [a.id], basis: 'PAID', reason: 'Achimota upload: rates as fractions' })).body.data;
+    const fixB = (await admin.post('/migration/rate-fix', { loanIds: [b.id], basis: 'OWED', reason: 'Achimota upload: rates as fractions' })).body.data;
+    expect(fixA).toMatchObject({ fixed: 1, failed: 0 });
+    expect(fixB).toMatchObject({ fixed: 1, failed: 0 });
+    const A = (await admin.get(`/loans/${a.id}`)).body.data;
+    const B = (await admin.get(`/loans/${b.id}`)).body.data;
+    expect(A).toMatchObject({ totalRepayable: 120_000, totalOutstanding: before.a.totalOutstanding + 19_800, penaltyOutstanding: before.a.penaltyOutstanding });
+    expect(Number(A.ratePct)).toBe(20);
+    expect(B).toMatchObject({ totalRepayable: 72_000, totalOutstanding: before.b.totalOutstanding });
+    expect(B.terms.migration.amountPaid).toBe(32_000); // 720 - 400 owed at import
+    for (const L of [A, B]) expect((await admin.get(`/loans/${L.id}/ledger`)).body.data.at(-1).balanceAfter).toBe(L.totalOutstanding);
+    // Fixed loans are no longer listed, and can't be multiplied twice.
+    const after = (await admin.get('/migration/rate-fix')).body.data.rows.map((x) => x.id);
+    expect(after).not.toContain(a.id);
+    expect((await admin.post('/migration/rate-fix', { loanIds: [a.id], basis: 'PAID', reason: 'Trying a second time' })).body.data).toMatchObject({ fixed: 0, failed: 1 });
+  });
+});
