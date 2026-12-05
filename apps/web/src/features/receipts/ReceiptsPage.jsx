@@ -6,7 +6,7 @@ import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useList } from '../../lib/hooks.js';
 import { toOptions, useBranches } from '../../lib/lookups.js';
-import { date, humanize, money } from '../../lib/format.js';
+import { humanize, money, paidAt } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, PageHeader, Pagination, Select, Table, pageStart } from '../../components/ui.jsx';
 
 export const RECEIPT_KIND = {
@@ -55,7 +55,7 @@ export default function ReceiptsPage() {
           onRowClick={view}
           columns={[
             { key: 'receiptNo', label: 'Receipt', primary: true, render: (r) => <span className="font-mono text-xs font-medium">{r.receiptNo}</span> },
-            { key: 'date', label: 'Date', render: (r) => date(r.date) },
+            { key: 'date', label: 'Date & time', render: (r) => paidAt(r.date, r.createdAt) },
             { key: 'kind', label: 'Type', render: (r) => <Badge tone={RECEIPT_KIND[r.kind]?.tone}>{RECEIPT_KIND[r.kind]?.label ?? r.kind}</Badge> },
             { key: 'payer', label: 'Paid by', render: (r) => <span><span className="font-medium">{r.payer}</span> <span className="text-xs text-slate-500">{r.payerNo}</span></span> },
             {

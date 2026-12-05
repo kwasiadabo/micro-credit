@@ -7,6 +7,7 @@ import { useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useBranches, toOptions } from '../../lib/lookups.js';
 import CustomerAvatar from './CustomerAvatar.jsx';
+import BulkKycButton from './BulkKycButton.jsx';
 import { date, fullName } from '../../lib/format.js';
 import { Button, Card, Input, PageHeader, Pagination, Select, StatusBadge, Table, pageStart } from '../../components/ui.jsx';
 
@@ -33,6 +34,7 @@ export default function CustomersPage() {
                 <Button variant="secondary" icon={Printer} onClick={() => api.file('/reports/customers', download('pdf'))}>PDF</Button>
               </>
             )}
+            <BulkKycButton />
             {can('customers.manage') && <Button icon={Plus} onClick={() => nav('/customers/new')}>New customer</Button>}
           </>
         }

@@ -1,4 +1,4 @@
-import { displayDate } from '@mc/shared';
+import { displayDate, displayPaidAt } from '@mc/shared';
 import { BRAND_BLUE, drawTable, letterhead, pdfMoney as money } from './export.js';
 
 const name = (c) => [c.firstName, c.otherNames, c.lastName].filter(Boolean).join(' ');
@@ -83,7 +83,7 @@ export function receiptPdf(doc, r, settings) {
   doc.moveDown(0.4);
   const end = kv(doc, [
     ['Receipt number', r.receiptNo],
-    ['Payment date', displayDate(r.paymentDate)],
+    ['Payment date', displayPaidAt(r.paymentDate, r.createdAt)],
     ['Customer', `${name(r.loan.customer)} (${r.loan.customer.customerNo})`],
     ['Loan', `${r.loan.loanNo} — ${r.loan.product?.name ?? ''}`],
     ['Method', r.method.replace('_', ' ')],
@@ -107,7 +107,7 @@ export function upfrontReceiptPdf(doc, loan, receiver, settings) {
   doc.moveDown(0.4);
   const end = kv(doc, [
     ['Receipt number', loan.upfrontReceiptNo],
-    ['Payment date', displayDate(loan.upfrontPaidDate)],
+    ['Payment date', displayPaidAt(loan.upfrontPaidDate, loan.upfrontPaidAt)],
     ['Customer', `${name(loan.customer)} (${loan.customer.customerNo})`],
     ['Loan application', `${loan.loanNo} — ${loan.product?.name ?? ''}`],
     ['Amount applied for', money(loan.principal)],
@@ -203,7 +203,7 @@ export function groupReceiptPdf(doc, gr, settings) {
   const gl = gr.groupLoan;
   const end = kv(doc, [
     ['Receipt number', gr.receiptNo],
-    ['Payment date', displayDate(gr.paymentDate)],
+    ['Payment date', displayPaidAt(gr.paymentDate, gr.createdAt)],
     ['Group', `${gl.group.name} (${gl.group.groupNo})`],
     ['Group loan', `${gl.groupLoanNo} — ${gl.product?.name ?? ''}`],
     ['Method', gr.method.replace('_', ' ')],

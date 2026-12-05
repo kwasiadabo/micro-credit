@@ -9,7 +9,7 @@ import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
 import CustomerAvatar from '../customers/CustomerAvatar.jsx';
 import { FollowUpTab, LoanLinks, LoanOpsActions } from './LoanOps.jsx';
 import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal } from '../cheques/ChequeModals.jsx';
-import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso, rateText } from '../../lib/format.js';
+import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso, rateText, paidAt } from '../../lib/format.js';
 import DisclosureTab from './DisclosureTab.jsx';
 import CorrectLoanButton from './CorrectLoan.jsx';
 import { AssessmentTab, SecurityTab } from './LoanRisk.jsx';
@@ -167,7 +167,7 @@ function UpfrontPanel({ loan: l, onPay, onApply }) {
       <p className="flex gap-2.5">
         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
         <span>
-          Paid {parts} on {date(u.paidDate)} ({humanize(u.method)}), receipt <span className="font-mono text-xs">{u.receiptNo}</span>.
+          Paid {parts} on {paidAt(u.paidDate, u.paidAt)} ({humanize(u.method)}), receipt <span className="font-mono text-xs">{u.receiptNo}</span>.
           {collateralText && <span className="block text-xs text-emerald-800">{collateralText}</span>}
         </span>
       </p>
@@ -292,7 +292,7 @@ function RepaymentsTab({ rows, canReverse, onReverse }) {
         rows={rows}
         columns={[
           { key: 'receiptNo', label: 'Receipt', render: (r) => <span className="font-mono text-xs">{r.receiptNo}</span> },
-          { key: 'paymentDate', label: 'Date', render: (r) => date(r.paymentDate) },
+          { key: 'paymentDate', label: 'Date & time', render: (r) => paidAt(r.paymentDate, r.createdAt) },
           { key: 'amount', label: 'Amount', align: 'right', emphasis: true, render: (r) => <span className={r.reversed ? 'text-slate-400 line-through' : 'font-medium'}>{money(r.amount)}</span> },
           { key: 'p', label: 'Principal', align: 'right', render: (r) => money(r.principalPaid) },
           { key: 'i', label: 'Interest', align: 'right', render: (r) => money(r.interestPaid) },
@@ -607,7 +607,7 @@ function ReverseModal({ repayment, onClose }) {
   const act = useAction(() => api.post(`/repayments/${repayment.id}/reverse`, { reason }), { success: 'Repayment reversed', invalidate: inv, onSuccess: () => { setReason(''); onClose(); } });
   return (
     <Modal open={!!repayment} onClose={onClose} title={repayment ? `Reverse ${repayment.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Reverse payment</Button></>}>
-      {repayment && <p className="mb-3 text-sm text-slate-600">{money(repayment.amount)} received on {date(repayment.paymentDate)}. The schedule will be recalculated as if this payment had never been made.</p>}
+      {repayment && <p className="mb-3 text-sm text-slate-600">{money(repayment.amount)} received on {paidAt(repayment.paymentDate, repayment.createdAt)}. The schedule will be recalculated as if this payment had never been made.</p>}
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );

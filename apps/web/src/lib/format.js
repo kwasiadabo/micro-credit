@@ -25,3 +25,6 @@ export const rateText = (ratePct, rateBasis, method = 'FLAT') =>
 /** What an application must pay before approval, from the company settings and the chosen product. */
 export const upfrontFor = (principal, settings, product) =>
   upfrontDue(principal, { registrationFee: settings?.registrationFee ?? 0, supportFee: settings?.softwareSupportFee ?? 0, collateralPct: String(product?.collateralPct ?? 0), enforceCollateral: !!settings?.enforceCollateral });
+
+/** Payment date with the time it was recorded: "4th Dec. 26, 14:32" (or "… (recorded …)" when entered later). */
+export { displayPaidAt as paidAt } from '@mc/shared';

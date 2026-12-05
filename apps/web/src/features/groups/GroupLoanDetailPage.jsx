@@ -7,7 +7,7 @@ import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
-import { date, dateTime, fullName, humanize, money, moneyPlain, todayIso, rateText } from '../../lib/format.js';
+import { date, fullName, humanize, money, moneyPlain, todayIso, rateText, paidAt } from '../../lib/format.js';
 import CustomerAvatar from '../customers/CustomerAvatar.jsx';
 import { useDebounced } from '../loans/NewLoanPage.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
@@ -203,7 +203,7 @@ function RepaymentsTab({ gl, canReverse, onReverse }) {
         rows={gl.repayments}
         columns={[
           { key: 'receiptNo', label: 'Receipt', primary: true, render: (r) => <span className="font-mono text-xs font-medium">{r.receiptNo}</span> },
-          { key: 'paymentDate', label: 'Date', render: (r) => date(r.paymentDate) },
+          { key: 'paymentDate', label: 'Date & time', render: (r) => paidAt(r.paymentDate, r.createdAt) },
           { key: 'amount', label: 'Amount', align: 'right', emphasis: true, render: (r) => <span className={r.reversed ? 'text-slate-400 line-through' : 'font-medium'}>{money(r.amount)}</span> },
           { key: 'members', label: 'Members paid', align: 'right', render: (r) => r.memberRepayments.length },
           { key: 'method', label: 'Method', render: (r) => humanize(r.method) },
@@ -425,7 +425,7 @@ function ReverseModal({ receipt, onClose }) {
   const act = useAction(() => api.post(`/group-loans/repayments/${receipt.id}/reverse`, { reason }), { success: 'Group payment reversed', invalidate: inv, onSuccess: () => { setReason(''); onClose(); } });
   return (
     <Modal open={!!receipt} onClose={onClose} title={receipt ? `Reverse ${receipt.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Reverse group payment</Button></>}>
-      {receipt && <p className="mb-3 text-sm text-slate-600">{money(receipt.amount)} received on {date(receipt.paymentDate)} ({dateTime(receipt.createdAt)}). Every member's share is reversed and their schedules recalculated.</p>}
+      {receipt && <p className="mb-3 text-sm text-slate-600">{money(receipt.amount)} received on {paidAt(receipt.paymentDate, receipt.createdAt)}. Every member's share is reversed and their schedules recalculated.</p>}
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );

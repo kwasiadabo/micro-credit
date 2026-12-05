@@ -25,7 +25,7 @@ const UNION = `
    WHERE r.groupRepaymentId IS NULL
   UNION ALL
   SELECT 'UPFRONT', l.id, l.upfrontReceiptNo, l.upfrontPaidDate, l.processingFee + COALESCE(l.supportFee, 0) + l.collateralAmount, l.upfrontMethod,
-         CAST(0 AS BIT), l.updatedAt, l.id, l.loanNo, NULL, l.branchId, l.officerId,
+         CAST(0 AS BIT), l.upfrontPaidAt, l.id, l.loanNo, NULL, l.branchId, l.officerId,
          LTRIM(RTRIM(CONCAT(c.firstName, ' ', c.lastName))), c.customerNo, c.phone, u.name
     FROM Loans l JOIN Customers c ON c.id = l.customerId LEFT JOIN Users u ON u.id = l.upfrontReceivedBy
    WHERE l.upfrontReceiptNo IS NOT NULL
@@ -71,7 +71,7 @@ router.get(
     const where = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
     const [totals] = await sequelize.query(`SELECT COUNT(*) AS n, SUM(CASE WHEN x.reversed = 0 THEN CAST(x.amount AS BIGINT) ELSE 0 END) AS amount FROM (${UNION}) x ${where}`, { replacements: rep, type: QueryTypes.SELECT });
     const rows = await sequelize.query(
-      `SELECT x.* FROM (${UNION}) x ${where} ORDER BY x.date DESC, x.createdAt DESC, x.receiptNo DESC OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY`,
+      `SELECT x.* FROM (${UNION}) x ${where} ORDER BY x.date DESC, COALESCE(x.createdAt, x.date) DESC, x.receiptNo DESC OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY`,
       { replacements: { ...rep, offset: (q.page - 1) * q.pageSize, limit: q.pageSize }, type: QueryTypes.SELECT },
     );
     const data = rows.map((r) => ({ ...r, amount: Number(r.amount), reversed: !!r.reversed, pdf: receiptPath(r) }));

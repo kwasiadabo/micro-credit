@@ -112,6 +112,44 @@ function enforceOwnership(req, data, existing) {
   if (portfolioOnly(req.user) && data.officerId && data.officerId !== req.user.id) throw forbidden('Loan officers can only assign customers to themselves');
 }
 
+/**
+ * Mark every pending customer (within the user's reach) as KYC verified, in one step, with a reason.
+ * Left as they are: blacklisted customers, rejected KYC, and anyone with a possible or confirmed sanctions / PEP
+ * name match (a PEP needs enhanced checks).
+ * Only the KYC status changes: a Ghana Card check (Verify ID) stays a separate record of who was actually checked.
+ */
+async function bulkKyc(req) {
+  const scope = scopeWhere(req.user);
+  const base = { ...scope, kycStatus: 'PENDING' };
+  const MATCH = ['POSSIBLE_MATCH', 'CONFIRMED_MATCH'];
+  const eligible = { ...base, status: { [Op.ne]: 'BLACKLISTED' }, amlStatus: { [Op.notIn]: MATCH } };
+  const [toVerify, blacklisted, underReview, rejected, verified] = await Promise.all([
+    Customer.count({ where: eligible }),
+    Customer.count({ where: { ...base, status: 'BLACKLISTED' } }),
+    Customer.count({ where: { ...base, status: { [Op.ne]: 'BLACKLISTED' }, amlStatus: MATCH } }),
+    Customer.count({ where: { ...scope, kycStatus: 'REJECTED' } }),
+    Customer.count({ where: { ...scope, kycStatus: 'VERIFIED' } }),
+  ]);
+  return { eligible, counts: { toVerify, alreadyVerified: verified, leftOut: { blacklisted, underReview, rejected } } };
+}
+router.get('/kyc/bulk-verify', requirePermission('customers.verify'), asyncHandler(async (req, res) => ok(res, (await bulkKyc(req)).counts)));
+router.post(
+  '/kyc/bulk-verify',
+  requirePermission('customers.verify'),
+  validate({ body: z.object({ reason: z.string().trim().min(10).max(500), expected: z.number().int().min(0) }) }),
+  asyncHandler(async (req, res) => {
+    const result = await sequelize.transaction(async (transaction) => {
+      const { eligible, counts } = await bulkKyc(req);
+      if (counts.toVerify !== req.body.expected) throw badRequest(`The number has changed: ${counts.toVerify} customers are now waiting. Check and confirm again.`);
+      const ids = (await Customer.findAll({ where: eligible, attributes: ['id'], raw: true, transaction })).map((c) => c.id);
+      if (ids.length) await Customer.update({ kycStatus: 'VERIFIED' }, { where: { id: ids }, transaction });
+      await audit(req, 'customer.kyc_bulk_verify', 'Customer', null, { count: ids.length, reason: req.body.reason, leftOut: counts.leftOut, customerIds: ids }, transaction);
+      return { verified: ids.length, leftOut: counts.leftOut };
+    });
+    ok(res, result);
+  }),
+);
+
 router.get(
   '/',
   validate({ query: z.object({ ...pageQuery, branchId: z.coerce.number().int().optional(), officerId: z.coerce.number().int().optional(), status: z.string().optional(), kycStatus: z.string().optional() }) }),
