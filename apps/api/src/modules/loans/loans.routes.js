@@ -190,6 +190,7 @@ const correctBody = z.object({
   firstRepaymentDate: isoDate.optional().nullable(),
   recalculate: z.boolean().optional(),
   migrationBasis: z.enum(['PAID', 'OWED']).optional(),
+  paidBeforeImport: moneyInput.optional(), // loans brought over: what had been repaid in the old system
   // Instalments edited one by one (in order; leave one out to remove it).
   schedule: z.array(z.object({ dueDate: isoDate, principalDue: moneyInput, interestDue: moneyInput, chargesDue: moneyInput.optional() })).min(1).max(1000).optional(),
   reason: z.string().trim().min(10).max(500),

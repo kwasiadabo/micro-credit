@@ -18,7 +18,7 @@ const BASIS = { PER_ANNUM: 'a year', PER_MONTH: 'a month', PER_PERIOD: 'per inst
  */
 export default function CorrectLoanButton({ loan: l }) {
   const { can } = useAuth();
-  const start = () => ({ principal: moneyPlain(l.principal), ratePct: String(Number(l.ratePct)), rateBasis: l.rateBasis, interestMethod: l.interestMethod, instalments: String(l.instalments), frequency: l.frequency, applicationDate: l.applicationDate ?? '', charges: (l.terms?.charges ?? []).map((c) => ({ ...c, keep: true, value: chargeValue(c) })), disbursementDate: l.disbursementDate ?? '', firstRepaymentDate: '', recalculate: false, reason: '' });
+  const start = () => ({ principal: moneyPlain(l.principal), ratePct: String(Number(l.ratePct)), rateBasis: l.rateBasis, interestMethod: l.interestMethod, instalments: String(l.instalments), frequency: l.frequency, applicationDate: l.applicationDate ?? '', charges: (l.terms?.charges ?? []).map((c) => ({ ...c, keep: true, value: chargeValue(c) })), disbursementDate: l.disbursementDate ?? '', firstRepaymentDate: '', paidBeforeImport: l.terms?.migration ? moneyPlain(l.terms.migration.amountPaid ?? 0) : '', recalculate: false, reason: '' });
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(start);
   const [pv, setPv] = useState(null);
@@ -38,6 +38,7 @@ export default function CorrectLoanButton({ loan: l }) {
     if (f.applicationDate && f.applicationDate !== l.applicationDate) b.applicationDate = f.applicationDate;
     if (f.disbursementDate && f.disbursementDate !== l.disbursementDate) b.disbursementDate = f.disbursementDate;
     if (f.firstRepaymentDate) b.firstRepaymentDate = f.firstRepaymentDate;
+    if (l.terms?.migration && f.paidBeforeImport !== '' && Math.round(Number(f.paidBeforeImport) * 100) !== (l.terms.migration.amountPaid ?? 0)) b.paidBeforeImport = f.paidBeforeImport;
     if (f.recalculate) b.recalculate = true;
     if (f.reason.trim()) b.reason = f.reason.trim();
     return b;
@@ -63,6 +64,7 @@ export default function CorrectLoanButton({ loan: l }) {
       pv.after.chargeLines.some((c) => c.code === code) ? money(pv.after.chargeLines.find((c) => c.code === code).total) : 'Removed',
     ]),
     ['Total to repay', money(pv.before.repayable), money(pv.after.repayable)],
+    ...(pv.paidBeforeImport ? [['Repaid before the import', money(pv.paidBeforeImport.before), money(pv.paidBeforeImport.after)]] : []),
     ['Paid out (after deducted fees)', money(pv.before.net), money(pv.after.net)],
     ['Applied for on', date(pv.before.applicationDate), date(pv.after.applicationDate)],
     ['Paid out on', date(pv.before.disbursementDate), date(pv.after.disbursementDate)],
@@ -102,6 +104,11 @@ export default function CorrectLoanButton({ loan: l }) {
           <Field label="Application date" hint={`Booked: ${date(l.applicationDate)}. Move it back if the loan was entered late.`}><Input type="date" max={todayIso()} value={f.applicationDate} onChange={set('applicationDate')} /></Field>
           <Field label="Disbursement date" hint={`Booked: ${date(l.disbursementDate)}`}><Input type="date" min={f.applicationDate || undefined} max={todayIso()} value={f.disbursementDate} onChange={set('disbursementDate')} /></Field>
           <Field label="First payment date" hint="Blank: from the product's grace period"><Input type="date" value={f.firstRepaymentDate} onChange={set('firstRepaymentDate')} /></Field>
+          {l.terms?.migration && (
+            <Field label="Repaid before the import (GH₵)" className="sm:col-span-3" hint={`Now: ${money(l.terms.migration.amountPaid ?? 0)}. What the customer had really paid in the old system; the instalments it covers show as paid.`}>
+              <Input inputMode="decimal" className="sm:max-w-48" value={f.paidBeforeImport} onChange={set('paidBeforeImport')} />
+            </Field>
+          )}
           {f.charges.length > 0 && (
             <fieldset className="rounded-lg p-3 ring-1 ring-slate-200 sm:col-span-3">
               <legend className="px-1 text-sm font-medium text-slate-700">Charges on this loan</legend>
