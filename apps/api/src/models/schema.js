@@ -685,7 +685,7 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ unique: true, fields: ['runDate'] }],
     },
-    // "Ask FTG" analytics assistant (natural-language questions answered from the reports).
+    // "Ask SikaDesk" analytics assistant (natural-language questions answered from the reports).
     {
       model: 'AiConversation',
       table: 'AiConversations',

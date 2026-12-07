@@ -194,9 +194,9 @@ Customers can form **solidarity groups** (sidebar → **Groups**) that borrow to
 
 The **Group loans portfolio** report lists each active group loan with outstanding, arrears, members behind on payments, worst days past due and PAR>30.
 
-### Ask FTG (plain-English analytics)
+### Ask SikaDesk (plain-English analytics)
 
-Administrators (the CEO) and branch managers can type questions such as *"How are we doing this month compared with last month?"* or *"Which officers have the worst PAR in Kumasi?"* on the **Ask FTG** page. The answer comes back in plain English, with headline figures, charts and tables that can be downloaded.
+Administrators (the CEO) and branch managers can type questions such as *"How are we doing this month compared with last month?"* or *"Which officers have the worst PAR in Kumasi?"* on the **Ask SikaDesk** page. The answer comes back in plain English, with headline figures, charts and tables that can be downloaded.
 
 How it works (`apps/api/src/modules/insights/`):
 - Claude (Anthropic API, default model `claude-opus-5-5`) receives the question and a fixed set of **read-only tools**: the management overview, every standard report above (except single-loan ones), trends over time, and a list of branches, products and officers. It cannot write SQL or change anything.

@@ -150,7 +150,7 @@ $C run --rm api npx sequelize-cli db:seed --seed 20261128000001-base.cjs
 | `EOD_CRON` | End-of-day schedule (default 23:30) |
 | `TZ_BUSINESS` | Business time zone (default Africa/Accra) |
 | `MSSQL_PID` | SQL Server edition: `Express` (free), `Standard` or `Web` |
-| `ANTHROPIC_API_KEY` | Switches on **Ask FTG**, the plain-English analytics assistant. Empty = off. |
+| `ANTHROPIC_API_KEY` | Switches on **Ask SikaDesk**, the plain-English analytics assistant. Empty = off. |
 | `AI_MONTHLY_BUDGET_USD` / `AI_DAILY_QUESTIONS` | Company-wide monthly spend cap (default 100) and questions per user per day (default 80) |
 | `AI_MODEL` / `AI_EFFORT` | Claude model (default `claude-opus-5-5`) and reasoning effort (default `medium`) |
 | `SMS_PROVIDER` | `log` (default: messages are recorded, not sent), `nalo`, `hubtel`, `mnotify` or `arkesel` |

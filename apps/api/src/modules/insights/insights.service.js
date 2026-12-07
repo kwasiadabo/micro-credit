@@ -1,6 +1,6 @@
 import { companyWide, can } from '@mc/shared';
 /**
- * "Ask FTG": natural-language analytics for management, answered by Claude from the app's own reports.
+ * "Ask SikaDesk": natural-language analytics for management, answered by Claude from the app's own reports.
  *
  * Flow per question: Claude reads the question, calls read-only tools (tools.js) that run the standard
  * reports with the asker's permissions, then writes a short executive answer and may attach charts,
@@ -40,7 +40,7 @@ export function _setClientForTests(fake) {
   client = fake;
 }
 
-const SYSTEM_PROMPT = `You are "Ask FTG", the analytics assistant inside the loan management system of a Ghanaian micro-credit company. You answer questions from the CEO and branch managers about the business: loans disbursed, collections, repayment rates, arrears, portfolio at risk (PAR), defaulters, income, products, branches and loan-officer performance.
+const SYSTEM_PROMPT = `You are "Ask SikaDesk", the analytics assistant inside the loan management system of a Ghanaian micro-credit company. You answer questions from the CEO and branch managers about the business: loans disbursed, collections, repayment rates, arrears, portfolio at risk (PAR), defaulters, income, products, branches and loan-officer performance.
 
 How to work
 - Get every figure from the tools. Never estimate, invent or recall numbers. If the tools cannot answer, say so plainly and name the closest thing you can show.
@@ -93,10 +93,10 @@ export async function usageStatus(user) {
 }
 
 export async function assertCanAsk(user) {
-  if (!aiEnabled()) throw unavailable('Ask FTG is not set up yet. An administrator needs to add the Anthropic API key (ANTHROPIC_API_KEY) to the server settings.');
+  if (!aiEnabled()) throw unavailable('Ask SikaDesk is not set up yet. An administrator needs to add the Anthropic API key (ANTHROPIC_API_KEY) to the server settings.');
   if (busy.has(user.id)) throw new AppError(409, 'AI_BUSY', 'Your previous question is still being answered.');
   const s = await usageStatus(user);
-  if (s.budgetReached) throw new AppError(429, 'AI_BUDGET', 'This month\'s Ask FTG budget has been used up. An administrator can raise AI_MONTHLY_BUDGET_USD.');
+  if (s.budgetReached) throw new AppError(429, 'AI_BUDGET', 'This month\'s Ask SikaDesk budget has been used up. An administrator can raise AI_MONTHLY_BUDGET_USD.');
   if (s.questionsToday >= s.dailyLimit) throw new AppError(429, 'AI_DAILY_LIMIT', `You have reached today's limit of ${s.dailyLimit} questions.`);
 }
 
@@ -157,10 +157,10 @@ function addUsage(total, u) {
 }
 
 function friendlyApiError(err) {
-  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return unavailable('Ask FTG could not sign in to the AI service. An administrator should check the ANTHROPIC_API_KEY setting.');
+  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return unavailable('Ask SikaDesk could not sign in to the AI service. An administrator should check the ANTHROPIC_API_KEY setting.');
   if (err instanceof Anthropic.RateLimitError) return new AppError(429, 'AI_RATE_LIMITED', 'The AI service is busy. Please try again in a minute.');
   if (err instanceof Anthropic.APIConnectionError) return unavailable('The AI service could not be reached. Check the server\'s internet connection and try again.');
-  if (err instanceof Anthropic.APIError && /credit balance/i.test(err.message ?? '')) return unavailable('Ask FTG is paused because the AI account has run out of credit. An administrator needs to top up the Anthropic account (Plans & Billing).');
+  if (err instanceof Anthropic.APIError && /credit balance/i.test(err.message ?? '')) return unavailable('Ask SikaDesk is paused because the AI account has run out of credit. An administrator needs to top up the Anthropic account (Plans & Billing).');
   if (err instanceof Anthropic.APIError) return unavailable('The AI service returned an error. Please try again.');
   return null;
 }

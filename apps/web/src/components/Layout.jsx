@@ -17,7 +17,7 @@ import { useBranding } from '../lib/branding.js';
 const NAV = [
   { section: 'Operations' },
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/ask', label: 'Ask FTG', icon: Sparkles, perm: 'insights.ask' },
+  { to: '/ask', label: 'Ask SikaDesk', icon: Sparkles, perm: 'insights.ask' },
   { to: '/collections', label: 'Collections', icon: Wallet, perm: 'reports.view' },
   { to: '/arrears', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view', badge: 'arrears' },
   { to: '/followup', label: 'Follow-up', icon: PhoneCall, perm: 'followup.log' },

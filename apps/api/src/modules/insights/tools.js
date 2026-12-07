@@ -1,5 +1,5 @@
 /**
- * Tools the "Ask FTG" assistant may call. Each one is a read-only wrapper around the app's own report
+ * Tools the "Ask SikaDesk" assistant may call. Each one is a read-only wrapper around the app's own report
  * functions, run with the signed-in user's permissions (scopeWhere), so the assistant sees exactly what
  * that user could see on the Reports screens — never more, and it can never change data.
  *
