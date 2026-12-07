@@ -221,3 +221,30 @@ describe('imported rates entered as fractions (0.2 instead of 20)', () => {
     expect((await admin.post('/migration/rate-fix', { loanIds: [a.id], basis: 'PAID', reason: 'Trying a second time' })).body.data).toMatchObject({ fixed: 0, failed: 1 });
   });
 });
+
+describe('a rate fixed with the balance kept when the upload gave the amount repaid', () => {
+  it('Correct loan sets what was repaid before the import back to the uploaded figure', async () => {
+    const head = ['Old loan number', 'Old customer ID', 'Product code', 'Amount disbursed', 'Disbursement date', 'Repayment frequency', 'Number of instalments', 'Interest rate %', 'Amount repaid so far'];
+    const r = await upload('loans', 'import', csv([head, ['L-300', 'OLD-1', 'MIG-W', '1000', addDays(T, -70), 'WEEKLY', '12', '0.2', '300']]), 'loans.csv');
+    expect(r.body.data, JSON.stringify(r.body.data.rows)).toMatchObject({ committed: true, ok: 1 });
+    const id = (await admin.get('/migration/rate-fix')).body.data.rows.find((x) => x.externalRef === 'L-300').id;
+    // The wrong choice: balance owed kept, so the 198 of extra interest counts as already repaid.
+    expect((await admin.post('/migration/rate-fix', { loanIds: [id], basis: 'OWED', reason: 'Achimota upload: rates as fractions' })).body.data).toMatchObject({ fixed: 1 });
+    expect((await admin.get(`/loans/${id}`)).body.data.terms.migration.amountPaid).toBe(49_800);
+
+    expect((await admin.post(`/loans/${id}/correct/preview`, { paidBeforeImport: '300', migrationBasis: 'OWED' })).status).toBe(400);
+    const pv = (await admin.post(`/loans/${id}/correct/preview`, { paidBeforeImport: '300' })).body.data;
+    expect(pv).toMatchObject({ changed: ['paidBeforeImport'], paidBeforeImport: { before: 49_800, after: 30_000 } });
+    const fix = await admin.post(`/loans/${id}/correct`, { paidBeforeImport: '300', reason: 'Upload gave the amount repaid: 300' });
+    expect(fix.status, JSON.stringify(fix.body)).toBe(200);
+    const l = (await admin.get(`/loans/${id}`)).body.data;
+    expect(l).toMatchObject({ totalRepayable: 120_000, totalPaid: 30_000, totalOutstanding: 90_000 });
+    expect(l.terms.migration.amountPaid).toBe(30_000);
+    expect((await admin.get(`/loans/${id}/ledger`)).body.data.at(-1).balanceAfter).toBe(90_000);
+    const sched = (await admin.get(`/loans/${id}/schedule`)).body.data;
+    expect(sched.reduce((a, s) => a + s.principalPaid + s.interestPaid, 0)).toBe(30_000);
+    // Only for loans brought over from the old system.
+    const native = (await admin.get('/loans?status=ACTIVE')).body.data.find((x) => !x.migratedAt);
+    if (native) expect((await admin.post(`/loans/${native.id}/correct/preview`, { paidBeforeImport: '10' })).status).toBe(400);
+  });
+});

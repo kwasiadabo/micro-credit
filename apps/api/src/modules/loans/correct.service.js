@@ -139,9 +139,14 @@ async function correct(req, loanId, input, transaction) {
     charges: JSON.stringify(charges) !== JSON.stringify(oldCharges),
   };
   const termChanged = Object.values(changed).some(Boolean);
+  // Brought over from the old system: what had been repaid there can be set straight (e.g. back to the uploaded figure).
+  const setPaidBefore = input.paidBeforeImport != null;
+  if (setPaidBefore && !loan.terms?.migration) throw badRequest('Only a loan brought over from the old system has an amount repaid before the import');
+  if (setPaidBefore && input.migrationBasis === 'OWED') throw badRequest('Set the amount repaid before the import, or keep the balance owed at import, not both');
+  changed.paidBeforeImport = setPaidBefore && input.paidBeforeImport !== (loan.terms.migration.amountPaid ?? 0);
   if (input.schedule && termChanged) throw badRequest('Edit the instalments on their own: save any change to the loan terms first, as a separate correction');
   changed.schedule = !!input.schedule;
-  if (!termChanged && !input.schedule && !input.recalculate) throw badRequest('Nothing to correct: every value is the same as on the loan');
+  if (!termChanged && !input.schedule && !changed.paidBeforeImport && !input.recalculate) throw badRequest('Nothing to correct: every value is the same as on the loan');
   const newDate = next.disbursementDate;
   if (next.principal <= 0) throw badRequest('The principal must be more than zero');
   if (Number(next.ratePct) < 0) throw badRequest('The interest rate cannot be negative');
@@ -202,6 +207,7 @@ async function correct(req, loanId, input, transaction) {
     paidBeforeImport = schedule.totals.repayable - (loan.totalRepayable - (migrated.amountPaid ?? 0));
     if (paidBeforeImport < 0) throw badRequest(`Keeping the balance owed at import (${ghs(loan.totalRepayable - (migrated.amountPaid ?? 0))}) would mean more is owed than the corrected loan's ${ghs(schedule.totals.repayable)}`);
   }
+  if (setPaidBefore) paidBeforeImport = input.paidBeforeImport;
   if (migrated && paidBeforeImport !== (migrated.amountPaid ?? 0)) {
     const itemised = await itemisedTotal(loan.id, transaction);
     if (paidBeforeImport < itemised) throw badRequest(`The old system's payments listed for this loan add up to ${ghs(itemised)}, more than the ${ghs(paidBeforeImport)} it would show as repaid before the import. Reverse the wrong ones first, or keep what was repaid.`);
@@ -364,7 +370,7 @@ async function correct(req, loanId, input, transaction) {
     dates: rows.map((r) => r.dueDate), instalment: rows[0] ? rows[0].principalDue + rows[0].interestDue + rows[0].chargesDue : 0,
   };
   after.applicationDate = applicationDate;
-  const changes = Object.fromEntries(Object.entries(changed).filter(([, v]) => v).map(([k]) => [k, k === 'firstRepaymentDate' ? { to: firstRepaymentDate } : k === 'charges' ? { from: oldCharges, to: charges } : k === 'schedule' ? { from: before.dates.length, to: rows.length, instalments: rows.map((r) => [r.dueDate, r.principalDue, r.interestDue, r.chargesDue]) } : { from: before[k], to: after[k] }]));
+  const changes = Object.fromEntries(Object.entries(changed).filter(([, v]) => v).map(([k]) => [k, k === 'firstRepaymentDate' ? { to: firstRepaymentDate } : k === 'charges' ? { from: oldCharges, to: charges } : k === 'paidBeforeImport' ? { from: migrated.amountPaid ?? 0, to: paidBeforeImport } : k === 'schedule' ? { from: before.dates.length, to: rows.length, instalments: rows.map((r) => [r.dueDate, r.principalDue, r.interestDue, r.chargesDue]) } : { from: before[k], to: after[k] }]));
   await audit(req, 'loan.correct', 'Loan', loan.id, { changes, recalculateOnly: !Object.keys(changes).length, migrationBasis: migrated ? input.migrationBasis ?? 'PAID' : undefined, paidBeforeImport: dPaidBefore ? { from: migrated.amountPaid, to: paidBeforeImport } : undefined, reason: input.reason, netPaidOutChange: dNet, penaltiesBefore: before.penalties, penaltiesAfter: penalties, journalId: correctionJournal?.id ?? null }, transaction);
   return {
     loanNo: loan.loanNo, from: oldDate, to: newDate, changed: Object.keys(changes), before, after,
