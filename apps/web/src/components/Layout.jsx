@@ -22,9 +22,9 @@ const NAV = [
   { to: '/arrears', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view' },
   { to: '/followup', label: 'Follow-up', icon: PhoneCall, perm: 'followup.log' },
   { to: '/field', label: 'Field app (offline)', icon: Smartphone, perm: 'repayments.post' },
-  { to: '/customers', label: 'Customers', icon: Users, perm: 'reports.view' },
+  { to: '/customers', label: 'Customers', icon: Users, perm: 'reports.view', badge: 'customers' },
   { to: '/groups', label: 'Groups', icon: UsersRound, perm: 'reports.view' },
-  { to: '/loans', label: 'Loans', icon: HandCoins, perm: 'reports.view' },
+  { to: '/loans', label: 'Loans', icon: HandCoins, perm: 'reports.view', badge: 'activeLoans' },
   { to: '/approvals', label: 'Approvals & disbursement', icon: ClipboardCheck, anyPerm: ['loans.approve', 'loans.disburse'] },
   { to: '/receipts', label: 'Receipts', icon: Receipt, perm: 'reports.view' },
   { to: '/cheques', label: 'Cheque register', icon: Landmark, perm: 'reports.view' },
@@ -136,10 +136,17 @@ export default function Layout() {
     // The section holding the page in view always opens.
     if (current && collapsed.includes(current)) saveCollapsed(setCollapsed, collapsed.filter((x) => x !== current));
   }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Reminders and other messages held for review before they go: a count on the Messages menu item.
-  const smsReview = useList('sms-review', '/ops/sms', { status: 'REVIEW', pageSize: 1 }, { enabled: can('sms.manage'), refetchInterval: 60_000 });
-  const badges = { smsReview: smsReview.data?.meta?.total ?? 0 };
-  const badgeOf = (n) => (n.badge ? badges[n.badge] ?? 0 : 0);
+  // Counts on menu items: messages held for review (needs action), and the active customers and running loans in reach.
+  const live = { refetchInterval: 60_000 };
+  const smsReview = useList('sms-review', '/ops/sms', { status: 'REVIEW', pageSize: 1 }, { ...live, enabled: can('sms.manage') });
+  const customers = useList('nav-customers', '/customers', { status: 'ACTIVE', pageSize: 1 }, { ...live, enabled: can('reports.view') });
+  const activeLoans = useList('nav-loans', '/loans', { status: 'ACTIVE', pageSize: 1 }, { ...live, enabled: can('reports.view') });
+  const BADGES = {
+    smsReview: { count: smsReview.data?.meta?.total ?? 0, label: (n) => `${n} waiting to be sent`, title: (n) => `${n} message${n === 1 ? '' : 's'} waiting for review`, attention: true },
+    customers: { count: customers.data?.meta?.total ?? 0, label: (n) => `${n} active customers`, title: (n) => `${n} active customer${n === 1 ? '' : 's'}` },
+    activeLoans: { count: activeLoans.data?.meta?.total ?? 0, label: (n) => `${n} active loans`, title: (n) => `${n} running loan${n === 1 ? '' : 's'}` },
+  };
+  const badgeOf = (n) => (n.badge ? BADGES[n.badge]?.count ?? 0 : 0);
   const toggle = (section) => saveCollapsed(setCollapsed, collapsed.includes(section) ? collapsed.filter((x) => x !== section) : [...collapsed, section]);
 
   const nav = (
@@ -157,7 +164,7 @@ export default function Layout() {
               className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] font-semibold tracking-wider text-brand-200/70 uppercase transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:outline-none"
             >
               <span className="flex-1">{g.section}</span>
-              {!isOpen && g.items.some((n) => badgeOf(n) > 0) && <span className="size-2 rounded-full bg-gold-400" aria-label="Has items waiting" />}
+              {!isOpen && g.items.some((n) => BADGES[n.badge]?.attention && badgeOf(n) > 0) && <span className="size-2 rounded-full bg-gold-400" aria-label="Has items waiting" />}
               {!isOpen && <span className="rounded-full bg-white/10 px-1.5 py-px text-[10px] font-medium tracking-normal text-brand-100/80 normal-case">{g.items.length}</span>}
               <ChevronDown className={cx('size-3.5 transition-transform duration-200', !isOpen && '-rotate-90')} />
             </button>
@@ -176,8 +183,8 @@ export default function Layout() {
                     <n.icon className="size-4 shrink-0" />
                     <span className="flex-1">{n.label}</span>
                     {badgeOf(n) > 0 && (
-                      <span className="min-w-5 rounded-full bg-gold-400 px-1.5 py-px text-center text-[11px] font-semibold text-brand-900 tabular-nums" aria-label={`${badgeOf(n)} waiting to be sent`} title={`${badgeOf(n)} message${badgeOf(n) === 1 ? '' : 's'} waiting for review`}>
-                        {badgeOf(n) > 99 ? '99+' : badgeOf(n)}
+                      <span className="min-w-5 rounded-full bg-gold-400 px-1.5 py-px text-center text-[11px] font-semibold text-brand-900 tabular-nums" {...(BADGES[n.badge].attention ? { 'aria-label': BADGES[n.badge].label(badgeOf(n)) } : { 'aria-hidden': true })} title={BADGES[n.badge].title(badgeOf(n))}>
+                        {BADGES[n.badge].attention && badgeOf(n) > 99 ? '99+' : badgeOf(n) > 9999 ? `${Math.floor(badgeOf(n) / 1000)}k` : badgeOf(n).toLocaleString('en-GH')}
                       </span>
                     )}
                   </NavLink>

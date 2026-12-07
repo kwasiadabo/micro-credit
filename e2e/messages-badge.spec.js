@@ -14,6 +14,10 @@ test('the Messages menu shows how many messages wait for review', async ({ page 
   await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible();
   const item = page.getByRole('link', { name: /^Messages/ }).first();
   await expect(item.getByLabel('3 waiting to be sent')).toHaveText('3');
+  // Customers and running loans show their counts too (totals, not alerts).
+  const loans = page.getByRole('link', { name: 'Loans', exact: true }).first();
+  await expect(loans.locator('span[title$="running loans"], span[title$="running loan"]')).toHaveText(/^\d[\d,]*$/);
+  await expect(page.getByRole('link', { name: 'Customers', exact: true }).first().locator('span[title*="active customer"]')).toHaveText(/^\d[\d,]*$/);
   // Once they are dealt with the badge goes.
   waiting = 0;
   await item.click();
