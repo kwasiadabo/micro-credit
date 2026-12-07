@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, BadgeCheck, Banknote, Flag, Lock, Plus, ScanSearch, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { BUREAU_LABELS, BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, ghanaCardProblem } from '@mc/shared';
+import { BUREAU_LABELS, BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, UPFRONT_PAYMENT_METHODS, ghanaCardProblem } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -173,14 +173,19 @@ function CashCollateral({ customerId, loanId }) {
  * Collateral is usually cash, held in the customer's savings against the loan: shown first. Other security
  * (vehicles, land documents, equipment ...) is recorded in the register below it.
  */
-export function CollateralCard({ customerId, loanId, loans = [], title = 'Collateral' }) {
+export function CollateralCard({ customerId, loanId, loan, loans = [], title = 'Collateral' }) {
   const { can } = useAuth();
   const { data } = useApi('collateral', '/compliance/collateral', loanId ? { loanId } : { customerId });
   const [add, setAdd] = useState(false);
+  const [addCash, setAddCash] = useState(false);
   const [close, setClose] = useState(null);
+  const canAddCash = loan && ['APPROVED', 'ACTIVE'].includes(loan.status) && can('repayments.post');
   return (
     <Card title={title}>
-      <h4 className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500"><Banknote className="size-3.5" />Cash collateral</h4>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500"><Banknote className="size-3.5" />Cash collateral</h4>
+        {canAddCash && <Button size="sm" variant="ghost" icon={Plus} onClick={() => setAddCash(true)}>Add cash collateral</Button>}
+      </div>
       <CashCollateral customerId={customerId} loanId={loanId} />
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Other security (items)</h4>
@@ -202,9 +207,37 @@ export function CollateralCard({ customerId, loanId, loans = [], title = 'Collat
           ))}
         </ul>
       )}
+      {canAddCash && <AddCashCollateralModal open={addCash} loan={loan} onClose={() => setAddCash(false)} />}
       <AddCollateralModal open={add} customerId={customerId} loanId={loanId} loans={loans} onClose={() => setAdd(false)} />
       <CloseCollateralModal state={close} onClose={() => setClose(null)} />
     </Card>
+  );
+}
+
+const CASH_METHOD_LABEL = { SAVINGS: "From the customer's savings (lock money already saved)" };
+
+/** Cash collateral on a loan already approved or paid out: brought in now, or locked from savings. */
+function AddCashCollateralModal({ open, loan, onClose }) {
+  const blank = { amount: '', method: 'CASH', paymentDate: todayIso(), reference: '' };
+  const [f, setF] = useState(blank);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const act = useAction(() => api.post(`/loans/${loan.id}/collateral`, { amount: f.amount, method: f.method, paymentDate: f.paymentDate || undefined, reference: f.reference || null }), {
+    success: (r) => `${money(Math.round(Number(f.amount) * 100))} cash collateral recorded (receipt ${r.collateralReceiptNo})`,
+    invalidate: ['loan', 'loans', 'cash-collateral', 'security', 'accounts', 'customer', 'receipts', 'ledger'],
+    onSuccess: () => { setF(blank); onClose(); },
+  });
+  return (
+    <Modal open={open} onClose={onClose} title={`Add cash collateral — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={!(Number(f.amount) > 0)} onClick={() => act.mutate()}>Record collateral</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">
+        For a loan paid out (or brought over) without its collateral. Cash, mobile money or bank: the money goes into the customer's savings and is locked against this loan. From savings: that much of what the customer has already saved is locked. Held now: <b>{money(loan.collateralHeld ?? 0)}</b>.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Amount (GH₵) *"><Input inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
+        <Field label="How it was paid"><Select value={f.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: CASH_METHOD_LABEL[m] ?? humanize(m) }))} /></Field>
+        <Field label="Date received"><Input type="date" max={todayIso()} value={f.paymentDate} onChange={set('paymentDate')} /></Field>
+        <Field label="Reference"><Input value={f.reference} onChange={set('reference')} placeholder="e.g. MoMo transaction ID" /></Field>
+      </div>
+    </Modal>
   );
 }
 

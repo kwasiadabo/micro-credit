@@ -24,7 +24,7 @@ const UNION = `
     FROM Repayments r JOIN Loans l ON l.id = r.loanId JOIN Customers c ON c.id = l.customerId LEFT JOIN Users u ON u.id = r.receivedBy
    WHERE r.groupRepaymentId IS NULL
   UNION ALL
-  SELECT 'UPFRONT', l.id, l.upfrontReceiptNo, l.upfrontPaidDate, l.processingFee + COALESCE(l.supportFee, 0) + l.collateralAmount, l.upfrontMethod,
+  SELECT 'UPFRONT', l.id, l.upfrontReceiptNo, l.upfrontPaidDate, l.processingFee + COALESCE(l.supportFee, 0) + l.collateralAmount - COALESCE(l.collateralAdded, 0), l.upfrontMethod,
          CAST(0 AS BIT), l.upfrontPaidAt, l.id, l.loanNo, NULL, l.branchId, l.officerId,
          LTRIM(RTRIM(CONCAT(c.firstName, ' ', c.lastName))), c.customerNo, c.phone, u.name
     FROM Loans l JOIN Customers c ON c.id = l.customerId LEFT JOIN Users u ON u.id = l.upfrontReceivedBy

@@ -196,4 +196,36 @@ describe('processing fee and collateral before approval', () => {
     expect((await cashier.post(`/loans/${l.id}/upfront-payment`, { method: 'CASH' })).status).toBe(400);
     expect((await manager.post(`/loans/${l.id}/approve`)).status).toBe(200);
   });
+
+  it('cash collateral can be added to a loan already paid out: in cash, or locked from savings', async () => {
+    const custId = await customer('Kojo');
+    const pending = await apply(custId);
+    expect((await cashier.post(`/loans/${pending.id}/collateral`, { amount: '50', method: 'CASH' })).status).toBe(409); // applications use the fee & collateral payment
+    expect((await manager.post(`/loans/${pending.id}/approve`)).status).toBe(200);
+    expect((await cashier.post(`/loans/${pending.id}/disburse`, { method: 'CASH' })).status).toBe(200);
+
+    const r = await cashier.post(`/loans/${pending.id}/collateral`, { amount: '50', method: 'CASH', reference: 'Brought to the branch' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.data.collateralReceiptNo).toMatch(/^UP\d{7}$/);
+    expect(r.body.data.upfront).toMatchObject({ paid: true, collateral: 5_000, collateralHeld: 5_000, receiptNo: r.body.data.collateralReceiptNo });
+    let sav = await savingsOf(custId);
+    expect(sav).toMatchObject({ balance: 5_000, collateralHeld: 5_000, available: 0 });
+
+    // More later, from money already saved.
+    expect((await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '100', method: 'CASH' })).status).toBe(201);
+    expect((await cashier.post(`/loans/${pending.id}/collateral`, { amount: '150', method: 'SAVINGS' })).status).toBe(400);
+    const more = await cashier.post(`/loans/${pending.id}/collateral`, { amount: '30', method: 'SAVINGS' });
+    expect(more.status, JSON.stringify(more.body)).toBe(201);
+    sav = await savingsOf(custId);
+    expect(sav).toMatchObject({ balance: 15_000, collateralHeld: 8_000, available: 7_000 });
+    const cash = (await manager.get(`/compliance/cash-collateral?loanId=${pending.id}`)).body.data.rows[0];
+    expect(cash).toMatchObject({ required: 8_000, held: 8_000, state: 'HELD' });
+    // The first receipt keeps its amount.
+    const rec = (await manager.get(`/receipts?q=${r.body.data.collateralReceiptNo}`)).body.data[0];
+    expect(rec).toMatchObject({ receiptNo: r.body.data.collateralReceiptNo, amount: 5_000 });
+    const audit = (await admin.get(`/audit?entityType=Loan&entityId=${pending.id}`)).body.data.filter((a) => a.action === 'loan.collateral_added');
+    expect(audit).toHaveLength(2);
+    const c = (await admin.get('/accounting/control')).body.data;
+    if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
+  });
 });

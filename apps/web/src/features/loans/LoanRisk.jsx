@@ -75,7 +75,7 @@ export function SecurityTab({ loan: l }) {
             ['Items (market value)', money(data.marketValue)],
           ]} />
         </Card>
-        <CollateralCard customerId={l.customerId} loanId={l.id} title="Collateral for this loan" />
+        <CollateralCard customerId={l.customerId} loanId={l.id} loan={l} title="Collateral for this loan" />
       </div>
       <Card title="Guarantor">
         {!data.guarantor ? <p className="text-sm text-slate-500">{l.groupLoan ? 'Group members guarantee each other.' : 'No guarantor.'}</p> : (

@@ -20,7 +20,7 @@ import { schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
 import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
 import { loanDisclosure } from './disclosure.service.js';
 import { correctDisbursementDate, correctLoan } from './correct.service.js';
-import { payUpfront, requirementFor, upfrontInfo } from './upfront.service.js';
+import { addCashCollateral, payUpfront, requirementFor, upfrontInfo } from './upfront.service.js';
 import { decideWaiver, recordRecovery, requestWaiver, restructure, settleEarly, settlementQuote } from './modify.service.js';
 import { Waiver } from '../../models/index.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -353,6 +353,17 @@ router.get(
     const s = await getSettings();
     const settings = { companyName: s.companyName, address: s.address, phone: s.phone, logo: await pdfLogo('full') };
     sendPdf(res, `receipt-${loan.upfrontReceiptNo}.pdf`, (doc) => upfrontReceiptPdf(doc, loan, receiver, settings), { size: RECEIPT_PAGE });
+  }),
+);
+
+/** Cash collateral on an approved or running loan (paid out, or brought over, without it). */
+router.post(
+  '/:id/collateral',
+  requirePermission('repayments.post'),
+  validate({ params: idParam, body: z.object({ amount: positiveMoney, method: z.enum(UPFRONT_PAYMENT_METHODS), paymentDate: isoDate.optional(), reference: optionalString(100) }) }),
+  asyncHandler(async (req, res) => {
+    const { receiptNo } = await addCashCollateral(req, req.params.id, req.body);
+    created(res, { ...(await loadLoanDetail(req, req.params.id)).get({ plain: true }), collateralReceiptNo: receiptNo });
   }),
 );
 
