@@ -397,7 +397,7 @@ describe('reports and dashboard', () => {
     expect(list.length).toBeGreaterThanOrEqual(13);
     const glAccountId = (await auditor.get('/accounting/accounts')).body.data[0].id;
     for (const r of list.filter((x) => !x.filters.includes('payrollRunId'))) { // payroll schedules: see accounting.test.js
-      const qs = r.filters.includes('loanId') ? `?loanId=${loanId}` : r.filters.includes('glAccountId') ? `?glAccountId=${glAccountId}` : '';
+      const qs = r.filters.includes('loanId') ? `?loanId=${loanId}` : r.filters.includes('customerId') ? `?customerId=${(await admin.get(`/loans/${loanId}`)).body.data.customerId}` : r.filters.includes('glAccountId') ? `?glAccountId=${glAccountId}` : '';
       const json = await auditor.get(`/reports/${r.key}${qs}`);
       expect(json.status, `${r.key}: ${JSON.stringify(json.body)}`).toBe(200);
       expect(Array.isArray(json.body.data.rows)).toBe(true);

@@ -10,7 +10,7 @@ import { arrearsList } from '../arrears/arrears.service.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { requirementFor } from '../loans/upfront.service.js';
 import {
-  Account, AccountTransaction, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment,
+  Account, AccountTransaction, SavingsProduct, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment,
   RepaymentAllocation, User,
 } from '../../models/index.js';
 
@@ -980,6 +980,63 @@ export const REPORTS = {
       const totals = totalsFor(rows, columns);
       totals.par30 = pct(sum(gls.flatMap((g) => g.memberLoans.filter((l) => l.daysPastDue > 30).map((l) => l.principalOutstanding))), sum(gls.flatMap((g) => g.memberLoans.map((l) => l.principalOutstanding))));
       return { columns, rows, totals, summary: [{ label: 'Active group loans', value: rows.length, type: 'int' }, { label: 'Groups with members behind', value: rows.filter((r) => r.inArrears > 0).length, type: 'int' }] };
+    },
+  },
+
+  'customer-statement': {
+    title: 'Customer account statement',
+    description: 'All of one customer\'s accounts — savings and each loan — for a period: opening balance, every entry and the closing balance.',
+    filters: ['customerId', 'from', 'to'],
+    numbered: false,
+    async run(user, f) {
+      if (!f.customerId) throw badRequest('Choose a customer');
+      const customer = await Customer.findByPk(f.customerId, { include: [{ model: Branch, as: 'branch', attributes: ['id', 'name'] }] });
+      if (!customer) throw badRequest('Customer not found');
+      assertInScope(user, customer);
+      const accounts = await Account.findAll({ where: { customerId: customer.id }, include: [{ model: SavingsProduct, as: 'savingsProduct', attributes: ['id', 'name'], required: false }], order: [['type', 'DESC'], ['id', 'ASC']] });
+      const loans = new Map((await Loan.findAll({ where: { customerId: customer.id, accountId: { [Op.ne]: null } }, attributes: ['id', 'loanNo', 'accountId', 'status', 'principal'] })).map((l) => [l.accountId, l]));
+      const columns = [
+        { key: 'date', label: 'Date', type: 'date' },
+        { key: 'type', label: 'Account / type', type: 'text', width: 2.4 },
+        { key: 'narration', label: 'Details', type: 'text', width: 2.6 },
+        { key: 'reference', label: 'Reference', type: 'text', width: 1.2 },
+        { key: 'debit', label: 'Debit', type: 'money' },
+        { key: 'credit', label: 'Credit', type: 'money' },
+        { key: 'balance', label: 'Balance', type: 'money' },
+      ];
+      const kind = (a) => {
+        const loan = loans.get(a.id);
+        if (a.type === 'LOAN') return loan ? `Loan ${loan.loanNo}` : 'Loan account';
+        return a.savingsProduct?.name ?? (a.type === 'SAVINGS' ? 'Savings' : a.type.charAt(0) + a.type.slice(1).toLowerCase());
+      };
+      const humanType = (t) => t.replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+      const rows = [];
+      const summary = [];
+      for (const a of accounts) {
+        const txns = await AccountTransaction.findAll({ where: { accountId: a.id }, order: [['id', 'ASC']] });
+        const before = f.from ? txns.filter((t) => t.txnDate < f.from) : [];
+        const lines = txns.filter((t) => (!f.from || t.txnDate >= f.from) && (!f.to || t.txnDate <= f.to));
+        if (!lines.length && !before.length && a.status !== 'ACTIVE') continue;
+        const opening = before.length ? before.at(-1).balanceAfter : 0;
+        const closing = lines.length ? lines.at(-1).balanceAfter : opening;
+        const label = `${kind(a)} · ${a.accountNo}`;
+        rows.push({ _bold: true, date: f.from ?? '', type: label, narration: f.from ? 'Opening balance' : 'Account opened', balance: opening });
+        for (const t of lines) rows.push({ date: t.txnDate, type: humanType(t.type), narration: t.narration, reference: t.reference, debit: t.direction === 'DEBIT' ? t.amount : null, credit: t.direction === 'CREDIT' ? t.amount : null, balance: t.balanceAfter });
+        const dr = sum(lines.filter((t) => t.direction === 'DEBIT').map((t) => t.amount));
+        const cr = sum(lines.filter((t) => t.direction === 'CREDIT').map((t) => t.amount));
+        rows.push({ _bold: true, date: f.to ?? today(), type: label, narration: 'Closing balance', debit: dr, credit: cr, balance: closing });
+        summary.push({ label: a.type === 'LOAN' ? `${kind(a)} owed` : kind(a), value: closing, type: 'money' });
+      }
+      if (!rows.length) rows.push({ narration: 'No accounts or entries for this period' });
+      const name = customerName(customer);
+      const period = f.from || f.to ? `${f.from ? displayDate(f.from) : 'start'} to ${displayDate(f.to ?? today())}` : `to ${displayDate(today())}`;
+      return {
+        title: `Account statement — ${name} (${customer.customerNo})`,
+        columns,
+        rows,
+        summary: [{ label: 'Phone', value: customer.phone ?? '', type: 'text' }, { label: 'Branch', value: customer.branch?.name ?? '', type: 'text' }, { label: 'Period', value: period, type: 'text' }, ...summary],
+        filtersApplied: { customerId: null }, // the title names the customer
+      };
     },
   },
 

@@ -50,6 +50,38 @@ function LoanPicker({ value, onChange }) {
   );
 }
 
+function CustomerPicker({ value, onChange }) {
+  const [q, setQ] = useState('');
+  const { data } = useQuery({ queryKey: ['customer-search', q], queryFn: () => api.list('/customers', { q, pageSize: 8 }), enabled: q.length >= 2 });
+  const selected = useApi('customer', `/customers/${value}`, undefined, { enabled: !!value });
+  if (value && selected.data) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm">
+        <span className="font-mono text-xs">{selected.data.customerNo}</span> {fullName(selected.data)}
+        <button className="ml-auto text-xs text-brand-600" onClick={() => onChange('')}>Change</button>
+      </div>
+    );
+  }
+  return (
+    <div className="relative">
+      <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
+      <Input className="pl-9" placeholder="Search name, phone or customer no." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Customer" />
+      {q.length >= 2 && data && (
+        <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+          {data.data.map((c) => (
+            <li key={c.id}>
+              <button className="w-full px-3 py-2 text-left text-sm hover:bg-brand-50" onClick={() => onChange(String(c.id))}>
+                <span className="font-mono text-xs">{c.customerNo}</span> {fullName(c)} <span className="text-xs text-slate-400">{c.phone}</span>
+              </button>
+            </li>
+          ))}
+          {data.data.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No customers found</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function ReportViewPage() {
   const { key } = useParams();
   const [sp, setSp] = useSearchParams();
@@ -65,6 +97,7 @@ export default function ReportViewPage() {
   useEffect(() => setSp(applied, { replace: true }), [applied, setSp]);
 
   const needsLoan = meta?.filters.includes('loanId');
+  const needsCustomer = meta?.filters.includes('customerId');
   const needsAccount = meta?.filters.includes('glAccountId');
   const needsRun = meta?.filters.includes('payrollRunId');
   const payrollRuns = useApi('payroll', '/finance/payroll', undefined, { enabled: !!needsRun });
@@ -72,7 +105,7 @@ export default function ReportViewPage() {
   const report = useQuery({
     queryKey: ['report', key, applied],
     queryFn: () => api.get(`/reports/${key}`, applied),
-    enabled: !!meta && (!needsLoan || !!applied.loanId) && (!needsAccount || !!applied.glAccountId) && (!needsRun || !!applied.payrollRunId),
+    enabled: !!meta && (!needsLoan || !!applied.loanId) && (!needsCustomer || !!applied.customerId) && (!needsAccount || !!applied.glAccountId) && (!needsRun || !!applied.payrollRunId),
     retry: false,
   });
 
@@ -99,6 +132,7 @@ export default function ReportViewPage() {
       />
       <Card className="mb-4">
         <div className="filter-bar flex flex-wrap items-end gap-3">
+          {has('customerId') && <Field label="Customer" className="w-80"><CustomerPicker value={filters.customerId} onChange={(v) => { set('customerId')(v); setApplied((a) => ({ ...a, customerId: v })); }} /></Field>}
           {has('loanId') && <Field label="Loan" className="w-80"><LoanPicker value={filters.loanId} onChange={(v) => { set('loanId')(v); setApplied((a) => ({ ...a, loanId: v })); }} /></Field>}
           {has('payrollRunId') && (
             <Field label="Payroll month" className="w-56">
@@ -162,6 +196,7 @@ export default function ReportViewPage() {
       </Card>
 
       {report.error && <ErrorBox error={report.error} />}
+      {needsCustomer && !applied.customerId && <Card><p className="text-sm text-slate-500">Choose a customer to view their statement. Leave the dates blank for every entry, or set From and To for a period.</p></Card>}
       {needsLoan && !applied.loanId && <Card><p className="text-sm text-slate-500">Choose a loan to view this report.</p></Card>}
       {needsAccount && !applied.glAccountId && <Card><p className="text-sm text-slate-500">Choose a ledger account to view its statement.</p></Card>}
       {r && (

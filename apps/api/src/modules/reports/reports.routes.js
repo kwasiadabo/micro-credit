@@ -21,6 +21,7 @@ const filters = z.object({
   officerId: id,
   productId: id,
   loanId: id,
+  customerId: id,
   bankAccountId: id,
   glAccountId: id,
   payrollRunId: id,
