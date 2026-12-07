@@ -70,7 +70,7 @@ export function PayModal({ supplierId: initial, onClose }) {
       </div>
       {supplierId && (
         <div className="mt-4 overflow-hidden rounded-lg border border-slate-200">
-          <table className="w-full text-sm">
+          <table className="w-full text-xs">
             <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-2 text-left font-medium">Bill</th><th className="px-3 py-2 text-left font-medium">Due</th><th className="px-3 py-2 text-right font-medium">Owed</th><th className="px-3 py-2 text-right font-medium">Pay now</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {open.map((b) => (

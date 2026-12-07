@@ -56,7 +56,7 @@ function Step({ step, template, onDone }) {
             {result.committed ? `Imported ${result.ok} rows.` : result.errors ? `${result.errors} row(s) need fixing; ${result.ok} are fine. Nothing has been saved.` : `All ${result.ok} rows are fine. Compare the totals with the old system, then import.`}
           </p>
           {result.totals.length > 0 && (
-            <table className="w-full max-w-xl text-sm">
+            <table className="w-full max-w-xl text-xs">
               <thead className="text-xs text-slate-500"><tr><th className="py-1 text-left font-medium">Branch</th><th className="py-1 text-right font-medium">Rows</th>{step.kind !== 'customers' && <th className="py-1 text-right font-medium">{step.kind === 'loans' ? 'Principal outstanding' : step.kind === 'payments' ? 'Amount' : 'Balance'}</th>}{step.kind === 'loans' && <th className="py-1 text-right font-medium">Total owed</th>}</tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {result.totals.map((t) => <tr key={t.branch}><td className="py-1">{t.branch}</td><td className="py-1 text-right tabular-nums">{t.rows}</td>{step.kind !== 'customers' && <td className="py-1 text-right tabular-nums">{money(t.amount)}</td>}{step.kind === 'loans' && <td className="py-1 text-right tabular-nums">{money(t.owing)}</td>}</tr>)}
@@ -65,7 +65,7 @@ function Step({ step, template, onDone }) {
           )}
           {bad.length > 0 && (
             <div className="max-h-80 overflow-y-auto rounded-lg border border-rose-200">
-              <table className="w-full text-sm">
+              <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-rose-50 text-xs text-rose-800"><tr><th className="px-3 py-1.5 text-left font-medium">Row</th><th className="px-3 py-1.5 text-left font-medium">Reference</th><th className="px-3 py-1.5 text-left font-medium">Problem</th></tr></thead>
                 <tbody className="divide-y divide-rose-100">
                   {bad.map((r) => <tr key={r.row}><td className="px-3 py-1.5 tabular-nums">{r.row}</td><td className="px-3 py-1.5">{r.ref}</td><td className="px-3 py-1.5 text-rose-700">{r.errors.join(' · ')}</td></tr>)}

@@ -179,7 +179,7 @@ function DataTable({ table }) {
         </button>
       </figcaption>
       <div className="max-h-96 overflow-auto border-t border-slate-100">
-        <table className="w-full text-sm">
+        <table className="w-full text-xs">
           <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500">
             <tr>
               <th className="w-8 px-3 py-2 text-right font-medium">#</th>

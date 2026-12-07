@@ -172,7 +172,7 @@ function GroupUpfrontModal({ gl, onClose }) {
     <Modal open onClose={onClose} wide title={`Fees & collateral — ${gl.groupLoanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record {money(gl.upfront.unpaidTotal)}</Button></>}>
       <p className="mb-3 text-sm text-slate-600">Every member pays a registration fee (not refundable) and a cash collateral, which is held in their own savings account until their loan is repaid.</p>
       <div className="mb-4 overflow-hidden rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
+        <table className="w-full text-xs">
           <thead className="bg-slate-50 text-xs text-slate-500">
             <tr><th className="px-3 py-2 text-left font-medium">Member</th><th className="px-3 py-2 text-right font-medium">Fee</th><th className="px-3 py-2 text-right font-medium">Collateral</th><th className="px-3 py-2 text-right font-medium">Total</th></tr>
           </thead>
