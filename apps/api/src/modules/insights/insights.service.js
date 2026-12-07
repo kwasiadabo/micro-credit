@@ -160,6 +160,7 @@ function friendlyApiError(err) {
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return unavailable('Ask FTG could not sign in to the AI service. An administrator should check the ANTHROPIC_API_KEY setting.');
   if (err instanceof Anthropic.RateLimitError) return new AppError(429, 'AI_RATE_LIMITED', 'The AI service is busy. Please try again in a minute.');
   if (err instanceof Anthropic.APIConnectionError) return unavailable('The AI service could not be reached. Check the server\'s internet connection and try again.');
+  if (err instanceof Anthropic.APIError && /credit balance/i.test(err.message ?? '')) return unavailable('Ask FTG is paused because the AI account has run out of credit. An administrator needs to top up the Anthropic account (Plans & Billing).');
   if (err instanceof Anthropic.APIError) return unavailable('The AI service returned an error. Please try again.');
   return null;
 }

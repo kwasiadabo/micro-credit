@@ -470,10 +470,6 @@ export default function AskPage() {
                   </button>
                 )}
               </div>
-              <p className="mt-1.5 px-1 text-[11px] leading-snug text-slate-400">
-                Answers are worked out by AI (Claude) from your reports. Check important figures before acting. {s.questionsToday}/{s.dailyLimit} questions today
-                {s.monthlyBudgetUsd != null && ` · US$${s.spentThisMonthUsd.toFixed(2)} of US$${s.monthlyBudgetUsd} this month`}.
-              </p>
             </form>
           </>
         )}
