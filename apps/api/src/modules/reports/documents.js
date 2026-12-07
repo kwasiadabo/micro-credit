@@ -32,10 +32,11 @@ export function schedulePdf(doc, loan, rows, settings) {
     ['Principal', money(loan.principal)],
     [`Interest (${loan.interestMethod === 'FLAT' ? 'flat' : 'reducing balance'})`, `${Number(loan.ratePct)}% ${loan.rateBasis.replace('_', ' ').toLowerCase()} — ${money(loan.totalInterest)}`],
     ['Instalments', `${loan.instalments} × ${loan.frequency.toLowerCase()}`],
+    ['Applied (booked)', displayDate(loan.applicationDate)],
     ['Disbursed', loan.disbursementDate ? `${displayDate(loan.disbursementDate)} (net ${money(loan.netDisbursement)})` : 'Not yet disbursed'],
     ['Grace period', loan.graceDays ? `${loan.graceDays} ${String(loan.graceUnit ?? 'DAYS').toLowerCase().replace(/s$/, loan.graceDays === 1 ? '' : 's')}${loan.graceEndDate ? ` (to ${displayDate(loan.graceEndDate)})` : ''}` : 'None'],
-    ['First payment', displayDate(loan.firstRepaymentDate)],
-    ['Maturity date', displayDate(loan.maturityDate)],
+    ['First payment due', displayDate(loan.firstRepaymentDate)],
+    ['Last payment due', displayDate(loan.maturityDate)],
     ['Total repayable', money(loan.totalRepayable)],
   ], 36 + half + 10, top, half - 10);
   doc.y = Math.max(leftEnd, rightEnd) + 10;

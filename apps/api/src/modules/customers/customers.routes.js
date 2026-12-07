@@ -202,7 +202,7 @@ router.get(
       {
         model: Loan,
         as: 'loans',
-        attributes: ['id', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue', 'disbursementDate', 'maturityDate', 'isDefaulted', 'collateralHeld'],
+        attributes: ['id', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue', 'applicationDate', 'disbursementDate', 'firstRepaymentDate', 'maturityDate', 'lastRepaymentDate', 'isDefaulted', 'collateralHeld'],
         include: [{ model: CreditProduct, as: 'product', attributes: ['id', 'code', 'name'] }],
       },
     ]);
