@@ -159,6 +159,49 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
   });
 }
 
+/**
+ * Cash collateral taken after the application stage: on an approved or running loan (e.g. one paid out or
+ * brought over without it). method SAVINGS locks money already in the customer's free savings; any other
+ * method brings the cash in, deposits it into savings and locks it. Adds to whatever is already held.
+ */
+export async function addCashCollateral(req, loanId, input, { transaction: outer } = {}) {
+  return withTx(outer, async (transaction) => {
+    const loan = await findForUpdate(Loan, { id: loanId }, { transaction });
+    if (!loan) throw notFound('Loan');
+    assertInScope(req.user, loan);
+    if (loan.status === 'PENDING') throw conflict('On an application, record the collateral with the registration fee (Record fee & collateral)', 'INVALID_STATUS');
+    if (!['APPROVED', 'ACTIVE'].includes(loan.status)) throw conflict(`Collateral can't be added to a ${loan.status.toLowerCase().replace('_', ' ')} loan`, 'INVALID_STATUS');
+    const date = input.paymentDate ?? today();
+    if (date > today()) throw badRequest('Payment date cannot be in the future');
+    assertBackdateAllowed(req.user, date, today(), 'A payment dated');
+    const amount = input.amount;
+
+    const customer = await Customer.findByPk(loan.customerId, { transaction });
+    const receiptNo = await nextNumber('upfront', { prefix: 'UP', width: 7, transaction });
+    const savings = await savingsFor(customer, req.user.id, date, transaction, { open: input.method !== 'SAVINGS' });
+    if (input.method === 'SAVINGS') {
+      const free = savings ? savings.balance - (await collateralHeld(customer.id, transaction)) : 0;
+      if (free < amount) throw badRequest(`Savings available (${fmt(Math.max(0, free))}) do not cover collateral of ${fmt(amount)}`);
+      await postCollateralMove(loan, -amount, { date, userId: req.user.id, why: `collateral from savings, ${receiptNo}` }, transaction);
+    } else {
+      const how = input.method.replace('_', ' ').toLowerCase();
+      await post(savings, { loanId: loan.id, txnDate: date, userId: req.user.id, reference: receiptNo, type: 'COLLATERAL_DEPOSIT', direction: 'CREDIT', amount, narration: `Cash collateral for ${loan.loanNo} (${how})` }, transaction);
+      await postUpfront(loan, { fee: 0, supportFee: 0, collateral: amount, method: input.method, date, receiptNo, userId: req.user.id }, transaction);
+    }
+    // The first collateral on a loan carries the receipt shown with the loan; later ones add to it.
+    const first = !loan.upfrontPaidDate;
+    await loan.update({
+      collateralAmount: (loan.collateralAmount ?? 0) + amount,
+      collateralHeld: (loan.collateralHeld ?? 0) + amount,
+      collateralReleasedDate: null,
+      ...(!first && { collateralAdded: (loan.collateralAdded ?? 0) + amount }),
+      ...(first && { processingFee: 0, supportFee: 0, upfrontReceiptNo: receiptNo, upfrontPaidDate: date, upfrontPaidAt: new Date(), upfrontMethod: input.method, upfrontReference: input.reference ?? null, upfrontReceivedBy: req.user.id }),
+    }, { transaction });
+    await audit(req, 'loan.collateral_added', 'Loan', loan.id, { receiptNo, amount, method: input.method, reference: input.reference ?? null, paymentDate: date, heldNow: loan.collateralHeld }, transaction);
+    return { loan, receiptNo };
+  });
+}
+
 /** Unlock whatever collateral is still held (rejection, full repayment, write-off). The cash stays in savings. */
 export async function releaseCollateral(loan, date, transaction) {
   if (!loan.collateralHeld) return;

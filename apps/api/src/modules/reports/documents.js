@@ -116,8 +116,8 @@ export function upfrontReceiptPdf(doc, loan, receiver, settings) {
     ['Reference', loan.upfrontReference],
     ['Registration fee', money(loan.processingFee)],
     ...(loan.supportFee ? [['Software support fee', money(loan.supportFee)]] : []),
-    ['Cash collateral', money(loan.collateralAmount)],
-    ['Total received', money(loan.processingFee + (loan.supportFee ?? 0) + loan.collateralAmount)],
+    ['Cash collateral', money(loan.collateralAmount - (loan.collateralAdded ?? 0))],
+    ['Total received', money(loan.processingFee + (loan.supportFee ?? 0) + loan.collateralAmount - (loan.collateralAdded ?? 0))],
     ['Received by', receiver?.name],
   ], doc.page.margins.left, doc.y, doc.page.width - doc.page.margins.left - doc.page.margins.right);
   doc.font('Helvetica').fontSize(8).fillColor('#555').text(

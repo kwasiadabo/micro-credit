@@ -511,6 +511,7 @@ export function defineSchema(DataTypes) {
         collateralAmount: { ...money('collateralAmount'), addedIn: 9 },
         collateralHeld: { ...money('collateralHeld'), addedIn: 9 },
         collateralReleasedDate: { ...date(), addedIn: 9 },
+        collateralAdded: { ...money('collateralAdded'), addedIn: 24 }, // v24: cash collateral added after the fee & collateral receipt (not on it)
         upfrontReceiptNo: { ...str(20), addedIn: 9 },
         upfrontPaidDate: { ...date(), addedIn: 9 },
         upfrontPaidAt: { ...ts(), addedIn: 22 }, // v22: when the fee and collateral were recorded (time of payment)
