@@ -22,7 +22,7 @@ import { badRequest } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { nextNumber } from '../../lib/numbering.js';
 import { today } from '../../lib/time.js';
-import { sequelize, Account, Branch, CreditProduct, Customer, Loan, LoanSchedule, ProductCharge, User } from '../../models/index.js';
+import { sequelize, Account, Branch, CreditProduct, Customer, Loan, LoanSchedule, PriorPayment, ProductCharge, User } from '../../models/index.js';
 import { customerBody } from '../customers/customers.routes.js';
 import { openAccount } from '../accounts/accounts.service.js';
 import { collateralHeld, post } from '../accounts/ledger.service.js';
@@ -80,6 +80,17 @@ export const TEMPLATES = {
       ['penaltyOutstanding', 'Penalties owed', false, '0', 'Unpaid penalties in the old system'],
       ['collateralHeld', 'Cash collateral held', false, '0', 'Part of the customer\'s savings locked against this loan'],
       ['officerEmail', 'Loan officer email', false, '', 'Blank = the customer\'s officer'],
+    ],
+  },
+  payments: {
+    title: 'Payment history',
+    columns: [
+      ['loanRef', 'Old loan number', true, 'L-2026-0456', 'Old loan number of a loan already imported (or this app\'s loan number)'],
+      ['paymentDate', 'Payment date', true, '2026-07-20', 'On or before the day the loan was imported'],
+      ['amount', 'Amount paid', true, '400.00', ''],
+      ['reference', 'Old receipt number', false, 'R-88812', ''],
+      ['method', 'Method', false, 'CASH', 'CASH, MOMO, BANK or as the old system recorded it'],
+      ['notes', 'Notes', false, '', ''],
     ],
   },
 };
@@ -364,7 +375,54 @@ async function importLoans(req, rows, t, out) {
   }
 }
 
-const IMPORTERS = { customers: importCustomers, savings: importSavings, loans: importLoans };
+/**
+ * The old system's individual payments on loans already imported. They itemise the loan's "amount repaid before
+ * the import" (never add to it), so nothing about the balance, the schedule or the ledger changes.
+ */
+async function importPayments(req, rows, t, out) {
+  const loans = new Map();
+  const seen = new Set();
+  for (const r of rows) {
+    const errors = [];
+    const ref = String(r.loanRef ?? '').trim();
+    let entry = loans.get(ref);
+    if (!entry && ref) {
+      const loan = await Loan.findOne({ where: { [Op.or]: [{ externalRef: ref }, { loanNo: ref }] }, include: [{ model: Customer, as: 'customer', attributes: ['firstName', 'lastName'] }], transaction: t });
+      if (loan?.terms?.migration) {
+        const itemised = (await PriorPayment.sum('amount', { where: { loanId: loan.id, reversed: false }, transaction: t })) || 0;
+        entry = { loan, itemised };
+        loans.set(ref, entry);
+      } else if (loan) errors.push(`Loan ${ref} was not brought over from the old system`);
+    }
+    if (!ref) errors.push('Old loan number is required');
+    else if (!entry && !errors.length) errors.push(`No imported loan "${ref}" — import the loans first`);
+    const paymentDate = isoDateOf(r.paymentDate, 'Payment date', errors, { required: true });
+    const amount = moneyOf(r.amount, 'Amount paid', errors, { required: true });
+    if (amount === 0) errors.push('Amount paid must be more than zero');
+    const reference = String(r.reference ?? '').trim().slice(0, 100) || null;
+    const method = String(r.method ?? '').trim().toUpperCase().replace(/\s+/g, '_').slice(0, 20) || null;
+    if (entry && paymentDate && amount) {
+      const { loan } = entry;
+      const m = loan.terms.migration;
+      if (paymentDate < loan.disbursementDate) errors.push(`Payment date is before the loan was paid out (${loan.disbursementDate})`);
+      if (paymentDate > m.importedOn) errors.push(`Payment date is after the loan was imported (${m.importedOn}); record later payments as repayments in this app`);
+      const key = `${loan.id}|${paymentDate}|${amount}|${reference ?? ''}`;
+      if (seen.has(key)) errors.push('The same payment appears twice in the file');
+      else if (await PriorPayment.findOne({ where: { loanId: loan.id, paymentDate, amount, reference, reversed: false }, transaction: t })) errors.push('This payment has already been imported');
+      if (!errors.length && entry.itemised + amount > (m.amountPaid ?? 0)) {
+        errors.push(`Payments for ${ref} add up to more than the ${((m.amountPaid ?? 0) / 100).toFixed(2)} recorded as repaid when the loan was imported`);
+      }
+      seen.add(key);
+    }
+    if (errors.length) { out.push({ row: r._row, ref, errors }); continue; }
+    entry.itemised += amount;
+    await PriorPayment.create({ loanId: entry.loan.id, paymentDate, amount, reference, method, notes: String(r.notes ?? '').trim().slice(0, 500) || null, createdBy: req.user.id }, { transaction: t });
+    const c = entry.loan.customer;
+    out.push({ row: r._row, ref, ok: true, branchId: entry.loan.branchId, amount, info: `${entry.loan.loanNo} · ${c ? `${c.firstName} ${c.lastName}` : ''} · ${paymentDate} · ${(amount / 100).toFixed(2)}` });
+  }
+}
+
+const IMPORTERS = { customers: importCustomers, savings: importSavings, loans: importLoans, payments: importPayments };
 
 /**
  * Check (commit = false) or import (commit = true). Returns { rows, ok, errors, totals, committed }.

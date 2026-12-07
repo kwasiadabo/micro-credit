@@ -31,14 +31,14 @@ async function reverseRecovery(req, target, reason, transaction) {
   return r;
 }
 
-const FIELD = { PRINCIPAL: 'principalPaid', INTEREST: 'interestPaid', CHARGES: 'chargesPaid', PENALTY: 'penaltyPaid' };
+export const FIELD = { PRINCIPAL: 'principalPaid', INTEREST: 'interestPaid', CHARGES: 'chargesPaid', PENALTY: 'penaltyPaid' };
 
-async function loadSchedule(loanId, transaction) {
+export async function loadSchedule(loanId, transaction) {
   return LoanSchedule.findAll({ where: { loanId }, order: [['instalmentNo', 'ASC']], transaction });
 }
 
 /** Apply engine allocations to schedule rows and persist them + the allocation lines. */
-async function applyAllocations(repayment, rows, result, transaction) {
+export async function applyAllocations(repayment, rows, result, transaction) {
   const byNo = new Map(rows.map((r) => [r.instalmentNo, r]));
   for (const updated of result.instalments) {
     const row = byNo.get(updated.instalmentNo);

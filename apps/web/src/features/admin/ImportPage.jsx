@@ -11,6 +11,7 @@ const STEPS = [
   { kind: 'customers', n: 1, text: 'Every customer with their old ID, phone and branch. The old ID links their savings and loans in the next steps.' },
   { kind: 'savings', n: 2, text: 'Each customer\'s savings balance in the old system, including any cash collateral. Opens a savings account with the balance brought forward.' },
   { kind: 'loans', n: 3, text: 'Loans still being repaid: the original terms and either what has been repaid or what is still owed. The schedule is rebuilt and arrears worked out from today.' },
+  { kind: 'payments', n: 4, text: 'Optional: each payment the old system recorded on those loans, with its date. They list the amount repaid before the import one by one on the loan\'s Repayments tab (balances don\'t change), and a wrong one can then be reversed. They can\'t add up to more than what each loan was imported as having repaid.' },
 ];
 
 function Step({ step, template, onDone }) {
@@ -26,7 +27,7 @@ function Step({ step, template, onDone }) {
   const check = useAction(() => send('check'), { onSuccess: setResult });
   const run = useAction(() => send('import'), {
     success: (r) => (r.committed ? `${r.ok} ${template.title.toLowerCase()} imported` : 'Nothing was imported — fix the rows listed'),
-    invalidate: ['migration-status', 'customers', 'loans', 'accounting-dashboard'],
+    invalidate: ['migration-status', 'customers', 'loans', 'prior-payments', 'accounting-dashboard'],
     onSuccess: (r) => {
       setResult(r);
       if (r.committed) { setFile(null); onDone?.(); }
@@ -56,7 +57,7 @@ function Step({ step, template, onDone }) {
           </p>
           {result.totals.length > 0 && (
             <table className="w-full max-w-xl text-sm">
-              <thead className="text-xs text-slate-500"><tr><th className="py-1 text-left font-medium">Branch</th><th className="py-1 text-right font-medium">Rows</th>{step.kind !== 'customers' && <th className="py-1 text-right font-medium">{step.kind === 'loans' ? 'Principal outstanding' : 'Balance'}</th>}{step.kind === 'loans' && <th className="py-1 text-right font-medium">Total owed</th>}</tr></thead>
+              <thead className="text-xs text-slate-500"><tr><th className="py-1 text-left font-medium">Branch</th><th className="py-1 text-right font-medium">Rows</th>{step.kind !== 'customers' && <th className="py-1 text-right font-medium">{step.kind === 'loans' ? 'Principal outstanding' : step.kind === 'payments' ? 'Amount' : 'Balance'}</th>}{step.kind === 'loans' && <th className="py-1 text-right font-medium">Total owed</th>}</tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {result.totals.map((t) => <tr key={t.branch}><td className="py-1">{t.branch}</td><td className="py-1 text-right tabular-nums">{t.rows}</td>{step.kind !== 'customers' && <td className="py-1 text-right tabular-nums">{money(t.amount)}</td>}{step.kind === 'loans' && <td className="py-1 text-right tabular-nums">{money(t.owing)}</td>}</tr>)}
               </tbody>
@@ -72,7 +73,7 @@ function Step({ step, template, onDone }) {
               </table>
             </div>
           )}
-          {!result.errors && step.kind === 'loans' && (
+          {!result.errors && (step.kind === 'loans' || step.kind === 'payments') && (
             <ul className="max-h-48 overflow-y-auto text-xs text-slate-600">{result.rows.map((r) => <li key={r.row}>{r.ref}: {r.info}</li>)}</ul>
           )}
         </div>
@@ -87,7 +88,7 @@ export default function ImportPage() {
   const s = status.data;
   return (
     <>
-      <PageHeader title="Bring data over from the old system" subtitle="Customers, savings balances and loans still being repaid, from Excel or CSV. Every file is checked first; a file with any problem saves nothing." />
+      <PageHeader title="Bring data over from the old system" subtitle="Customers, savings balances, loans still being repaid and their payment history, from Excel or CSV. Every file is checked first; a file with any problem saves nothing." />
       <div className="mb-4 flex gap-3 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-900 ring-1 ring-brand-100">
         <Info className="mt-0.5 size-4 shrink-0" />
         <div>

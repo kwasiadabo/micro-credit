@@ -26,6 +26,7 @@ import { Waiver } from '../../models/index.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { pdfLogo } from '../branding/branding.service.js';
+import { listPriorPayments, reversePriorPayment } from '../migration/prior-payments.service.js';
 
 const router = Router();
 
@@ -242,6 +243,22 @@ router.get(
   asyncHandler(async (req, res) => {
     const loan = await loadLoanDetail(req, req.params.id);
     ok(res, await Repayment.findAll({ where: { loanId: loan.id }, include: [{ model: User, as: 'receiver', attributes: ['id', 'name'] }], order: [['paymentDate', 'DESC'], ['id', 'DESC']] }));
+  }),
+);
+
+// Payments made in the previous system on a loan brought over from it (shown with the repayments).
+router.get('/:id/prior-payments', validate({ params: idParam }), asyncHandler(async (req, res) => {
+  const loan = await loadLoanDetail(req, req.params.id);
+  ok(res, await listPriorPayments(loan));
+}));
+
+router.post(
+  '/:id/prior-payments/:priorId/reverse',
+  requirePermission('repayments.reverse'),
+  validate({ params: z.object({ id: z.coerce.number().int().positive(), priorId: z.coerce.number().int().positive() }), body: z.object({ reason: z.string().trim().min(5).max(500) }) }),
+  asyncHandler(async (req, res) => {
+    await reversePriorPayment(req, req.params.id, req.params.priorId, req.body);
+    ok(res, await listPriorPayments(await loadLoanDetail(req, req.params.id)));
   }),
 );
 
