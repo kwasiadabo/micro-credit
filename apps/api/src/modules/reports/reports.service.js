@@ -7,6 +7,8 @@ import { today } from '../../lib/time.js';
 import { assertInScope, scopeWhere } from '../../middleware/auth.js';
 import { collectionSheet } from '../collections/collections.service.js';
 import { arrearsList } from '../arrears/arrears.service.js';
+import { getSettings } from '../calendar/calendar.service.js';
+import { requirementFor } from '../loans/upfront.service.js';
 import {
   Account, AccountTransaction, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment,
   RepaymentAllocation, User,
@@ -333,6 +335,87 @@ export const REPORTS = {
         method: l.disbursementMethod,
       }));
       return { columns, rows, totals: totalsFor(rows, columns), summary: [{ label: 'Loans', value: rows.length, type: 'int' }] };
+    },
+  },
+
+  'cash-collateral': {
+    title: 'Cash collateral',
+    description: 'Each customer\'s cash collateral by loan: amount paid, date, receipt, and what is held, applied or released.',
+    filters: ['from', 'to', 'branchId', 'officerId', 'productId', 'collateralState', 'q'],
+    async run(user, f) {
+      // Paid: the amount is on the loan. Applications not paid yet: worked out from the product and settings.
+      const and = [{ [Op.or]: [{ collateralAmount: { [Op.gt]: 0 } }, { upfrontPaidDate: null, status: ['PENDING', 'APPROVED'] }] }];
+      if (f.from || f.to) and.push({ upfrontPaidDate: range(f.from, f.to) });
+      if (f.q) and.push({ [Op.or]: [{ loanNo: { [Op.like]: `%${f.q}%` } }, { externalRef: { [Op.like]: `%${f.q}%` } }, { '$customer.firstName$': { [Op.like]: `%${f.q}%` } }, { '$customer.lastName$': { [Op.like]: `%${f.q}%` } }, { '$customer.customerNo$': { [Op.like]: `%${f.q}%` } }, { '$customer.phone$': { [Op.like]: `%${f.q}%` } }] });
+      const loans = await Loan.findAll({
+        where: loanWhere(user, f, { status: { [Op.notIn]: ['REJECTED', 'CANCELLED'] }, [Op.and]: and }),
+        include: loanInclude,
+        order: [['upfrontPaidDate', 'ASC'], ['id', 'ASC']],
+      });
+      const applied = new Map(loans.length
+        ? (await Repayment.findAll({ where: { loanId: loans.map((l) => l.id), method: 'COLLATERAL', reversed: false }, attributes: ['loanId', [Repayment.sequelize.fn('SUM', Repayment.sequelize.col('amount')), 'total']], group: ['loanId'], raw: true })).map((r) => [r.loanId, Number(r.total)])
+        : []);
+      const settings = await getSettings();
+      const STATE = { AWAITING: 'Not paid yet', HELD: 'Held in savings', APPLIED: 'Applied to the loan', RELEASED: 'Released' };
+      let rows = loans.map((l) => {
+        const paid = l.upfrontPaidDate ? l.collateralAmount : requirementFor(l, settings).collateral;
+        const used = applied.get(l.id) ?? 0;
+        const state = !l.upfrontPaidDate ? 'AWAITING' : l.collateralHeld > 0 ? 'HELD' : !l.collateralReleasedDate && used > 0 ? 'APPLIED' : 'RELEASED';
+        return {
+          _state: state,
+          paidDate: l.upfrontPaidDate,
+          ...loanBase(l),
+          customerNo: l.customer?.customerNo,
+          oldLoan: l.externalRef ?? '',
+          loanStatus: l.status,
+          principal: l.principal,
+          collateral: paid,
+          held: l.collateralHeld ?? 0,
+          applied: used,
+          released: state === 'RELEASED' ? Math.max(0, paid - used) : 0,
+          method: !l.upfrontPaidDate ? '' : l.upfrontMethod === 'MIGRATED' ? 'Previous system' : (l.upfrontMethod ?? '').replace('_', ' ').toLowerCase(),
+          receiptNo: l.upfrontReceiptNo ?? '',
+          releasedDate: l.collateralReleasedDate,
+          state: STATE[state],
+        };
+      }).filter((r) => r.collateral > 0);
+      if (f.collateralState) rows = rows.filter((r) => r._state === f.collateralState);
+      const columns = [
+        { key: 'paidDate', label: 'Paid on', type: 'date' },
+        { key: 'customer', label: 'Customer', type: 'text' },
+        { key: 'loanNo', label: 'Loan no.', type: 'text', width: 1.1 },
+        { key: 'collateral', label: 'Collateral paid', type: 'money' },
+        { key: 'held', label: 'Held now', type: 'money' },
+        { key: 'applied', label: 'Applied to loan', type: 'money' },
+        { key: 'released', label: 'Released', type: 'money' },
+        { key: 'state', label: 'State', type: 'text', width: 1.2 },
+        { key: 'method', label: 'Method', type: 'text', width: 1 },
+        { key: 'receiptNo', label: 'Receipt', type: 'text', width: 1.1 },
+        { key: 'customerNo', label: 'Customer no.', type: 'text', width: 1.1 },
+        { key: 'phone', label: 'Phone', type: 'text', width: 1.2 },
+        { key: 'oldLoan', label: 'Old loan', type: 'text', width: 1.1 },
+        { key: 'branch', label: 'Branch', type: 'text', width: 1.2 },
+        { key: 'officer', label: 'Officer', type: 'text', width: 1.2 },
+        { key: 'product', label: 'Product', type: 'text', width: 0.9 },
+        { key: 'loanStatus', label: 'Loan', type: 'text', width: 0.9 },
+        { key: 'principal', label: 'Principal', type: 'money' },
+        { key: 'releasedDate', label: 'Released on', type: 'date' },
+      ];
+      const out = rows.map(({ _state, ...r }) => r);
+      const totals = totalsFor(out, columns);
+      delete totals.principal;
+      return {
+        columns,
+        rows: out,
+        totals,
+        summary: [
+          { label: 'Customers', value: new Set(out.map((r) => r.customerNo)).size, type: 'int' },
+          { label: 'Loans', value: out.length, type: 'int' },
+          { label: 'Collateral paid', value: sum(out.filter((r) => r.paidDate).map((r) => r.collateral)), type: 'money' },
+          { label: 'Held now', value: sum(out.map((r) => r.held)), type: 'money' },
+          { label: 'Not paid yet', value: sum(rows.filter((r) => r._state === 'AWAITING').map((r) => r.collateral)), type: 'money' },
+        ],
+      };
     },
   },
 

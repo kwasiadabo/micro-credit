@@ -188,6 +188,7 @@ function CashRegister() {
         <Input className="min-w-56 flex-1" placeholder="Customer name or number, loan number" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select className="w-48" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="Any state" options={Object.entries(CASH_STATE).map(([value, s]) => ({ value, label: s.label }))} />
         {data && <span className="text-sm text-slate-600">{data.totals.loans} loan(s) · <b>{money(data.totals.held)}</b> held{data.totals.awaiting ? ` · ${money(data.totals.awaiting)} not paid yet` : ''}</span>}
+        <Link to="/reports/cash-collateral" className="ml-auto text-sm font-medium text-brand-700 hover:underline">Full report, PDF &amp; Excel</Link>
       </div>
       {isLoading ? <Loading /> : (
         <Table

@@ -223,6 +223,16 @@ describe('processing fee and collateral before approval', () => {
     // The first receipt keeps its amount.
     const rec = (await manager.get(`/receipts?q=${r.body.data.collateralReceiptNo}`)).body.data[0];
     expect(rec).toMatchObject({ receiptNo: r.body.data.collateralReceiptNo, amount: 5_000 });
+    // The cash collateral report: by customer and loan, filterable, with exports.
+    const rep = (await manager.get(`/reports/cash-collateral?q=${pending.loanNo}`)).body.data;
+    expect(rep.rows).toHaveLength(1);
+    expect(rep.rows[0]).toMatchObject({ loanNo: pending.loanNo, collateral: 8_000, held: 8_000, applied: 0, receiptNo: r.body.data.collateralReceiptNo, method: 'cash', state: 'Held in savings' });
+    expect(rep.rows[0].paidDate).toBeTruthy();
+    expect((await manager.get(`/reports/cash-collateral?q=${pending.loanNo}&collateralState=RELEASED`)).body.data.rows).toHaveLength(0);
+    expect((await manager.get(`/reports/cash-collateral?q=${pending.loanNo}&from=2000-01-01&to=2000-01-31`)).body.data.rows).toHaveLength(0);
+    const all = (await manager.get('/reports/cash-collateral')).body.data;
+    expect(all.rows.some((x) => x.state === 'Not paid yet' || x.state === 'Released')).toBe(true);
+    for (const format of ['pdf', 'xlsx']) expect((await manager.get(`/reports/cash-collateral?format=${format}`)).status).toBe(200);
     const audit = (await admin.get(`/audit?entityType=Loan&entityId=${pending.id}`)).body.data.filter((a) => a.action === 'loan.collateral_added');
     expect(audit).toHaveLength(2);
     const c = (await admin.get('/accounting/control')).body.data;

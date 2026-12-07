@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useRef, useId } from 'react';
 import clsx from 'clsx';
-import { ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info, Loader2, X } from 'lucide-react';
 
 export const cx = clsx;
 
@@ -64,12 +64,39 @@ export const Textarea = forwardRef(function Textarea({ className, ...props }, re
   return <textarea ref={ref} rows={3} className={cx('input', className)} {...props} />;
 });
 
-export function Card({ title, actions, children, className, bodyClassName }) {
+/**
+ * An explanation shown on hover (and when its ⓘ is focused or tapped) for the nearest `group/hint` ancestor:
+ * put `group/hint relative` on the card and <Hint> inside it.
+ */
+export function Hint({ text, className }) {
+  const id = useId();
+  if (!text) return null;
+  return (
+    <>
+      <button type="button" aria-describedby={id} aria-label="What is this?" className="shrink-0 rounded-full text-slate-300 transition-colors hover:text-slate-500 focus-visible:text-brand-600 focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:outline-none" onClick={(e) => { e.preventDefault(); e.stopPropagation(); e.currentTarget.focus(); }}>
+        <Info className="size-3.5" />
+      </button>
+      <span
+        id={id}
+        role="tooltip"
+        className={cx(
+          'pointer-events-none invisible absolute inset-x-2 top-full z-30 mt-1.5 rounded-lg bg-slate-900 px-3 py-2 text-left text-xs font-normal leading-relaxed text-white normal-case tracking-normal opacity-0 shadow-lg transition-opacity duration-150',
+          'group-hover/hint:visible group-hover/hint:opacity-100 group-focus-within/hint:visible group-focus-within/hint:opacity-100',
+          className,
+        )}
+      >
+        {text}
+      </span>
+    </>
+  );
+}
+
+export function Card({ title, actions, children, className, bodyClassName, hint }) {
   return (
     <section className={cx('card', className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-slate-800">{title}</h2>
+        <header className={cx('flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3', hint && 'group/hint relative')}>
+          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">{title}{hint && <Hint text={hint} className="max-w-md" />}</h2>
           <div className="flex items-center gap-2">{actions}</div>
         </header>
       )}
@@ -346,11 +373,11 @@ export function Tabs({ tabs, value, onChange }) {
   );
 }
 
-export function Stat({ label, value, sub, tone, icon: Icon }) {
+export function Stat({ label, value, sub, tone, icon: Icon, hint }) {
   return (
-    <div className="card p-4">
-      <div className="flex items-start justify-between">
-        <p className="truncate text-xs font-medium text-slate-500">{label}</p>
+    <div className={cx('card p-4', hint && 'group/hint relative')}>
+      <div className="flex items-start justify-between gap-2">
+        <p className="flex min-w-0 items-center gap-1 text-xs font-medium text-slate-500"><span className="truncate">{label}</span>{hint && <Hint text={hint} />}</p>
         {Icon && <Icon className="size-4 shrink-0 text-slate-400" />}
       </div>
       <p className={cx('mt-1.5 text-xl font-semibold tabular-nums tracking-tight', tone === 'red' ? 'text-rose-600' : tone === 'green' ? 'text-emerald-600' : 'text-slate-900')}>{value}</p>

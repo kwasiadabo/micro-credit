@@ -33,6 +33,8 @@ const filters = z.object({
   bucket: z.enum(['PAR_1_30', 'PAR_31_60', 'PAR_61_90', 'PAR_90_PLUS']).optional(),
   customerStatus: z.enum(['ACTIVE', 'INACTIVE', 'BLACKLISTED']).optional(),
   kycStatus: z.enum(['PENDING', 'VERIFIED', 'REJECTED']).optional(),
+  collateralState: z.enum(['AWAITING', 'HELD', 'APPLIED', 'RELEASED']).optional(),
+  q: z.string().trim().max(100).optional(),
 });
 
 router.use(requirePermission('reports.view'));

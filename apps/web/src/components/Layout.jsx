@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
+import { useList } from '../lib/hooks.js';
 import { cx } from './ui.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 import UserMenu from './UserMenu.jsx';
@@ -28,7 +29,7 @@ const NAV = [
   { to: '/receipts', label: 'Receipts', icon: Receipt, perm: 'reports.view' },
   { to: '/cheques', label: 'Cheque register', icon: Landmark, perm: 'reports.view' },
   { to: '/reports', label: 'Reports', icon: BarChart3, perm: 'reports.view' },
-  { to: '/messages', label: 'Messages', icon: MessageSquare, perm: 'sms.manage' },
+  { to: '/messages', label: 'Messages', icon: MessageSquare, perm: 'sms.manage', badge: 'smsReview' },
   { to: '/broadcast', label: 'Broadcast SMS', icon: Megaphone, perm: 'sms.broadcast' },
   { to: '/performance', label: 'Staff performance', icon: Trophy, perm: 'performance.view' },
   { to: '/savings', label: 'Savings & deposits', icon: PiggyBank, anyPerm: ['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products'] },
@@ -135,6 +136,10 @@ export default function Layout() {
     // The section holding the page in view always opens.
     if (current && collapsed.includes(current)) saveCollapsed(setCollapsed, collapsed.filter((x) => x !== current));
   }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Reminders and other messages held for review before they go: a count on the Messages menu item.
+  const smsReview = useList('sms-review', '/ops/sms', { status: 'REVIEW', pageSize: 1 }, { enabled: can('sms.manage'), refetchInterval: 60_000 });
+  const badges = { smsReview: smsReview.data?.meta?.total ?? 0 };
+  const badgeOf = (n) => (n.badge ? badges[n.badge] ?? 0 : 0);
   const toggle = (section) => saveCollapsed(setCollapsed, collapsed.includes(section) ? collapsed.filter((x) => x !== section) : [...collapsed, section]);
 
   const nav = (
@@ -152,6 +157,7 @@ export default function Layout() {
               className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] font-semibold tracking-wider text-brand-200/70 uppercase transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:outline-none"
             >
               <span className="flex-1">{g.section}</span>
+              {!isOpen && g.items.some((n) => badgeOf(n) > 0) && <span className="size-2 rounded-full bg-gold-400" aria-label="Has items waiting" />}
               {!isOpen && <span className="rounded-full bg-white/10 px-1.5 py-px text-[10px] font-medium tracking-normal text-brand-100/80 normal-case">{g.items.length}</span>}
               <ChevronDown className={cx('size-3.5 transition-transform duration-200', !isOpen && '-rotate-90')} />
             </button>
@@ -168,7 +174,12 @@ export default function Layout() {
                     }
                   >
                     <n.icon className="size-4 shrink-0" />
-                    {n.label}
+                    <span className="flex-1">{n.label}</span>
+                    {badgeOf(n) > 0 && (
+                      <span className="min-w-5 rounded-full bg-gold-400 px-1.5 py-px text-center text-[11px] font-semibold text-brand-900 tabular-nums" aria-label={`${badgeOf(n)} waiting to be sent`} title={`${badgeOf(n)} message${badgeOf(n) === 1 ? '' : 's'} waiting for review`}>
+                        {badgeOf(n) > 99 ? '99+' : badgeOf(n)}
+                      </span>
+                    )}
                   </NavLink>
                 ))}
               </div>

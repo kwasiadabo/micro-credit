@@ -6,6 +6,7 @@ import { Loading, PageHeader } from '../../components/ui.jsx';
 const ICONS = {
   'payment-schedule': CalendarRange, defaulters: AlertTriangle, par: PieChart, arrears: TrendingDown, disbursements: Banknote,
   cheques: Landmark,
+  'cash-collateral': Wallet,
   'collection-sheet': ClipboardList,
   'officer-portfolio': UserCheck,
   'officer-collections': HandCoins,
