@@ -17,7 +17,7 @@ import { AssessmentTab, SecurityTab } from './LoanRisk.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 
 const methods = PAYMENT_METHODS.map((m) => ({ value: m, label: humanize(m) }));
-const inv = ['loan', 'loans', 'schedule', 'repayments', 'ledger', 'dashboard', 'customer'];
+const inv = ['loan', 'loans', 'schedule', 'repayments', 'prior-payments', 'ledger', 'dashboard', 'customer'];
 
 export default function LoanDetailPage() {
   const { id } = useParams();
@@ -27,6 +27,7 @@ export default function LoanDetailPage() {
   const loan = useApi('loan', `/loans/${id}`);
   const schedule = useApi('schedule', `/loans/${id}/schedule`, undefined, { enabled: !!loan.data?.disbursementDate });
   const repayments = useApi('repayments', `/loans/${id}/repayments`, undefined, { enabled: !!loan.data?.disbursementDate });
+  const prior = useApi('prior-payments', `/loans/${id}/prior-payments`, undefined, { enabled: !!loan.data?.migratedAt });
   const ledger = useApi('ledger', `/loans/${id}/ledger`, undefined, { enabled: tab === 'ledger' && !!loan.data?.accountId });
 
   if (loan.isLoading) return <Loading />;
@@ -101,7 +102,7 @@ export default function LoanDetailPage() {
           onChange={setTab}
           tabs={[
             { value: 'schedule', label: 'Schedule' },
-            { value: 'repayments', label: 'Repayments', count: repayments.data?.length },
+            { value: 'repayments', label: 'Repayments', count: repayments.data ? repayments.data.length + (prior.data?.rows.length ?? 0) + (prior.data?.unitemised ? 1 : 0) : undefined },
             { value: 'ledger', label: 'Account ledger' },
             { value: 'followup', label: 'Follow-up' },
             { value: 'details', label: 'Details' },
@@ -111,7 +112,7 @@ export default function LoanDetailPage() {
           ]}
         />
         {tab === 'schedule' && <ScheduleTab loan={l} rows={schedule.data} />}
-        {tab === 'repayments' && <RepaymentsTab rows={repayments.data} canReverse={can('repayments.reverse')} onReverse={(r) => setModal({ reverse: r })} />}
+        {tab === 'repayments' && <RepaymentsTab rows={repayments.data} prior={prior.data} canReverse={can('repayments.reverse')} onReverse={(r) => setModal(r.prior ? { reversePrior: r } : { reverse: r })} />}
         {tab === 'ledger' && <LedgerTab rows={ledger.data} loading={ledger.isLoading} hasAccount={!!l.accountId} />}
         {tab === 'details' && <DetailsTab loan={l} />}
         {tab === 'cost' && <DisclosureTab loan={l} />}
@@ -125,6 +126,7 @@ export default function LoanDetailPage() {
       <RepayModal open={modal === 'repay'} loan={l} onClose={close} />
       <WriteOffModal open={modal === 'writeoff'} loan={l} onClose={close} />
       <ReverseModal repayment={modal?.reverse} onClose={close} />
+      <ReversePriorModal loan={l} payment={modal?.reversePrior} onClose={close} />
       <UpfrontModal open={modal === 'upfront'} loan={l} onClose={close} />
       <ApplyCollateralModal open={modal === 'collateral'} loan={l} onClose={close} />
     </>
@@ -286,31 +288,55 @@ function ScheduleTab({ loan, rows }) {
   );
 }
 
-function RepaymentsTab({ rows, canReverse, onReverse }) {
+/**
+ * This app's repayments, plus (on a loan brought over from the old system) the payments made there: each one
+ * imported from the old payment history, and whatever of the amount repaid before the import they don't cover.
+ */
+function RepaymentsTab({ rows, prior, canReverse, onReverse }) {
   if (!rows) return <Card><p className="text-sm text-slate-500">No repayments yet.</p></Card>;
+  const old = [
+    ...(prior?.rows ?? []).map((p) => ({ ...p, id: `p${p.id}`, priorId: p.id, prior: true, receiptNo: p.reference })),
+    ...(prior?.unitemised ? [{ ...prior.unitemised, id: 'unitemised', prior: true, unitemised: true }] : []),
+  ];
+  const all = [...rows, ...old].sort((a, b) => (a.paymentDate === b.paymentDate ? (a.prior ? 1 : 0) - (b.prior ? 1 : 0) : a.paymentDate < b.paymentDate ? 1 : -1));
   return (
     <Card bodyClassName="p-0">
+      {prior?.migrated && (
+        <p className="border-b border-slate-100 px-4 py-2.5 text-xs text-slate-600">
+          Repaid in the previous system before the import on {date(prior.importedOn)}: <strong>{money(prior.amountPaid)}</strong>.
+          {prior.unitemised ? ' Payments not listed one by one show as a single line; import the old payment history (Data import, step 4) to list them.' : ''}
+        </p>
+      )}
       <Table
-        rows={rows}
+        rows={all}
         columns={[
-          { key: 'receiptNo', label: 'Receipt', render: (r) => <span className="font-mono text-xs">{r.receiptNo}</span> },
-          { key: 'paymentDate', label: 'Date & time', render: (r) => paidAt(r.paymentDate, r.createdAt) },
+          { key: 'receiptNo', label: 'Receipt', render: (r) => (r.unitemised ? <span className="text-xs text-slate-500">—</span> : <span className="font-mono text-xs">{r.receiptNo ?? '—'}</span>) },
+          { key: 'paymentDate', label: 'Date & time', render: (r) => (r.unitemised ? `Up to ${date(r.paymentDate)}` : r.prior ? date(r.paymentDate) : paidAt(r.paymentDate, r.createdAt)) },
           { key: 'amount', label: 'Amount', align: 'right', emphasis: true, render: (r) => <span className={r.reversed ? 'text-slate-400 line-through' : 'font-medium'}>{money(r.amount)}</span> },
           { key: 'p', label: 'Principal', align: 'right', render: (r) => money(r.principalPaid) },
           { key: 'i', label: 'Interest', align: 'right', render: (r) => money(r.interestPaid) },
           { key: 'c', label: 'Charges', align: 'right', render: (r) => money(r.chargesPaid) },
           { key: 'pen', label: 'Penalty', align: 'right', render: (r) => money(r.penaltyPaid) },
-          { key: 'method', label: 'Method', render: (r) => humanize(r.method) },
-          { key: 'by', label: 'Received by', render: (r) => r.receiver?.name },
-          { key: 'st', label: '', render: (r) => (r.reversed ? <Badge tone="red" title={r.reversalReason}>Reversed</Badge> : r.groupRepaymentId ? <Badge tone="violet">Group payment</Badge> : null) },
+          { key: 'method', label: 'Method', render: (r) => (r.unitemised ? 'Not itemised' : r.method ? humanize(r.method) : '—') },
+          { key: 'by', label: 'Received by', render: (r) => (r.prior ? <span className="text-slate-500">Previous system</span> : r.receiver?.name) },
+          {
+            key: 'st',
+            label: '',
+            render: (r) => (
+              <span className="inline-flex gap-1">
+                {r.prior && <Badge tone="slate">Previous system</Badge>}
+                {r.reversed ? <Badge tone="red" title={r.reversalReason}>Reversed</Badge> : r.groupRepaymentId ? <Badge tone="violet">Group payment</Badge> : null}
+              </span>
+            ),
+          },
           {
             key: 'a',
             label: '',
             align: 'right',
             render: (r) => (
               <span className="inline-flex gap-1">
-                <Button size="sm" variant="ghost" icon={FileDown} onClick={() => api.file(`/repayments/${r.id}/receipt`)}>Receipt</Button>
-                {canReverse && !r.reversed && !r.groupRepaymentId && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onReverse(r)}>Reverse</Button>}
+                {!r.prior && <Button size="sm" variant="ghost" icon={FileDown} onClick={() => api.file(`/repayments/${r.id}/receipt`)}>Receipt</Button>}
+                {canReverse && !r.reversed && !r.groupRepaymentId && !r.unitemised && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onReverse(r)}>Reverse</Button>}
               </span>
             ),
           },
@@ -601,6 +627,21 @@ function WriteOffModal({ open, loan, onClose }) {
         The remaining outstanding balance will be credited to the loan account as a write-off and the loan will be closed to further repayments. This cannot be undone.
       </p>
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+    </Modal>
+  );
+}
+
+function ReversePriorModal({ loan, payment, onClose }) {
+  const [reason, setReason] = useState('');
+  const act = useAction(() => api.post(`/loans/${loan.id}/prior-payments/${payment.priorId}/reverse`, { reason }), { success: 'Payment reversed', invalidate: inv, onSuccess: () => { setReason(''); onClose(); } });
+  return (
+    <Modal open={!!payment} onClose={onClose} title="Reverse a previous-system payment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Reverse payment</Button></>}>
+      {payment && (
+        <p className="mb-3 text-sm text-slate-600">
+          {money(payment.amount)} paid on {date(payment.paymentDate)} in the previous system{payment.reference ? ` (receipt ${payment.reference})` : ''}. It comes off what was repaid before the import, the customer owes it again, and the schedule is recalculated as if it had never been paid.
+        </p>
+      )}
+      <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Paid by another customer; wrongly posted to this loan in the old system" /></Field>
     </Modal>
   );
 }

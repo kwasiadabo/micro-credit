@@ -581,6 +581,29 @@ export function defineSchema(DataTypes) {
       indexes: [{ unique: true, fields: ['receiptNo'] }, { fields: ['loanId'] }, { fields: ['paymentDate'] }, { fields: ['groupRepaymentId'], addedIn: 8, name: 'ix_repayments_group' }, { fields: ['clientRef'], addedIn: 13, name: 'ix_repayments_client_ref' }],
     },
     {
+      // v23: a payment made in the previous system on a loan brought over from it, itemised from the old
+      // system's payment history. Together they make up part of the loan's "amount repaid before the import"
+      // (Loans.terms.migration.amountPaid); no money moves in this app. Reversing one reduces that amount.
+      model: 'PriorPayment',
+      table: 'PriorPayments',
+      addedIn: 23,
+      attributes: {
+        id,
+        loanId: fk('Loans'),
+        paymentDate: date(false),
+        amount: money('amount'),
+        reference: str(100), // the old system's receipt number
+        method: str(20),
+        notes: str(500),
+        createdBy: fk('Users', true),
+        reversed: bool(false),
+        reversedAt: ts(),
+        reversedBy: fk('Users', true),
+        reversalReason: str(500),
+      },
+      indexes: [{ fields: ['loanId'], name: 'ix_prior_payments_loan' }],
+    },
+    {
       model: 'RepaymentAllocation',
       table: 'RepaymentAllocations',
       timestamps: false,

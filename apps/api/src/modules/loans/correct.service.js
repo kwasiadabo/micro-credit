@@ -31,6 +31,7 @@ import { bookSettings, cashAccount, paymentAccount, postJournal, systemAccount }
 import { postReallocation, repaymentSplit } from '../accounting/postings.js';
 import { post } from '../accounts/ledger.service.js';
 import { engineTerms, refreshLoan, toEngine } from './loans.service.js';
+import { itemisedTotal } from '../migration/prior-payments.service.js';
 
 const FIELDS = ['principalPaid', 'interestPaid', 'chargesPaid', 'penaltyPaid'];
 const DISBURSEMENT_TYPES = ['DISBURSEMENT', 'INTEREST', 'CHARGE', 'FEE', 'FEE_PAYMENT'];
@@ -157,6 +158,10 @@ async function correct(req, loanId, input, transaction) {
   if (migrated && input.migrationBasis === 'OWED') {
     paidBeforeImport = schedule.totals.repayable - (loan.totalRepayable - (migrated.amountPaid ?? 0));
     if (paidBeforeImport < 0) throw badRequest(`Keeping the balance owed at import (${ghs(loan.totalRepayable - (migrated.amountPaid ?? 0))}) would mean more is owed than the corrected loan's ${ghs(schedule.totals.repayable)}`);
+  }
+  if (migrated && paidBeforeImport !== (migrated.amountPaid ?? 0)) {
+    const itemised = await itemisedTotal(loan.id, transaction);
+    if (paidBeforeImport < itemised) throw badRequest(`The old system's payments listed for this loan add up to ${ghs(itemised)}, more than the ${ghs(paidBeforeImport)} it would show as repaid before the import. Reverse the wrong ones first, or keep what was repaid.`);
   }
   let rows;
   if (schedule.rows.length === oldRows.length) {

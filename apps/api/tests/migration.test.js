@@ -26,7 +26,7 @@ describe('templates and access', () => {
   it('only an administrator imports; templates come as Excel with the expected headings', async () => {
     expect((await manager.get('/migration/status')).status).toBe(403);
     const status = (await admin.get('/migration/status')).body.data;
-    expect(Object.keys(status.templates)).toEqual(['customers', 'savings', 'loans']);
+    expect(Object.keys(status.templates)).toEqual(['customers', 'savings', 'loans', 'payments']);
     const x = await api().get('/api/v1/migration/templates/loans').set('Authorization', admin.token).buffer(true).parse((res, cb) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(x.body);
@@ -124,6 +124,66 @@ describe('loans in progress', () => {
   it('the ledger still matches the loan and savings records', async () => {
     const c = (await admin.get('/accounting/control')).body.data;
     if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
+  });
+});
+
+describe('payment history from the old system', () => {
+  const head = ['Old loan number', 'Payment date', 'Amount paid', 'Old receipt number', 'Method'];
+  const disbursed = addDays(T, -70);
+  let loanId;
+
+  it('lists the payments repaid before the import one by one; they never add to it', async () => {
+    loanId = (await admin.get('/loans?q=L-100')).body.data.find((l) => l.externalRef === 'L-100')?.id ?? (await admin.get(`/loans?customerId=${(await admin.get('/customers?q=Boateng')).body.data[0].id}`)).body.data.find((l) => l.externalRef === 'L-100').id;
+    const bad = await upload('payments', 'check', csv([head, ['L-100', addDays(disbursed, 7), '200', 'R-1', 'CASH'], ['L-100', addDays(disbursed, 14), '150', 'R-2', 'CASH'], ['L-100', addDays(T, 1), '10', 'R-3', ''], ['L-999', addDays(disbursed, 7), '10', '', '']]), 'payments.csv');
+    const errs = bad.body.data.rows.filter((x) => x.errors).map((x) => [x.row, x.errors.join(' | ')]);
+    expect(errs.map(([n]) => n)).toEqual([3, 4, 5]);
+    expect(errs[0][1]).toMatch(/add up to more than the 300\.00/);
+    expect(errs[1][1]).toMatch(/after the loan was imported/);
+    expect(errs[2][1]).toMatch(/No imported loan "L-999"/);
+
+    const file = csv([head, ['L-100', addDays(disbursed, 7), '100', 'R-1', 'Cash'], ['L-100', addDays(disbursed, 14), '100', 'R-2', 'momo']]);
+    const r = await upload('payments', 'import', file, 'payments.csv');
+    expect(r.body.data, JSON.stringify(r.body.data.rows)).toMatchObject({ committed: true, ok: 2 });
+    expect((await upload('payments', 'check', file, 'payments.csv')).body.data.rows[0].errors[0]).toMatch(/already been imported/);
+
+    // Balances are untouched.
+    const l = (await admin.get(`/loans/${loanId}`)).body.data;
+    expect(l).toMatchObject({ totalPaid: 30_000, totalOutstanding: 91_500 });
+    const p = (await admin.get(`/loans/${loanId}/prior-payments`)).body.data;
+    expect(p).toMatchObject({ migrated: true, amountPaid: 30_000, importedOn: T });
+    expect(p.rows.map((x) => [x.paymentDate, x.amount, x.reference, x.method])).toEqual([[addDays(disbursed, 7), 10_000, 'R-1', 'CASH'], [addDays(disbursed, 14), 10_000, 'R-2', 'MOMO']]);
+    for (const x of p.rows) expect(x.principalPaid + x.interestPaid + x.chargesPaid).toBe(10_000);
+    expect(p.unitemised).toMatchObject({ amount: 10_000, paymentDate: T });
+  });
+
+  it('a wrongly recorded old payment is reversed: the customer owes it again and the ledger follows', async () => {
+    const p = (await admin.get(`/loans/${loanId}/prior-payments`)).body.data;
+    const wrong = p.rows.find((x) => x.reference === 'R-2');
+    expect((await admin.post(`/loans/${loanId}/prior-payments/${wrong.id}/reverse`, { reason: 'no' })).status).toBe(422);
+    const r = await admin.post(`/loans/${loanId}/prior-payments/${wrong.id}/reverse`, { reason: 'Paid by another customer in the old system' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.data.rows.find((x) => x.id === wrong.id)).toMatchObject({ reversed: true, reversalReason: 'Paid by another customer in the old system' });
+    expect(r.body.data).toMatchObject({ amountPaid: 20_000, unitemised: { amount: 10_000 } });
+    const l = (await admin.get(`/loans/${loanId}`)).body.data;
+    expect(l).toMatchObject({ totalPaid: 20_000, totalOutstanding: 101_500, penaltyOutstanding: 1_500 });
+    expect(l.terms.migration.amountPaid).toBe(20_000);
+    const sched = (await admin.get(`/loans/${loanId}/schedule`)).body.data;
+    expect(sched.reduce((a, s) => a + s.principalPaid + s.interestPaid + s.chargesPaid, 0)).toBe(20_000);
+    const last = (await admin.get(`/loans/${loanId}/ledger`)).body.data.at(-1);
+    expect(last).toMatchObject({ type: 'BALANCE_BROUGHT_FORWARD', direction: 'DEBIT', amount: 10_000, balanceAfter: 101_500 });
+    expect(last.narration).toMatch(/Previous-system payment of .* reversed: Paid by another customer/);
+    expect((await admin.post(`/loans/${loanId}/prior-payments/${wrong.id}/reverse`, { reason: 'Second time round' })).status).toBe(409);
+    const audit = (await admin.get(`/audit?entityType=Loan&entityId=${loanId}`)).body.data;
+    expect(audit.some((a) => a.action === 'loan.prior_payment_reverse')).toBe(true);
+    const c = (await admin.get('/accounting/control')).body.data;
+    if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
+  });
+
+  it('a correction cannot leave less repaid before the import than the old payments listed', async () => {
+    // Keeping the 1,000 owed at import on a 900 loan (1,080 repayable) would leave 80 repaid, under the 100 listed.
+    const r = await admin.post(`/loans/${loanId}/correct/preview`, { principal: '900', migrationBasis: 'OWED' });
+    expect(r.status).toBe(400);
+    expect(r.body.error.message).toMatch(/old system's payments listed for this loan add up to/);
   });
 });
 
