@@ -9,7 +9,7 @@ import { Button, Field, Input, Modal, Select } from '../../components/ui.jsx';
  * The bar shown while customers are ticked on the list, and the dialog that gives them all one loan officer.
  * `picked` maps customer id → { name, branchId, branch }.
  */
-export default function AssignOfficerBar({ picked, onClear, onDone }) {
+export default function AssignOfficerBar({ picked, onClear, onDone, extra }) {
   const [open, setOpen] = useState(false);
   const n = picked.size;
   if (!n) return null;
@@ -17,6 +17,7 @@ export default function AssignOfficerBar({ picked, onClear, onDone }) {
     <>
       <div className="flex flex-wrap items-center gap-2 border-b border-brand-100 bg-brand-50/60 px-3 py-2 text-sm">
         <span className="font-medium text-brand-900">{n} customer{n === 1 ? '' : 's'} selected</span>
+        {extra}
         <Button size="sm" icon={UserCheck} onClick={() => setOpen(true)}>Assign officer</Button>
         <Button size="sm" variant="ghost" icon={X} onClick={onClear}>Clear</Button>
       </div>

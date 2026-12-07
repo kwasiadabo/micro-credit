@@ -41,3 +41,46 @@ test('a manager assigns ticked customers to one loan officer', async ({ page, re
     expect(now.officerId).toBe(officer.id);
   }
 });
+
+test('Users → Move customers opens the officer\'s customers, all ticked, ready to assign', async ({ page, request }) => {
+  const admin = await auth(request, 'admin@microcredit.local', 'Admin@12345');
+  const branches = (await (await request.get('/api/v1/branches', { headers: admin })).json()).data;
+  const branchId = branches[0].id;
+  const mk = async (name) => {
+    const r = await request.post('/api/v1/users', { headers: admin, data: { mustChangePassword: false, name, email: `${name.toLowerCase().replace(/\s/g, '.')}@test.local`, role: 'LOAN_OFFICER', branchId, password: 'Leaving-pass-2026!' } });
+    expect(r.status(), await r.text()).toBe(201);
+    return (await r.json()).data;
+  };
+  const leaving = await mk(`Leaving ${stamp}`);
+  const taking = await mk(`Taking ${stamp}`);
+  for (const n of ['Yaa', 'Afua', 'Abena']) {
+    const c = await request.post('/api/v1/customers', { headers: admin, data: { branchId, officerId: leaving.id, firstName: n, lastName: `Move${stamp}`, phone: `050${stamp}${n.length}` } });
+    expect(c.status(), await c.text()).toBe(201);
+  }
+  // The officer has left: disabled, but their customers still need a new officer.
+  await request.put(`/api/v1/users/${leaving.id}`, { headers: admin, data: { active: false } });
+
+  await page.goto('/');
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.goto('/');
+  await page.getByLabel('Username').fill('admin@microcredit.local');
+  await page.getByLabel('Password', { exact: true }).fill('Admin@12345');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible();
+  await page.goto('/customers');
+  await expect(page.getByText('Tick customers to assign them to a loan officer.')).toBeVisible();
+
+  await page.goto('/admin/users');
+  await page.getByRole('row').filter({ hasText: `Leaving ${stamp}` }).getByRole('button', { name: 'Move customers' }).click();
+  await page.waitForURL(/\/customers/);
+  await expect(page.getByText('3 customers selected')).toBeVisible();
+  await expect(page.getByLabel('Loan officer')).toHaveValue(String(leaving.id));
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/ao2-move-customers.png` });
+  await page.getByRole('button', { name: 'Assign officer' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Loan officer *').selectOption(String(taking.id));
+  await dlg.getByRole('button', { name: 'Assign', exact: true }).click();
+  await expect(page.getByText(`3 customers assigned to Taking ${stamp}`)).toBeVisible();
+  const left = (await (await request.get(`/api/v1/customers?officerId=${leaving.id}`, { headers: admin })).json()).data;
+  expect(left).toHaveLength(0);
+});

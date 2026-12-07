@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Users } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { PASSWORD_HINT, ROLE_SCOPE_LABELS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -12,6 +13,9 @@ export default function UsersPage() {
   const { data } = useApi('users', '/users');
   const roles = useRoles();
   const roleName = (code) => roles.data?.find((r) => r.code === code)?.name ?? code;
+  const nav = useNavigate();
+  // Loan officers (portfolio roles) can hand their customers to someone else: open Customers filtered to them, all ticked.
+  const isPortfolio = (code) => roles.data?.find((r) => r.code === code)?.scope === 'PORTFOLIO';
   const [edit, setEdit] = useState(null);
   return (
     <>
@@ -46,6 +50,11 @@ export default function UsersPage() {
                 <span className="inline-flex gap-1">
                   {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <UnlockButton user={u} />}
                   {u.totpEnabled && <ResetTwoStepButton user={u} />}
+                  {isPortfolio(u.role) && (
+                    <Button size="sm" variant="ghost" icon={Users} title={`Open ${u.name}'s customers, all ticked, to assign them to another officer`} onClick={(e) => { e.stopPropagation(); nav(`/customers?officerId=${u.id}&selectAll=1`); }}>
+                      Move customers
+                    </Button>
+                  )}
                 </span>
               ),
             },
