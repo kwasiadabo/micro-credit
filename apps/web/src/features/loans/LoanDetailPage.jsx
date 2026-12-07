@@ -18,7 +18,7 @@ import { AssessmentTab, SecurityTab } from './LoanRisk.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 
 const methods = PAYMENT_METHODS.map((m) => ({ value: m, label: humanize(m) }));
-const inv = ['loan', 'loans', 'schedule', 'repayments', 'prior-payments', 'ledger', 'dashboard', 'customer'];
+const inv = ['loan', 'loans', 'schedule', 'repayments', 'prior-payments', 'ledger', 'dashboard', 'customer', 'cash-collateral', 'security'];
 
 export default function LoanDetailPage() {
   const { id } = useParams();

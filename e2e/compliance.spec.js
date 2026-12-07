@@ -97,7 +97,8 @@ test('loan application checks affordability; the loan shows score, security and 
   await expect(page.getByText('Repayment history', { exact: true })).toBeVisible();
   await shot(page, 'c5-assessment');
   await page.getByRole('tab', { name: 'Security' }).or(page.getByRole('button', { name: 'Security', exact: true })).first().click();
-  await page.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByText('Cash collateral', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Add item' }).click();
   const dlg = page.getByRole('dialog');
   await dlg.getByLabel('Description *').fill('Industrial oven, Butterfly brand');
   await dlg.getByLabel('Market value (GH₵) *').fill('3000');
@@ -137,10 +138,14 @@ test('compliance hub, savings and the software vendor page', async ({ page }) =>
   await home(page);
   await page.goto('/compliance');
   await expect(page.getByText('No possible matches waiting.').first()).toBeVisible();
-  for (const [tab, text] of [['Cash transactions', /Threshold/], ['Credit bureau file', 'Monthly data for the credit bureaus'], ['Watchlists', 'Upload or replace a list'], ['Collateral register', 'Industrial oven'], ['Settings', 'Two-step sign-in']]) {
+  for (const [tab, text] of [['Cash transactions', /Threshold/], ['Credit bureau file', 'Monthly data for the credit bureaus'], ['Watchlists', 'Upload or replace a list'], ['Collateral', /loan\(s\) · .* held/], ['Settings', 'Two-step sign-in']]) {
     await page.getByRole('tab', { name: tab }).or(page.getByRole('button', { name: tab, exact: true })).first().click();
     await expect(page.getByText(text).first()).toBeVisible();
     await shot(page, `c9-compliance-${tab.split(' ')[0].toLowerCase()}`);
+    if (tab === 'Collateral') {
+      await page.getByRole('button', { name: 'Other security (items)' }).click();
+      await expect(page.getByText('Industrial oven').first()).toBeVisible();
+    }
   }
 
   await page.goto('/savings');
