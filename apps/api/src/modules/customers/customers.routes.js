@@ -21,6 +21,7 @@ import { idParam, isoDate, moneyInput, optionalString } from '../../lib/schemas.
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { sequelize, Account, Branch, CreditProduct, Customer, CustomerDocument, Guarantor, Loan, User } from '../../models/index.js';
 import { openAccount } from '../accounts/accounts.service.js';
+import { portfolioRoleCodes } from '../../lib/roles.js';
 
 const router = Router();
 const uploadDir = path.resolve(env.UPLOAD_DIR, 'customers');
@@ -150,14 +151,53 @@ router.post(
   }),
 );
 
+/**
+ * Assign many customers to one loan officer. Their open loans (applications, approved and running) move to the
+ * officer too unless `moveLoans` is false, so collections, arrears and follow-up land with the new officer.
+ * Managers and administrators only; a branch manager can only use their own branch's officers and customers.
+ * The officer and every customer must be in the same branch (move the customer's branch first).
+ */
+router.post(
+  '/assign-officer',
+  requirePermission('customers.manage'),
+  validate({ body: z.object({ customerIds: z.array(z.number().int().positive()).min(1).max(2000), officerId: z.number().int().positive(), moveLoans: z.boolean().default(true), reason: optionalString(300) }) }),
+  asyncHandler(async (req, res) => {
+    if (portfolioOnly(req.user)) throw forbidden('Only a manager or administrator can reassign customers');
+    const { customerIds, officerId, moveLoans, reason } = req.body;
+    const officer = await User.findByPk(officerId);
+    if (!officer || !officer.active || !(await portfolioRoleCodes()).includes(officer.role)) throw badRequest('Choose an active loan officer');
+    if (!companyWide(req.user) && officer.branchId !== req.user.branchId) throw forbidden('You can only assign officers of your own branch');
+    const ids = [...new Set(customerIds)];
+    const result = await sequelize.transaction(async (transaction) => {
+      const customers = await Customer.findAll({ where: { id: ids, ...scopeWhere(req.user) }, attributes: ['id', 'customerNo', 'firstName', 'lastName', 'branchId', 'officerId'], transaction });
+      if (customers.length !== ids.length) throw forbidden(`${ids.length - customers.length} of the chosen customers are outside your branch or no longer exist`);
+      const otherBranch = officer.branchId ? customers.filter((c) => c.branchId !== officer.branchId) : [];
+      if (otherBranch.length) {
+        throw badRequest(`${officer.name} works in another branch from ${otherBranch.length} of the chosen customers (${otherBranch.slice(0, 5).map((c) => c.customerNo).join(', ')}${otherBranch.length > 5 ? ' …' : ''}). Change their branch first, or choose an officer of their branch.`);
+      }
+      const changing = customers.filter((c) => c.officerId !== officerId);
+      const from = {};
+      for (const c of changing) from[c.officerId ?? 'none'] = (from[c.officerId ?? 'none'] ?? 0) + 1;
+      if (changing.length) await Customer.update({ officerId }, { where: { id: changing.map((c) => c.id) }, transaction });
+      let loans = 0;
+      if (moveLoans) {
+        [loans] = await Loan.update({ officerId }, { where: { customerId: ids, status: ['PENDING', 'APPROVED', 'ACTIVE'], officerId: { [Op.or]: [{ [Op.ne]: officerId }, { [Op.is]: null }] } }, transaction });
+      }
+      await audit(req, 'customer.assign_officer', 'Customer', null, { officerId, officer: officer.name, customers: changing.length, alreadyAssigned: customers.length - changing.length, loansMoved: loans, fromOfficers: from, reason: reason ?? null, customerIds: changing.map((c) => c.id) }, transaction);
+      return { assigned: changing.length, alreadyAssigned: customers.length - changing.length, loansMoved: loans, officer: { id: officer.id, name: officer.name } };
+    });
+    ok(res, result);
+  }),
+);
+
 router.get(
   '/',
-  validate({ query: z.object({ ...pageQuery, branchId: z.coerce.number().int().optional(), officerId: z.coerce.number().int().optional(), status: z.string().optional(), kycStatus: z.string().optional() }) }),
+  validate({ query: z.object({ ...pageQuery, branchId: z.coerce.number().int().optional(), officerId: z.union([z.literal('none'), z.coerce.number().int()]).optional(), status: z.string().optional(), kycStatus: z.string().optional() }) }),
   asyncHandler(async (req, res) => {
     const q = req.validatedQuery;
     const where = { ...scopeWhere(req.user) };
     if (q.branchId) where.branchId = where.branchId ?? q.branchId;
-    if (q.officerId) where.officerId = where.officerId ?? q.officerId;
+    if (q.officerId) where.officerId = where.officerId ?? (q.officerId === 'none' ? null : q.officerId);
     if (q.status) where.status = q.status;
     if (q.kycStatus) where.kycStatus = q.kycStatus;
     if (q.q) {

@@ -341,6 +341,9 @@ describe('loan lifecycle', () => {
     expect((await manager.get(`/arrears?bucket=${other}`)).body.data.rows.some((r) => r.loanId === loanId)).toBe(false);
     expect((await manager.get(`/arrears?minDpd=${row.daysPastDue + 1}`)).body.data.rows.some((r) => r.loanId === loanId)).toBe(false);
     expect((await officer2.get('/arrears')).body.data.rows).toHaveLength(0);
+    // The menu badge: the same number of loans as the list, within each user's reach.
+    expect((await manager.get('/arrears/count')).body.data.count).toBe(list.rows.length);
+    expect((await officer2.get('/arrears/count')).body.data.count).toBe(0);
     const rep = (await auditor.get(`/reports/arrears?bucket=${row.bucket}`)).body.data;
     expect(rep.rows.map((r) => r.loanNo)).toContain(loan.loanNo);
   });

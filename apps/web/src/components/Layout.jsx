@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { BRAND } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
-import { useList } from '../lib/hooks.js';
+import { useApi, useList } from '../lib/hooks.js';
 import { cx } from './ui.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 import UserMenu from './UserMenu.jsx';
@@ -19,7 +19,7 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/ask', label: 'Ask FTG', icon: Sparkles, perm: 'insights.ask' },
   { to: '/collections', label: 'Collections', icon: Wallet, perm: 'reports.view' },
-  { to: '/arrears', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view' },
+  { to: '/arrears', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view', badge: 'arrears' },
   { to: '/followup', label: 'Follow-up', icon: PhoneCall, perm: 'followup.log' },
   { to: '/field', label: 'Field app (offline)', icon: Smartphone, perm: 'repayments.post' },
   { to: '/customers', label: 'Customers', icon: Users, perm: 'reports.view', badge: 'customers' },
@@ -141,10 +141,12 @@ export default function Layout() {
   const smsReview = useList('sms-review', '/ops/sms', { status: 'REVIEW', pageSize: 1 }, { ...live, enabled: can('sms.manage') });
   const customers = useList('nav-customers', '/customers', { status: 'ACTIVE', pageSize: 1 }, { ...live, enabled: can('reports.view') });
   const activeLoans = useList('nav-loans', '/loans', { status: 'ACTIVE', pageSize: 1 }, { ...live, enabled: can('reports.view') });
+  const arrears = useApi('nav-arrears', '/arrears/count', undefined, { ...live, enabled: can('reports.view') });
   const BADGES = {
     smsReview: { count: smsReview.data?.meta?.total ?? 0, label: (n) => `${n} waiting to be sent`, title: (n) => `${n} message${n === 1 ? '' : 's'} waiting for review`, attention: true },
     customers: { count: customers.data?.meta?.total ?? 0, label: (n) => `${n} active customers`, title: (n) => `${n} active customer${n === 1 ? '' : 's'}` },
     activeLoans: { count: activeLoans.data?.meta?.total ?? 0, label: (n) => `${n} active loans`, title: (n) => `${n} running loan${n === 1 ? '' : 's'}` },
+    arrears: { count: arrears.data?.count ?? 0, label: (n) => `${n} loans in arrears`, title: (n) => `${n} loan${n === 1 ? '' : 's'} in arrears`, announce: true },
   };
   const badgeOf = (n) => (n.badge ? BADGES[n.badge]?.count ?? 0 : 0);
   const toggle = (section) => saveCollapsed(setCollapsed, collapsed.includes(section) ? collapsed.filter((x) => x !== section) : [...collapsed, section]);
@@ -183,7 +185,7 @@ export default function Layout() {
                     <n.icon className="size-4 shrink-0" />
                     <span className="flex-1">{n.label}</span>
                     {badgeOf(n) > 0 && (
-                      <span className="min-w-5 rounded-full bg-gold-400 px-1.5 py-px text-center text-[11px] font-semibold text-brand-900 tabular-nums" {...(BADGES[n.badge].attention ? { 'aria-label': BADGES[n.badge].label(badgeOf(n)) } : { 'aria-hidden': true })} title={BADGES[n.badge].title(badgeOf(n))}>
+                      <span className="min-w-5 rounded-full bg-gold-400 px-1.5 py-px text-center text-[11px] font-semibold text-brand-900 tabular-nums" {...(BADGES[n.badge].attention || BADGES[n.badge].announce ? { 'aria-label': BADGES[n.badge].label(badgeOf(n)) } : { 'aria-hidden': true })} title={BADGES[n.badge].title(badgeOf(n))}>
                         {BADGES[n.badge].attention && badgeOf(n) > 99 ? '99+' : badgeOf(n) > 9999 ? `${Math.floor(badgeOf(n) / 1000)}k` : badgeOf(n).toLocaleString('en-GH')}
                       </span>
                     )}
