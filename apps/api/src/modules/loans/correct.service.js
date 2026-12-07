@@ -38,6 +38,39 @@ const DISBURSEMENT_TYPES = ['DISBURSEMENT', 'INTEREST', 'CHARGE', 'FEE', 'FEE_PA
 export const CORRECTABLE = ['principal', 'ratePct', 'rateBasis', 'interestMethod', 'charges', 'instalments', 'frequency', 'applicationDate', 'disbursementDate', 'firstRepaymentDate'];
 class Preview extends Error {}
 
+/** The loan's terms after a correction; scheduleEdited null = no longer edited (rebuilt from the terms). */
+function nextTerms(terms, { charges, migration, scheduleEdited }) {
+  const t = { ...terms, ...(charges && { charges }), ...(migration && { migration }) };
+  if (scheduleEdited) t.scheduleEdited = scheduleEdited;
+  else if (scheduleEdited === null) delete t.scheduleEdited;
+  return t;
+}
+
+/**
+ * A schedule from instalments edited one by one. The principal of the instalments must still add up to the
+ * loan's principal (a wrong principal is corrected as such); interest and charges may change and are adjusted
+ * on the loan account. Fees at payout and the amount paid out stay as they are.
+ */
+export function customSchedule(input, { schedule, principal, disbursementDate, graceEndDate }) {
+  if (!input.length) throw badRequest('Keep at least one instalment');
+  const rows = input.map((r, i) => {
+    const row = { instalmentNo: i + 1, dueDate: toIso(r.dueDate), principalDue: r.principalDue, interestDue: r.interestDue, chargesDue: r.chargesDue ?? 0 };
+    for (const k of ['principalDue', 'interestDue', 'chargesDue']) if (!Number.isSafeInteger(row[k]) || row[k] < 0) throw badRequest(`Instalment ${i + 1}: amounts cannot be negative`);
+    row.totalDue = row.principalDue + row.interestDue + row.chargesDue;
+    if (row.totalDue <= 0) throw badRequest(`Instalment ${i + 1} has nothing to pay: remove it instead`);
+    if (row.dueDate <= disbursementDate) throw badRequest(`Instalment ${i + 1} is due on ${row.dueDate}, not after the loan was paid out (${disbursementDate})`);
+    if (i > 0 && row.dueDate < toIso(input[i - 1].dueDate)) throw badRequest(`Instalment ${i + 1} is due before instalment ${i}: keep the dates in order`);
+    return row;
+  });
+  const p = sum(rows.map((r) => r.principalDue));
+  if (p !== principal) {
+    throw badRequest(`The instalments' principal adds up to ${ghs(p)} but the loan's principal is ${ghs(principal)} (${p > principal ? 'over' : 'short'} by ${ghs(Math.abs(p - principal))}). Move the difference to another instalment; a wrong principal is corrected with Correct loan.`);
+  }
+  const totals = { ...schedule.totals, interest: sum(rows.map((r) => r.interestDue)), instalmentCharges: sum(rows.map((r) => r.chargesDue)), repayable: sum(rows.map((r) => r.totalDue)) };
+  totals.costOfCredit = totals.interest + totals.instalmentCharges + totals.upfrontCharges;
+  return { ...schedule, rows, totals, firstDueDate: rows[0].dueDate, maturityDate: rows.at(-1).dueDate, graceEndDate: graceEndDate ?? schedule.graceEndDate };
+}
+
 const ghs = (m) => `GH₵${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
 const feesOf = (schedule, timing) => sum(schedule.charges.lines.filter((l) => l.timing === timing).map((l) => l.total));
 
@@ -105,7 +138,10 @@ async function correct(req, loanId, input, transaction) {
     applicationDate: applicationDate !== loan.applicationDate,
     charges: JSON.stringify(charges) !== JSON.stringify(oldCharges),
   };
-  if (!Object.values(changed).some(Boolean) && !input.recalculate) throw badRequest('Nothing to correct: every value is the same as on the loan');
+  const termChanged = Object.values(changed).some(Boolean);
+  if (input.schedule && termChanged) throw badRequest('Edit the instalments on their own: save any change to the loan terms first, as a separate correction');
+  changed.schedule = !!input.schedule;
+  if (!termChanged && !input.schedule && !input.recalculate) throw badRequest('Nothing to correct: every value is the same as on the loan');
   const newDate = next.disbursementDate;
   if (next.principal <= 0) throw badRequest('The principal must be more than zero');
   if (Number(next.ratePct) < 0) throw badRequest('The interest rate cannot be negative');
@@ -135,8 +171,15 @@ async function correct(req, loanId, input, transaction) {
   const plain = loan.get({ plain: true });
   const oldSchedule = buildSchedule(engineTerms(loan, { disbursementDate: oldDate, firstRepaymentDate: loan.requestedFirstRepaymentDate && loan.requestedFirstRepaymentDate > oldDate ? loan.requestedFirstRepaymentDate : null }, calendar), calendar);
   const keepFirst = !changed.frequency && !changed.instalments && loan.requestedFirstRepaymentDate && loan.requestedFirstRepaymentDate > newDate ? loan.requestedFirstRepaymentDate : null;
-  const schedule = buildSchedule(engineTerms({ ...plain, ...next, terms: { ...loan.terms, charges } }, { disbursementDate: newDate, firstRepaymentDate: firstRepaymentDate ?? keepFirst }, calendar), calendar);
+  let schedule = buildSchedule(engineTerms({ ...plain, ...next, terms: { ...loan.terms, charges } }, { disbursementDate: newDate, firstRepaymentDate: firstRepaymentDate ?? keepFirst }, calendar), calendar);
   const oldRows = await LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']], transaction });
+  // Instalments edited one by one: the new ones as given; a recalculation keeps instalments edited earlier
+  // (a change to the terms rebuilds them from the terms).
+  const edited = input.schedule ?? (loan.terms?.scheduleEdited && !termChanged ? oldRows.map((r) => ({ dueDate: r.dueDate, principalDue: r.principalDue, interestDue: r.interestDue, chargesDue: r.chargesDue })) : null);
+  if (edited) {
+    schedule = customSchedule(edited, { schedule, principal: next.principal, disbursementDate: newDate, graceEndDate: loan.graceEndDate });
+    next.instalments = schedule.rows.length;
+  }
   const before = {
     principal: loan.principal, ratePct: Number(loan.ratePct), rateBasis: loan.rateBasis, interestMethod: loan.interestMethod, instalments: loan.instalments, frequency: loan.frequency, disbursementDate: oldDate, applicationDate: loan.applicationDate,
     interest: loan.totalInterest, charges: loan.totalCharges, net: loan.netDisbursement, repayable: loan.totalRepayable,
@@ -300,7 +343,7 @@ async function correct(req, loanId, input, transaction) {
     instalments: next.instalments,
     frequency: next.frequency,
     applicationDate,
-    ...((changed.charges || dPaidBefore) && { terms: { ...loan.terms, ...(changed.charges && { charges }), ...(dPaidBefore && { migration: { ...migrated, amountPaid: paidBeforeImport } }) } }),
+    terms: nextTerms(loan.terms, { charges: changed.charges && charges, migration: dPaidBefore && { ...migrated, amountPaid: paidBeforeImport }, scheduleEdited: input.schedule ? { on: today(), by: req.user.id } : termChanged ? null : undefined }),
     disbursementDate: newDate,
     netDisbursement: schedule.netDisbursement,
     totalInterest: schedule.totals.interest,
@@ -321,7 +364,7 @@ async function correct(req, loanId, input, transaction) {
     dates: rows.map((r) => r.dueDate), instalment: rows[0] ? rows[0].principalDue + rows[0].interestDue + rows[0].chargesDue : 0,
   };
   after.applicationDate = applicationDate;
-  const changes = Object.fromEntries(Object.entries(changed).filter(([, v]) => v).map(([k]) => [k, k === 'firstRepaymentDate' ? { to: firstRepaymentDate } : k === 'charges' ? { from: oldCharges, to: charges } : { from: before[k], to: after[k] }]));
+  const changes = Object.fromEntries(Object.entries(changed).filter(([, v]) => v).map(([k]) => [k, k === 'firstRepaymentDate' ? { to: firstRepaymentDate } : k === 'charges' ? { from: oldCharges, to: charges } : k === 'schedule' ? { from: before.dates.length, to: rows.length, instalments: rows.map((r) => [r.dueDate, r.principalDue, r.interestDue, r.chargesDue]) } : { from: before[k], to: after[k] }]));
   await audit(req, 'loan.correct', 'Loan', loan.id, { changes, recalculateOnly: !Object.keys(changes).length, migrationBasis: migrated ? input.migrationBasis ?? 'PAID' : undefined, paidBeforeImport: dPaidBefore ? { from: migrated.amountPaid, to: paidBeforeImport } : undefined, reason: input.reason, netPaidOutChange: dNet, penaltiesBefore: before.penalties, penaltiesAfter: penalties, journalId: correctionJournal?.id ?? null }, transaction);
   return {
     loanNo: loan.loanNo, from: oldDate, to: newDate, changed: Object.keys(changes), before, after,

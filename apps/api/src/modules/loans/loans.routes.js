@@ -190,6 +190,8 @@ const correctBody = z.object({
   firstRepaymentDate: isoDate.optional().nullable(),
   recalculate: z.boolean().optional(),
   migrationBasis: z.enum(['PAID', 'OWED']).optional(),
+  // Instalments edited one by one (in order; leave one out to remove it).
+  schedule: z.array(z.object({ dueDate: isoDate, principalDue: moneyInput, interestDue: moneyInput, chargesDue: moneyInput.optional() })).min(1).max(1000).optional(),
   reason: z.string().trim().min(10).max(500),
 });
 router.post('/:id/correct/preview', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody.partial({ reason: true }) }), asyncHandler(async (req, res) => {

@@ -30,10 +30,14 @@ function plan(rows) {
 }
 
 export async function recalcFlatLoans({ apply = false, log = console.log, userId = null } = {}) {
-  const loans = await Loan.findAll({ where: { status: 'ACTIVE', interestMethod: 'FLAT' }, attributes: ['id', 'loanNo'], order: [['id', 'ASC']] });
+  const loans = await Loan.findAll({ where: { status: 'ACTIVE', interestMethod: 'FLAT' }, attributes: ['id', 'loanNo', 'terms'], order: [['id', 'ASC']] });
   const waived = new Set((await Waiver.findAll({ where: { status: 'APPROVED', kind: ['INTEREST', 'CHARGES'] }, attributes: ['loanId'], raw: true })).map((w) => w.loanId));
   const out = { checked: loans.length, changed: [], skipped: [], unchanged: 0 };
-  for (const { id, loanNo } of loans) {
+  for (const { id, loanNo, terms } of loans) {
+    if (terms?.scheduleEdited) {
+      out.skipped.push({ loanNo, reason: 'instalments edited by hand' });
+      continue;
+    }
     if (waived.has(id)) {
       out.skipped.push({ loanNo, reason: 'interest or charges waiver' });
       continue;
