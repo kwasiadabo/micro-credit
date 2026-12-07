@@ -44,4 +44,13 @@ test('add cash collateral to a loan already paid out', async ({ page, request })
   await expect(page.getByText('Held in savings').first()).toBeVisible();
   const after = (await (await request.get(`/api/v1/loans/${loan.id}`, { headers: admin })).json()).data;
   expect(after.upfront).toMatchObject({ collateralHeld: 12_000 });
+  // The report: every customer's cash collateral, filtered to this one.
+  await page.goto('/reports');
+  await page.getByRole('link', { name: /Cash collateral/ }).click();
+  await page.getByLabel('Search').fill(`Collat${stamp}`);
+  await page.getByLabel('Collateral').selectOption('HELD');
+  await page.getByRole('button', { name: 'Run report' }).click();
+  await expect(page.getByText(`Cora Collat${stamp}`).first()).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Held in savings' }).first()).toBeVisible();
+  await shot(page, 'cc3-cash-collateral-report');
 });

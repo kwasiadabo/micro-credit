@@ -5,7 +5,7 @@ import { PAR_BUCKETS, portfolioOnly } from '@mc/shared';
 import { useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { date, money, pct } from '../../lib/format.js';
-import { Card, Loading, PageHeader, Stat, ErrorBox } from '../../components/ui.jsx';
+import { Card, Hint, Loading, PageHeader, Stat, ErrorBox } from '../../components/ui.jsx';
 import { VendorBillBanner } from '../vendor/VendorPage.jsx';
 import { PayrollBanner } from '../finance/PayrollPage.jsx';
 import ManagementOverview from './ManagementOverview.jsx';
@@ -35,28 +35,29 @@ export default function DashboardPage() {
       <VendorBillBanner />
       <PayrollBanner />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Outstanding portfolio" value={money(data.portfolio)} sub={`${data.activeLoans} active loans`} icon={Wallet} />
-        <Stat label="PAR > 30 days" value={pct(data.par30Pct)} tone={data.par30Pct > 5 ? 'red' : 'green'} sub={`Arrears ${money(data.arrears)}`} icon={AlertTriangle} />
+        <Stat label="Outstanding portfolio" value={money(data.portfolio)} sub={`${data.activeLoans} active loans`} icon={Wallet} hint="Principal still owed on all running loans (interest not included), with the number of active loans. This is the money the company has out with customers." />
+        <Stat label="PAR > 30 days" value={pct(data.par30Pct)} tone={data.par30Pct > 5 ? 'red' : 'green'} sub={`Arrears ${money(data.arrears)}`} icon={AlertTriangle} hint="Portfolio at risk: the share of outstanding principal on loans more than 30 days late. Green at 5% or less, red above 5%. Below it: total arrears (overdue principal, interest, charges and penalties)." />
         <Link to="/collections" className="block transition-opacity hover:opacity-90">
           <Stat
             label={portfolioOnly(user) ? 'My collections today' : 'To collect today'}
             value={c ? money(c.toCollect) : '…'}
             sub={c ? `Collected ${money(c.collected)} · ${c.customers} customer${c.customers === 1 ? '' : 's'}` : undefined}
             icon={CalendarClock}
+            hint="What customers should pay today: instalments due today plus arrears carried from earlier. Below it: how much has been collected today and how many customers owe. Click to open Collections."
           />
         </Link>
-        <Stat label="Disbursed this month" value={money(data.disbursedThisMonth)} sub={`${data.disbursedThisMonthCount} loans`} icon={Banknote} />
+        <Stat label="Disbursed this month" value={money(data.disbursedThisMonth)} sub={`${data.disbursedThisMonthCount} loans`} icon={Banknote} hint="Principal paid out to customers since the 1st of this month, and the number of loans." />
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <QuickLink to="/approvals" icon={ClipboardCheck} label="Pending approval" value={data.pendingApprovals} />
-        <QuickLink to="/approvals" icon={HandCoins} label="Awaiting disbursement" value={data.awaitingDisbursement} />
-        <QuickLink wide to="/arrears" icon={AlertTriangle} label={`In arrears · ${data.defaulters} defaulter${data.defaulters === 1 ? '' : 's'}`} value={money(data.arrears)} tone="red" />
-        <QuickLink to="/customers" icon={Users} label="Customers" value={data.customers} />
+        <QuickLink to="/approvals" icon={ClipboardCheck} label="Pending approval" value={data.pendingApprovals} hint="Loan applications waiting for a decision. Click to open Approvals & disbursement." />
+        <QuickLink to="/approvals" icon={HandCoins} label="Awaiting disbursement" value={data.awaitingDisbursement} hint="Loans approved but not yet paid out to the customer." />
+        <QuickLink wide to="/arrears" icon={AlertTriangle} label={`In arrears · ${data.defaulters} defaulter${data.defaulters === 1 ? '' : 's'}`} value={money(data.arrears)} tone="red" hint="Everything overdue on running loans now, and how many loans have reached their product's default threshold (e.g. 30 days late). Click to open the Arrears list." />
+        <QuickLink to="/customers" icon={Users} label="Customers" value={data.customers} hint="Customers registered within your reach (your portfolio, your branch or the whole company). Click to open Customers." />
       </div>
 
       <div className="mt-5 grid gap-4 lg:grid-cols-3">
-        <Card title="Disbursements vs collections (6 months)" className="lg:col-span-2">
+        <Card title="Disbursements vs collections (6 months)" className="lg:col-span-2" hint="For each of the last six months: principal paid out (blue) and repayments received (orange). Collections steadily below disbursements means the book is growing; a sudden drop in collections is an early warning. Point at a bar for the exact amount.">
           <div className="h-64">
             <ResponsiveContainer>
               <BarChart data={data.trend} margin={{ left: -10, right: 4 }}>
@@ -71,7 +72,7 @@ export default function DashboardPage() {
             </ResponsiveContainer>
           </div>
         </Card>
-        <Card title="Portfolio quality" actions={<Link to="/reports/par" className="text-xs font-medium text-brand-600 hover:underline">PAR report</Link>}>
+        <Card title="Portfolio quality" hint="Principal outstanding split by days late: Current, 1–30, 31–60, 61–90 and over 90 days, with each one's share. A healthy book has nearly everything in Current. Below: the total still owed including interest." actions={<Link to="/reports/par" className="text-xs font-medium text-brand-600 hover:underline">PAR report</Link>}>
           <div className="space-y-3">
             {PAR_BUCKETS.map((b, i) => {
               const v = data.parBuckets[b.key] ?? 0;
@@ -102,9 +103,9 @@ export default function DashboardPage() {
   );
 }
 
-function QuickLink({ to, icon: Icon, label, value, tone, wide }) {
+function QuickLink({ to, icon: Icon, label, value, tone, wide, hint }) {
   return (
-    <Link to={to} className={`card flex min-w-0 items-center gap-3 px-4 py-3 transition-colors hover:border-brand-200 hover:bg-brand-50/40 ${wide ? 'max-sm:col-span-2' : ''}`}>
+    <Link to={to} className={`card group/hint relative flex min-w-0 items-center gap-3 px-4 py-3 transition-colors hover:border-brand-200 hover:bg-brand-50/40 ${wide ? 'max-sm:col-span-2' : ''}`}>
       <div className={`shrink-0 rounded-lg p-2 ${tone === 'red' ? 'bg-rose-50 text-rose-600' : 'bg-brand-50 text-brand-600'}`}>
         <Icon className="size-4" />
       </div>
@@ -112,6 +113,7 @@ function QuickLink({ to, icon: Icon, label, value, tone, wide }) {
         <p className="truncate text-base font-semibold tabular-nums leading-tight sm:text-lg">{value}</p>
         <p className="line-clamp-2 text-xs text-slate-500">{label}</p>
       </div>
+      {hint && <span className="ml-auto self-start"><Hint text={hint} /></span>}
     </Link>
   );
 }
