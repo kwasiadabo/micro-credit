@@ -1,11 +1,12 @@
-import { companyWide } from '@mc/shared';
+import { companyWide, portfolioOnly } from '@mc/shared';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FileSpreadsheet, Plus, Printer, Search } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { useBranches, toOptions } from '../../lib/lookups.js';
+import { useBranches, useOfficers, toOptions } from '../../lib/lookups.js';
+import AssignOfficerBar from './AssignOfficer.jsx';
 import CustomerAvatar from './CustomerAvatar.jsx';
 import BulkKycButton from './BulkKycButton.jsx';
 import { date, fullName } from '../../lib/format.js';
@@ -14,9 +15,16 @@ import { Button, Card, Input, PageHeader, Pagination, Select, StatusBadge, Table
 export default function CustomersPage() {
   const nav = useNavigate();
   const { can, user } = useAuth();
-  const [params, setParams] = useState({ page: 1, q: '', branchId: '', kycStatus: '' });
+  const [params, setParams] = useState({ page: 1, q: '', branchId: '', kycStatus: '', officerId: '' });
   const { data, isFetching } = useList('customers', '/customers', params);
   const branches = useBranches();
+  // Managers and administrators tick customers (across pages) to give them one loan officer.
+  const canAssign = can('customers.manage') && !portfolioOnly(user);
+  const officers = useOfficers(companyWide(user) ? params.branchId || undefined : undefined);
+  const [picked, setPicked] = useState(new Map());
+  const pick = (r, on) => setPicked((m) => { const n = new Map(m); if (on) n.set(r.id, { name: fullName(r), branchId: r.branchId, branch: r.branch?.name }); else n.delete(r.id); return n; });
+  const pageRows = data?.data ?? [];
+  const allOnPage = pageRows.length > 0 && pageRows.every((r) => picked.has(r.id));
   const set = (k) => (e) => setParams((p) => ({ ...p, [k]: e.target.value, page: 1 }));
   // Download the customer list report with the same branch / KYC choice as the screen.
   const download = (format) => ({ format, ...(params.branchId && { branchId: params.branchId }), ...(params.kycStatus && { kycStatus: params.kycStatus }) });
@@ -48,13 +56,22 @@ export default function CustomersPage() {
           {companyWide(user) && (
             <Select value={params.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} className="w-44" />
           )}
+          {!portfolioOnly(user) && (
+            <Select value={params.officerId} onChange={set('officerId')} placeholder="Any officer" className="w-44" aria-label="Loan officer" options={[{ value: 'none', label: 'No officer (unassigned)' }, ...toOptions(officers.data)]} />
+          )}
           <Select value={params.kycStatus} onChange={set('kycStatus')} placeholder="Any KYC status" className="w-40" options={['PENDING', 'VERIFIED', 'REJECTED'].map((v) => ({ value: v, label: v[0] + v.slice(1).toLowerCase() }))} />
         </div>
+        {canAssign && <AssignOfficerBar picked={picked} onClear={() => setPicked(new Map())} onDone={() => setPicked(new Map())} />}
         <Table
           onRowClick={(r) => nav(`/customers/${r.id}`)}
           rows={data?.data}
           startIndex={pageStart(data?.meta)}
           columns={[
+            ...(canAssign ? [{
+              key: 'sel',
+              label: <input type="checkbox" className="size-4 accent-brand-700" aria-label="Select every customer on this page" checked={allOnPage} onChange={(e) => pageRows.forEach((r) => pick(r, e.target.checked))} />,
+              render: (r) => <input type="checkbox" className="size-4 accent-brand-700" aria-label={`Select ${fullName(r)}`} checked={picked.has(r.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => pick(r, e.target.checked)} />,
+            }] : []),
             { key: 'customerNo', label: 'No.', render: (r) => <span className="font-mono text-xs">{r.customerNo}</span> },
             { key: 'name', label: 'Name', primary: true, render: (r) => <span className="flex items-center gap-2.5"><CustomerAvatar customer={r} size="size-8" /><span className="font-medium">{fullName(r)}</span></span> },
             { key: 'phone', label: 'Phone' },

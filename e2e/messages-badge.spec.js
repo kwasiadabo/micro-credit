@@ -18,6 +18,10 @@ test('the Messages menu shows how many messages wait for review', async ({ page 
   const loans = page.getByRole('link', { name: 'Loans', exact: true }).first();
   await expect(loans.locator('span[title$="running loans"], span[title$="running loan"]')).toHaveText(/^\d[\d,]*$/);
   await expect(page.getByRole('link', { name: 'Customers', exact: true }).first().locator('span[title*="active customer"]')).toHaveText(/^\d[\d,]*$/);
+  // Arrears: loans behind now (the e2e data has some), announced with the link.
+  const arrearsLink = page.getByRole('link', { name: /^Arrears \d[\d,]* loans? in arrears$/ }).first();
+  await expect(arrearsLink).toBeVisible();
+  await expect(arrearsLink.locator('span[title*="in arrears"]')).toHaveText(/^\d[\d,]*$/);
   // Once they are dealt with the badge goes.
   waiting = 0;
   await item.click();

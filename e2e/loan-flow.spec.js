@@ -186,7 +186,7 @@ test('loan officer sees what to collect today; performance reports are separate'
 
 test('arrears list by days-late bucket', async ({ page }) => {
   await login(page, 'manager.accra@microcredit.local');
-  await page.getByRole('link', { name: 'Arrears', exact: true }).click();
+  await page.getByRole('link', { name: /^Arrears/ }).first().click();
   await expect(page.getByText('Loans in arrears')).toBeVisible();
   await shot(page, '17-arrears');
   await page.getByRole('button', { name: /^Over 90 days/ }).click();

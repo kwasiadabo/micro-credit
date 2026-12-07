@@ -3,10 +3,13 @@ import { z } from 'zod';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, ok } from '../../lib/response.js';
-import { arrearsList } from './arrears.service.js';
+import { arrearsCount, arrearsList } from './arrears.service.js';
 
 const router = Router();
 const id = z.coerce.number().int().positive().optional();
+
+// Just the number of loans in arrears (the menu badge).
+router.get('/count', requirePermission('reports.view'), asyncHandler(async (req, res) => ok(res, { count: await arrearsCount(req.user) })));
 
 router.get(
   '/',

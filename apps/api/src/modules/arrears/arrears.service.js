@@ -7,6 +7,18 @@ import { toEngine } from '../loans/loans.service.js';
 
 const BUCKET_LABEL = Object.fromEntries(PAR_BUCKETS.map((b) => [b.key, b.label]));
 
+/** How many running loans in the user's reach are in arrears now (same rule as the list), for the menu badge. */
+export async function arrearsCount(user, asOf = today()) {
+  const rows = await LoanSchedule.findAll({
+    attributes: ['loanId'],
+    where: { dueDate: { [Op.lt]: asOf }, status: { [Op.ne]: 'PAID' } },
+    include: [{ model: Loan, as: 'loan', attributes: [], where: { status: 'ACTIVE', ...scopeWhere(user) }, required: true }],
+    group: ['loanId'],
+    raw: true,
+  });
+  return rows.length;
+}
+
 /**
  * Every active loan with at least one instalment past its due date and not fully paid, as of `asOf`
  * (default today). Computed live from the schedule, so it is current even before end of day runs.
