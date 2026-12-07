@@ -1,3 +1,4 @@
+import { LoanDatesLine } from '../../components/LoanDates.jsx';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Camera, ArrowDownToLine, ArrowLeft, ArrowUpFromLine, FileText, HandCoins, Pencil, Plus, Upload } from 'lucide-react';
@@ -130,12 +131,11 @@ export default function CustomerDetailPage() {
               rows={c.loans}
               columns={[
                 { key: 'loanNo', label: 'Loan', render: (l) => <span className="font-mono text-xs">{l.loanNo}</span> },
-                { key: 'product', label: 'Product', primary: true, render: (l) => <span className="font-medium">{l.product?.name}</span> },
+                { key: 'product', label: 'Product · dates', primary: true, render: (l) => <span className="block"><span className="font-medium">{l.product?.name}</span><LoanDatesLine loan={l} /></span> },
                 { key: 'principal', label: 'Principal', align: 'right', render: (l) => money(l.principal) },
                 { key: 'out', label: 'Outstanding', align: 'right', emphasis: true, render: (l) => money(l.totalOutstanding) },
                 { key: 'arr', label: 'Arrears', align: 'right', render: (l) => (l.arrearsAmount ? <span className="text-rose-600">{money(l.arrearsAmount)}</span> : '—') },
                 { key: 'dpd', label: 'Days late', align: 'right', render: (l) => l.daysPastDue || '—' },
-                { key: 'disb', label: 'Disbursed', render: (l) => date(l.disbursementDate) },
                 { key: 'status', label: 'Status', render: (l) => <span className="flex gap-1"><StatusBadge status={l.status} />{l.isDefaulted && l.status === 'ACTIVE' && <Badge tone="red">Defaulter</Badge>}</span> },
               ]}
               empty={<p className="py-8 text-center text-sm text-slate-500">No loans yet.</p>}

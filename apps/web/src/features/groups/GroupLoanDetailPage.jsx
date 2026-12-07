@@ -1,3 +1,4 @@
+import LoanDates from '../../components/LoanDates.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -54,6 +55,7 @@ export default function GroupLoanDetailPage() {
           </>
         }
       />
+      <LoanDates loan={gl} />
 
       {gl.status === 'PENDING' && gl.upfront.unpaid > 0 && (
         <div className="mb-4 flex flex-col gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 sm:flex-row sm:items-center sm:justify-between">
@@ -233,14 +235,15 @@ function DetailsTab({ gl }) {
     <Card>
       <DescList
         items={[
-          ['Applied', `${date(gl.applicationDate)} by ${gl.creator?.name ?? '—'}`],
+          ['Applied (booked)', `${date(gl.applicationDate)} by ${gl.creator?.name ?? '—'}`],
           ['Loan officer', gl.officer?.name ?? 'Unassigned'],
           ['Interest', rateText(gl.ratePct, gl.rateBasis, gl.interestMethod)],
           ['Repayment', `${gl.instalments} × ${gl.frequency.toLowerCase()}`],
           ['Purpose', gl.purpose],
-          ['Disbursed', date(gl.disbursementDate)],
-          ['First payment', date(gl.firstRepaymentDate ?? gl.requestedFirstRepaymentDate)],
-          ['Last payment', date(gl.maturityDate)],
+          ['Paid out', date(gl.disbursementDate)],
+          ['First payment due', date(gl.firstRepaymentDate ?? gl.requestedFirstRepaymentDate)],
+          ['Last payment due', date(gl.maturityDate)],
+          ['Last paid', date(gl.lastRepaymentDate)],
           ['Group meets', [gl.group.meetingFrequency && humanize(gl.group.meetingFrequency), gl.group.meetingDay && `${humanize(gl.group.meetingDay)}s`, gl.group.meetingPlace].filter(Boolean).join(' · ') || '—'],
           ['Joint liability', 'Members guarantee each other; no individual guarantor is taken.'],
         ]}

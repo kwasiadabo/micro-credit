@@ -12,6 +12,7 @@ import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal }
 import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso, rateText, paidAt } from '../../lib/format.js';
 import DisclosureTab from './DisclosureTab.jsx';
 import CorrectLoanButton from './CorrectLoan.jsx';
+import LoanDates from '../../components/LoanDates.jsx';
 import { AssessmentTab, SecurityTab } from './LoanRisk.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 
@@ -71,6 +72,7 @@ export default function LoanDetailPage() {
         }
       />
 
+      <LoanDates loan={l} />
       {l.groupLoan && (
         <p className="mb-4 rounded-lg bg-brand-50 px-4 py-2.5 text-sm text-brand-900 ring-1 ring-brand-100">
           Part of group loan <Link to={`/group-loans/${l.groupLoan.id}`} className="font-semibold underline">{l.groupLoan.groupLoanNo}</Link> to <Link to={`/groups/${l.groupLoan.group.id}`} className="font-semibold underline">{l.groupLoan.group.name}</Link>.
@@ -90,7 +92,7 @@ export default function LoanDetailPage() {
         <Stat label="Paid" value={money(l.totalPaid)} />
         <Stat label="Outstanding" value={money(l.totalOutstanding)} sub={l.penaltyOutstanding ? `incl. penalty ${money(l.penaltyOutstanding)}` : undefined} />
         <Stat label="Arrears" value={money(l.arrearsAmount)} tone={l.arrearsAmount ? 'red' : undefined} sub={l.daysPastDue ? `${l.daysPastDue} days past due` : 'Up to date'} />
-        <Stat label="Next due" value={date(l.nextDueDate)} sub={l.maturityDate ? `Matures ${date(l.maturityDate)}` : undefined} />
+        <Stat label="Next due" value={date(l.nextDueDate)} sub={l.maturityDate ? `Last payment due ${date(l.maturityDate)}` : undefined} />
       </div>
 
       <div className="mt-5">
@@ -403,7 +405,7 @@ function DetailsTab({ loan: l }) {
       <Card title="Application">
         <DescList
           items={[
-            ['Applied', date(l.applicationDate)],
+            ['Applied (booked)', date(l.applicationDate)],
             ['Captured by', l.creator?.name],
             ['Loan officer', l.officer?.name ?? 'Unassigned'],
             ['Purpose', l.purpose],
@@ -426,7 +428,8 @@ function DetailsTab({ loan: l }) {
             ['Interest', `${rateText(l.ratePct, l.rateBasis, l.interestMethod)}${l.interestMethod === 'REDUCING_PRINCIPAL' ? ' (equal principal)' : ''}`],
             ['Total interest', money(l.totalInterest)],
             ['Grace period', l.graceDays ? `${graceText(l.graceDays, l.graceUnit)}${l.graceEndDate ? ` (to ${date(l.graceEndDate)})` : ''}` : 'None'],
-            ['First payment', date(l.firstRepaymentDate)],
+            ['First payment due', date(l.firstRepaymentDate)],
+            ['Last payment due', date(l.maturityDate)],
             ['Penalty', t.penalty.mode === 'NONE' ? 'None' : `${humanize(t.penalty.mode)} ${t.penalty.mode === 'FIXED_ONCE' ? money(t.penalty.amount) : `${t.penalty.ratePct}%`} after ${t.penalty.graceDays} grace days${t.penalty.capPct ? `, capped at ${t.penalty.capPct}%` : ''}`],
             ['Default threshold', `${t.defaultDpdThreshold} days past due`],
             ['Payment allocation', t.allocationOrder.map(humanize).join(' → ')],

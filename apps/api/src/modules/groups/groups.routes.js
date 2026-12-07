@@ -85,7 +85,7 @@ async function loadGroup(req, groupId) {
   });
   const loans = await GroupLoan.findAll({ where: { groupId: group.id }, include: [{ model: CreditProduct, as: 'product', attributes: ['id', 'code', 'name'] }], order: [['id', 'DESC']] });
   // Balances of each group loan, and each member's own position on the current one.
-  const memberLoanRows = loans.length ? await Loan.findAll({ where: { groupLoanId: loans.map((l) => l.id) }, attributes: ['id', 'groupLoanId', 'customerId', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue'] }) : [];
+  const memberLoanRows = loans.length ? await Loan.findAll({ where: { groupLoanId: loans.map((l) => l.id) }, attributes: ['id', 'groupLoanId', 'customerId', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue', 'firstRepaymentDate', 'maturityDate', 'lastRepaymentDate'] }) : [];
   const current = loans.find((l) => OPEN.includes(l.status));
   const roleOrder = { LEADER: 0, SECRETARY: 1, TREASURER: 2, MEMBER: 3 };
   const plain = members.map((m) => m.get({ plain: true }));
@@ -95,7 +95,11 @@ async function loadGroup(req, groupId) {
     formerMembers: plain.filter((m) => !m.active),
     loans: loans.map((l) => {
       const mine = memberLoanRows.filter((r) => r.groupLoanId === l.id);
-      return { ...l.get({ plain: true }), outstanding: sum(mine.map((r) => r.totalOutstanding)), arrears: sum(mine.map((r) => r.arrearsAmount)), membersInArrears: mine.filter((r) => r.arrearsAmount > 0).length };
+      const sorted = (k) => mine.map((r) => r[k]).filter(Boolean).sort();
+      return {
+        ...l.get({ plain: true }), outstanding: sum(mine.map((r) => r.totalOutstanding)), arrears: sum(mine.map((r) => r.arrearsAmount)), membersInArrears: mine.filter((r) => r.arrearsAmount > 0).length,
+        firstRepaymentDate: sorted('firstRepaymentDate')[0] ?? null, maturityDate: sorted('maturityDate').at(-1) ?? null, lastRepaymentDate: sorted('lastRepaymentDate').at(-1) ?? null,
+      };
     }),
     currentLoanId: current?.id ?? null,
   };
@@ -214,6 +218,7 @@ async function loadGroupLoan(req, glId) {
     ...gl.get({ plain: true }),
     firstRepaymentDate: any?.firstRepaymentDate ?? null,
     maturityDate: any?.maturityDate ?? null,
+    lastRepaymentDate: loans.map((l) => l.lastRepaymentDate).filter(Boolean).sort().at(-1) ?? null,
     ratePct: any?.ratePct,
     rateBasis: any?.rateBasis,
     interestMethod: any?.interestMethod,

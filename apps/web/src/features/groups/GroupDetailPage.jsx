@@ -1,3 +1,4 @@
+import { LoanDatesLine } from '../../components/LoanDates.jsx';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, HandCoins, Pencil, UserMinus, UserPlus } from 'lucide-react';
@@ -132,9 +133,7 @@ export default function GroupDetailPage() {
             onRowClick={(l) => nav(`/group-loans/${l.id}`)}
             columns={[
               { key: 'no', label: 'Group loan', render: (l) => <span className="font-mono text-xs">{l.groupLoanNo}</span> },
-              { key: 'product', label: 'Product', primary: true, render: (l) => l.product?.name },
-              { key: 'date', label: 'Applied', render: (l) => date(l.applicationDate) },
-              { key: 'disb', label: 'Disbursed', render: (l) => date(l.disbursementDate) },
+              { key: 'product', label: 'Product · dates', primary: true, render: (l) => <span className="block"><span className="font-medium">{l.product?.name}</span><LoanDatesLine loan={l} /></span> },
               { key: 'members', label: 'Members', align: 'right', render: (l) => l.memberCount },
               { key: 'principal', label: 'Principal', align: 'right', render: (l) => money(l.principal) },
               { key: 'out', label: 'Outstanding', align: 'right', emphasis: true, render: (l) => (['ACTIVE', 'CLOSED'].includes(l.status) ? money(l.outstanding) : '—') },
