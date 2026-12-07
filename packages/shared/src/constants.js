@@ -96,7 +96,7 @@ export const PERMISSIONS = {
   'performance.view': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT', 'AUDITOR'],
   'eod.run': ['ADMIN'],
   'groups.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'], // form groups, add and remove members
-  'insights.ask': ['ADMIN', 'BRANCH_MANAGER'], // "Ask FTG" analytics assistant; managers see their branch only
+  'insights.ask': ['ADMIN', 'BRANCH_MANAGER'], // "Ask SikaDesk" analytics assistant; managers see their branch only
   // Collateral register: officers record what is pledged; a manager releases it.
   'collateral.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
   'collateral.release': ['ADMIN', 'BRANCH_MANAGER'],

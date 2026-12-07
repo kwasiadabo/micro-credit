@@ -1,5 +1,5 @@
 /**
- * "Ask FTG" analytics assistant. Claude is replaced by a scripted fake, so these tests check the app's
+ * "Ask SikaDesk" analytics assistant. Claude is replaced by a scripted fake, so these tests check the app's
  * side of the conversation: streaming, tool execution with the asker's permissions, data trimming,
  * stored conversations, ownership and limits.
  */
@@ -74,7 +74,7 @@ beforeAll(async () => {
 
 afterAll(() => _setClientForTests(undefined));
 
-describe('Ask FTG', () => {
+describe('Ask SikaDesk', () => {
   it('is for managers and administrators only', async () => {
     expect((await api().get('/api/v1/insights/status')).status).toBe(401);
     expect((await officer.get('/insights/status')).status).toBe(403);

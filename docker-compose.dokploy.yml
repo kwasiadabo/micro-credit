@@ -27,7 +27,7 @@ x-app-env: &app-env
   TZ_BUSINESS: ${TZ_BUSINESS:-Africa/Accra}
   UPLOAD_DIR: /app/uploads
   LOG_LEVEL: ${LOG_LEVEL:-info}
-  # "Ask FTG" analytics assistant (off while ANTHROPIC_API_KEY is empty)
+  # "Ask SikaDesk" analytics assistant (off while ANTHROPIC_API_KEY is empty)
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
   AI_EFFORT: ${AI_EFFORT:-medium}

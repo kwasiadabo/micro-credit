@@ -380,7 +380,7 @@ export default function AskPage() {
         <header className="mb-5 flex items-start justify-between gap-3">
           <div>
             <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-              <Sparkles className="size-5 text-brand-600" /> Ask FTG
+              <Sparkles className="size-5 text-brand-600" /> Ask SikaDesk
             </h1>
             <p className="mt-0.5 text-sm text-slate-500">Ask about loans, collections, arrears and staff performance in plain English.</p>
           </div>
@@ -396,7 +396,7 @@ export default function AskPage() {
 
         {!s.enabled ? (
           <div className="card p-6 text-sm text-slate-600">
-            <p className="font-medium text-slate-900">Ask FTG is not switched on yet.</p>
+            <p className="font-medium text-slate-900">Ask SikaDesk is not switched on yet.</p>
             <p className="mt-1">
               {can('company.manage')
                 ? 'Add an Anthropic API key as ANTHROPIC_API_KEY in the server settings (Dokploy → Environment), then redeploy.'

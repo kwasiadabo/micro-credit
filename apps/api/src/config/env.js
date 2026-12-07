@@ -36,7 +36,7 @@ const schema = z.object({
   RATE_LIMIT_API: z.coerce.number().int().positive().default(600), // per IP per minute
   // Only for an in-house pilot on a private network without a domain/HTTPS. Never on the internet.
   ALLOW_INSECURE_HTTP: bool(false),
-  // "Ask FTG" analytics assistant (Claude). Off until an Anthropic API key is set.
+  // "Ask SikaDesk" analytics assistant (Claude). Off until an Anthropic API key is set.
   ANTHROPIC_API_KEY: z.string().optional(),
   AI_MODEL: z.string().default('claude-opus-5-5'),
   AI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
