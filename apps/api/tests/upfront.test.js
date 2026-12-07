@@ -233,6 +233,21 @@ describe('processing fee and collateral before approval', () => {
     const all = (await manager.get('/reports/cash-collateral')).body.data;
     expect(all.rows.some((x) => x.state === 'Not paid yet' || x.state === 'Released')).toBe(true);
     for (const format of ['pdf', 'xlsx']) expect((await manager.get(`/reports/cash-collateral?format=${format}`)).status).toBe(200);
+    // The customer's account statement: every account, with opening and closing balances; PDF and Excel.
+    expect((await manager.get('/reports/customer-statement')).status).toBe(400);
+    const st = (await manager.get(`/reports/customer-statement?customerId=${custId}`)).body.data;
+    expect(st.title).toMatch(/^Account statement — Kojo Upfront \(CUS\d+\)$/);
+    const closing = st.rows.filter((x) => x.narration === 'Closing balance');
+    expect(closing.length).toBe(2); // savings and the loan
+    expect(closing.find((x) => /^Savings/.test(x.type))).toMatchObject({ balance: 15_000, credit: 15_000 });
+    expect(closing.find((x) => /^Loan /.test(x.type)).balance).toBe((await manager.get(`/loans/${pending.id}`)).body.data.totalOutstanding);
+    expect(st.rows.some((x) => /Cash collateral for/.test(x.narration ?? ''))).toBe(true);
+    // A period after today: nothing in it, the balances carry over as opening = closing.
+    const later = (await manager.get(`/reports/customer-statement?customerId=${custId}&from=2099-01-01&to=2099-01-31`)).body.data;
+    for (const acct of later.rows.filter((x) => x.narration === 'Opening balance')) {
+      expect(later.rows.find((x) => x.type === acct.type && x.narration === 'Closing balance').balance).toBe(acct.balance);
+    }
+    for (const format of ['pdf', 'xlsx']) expect((await manager.get(`/reports/customer-statement?customerId=${custId}&format=${format}`)).status).toBe(200);
     const audit = (await admin.get(`/audit?entityType=Loan&entityId=${pending.id}`)).body.data.filter((a) => a.action === 'loan.collateral_added');
     expect(audit).toHaveLength(2);
     const c = (await admin.get('/accounting/control')).body.data;
