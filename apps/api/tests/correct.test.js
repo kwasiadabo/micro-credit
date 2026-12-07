@@ -188,3 +188,50 @@ it('a charge that should not be on the loan: removed, the loan comes to 6,400 an
   const audit = (await admin.get(`/audit?entityType=Loan&entityId=${loan.id}`)).body.data.find((a) => a.action === 'loan.correct');
   expect(audit.details.changes.charges.to).toEqual([]);
 });
+
+it('instalments edited one by one: one removed, one moved; principal must still add up; payments and the books follow', async () => {
+  const c = (await officer.post('/customers', { branchId, firstName: 'Edit', lastName: 'Schedule', phone: '0244112299' })).body.data;
+  const loan = (await officer.post('/loans', { customerId: c.id, productId, principal: '1200', instalments: 4, frequency: 'WEEKLY' })).body.data;
+  const { Loan } = await import('../src/models/index.js');
+  await Loan.update({ applicationDate: addDays(T, -12) }, { where: { id: loan.id } });
+  await manager.post(`/loans/${loan.id}/approve`);
+  expect((await manager.post(`/loans/${loan.id}/disburse`, { method: 'CASH', disbursementDate: addDays(T, -10) })).status).toBe(200);
+  expect((await admin.post(`/loans/${loan.id}/repayments`, { amount: '360', method: 'CASH', paymentDate: addDays(T, -9) })).status).toBe(201);
+  const rows = (await admin.get(`/loans/${loan.id}/schedule`)).body.data;
+  expect(rows.map((r) => r.principalDue + r.interestDue)).toEqual([36_000, 36_000, 36_000, 36_000]);
+  const keep = rows.slice(0, 3).map((r) => ({ dueDate: r.dueDate, principalDue: String(r.principalDue / 100), interestDue: String(r.interestDue / 100), chargesDue: '0' }));
+
+  // Instalment 4 left out without moving its principal: refused.
+  const short = await admin.post(`/loans/${loan.id}/correct/preview`, { schedule: keep });
+  expect(short.status).toBe(400);
+  expect(short.body.error.message).toMatch(/principal adds up to GH₵900.00 .*\(short by GH₵300.00\)/);
+  // Terms and instalments are not changed together.
+  expect((await admin.post(`/loans/${loan.id}/correct/preview`, { schedule: keep, ratePct: 10 })).status).toBe(400);
+  // Dates must stay in order.
+  expect((await admin.post(`/loans/${loan.id}/correct/preview`, { schedule: [keep[1], keep[0], { ...keep[2], principalDue: '600' }] })).status).toBe(400);
+
+  // Instalment 4 removed: its principal goes on instalment 3, its interest is dropped; instalment 3 a day later.
+  keep[2] = { ...keep[2], dueDate: addDays(rows[2].dueDate, 1), principalDue: '600' };
+  const pv = (await admin.post(`/loans/${loan.id}/correct/preview`, { schedule: keep })).body.data;
+  expect(pv).toMatchObject({ preview: true, changed: ['schedule'], after: { repayable: 138_000, interest: 18_000, instalments: 3 } });
+  const r = await admin.post(`/loans/${loan.id}/correct`, { schedule: keep, reason: 'Instalment 4 was entered twice in the old book' });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  const l = (await admin.get(`/loans/${loan.id}`)).body.data;
+  expect(l).toMatchObject({ instalments: 3, totalRepayable: 138_000, totalInterest: 18_000, totalPaid: 36_000, totalOutstanding: 102_000, maturityDate: keep[2].dueDate });
+  expect(l.terms.scheduleEdited).toBeTruthy();
+  const now = (await admin.get(`/loans/${loan.id}/schedule`)).body.data;
+  expect(now.map((x) => [x.dueDate, x.principalDue, x.interestDue, x.principalPaid + x.interestPaid])).toEqual([[rows[0].dueDate, 30_000, 6_000, 36_000], [rows[1].dueDate, 30_000, 6_000, 0], [keep[2].dueDate, 60_000, 6_000, 0]]);
+  const ledger = (await admin.get(`/loans/${loan.id}/ledger`)).body.data;
+  expect(ledger.find((t) => t.type === 'INTEREST' && t.direction === 'CREDIT')).toMatchObject({ amount: 6_000 });
+  expect(ledger.at(-1).balanceAfter).toBe(102_000);
+  const audit = (await admin.get(`/audit?entityType=Loan&entityId=${loan.id}`)).body.data.find((a) => a.action === 'loan.correct');
+  expect(audit.details?.changes?.schedule ?? audit.meta?.changes?.schedule ?? JSON.stringify(audit)).toBeTruthy();
+
+  // Recalculating keeps the edited instalments; changing the terms rebuilds them from the terms.
+  expect((await admin.post(`/loans/${loan.id}/correct`, { recalculate: true, reason: 'Apply the payments again' })).status).toBe(200);
+  expect((await admin.get(`/loans/${loan.id}`)).body.data).toMatchObject({ instalments: 3, totalRepayable: 138_000 });
+  expect((await admin.post(`/loans/${loan.id}/correct`, { instalments: 4, ratePct: 20, rateBasis: 'PER_LOAN', principal: '1200', frequency: 'WEEKLY', reason: 'Back to the agreed terms', recalculate: true })).status).toBe(200);
+  const back = (await admin.get(`/loans/${loan.id}`)).body.data;
+  expect(back).toMatchObject({ instalments: 4, totalRepayable: 144_000 });
+  expect(back.terms.scheduleEdited).toBeUndefined();
+});

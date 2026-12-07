@@ -12,6 +12,7 @@ import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal }
 import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso, rateText, paidAt } from '../../lib/format.js';
 import DisclosureTab from './DisclosureTab.jsx';
 import CorrectLoanButton from './CorrectLoan.jsx';
+import EditScheduleButton from './EditSchedule.jsx';
 import LoanDates from '../../components/LoanDates.jsx';
 import { AssessmentTab, SecurityTab } from './LoanRisk.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
@@ -256,6 +257,12 @@ function ScheduleTab({ loan, rows }) {
   const paid = (r) => r.principalPaid + r.interestPaid + r.chargesPaid + r.penaltyPaid;
   return (
     <Card bodyClassName="p-0">
+      {(loan.terms?.scheduleEdited || loan.status === 'ACTIVE') && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2">
+          <span className="text-xs text-slate-500">{loan.terms?.scheduleEdited ? `Instalments edited by hand on ${date(loan.terms.scheduleEdited.on)}.` : ''}</span>
+          <EditScheduleButton loan={loan} rows={rows} />
+        </div>
+      )}
       <Table
         dense
         numbered={false}
