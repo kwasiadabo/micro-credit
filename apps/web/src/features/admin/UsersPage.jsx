@@ -27,7 +27,20 @@ export default function UsersPage() {
           columns={[
             { key: 'name', label: 'Name', render: (u) => <span className="font-medium">{u.name}</span> },
             { key: 'email', label: 'Email' },
-            { key: 'role', label: 'Role', render: (u) => roleName(u.role) },
+            {
+              key: 'role',
+              label: 'Role',
+              render: (u) => (
+                <span className="flex flex-col items-start">
+                  {roleName(u.role)}
+                  {isPortfolio(u.role) && (
+                    <button type="button" className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline" title={`Open ${u.name}'s customers, all ticked, to assign them to another officer`} onClick={(e) => { e.stopPropagation(); nav(`/customers?officerId=${u.id}&selectAll=1`); }}>
+                      <Users className="size-3.5" />Move customers
+                    </button>
+                  )}
+                </span>
+              ),
+            },
             { key: 'branch', label: 'Branch', render: (u) => u.branch?.name ?? 'All branches' },
             { key: 'last', label: 'Last sign-in', render: (u) => dateTime(u.lastLoginAt) },
             {
@@ -50,11 +63,7 @@ export default function UsersPage() {
                 <span className="inline-flex gap-1">
                   {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <UnlockButton user={u} />}
                   {u.totpEnabled && <ResetTwoStepButton user={u} />}
-                  {isPortfolio(u.role) && (
-                    <Button size="sm" variant="ghost" icon={Users} title={`Open ${u.name}'s customers, all ticked, to assign them to another officer`} onClick={(e) => { e.stopPropagation(); nav(`/customers?officerId=${u.id}&selectAll=1`); }}>
-                      Move customers
-                    </Button>
-                  )}
+
                 </span>
               ),
             },

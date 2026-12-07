@@ -78,7 +78,7 @@ export default function EditScheduleButton({ loan: l, rows: current }) {
           Change a due date or an amount, remove an instalment that should not be there, or add one. The principal must still add up to {money(l.principal)}: move a removed instalment's principal onto another. Payments already received are applied again in date order, penalties are worked out afresh and interest or charge differences go to the loan account. Recorded in the audit log.
         </p>
         <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[640px] text-xs">
             <thead><tr className="bg-slate-50 text-left text-xs text-slate-500"><th className="px-2 py-2 font-medium">#</th><th className="px-2 py-2 font-medium">Due date</th><th className="px-2 py-2 text-right font-medium">Principal</th><th className="px-2 py-2 text-right font-medium">Interest</th><th className="px-2 py-2 text-right font-medium">Charges</th><th className="px-2 py-2 text-right font-medium">Paid now</th><th className="px-2 py-2" /></tr></thead>
             <tbody>
               {rows.map((r) => {
@@ -127,7 +127,7 @@ export default function EditScheduleButton({ loan: l, rows: current }) {
         {(preview.error || save.error) && <div className="mt-3"><ErrorBox error={save.error ?? preview.error} /></div>}
         {pv && (
           <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full text-sm">
+            <table className="w-full text-xs">
               <thead><tr className="bg-slate-50 text-left text-xs text-slate-500"><th className="px-3 py-2 font-medium"></th><th className="px-3 py-2 font-medium">Now</th><th className="px-3 py-2 font-medium">After the change</th></tr></thead>
               <tbody>
                 {summary.map(([k, a, b]) => (

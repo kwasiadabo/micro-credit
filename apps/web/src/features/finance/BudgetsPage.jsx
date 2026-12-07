@@ -127,7 +127,7 @@ export function BudgetEditPage() {
           </Card>
           <Card bodyClassName="p-0" title="Monthly amounts (GH₵)" actions={editable && <Button size="sm" variant="secondary" icon={Plus} onClick={() => setF({ ...f, lines: [...f.lines, { accountId: '', amounts: Array(12).fill('') }] })}>Add account</Button>}>
             <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
+              <table className="min-w-full text-xs">
                 <thead className="bg-slate-50 text-xs text-slate-500">
                   <tr><th className="th">Account</th>{MONTHS.map((m, k) => <th key={m} className="th text-right">{MONTHS[(k + Number(f.yearStart.slice(5, 7)) - 1) % 12]}</th>)}<th className="th text-right">Year</th><th /></tr>
                 </thead>
