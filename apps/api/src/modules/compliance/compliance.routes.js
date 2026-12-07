@@ -16,7 +16,7 @@ import { loadLoanDetail } from '../loans/loans.routes.js';
 import { complianceSettings, updateComplianceSettings } from './settings.js';
 import { listSummary, removeList, reviewMatch, screenCustomer, uploadList, WATCHLIST_TEMPLATE } from './screening.service.js';
 import { bureauFile, cashTransactionReport, creditChecks, decideSuspicion, guarantorExposure, raiseSuspicion, recordCreditCheck, toCsv, verifyId } from './compliance.service.js';
-import { addCollateral, closeCollateral, listCollateral, loanCoverage, updateCollateral } from './collateral.service.js';
+import { addCollateral, closeCollateral, listCollateral, loanCoverage, updateCollateral, listCashCollateral } from './collateral.service.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -106,6 +106,7 @@ router.get('/loans/:id/security', validate({ params: idParam }), asyncHandler(as
 router.get('/guarantor-exposure', validate({ query: z.object({ phone: optionalString(40), idNumber: optionalString(40) }) }), asyncHandler(async (req, res) => ok(res, await guarantorExposure(req, req.validatedQuery))));
 
 // --- Collateral register -----------------------------------------------------------------------------
+router.get('/cash-collateral', validate({ query: z.object({ customerId: id.optional(), loanId: id.optional(), status: z.enum(['AWAITING', 'HELD', 'APPLIED', 'RELEASED']).optional(), q: z.string().trim().max(100).optional() }) }), asyncHandler(async (req, res) => ok(res, await listCashCollateral(req, req.validatedQuery))));
 const collateralBody = z.object({
   customerId: id,
   loanId: id.optional().nullable(),

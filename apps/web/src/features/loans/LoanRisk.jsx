@@ -69,10 +69,10 @@ export function SecurityTab({ loan: l }) {
         <Card title="Coverage">
           <DescList cols={3} items={[
             ['Exposure', money(data.exposure)],
-            ['Collateral (forced sale)', money(data.forcedSaleValue)],
             ['Cash collateral held', money(data.cashCollateral)],
             ['Coverage', data.coveragePct == null ? '—' : `${data.coveragePct}%`],
-            ['Market value', money(data.marketValue)],
+            ['Items (forced sale)', money(data.forcedSaleValue)],
+            ['Items (market value)', money(data.marketValue)],
           ]} />
         </Card>
         <CollateralCard customerId={l.customerId} loanId={l.id} title="Collateral for this loan" />

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { AlertTriangle, BadgeCheck, Flag, Plus, ScanSearch, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, Banknote, Flag, Lock, Plus, ScanSearch, ShieldAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { BUREAU_LABELS, BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, ghanaCardProblem } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -135,15 +136,57 @@ function CreditCheckModal({ open, customer: c, onClose }) {
   );
 }
 
-/** Non-cash collateral pledged by the customer, and adding / releasing it. */
+export const CASH_STATE = {
+  AWAITING: { label: 'Not paid yet', tone: 'amber' },
+  HELD: { label: 'Held in savings', tone: 'green' },
+  APPLIED: { label: 'Applied to the loan', tone: 'slate' },
+  RELEASED: { label: 'Released', tone: 'slate' },
+};
+
+/** Cash collateral by loan: required, held in savings, applied to the loan or released. */
+function CashCollateral({ customerId, loanId }) {
+  const { data } = useApi('cash-collateral', '/compliance/cash-collateral', loanId ? { loanId } : { customerId });
+  if (!data) return null;
+  if (!data.rows.length) return <p className="text-sm text-slate-500">No cash collateral {loanId ? 'on this loan' : 'on this customer\'s loans'}.</p>;
+  return (
+    <>
+      {!loanId && <p className="mb-2 text-sm"><Lock className="mr-1 inline size-3.5 align-[-2px] text-slate-500" /><b>{money(data.totals.held)}</b> held in savings{data.totals.awaiting ? <> · <span className="text-amber-700">{money(data.totals.awaiting)} not paid yet</span></> : ''}</p>}
+      <ul className="divide-y divide-slate-100 text-sm">
+        {data.rows.map((r) => (
+          <li key={r.loanId} className="flex items-start justify-between gap-2 py-2">
+            <span>
+              <span className="font-medium">{money(r.state === 'AWAITING' ? r.required : r.held || r.required)}</span>
+              <span className="block text-xs text-slate-500">
+                {!loanId && <><Link to={`/loans/${r.loanId}`} className="font-mono text-brand-700">{r.loanNo}</Link> · </>}
+                required {money(r.required)}{r.paidDate ? ` · paid ${date(r.paidDate)}${r.migrated ? ' (previous system)' : ''}` : ''}{r.applied ? ` · ${money(r.applied)} applied to the loan` : ''}{r.releasedDate ? ` · released ${date(r.releasedDate)}` : ''}
+              </span>
+            </span>
+            <Badge tone={CASH_STATE[r.state].tone}>{CASH_STATE[r.state].label}</Badge>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/**
+ * Collateral is usually cash, held in the customer's savings against the loan: shown first. Other security
+ * (vehicles, land documents, equipment ...) is recorded in the register below it.
+ */
 export function CollateralCard({ customerId, loanId, loans = [], title = 'Collateral' }) {
   const { can } = useAuth();
   const { data } = useApi('collateral', '/compliance/collateral', loanId ? { loanId } : { customerId });
   const [add, setAdd] = useState(false);
   const [close, setClose] = useState(null);
   return (
-    <Card title={title} actions={can('collateral.manage') && <Button size="sm" variant="secondary" icon={Plus} onClick={() => setAdd(true)}>Add</Button>}>
-      {!data?.length ? <p className="text-sm text-slate-500">No collateral recorded.</p> : (
+    <Card title={title}>
+      <h4 className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500"><Banknote className="size-3.5" />Cash collateral</h4>
+      <CashCollateral customerId={customerId} loanId={loanId} />
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Other security (items)</h4>
+        {can('collateral.manage') && <Button size="sm" variant="ghost" icon={Plus} onClick={() => setAdd(true)}>Add item</Button>}
+      </div>
+      {!data?.length ? <p className="text-sm text-slate-500">None — only needed when a vehicle, land documents or other items are pledged as well.</p> : (
         <ul className="divide-y divide-slate-100 text-sm">
           {data.map((k) => (
             <li key={k.id} className="py-2">
@@ -177,7 +220,8 @@ function AddCollateralModal({ open, customerId, loanId, loans, onClose }) {
   });
   const open_ = loans.filter((l) => ['PENDING', 'APPROVED', 'ACTIVE'].includes(l.status));
   return (
-    <Modal open={open} onClose={onClose} wide title="Record collateral" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={!f.description || !f.marketValue} onClick={() => act.mutate()}>Save</Button></>}>
+    <Modal open={open} onClose={onClose} wide title="Record other security (an item)" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={!f.description || !f.marketValue} onClick={() => act.mutate()}>Save</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">For items pledged as well as cash: a vehicle, land documents, equipment. Cash collateral needs no entry here — it is paid with the registration fee and held in the customer's savings.</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Type"><Select value={f.type} onChange={set('type')} options={opts(COLLATERAL_TYPES)} /></Field>
         <Field label="Description *" className="sm:col-span-2"><Input value={f.description} onChange={set('description')} placeholder="e.g. Toyota Corolla 2012, silver" /></Field>

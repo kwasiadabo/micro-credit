@@ -1,5 +1,8 @@
 /**
- * Collateral register: non-cash security pledged for loans (vehicles, land documents, equipment ...),
+ * Collateral is usually cash: a share of the loan paid with the registration fee and held (locked) in the
+ * customer's savings until the loan is repaid (see loans/upfront.service.js). `listCashCollateral` lists it.
+ *
+ * Collateral register: other, non-cash security pledged for loans (vehicles, land documents, equipment ...),
  * with its value, the documents held and where they are kept. Officers record it; a manager releases it
  * (normally once the loan is repaid) or marks it realised after it was sold to recover a debt.
  * Coverage = forced-sale value of what is held ÷ the loan's balance.
@@ -10,7 +13,9 @@ import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { nextNumber } from '../../lib/numbering.js';
 import { today } from '../../lib/time.js';
 import { assertInScope, scopeWhere } from '../../middleware/auth.js';
-import { sequelize, Branch, Collateral, Customer, Loan, User } from '../../models/index.js';
+import { sequelize, Branch, Collateral, Customer, Loan, Repayment, User } from '../../models/index.js';
+import { getSettings } from '../calendar/calendar.service.js';
+import { requirementFor } from '../loans/upfront.service.js';
 
 const include = [
   { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'branchId', 'officerId'] },
@@ -35,6 +40,39 @@ export async function listCollateral(req, { customerId, loanId, status, q }) {
   if (q) where[Op.or] = [{ description: { [Op.like]: `%${q}%` } }, { identifier: { [Op.like]: `%${q}%` } }, { collateralNo: { [Op.like]: `%${q}%` } }];
   const rows = await Collateral.findAll({ where, include: include.map((i) => (i.as === 'customer' ? { ...i, where: scopeWhere(req.user), required: true } : i)), order: [['id', 'DESC']], limit: 500 });
   return rows;
+}
+
+/**
+ * Cash collateral by loan: what the loan requires, what is held in savings now, what was applied to the loan
+ * and when the rest was released. State: AWAITING (not paid yet), HELD, APPLIED (all used on the loan), RELEASED.
+ */
+export async function listCashCollateral(req, { customerId, loanId, status, q }) {
+  // Paid: the amount is on the loan. Not paid yet (applications): worked out from the product and settings.
+  const where = { ...scopeWhere(req.user), [Op.and]: [{ [Op.or]: [{ collateralAmount: { [Op.gt]: 0 } }, { upfrontPaidDate: null, status: ['PENDING', 'APPROVED'] }] }] };
+  if (customerId) where.customerId = customerId;
+  if (loanId) where.id = loanId;
+  if (!loanId) where.status = { [Op.notIn]: ['REJECTED', 'CANCELLED'] };
+  const cust = { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone'] };
+  if (q) {
+    where[Op.and].push({ [Op.or]: [{ loanNo: { [Op.like]: `%${q}%` } }, { '$customer.firstName$': { [Op.like]: `%${q}%` } }, { '$customer.lastName$': { [Op.like]: `%${q}%` } }, { '$customer.customerNo$': { [Op.like]: `%${q}%` } }] });
+  }
+  const loans = await Loan.findAll({
+    where,
+    include: [cust, { model: Branch, as: 'branch', attributes: ['id', 'name'] }],
+    order: [['id', 'DESC']],
+    limit: 1000,
+  });
+  const applied = new Map(loans.length
+    ? (await Repayment.findAll({ where: { loanId: loans.map((l) => l.id), method: 'COLLATERAL', reversed: false }, attributes: ['loanId', [sequelize.fn('SUM', sequelize.col('amount')), 'total']], group: ['loanId'], raw: true })).map((r) => [r.loanId, Number(r.total)])
+    : []);
+  const settings = await getSettings();
+  const rows = loans.map((l) => ({ l, required: l.upfrontPaidDate ? l.collateralAmount : requirementFor(l, settings).collateral })).filter((x) => x.required > 0).map(({ l, required }) => {
+    const used = applied.get(l.id) ?? 0;
+    const state = !l.upfrontPaidDate ? 'AWAITING' : l.collateralHeld > 0 ? 'HELD' : l.collateralReleasedDate ? 'RELEASED' : used > 0 ? 'APPLIED' : 'RELEASED';
+    return { loanId: l.id, loanNo: l.loanNo, loanStatus: l.status, customer: l.customer, branch: l.branch, principal: l.principal, outstanding: l.totalOutstanding, required, held: l.collateralHeld ?? 0, applied: used, releasedDate: l.collateralReleasedDate, paidDate: l.upfrontPaidDate, migrated: l.upfrontMethod === 'MIGRATED', receiptNo: l.upfrontReceiptNo, state };
+  });
+  const out = status ? rows.filter((r) => r.state === status) : rows;
+  return { rows: out, totals: { held: out.reduce((a, r) => a + r.held, 0), awaiting: out.filter((r) => r.state === 'AWAITING').reduce((a, r) => a + r.required, 0), loans: out.length } };
 }
 
 async function checkLoan(customer, loanId, transaction) {

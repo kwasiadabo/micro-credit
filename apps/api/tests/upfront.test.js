@@ -61,6 +61,9 @@ describe('processing fee and collateral before approval', () => {
     expect(r.status).toBe(409);
     expect(r.body.error).toMatchObject({ code: 'UPFRONT_UNPAID' });
     expect(r.body.error.message).toMatch(/registration and support fee of 20\.00 and collateral of 100\.00/);
+    const cash = (await manager.get(`/compliance/cash-collateral?customerId=${custId}`)).body.data;
+    expect(cash.rows).toMatchObject([{ loanId: loan.id, required: 10_000, held: 0, state: 'AWAITING' }]);
+    expect(cash.totals).toMatchObject({ held: 0, awaiting: 10_000 });
   });
 
   it('the cashier records both in one payment; collateral goes to savings and is locked', async () => {
@@ -113,6 +116,7 @@ describe('processing fee and collateral before approval', () => {
     let l = (await manager.get(`/loans/${loan.id}`)).body.data;
     expect(l.upfront).toMatchObject({ collateralHeld: 7_000, collateralApplied: 3_000 });
     expect(await savingsOf(custId)).toMatchObject({ balance: 7_000, collateralHeld: 7_000, available: 0 });
+    expect((await manager.get(`/compliance/cash-collateral?loanId=${loan.id}`)).body.data.rows[0]).toMatchObject({ required: 10_000, held: 7_000, applied: 3_000, state: 'HELD' });
 
     expect((await manager.post(`/repayments/${r.body.data.id}/reverse`, { reason: 'Applied in error' })).status).toBe(200);
     l = (await manager.get(`/loans/${loan.id}`)).body.data;
@@ -127,6 +131,8 @@ describe('processing fee and collateral before approval', () => {
     const closed = (await cashier.get(`/loans/${loan.id}`)).body.data;
     expect(closed.status).toBe('CLOSED');
     expect(closed.upfront).toMatchObject({ collateralHeld: 0, collateralReleasedDate: expect.any(String) });
+    expect((await manager.get(`/compliance/cash-collateral?loanId=${loan.id}`)).body.data.rows[0]).toMatchObject({ held: 0, state: 'RELEASED' });
+    expect((await manager.get('/compliance/cash-collateral?status=HELD')).body.data.rows.some((x) => x.loanId === loan.id)).toBe(false);
     const sav = await savingsOf(custId);
     expect(sav).toMatchObject({ balance: 10_000, available: 10_000 });
     expect((await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '100' })).status).toBe(201);

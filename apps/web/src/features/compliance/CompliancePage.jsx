@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Download, FileSpreadsheet, Printer, Trash2, Upload } from 'lucide-react';
 import { ROLE_LABELS, RECOMMENDED_TWO_FACTOR_ROLES } from '@mc/shared';
 import { useRoles } from '../../lib/lookups.js';
+import { CASH_STATE } from './CustomerRisk.jsx';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -162,7 +163,54 @@ function Watchlists() {
   );
 }
 
+/** Collateral: cash held against loans (the usual kind) and, separately, items pledged. */
 function CollateralRegister() {
+  const [kind, setKind] = useState('cash');
+  return (
+    <>
+      <div className="mb-3 inline-flex rounded-lg bg-slate-100 p-1 text-sm" role="group" aria-label="Kind of collateral">
+        {[['cash', 'Cash collateral'], ['items', 'Other security (items)']].map(([v, label]) => (
+          <button key={v} type="button" aria-pressed={kind === v} onClick={() => setKind(v)} className={`rounded-md px-3 py-1.5 font-medium ${kind === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}>{label}</button>
+        ))}
+      </div>
+      {kind === 'cash' ? <CashRegister /> : <ItemRegister />}
+    </>
+  );
+}
+
+function CashRegister() {
+  const [status, setStatus] = useState('HELD');
+  const [q, setQ] = useState('');
+  const { data, isLoading } = useApi('cash-collateral', '/compliance/cash-collateral', { status: status || undefined, q: q || undefined });
+  return (
+    <Card bodyClassName="p-0">
+      <div className="filter-bar flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
+        <Input className="min-w-56 flex-1" placeholder="Customer name or number, loan number" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Select className="w-48" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="Any state" options={Object.entries(CASH_STATE).map(([value, s]) => ({ value, label: s.label }))} />
+        {data && <span className="text-sm text-slate-600">{data.totals.loans} loan(s) · <b>{money(data.totals.held)}</b> held{data.totals.awaiting ? ` · ${money(data.totals.awaiting)} not paid yet` : ''}</span>}
+      </div>
+      {isLoading ? <Loading /> : (
+        <Table
+          rows={data.rows}
+          rowKey="loanId"
+          columns={[
+            { key: 'c', label: 'Customer', primary: true, render: (r) => <Link to={`/customers/${r.customer.id}`} className="text-brand-700">{fullName(r.customer)}</Link> },
+            { key: 'l', label: 'Loan', render: (r) => <Link to={`/loans/${r.loanId}`} className="font-mono text-xs text-brand-700">{r.loanNo}</Link> },
+            { key: 'b', label: 'Branch', hideOnMobile: true, render: (r) => r.branch?.name },
+            { key: 'req', label: 'Required', align: 'right', render: (r) => money(r.required) },
+            { key: 'held', label: 'Held now', align: 'right', emphasis: true, render: (r) => money(r.held) },
+            { key: 'ap', label: 'Applied to loan', align: 'right', hideOnMobile: true, render: (r) => (r.applied ? money(r.applied) : '—') },
+            { key: 'pd', label: 'Paid', hideOnMobile: true, render: (r) => (r.paidDate ? `${date(r.paidDate)}${r.migrated ? ' (previous system)' : ''}` : '—') },
+            { key: 's', label: 'State', render: (r) => <Badge tone={CASH_STATE[r.state].tone}>{CASH_STATE[r.state].label}</Badge> },
+          ]}
+          empty={<p className="py-10 text-center text-sm text-slate-500">No cash collateral.</p>}
+        />
+      )}
+    </Card>
+  );
+}
+
+function ItemRegister() {
   const [status, setStatus] = useState('HELD');
   const [q, setQ] = useState('');
   const { data, isLoading } = useApi('collateral', '/compliance/collateral', { status: status || undefined, q: q || undefined });
@@ -184,7 +232,7 @@ function CollateralRegister() {
             { key: 'ins', label: 'Insured to', hideOnMobile: true, render: (k) => (k.insuredUntil ? <span className={k.insuredUntil < todayIso() ? 'text-rose-600' : ''}>{date(k.insuredUntil)}</span> : '—') },
             { key: 's', label: 'Status', render: (k) => <StatusBadge status={k.status} /> },
           ]}
-          empty={<p className="py-10 text-center text-sm text-slate-500">No collateral.</p>}
+          empty={<p className="py-10 text-center text-sm text-slate-500">No items pledged.</p>}
         />
       )}
     </Card>
@@ -229,7 +277,7 @@ export default function CompliancePage() {
     can('compliance.view') && { value: 'ctr', label: 'Cash transactions' },
     can('bureau.report') && { value: 'bureau', label: 'Credit bureau file' },
     can('compliance.view') && { value: 'lists', label: 'Watchlists' },
-    (can('compliance.view') || can('collateral.release')) && { value: 'collateral', label: 'Collateral register' },
+    (can('compliance.view') || can('collateral.release')) && { value: 'collateral', label: 'Collateral' },
     can('compliance.manage') && { value: 'settings', label: 'Settings' },
   ].filter(Boolean);
   const [tab, setTab] = useState(tabs[0]?.value);
