@@ -20,12 +20,13 @@ import { withTx } from '../../lib/tx.js';
 import { nextNumber } from '../../lib/numbering.js';
 import { today } from '../../lib/time.js';
 import { assertBackdateAllowed, assertInScope } from '../../middleware/auth.js';
-import { Account, Customer, Loan, Repayment } from '../../models/index.js';
+import { Account, AccountTransaction, AuditLog, Customer, Journal, Loan, Repayment, User } from '../../models/index.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import env from '../../config/env.js';
 import { openAccount } from '../accounts/accounts.service.js';
 import { collateralHeld, post } from '../accounts/ledger.service.js';
 import { postCollateralMove, postUpfront } from '../accounting/postings.js';
+import { reverseJournal } from '../accounting/gl.service.js';
 
 const fmt = (m) => (m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** Software support fee per loan: the company setting, else the server default (SOFTWARE_SUPPORT_FEE, GH¢). */
@@ -198,6 +199,105 @@ export async function addCashCollateral(req, loanId, input, { transaction: outer
     }, { transaction });
     await audit(req, 'loan.collateral_added', 'Loan', loan.id, { receiptNo, amount, method: input.method, reference: input.reference ?? null, paymentDate: date, heldNow: loan.collateralHeld }, transaction);
     return { loan, receiptNo };
+  });
+}
+
+/**
+ * Cash collateral payments added to a loan after the application stage (Add cash collateral), oldest first,
+ * each with its reversal if it was reversed. Read from the audit trail, which records every one.
+ */
+export async function collateralPayments(loanId, transaction) {
+  const rows = await AuditLog.findAll({
+    where: { entityType: 'Loan', entityId: String(loanId), action: ['loan.collateral_added', 'loan.collateral_reversed'] },
+    include: [{ model: User, as: 'user', attributes: ['id', 'name'], required: false }],
+    order: [['id', 'ASC']],
+    transaction,
+  });
+  const reversals = new Map(rows.filter((r) => r.action === 'loan.collateral_reversed').map((r) => [r.details?.receiptNo, r]));
+  return rows
+    .filter((r) => r.action === 'loan.collateral_added' && r.details?.receiptNo)
+    .map((r) => {
+      const d = r.details;
+      const rev = reversals.get(d.receiptNo);
+      return {
+        receiptNo: d.receiptNo,
+        amount: Number(d.amount),
+        method: d.method,
+        reference: d.reference ?? null,
+        paymentDate: d.paymentDate ?? null,
+        recordedAt: r.createdAt,
+        recordedBy: r.user?.name ?? null,
+        recordedById: r.userId,
+        reversed: rev ? { at: rev.createdAt, by: rev.user?.name ?? null, reason: rev.details?.reason ?? null } : null,
+      };
+    });
+}
+
+/**
+ * Undo a cash collateral payment added to an approved or running loan (recorded in error), as if it had never
+ * been taken. Cash, mobile money, bank or cheque: the deposit leaves the customer's savings again and the
+ * journal is reversed (the money is paid back, or was never received). From savings: the money is simply
+ * unlocked. Only collateral still held can be reversed: any part already used to pay the loan must have that
+ * repayment reversed first. The payment stays in the audit trail, marked reversed.
+ */
+export async function reverseCashCollateral(req, loanId, receiptNo, { reason }, { transaction: outer } = {}) {
+  return withTx(outer, async (transaction) => {
+    const loan = await findForUpdate(Loan, { id: loanId }, { transaction });
+    if (!loan) throw notFound('Loan');
+    assertInScope(req.user, loan);
+    const all = await collateralPayments(loan.id, transaction);
+    const pay = all.find((p) => p.receiptNo === receiptNo);
+    if (!pay) throw notFound('Collateral payment');
+    if (pay.reversed) throw conflict(`Collateral payment ${receiptNo} was already reversed`, 'ALREADY_REVERSED');
+    if ((loan.collateralHeld ?? 0) < pay.amount) {
+      throw conflict(
+        `Only ${fmt(loan.collateralHeld ?? 0)} of collateral is still held on ${loan.loanNo}, less than the ${fmt(pay.amount)} of ${receiptNo}: ${loan.collateralReleasedDate ? 'it has been released' : 'part of it was used to pay the loan. Reverse that repayment first'}`,
+        'COLLATERAL_NOT_HELD',
+      );
+    }
+    const date = today();
+
+    if (pay.method === 'SAVINGS') {
+      // Nothing came in: the money was only locked. Unlock it (GL: back from held to free savings).
+      const j = await Journal.findOne({ where: { sourceType: 'COLLATERAL', sourceId: String(loan.id), narration: { [Op.like]: `%${receiptNo}%` }, reversalOfId: null }, transaction });
+      if (j) await reverseJournal(j, { date, userId: req.user.id, narration: `Collateral ${receiptNo} reversed – ${loan.loanNo}: ${reason}`.slice(0, 255) }, transaction);
+    } else {
+      const deposit = await AccountTransaction.findOne({ where: { loanId: loan.id, type: 'COLLATERAL_DEPOSIT', reference: receiptNo }, transaction });
+      if (!deposit) throw conflict(`The savings deposit for ${receiptNo} was not found`, 'NOT_FOUND');
+      const savings = await findForUpdate(Account, { id: deposit.accountId }, { transaction });
+      // Unlock first, so the ledger lets this collateral leave savings.
+      await loan.update({ collateralHeld: loan.collateralHeld - pay.amount }, { transaction });
+      await post(savings, { loanId: loan.id, txnDate: date, userId: req.user.id, reference: receiptNo, type: 'REVERSAL', direction: 'DEBIT', amount: pay.amount, reversalOfId: deposit.id, fromCollateral: true, narration: `Collateral ${receiptNo} reversed: ${reason}`.slice(0, 255) }, transaction);
+      const j = await Journal.findOne({ where: { sourceType: 'UPFRONT', sourceId: String(loan.id), reference: receiptNo, reversalOfId: null }, transaction });
+      if (j) await reverseJournal(j, { date, userId: req.user.id, narration: `Collateral ${receiptNo} reversed – ${loan.loanNo}: ${reason}`.slice(0, 255) }, transaction);
+    }
+
+    // The loan's own receipt is its first collateral payment: if that one goes, the next still standing takes its place.
+    const left = all.filter((p) => !p.reversed && p.receiptNo !== receiptNo);
+    const wasFirst = loan.upfrontReceiptNo === receiptNo;
+    const changes = {
+      collateralAmount: Math.max(0, (loan.collateralAmount ?? 0) - pay.amount),
+      collateralHeld: pay.method === 'SAVINGS' ? loan.collateralHeld - pay.amount : loan.collateralHeld,
+    };
+    if (wasFirst && left.length) {
+      const [next, ...rest] = left;
+      Object.assign(changes, {
+        upfrontReceiptNo: next.receiptNo,
+        upfrontPaidDate: next.paymentDate ?? date,
+        upfrontPaidAt: next.recordedAt,
+        upfrontMethod: next.method,
+        upfrontReference: next.reference,
+        upfrontReceivedBy: next.recordedById,
+        collateralAdded: rest.reduce((t, p) => t + p.amount, 0),
+      });
+    } else if (wasFirst) {
+      Object.assign(changes, { upfrontReceiptNo: null, upfrontPaidDate: null, upfrontPaidAt: null, upfrontMethod: null, upfrontReference: null, upfrontReceivedBy: null, collateralAdded: 0 });
+    } else {
+      changes.collateralAdded = Math.max(0, (loan.collateralAdded ?? 0) - pay.amount);
+    }
+    await loan.update(changes, { transaction });
+    await audit(req, 'loan.collateral_reversed', 'Loan', loan.id, { receiptNo, amount: pay.amount, method: pay.method, paymentDate: pay.paymentDate, reason, heldNow: loan.collateralHeld }, transaction);
+    return { loan, payment: pay };
   });
 }
 

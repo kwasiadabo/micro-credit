@@ -281,4 +281,72 @@ describe('processing fee and collateral before approval', () => {
     const c = (await admin.get('/accounting/control')).body.data;
     if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
   });
+
+  it('a collateral payment recorded in error can be reversed, as if it was never taken', async () => {
+    const custId = await customer('Selasi');
+    const l = await apply(custId);
+    expect((await manager.post(`/loans/${l.id}/approve`)).status).toBe(200);
+    expect((await cashier.post(`/loans/${l.id}/disburse`, { method: 'CASH' })).status).toBe(200);
+    const add = async (amount, method) => {
+      const r = await cashier.post(`/loans/${l.id}/collateral`, { amount, method });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      return r.body.data.collateralReceiptNo;
+    };
+    const first = await add('50', 'CASH');
+    const second = await add('30', 'MOBILE_MONEY');
+    const sav = await savingsOf(custId);
+    expect((await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '100', method: 'CASH' })).status).toBe(201);
+    const third = await add('20', 'SAVINGS');
+    expect(await savingsOf(custId)).toMatchObject({ balance: 18_000, collateralHeld: 10_000, available: 8_000 });
+
+    const list = (await cashier.get(`/loans/${l.id}/collateral-payments`)).body.data;
+    expect(list.map((p) => [p.receiptNo, p.amount, p.method, p.reversed])).toEqual([[first, 5_000, 'CASH', null], [second, 3_000, 'MOBILE_MONEY', null], [third, 2_000, 'SAVINGS', null]]);
+    expect(list[0].recordedBy).toBe('Ursula Cashier');
+
+    const reverse = (who, receiptNo, reason = 'Recorded on the wrong customer') => who.post(`/loans/${l.id}/collateral-payments/${receiptNo}/reverse`, { reason });
+    expect((await reverse(cashier, first)).status).toBe(403); // managers and administrators only
+    expect((await reverse(manager, first, 'no')).status).toBe(422); // a reason is required
+    expect((await reverse(manager, 'UP9999999')).status).toBe(404);
+
+    // The first one (the loan's receipt): the cash leaves savings; the next payment becomes the loan's receipt.
+    const r1 = await reverse(manager, first);
+    expect(r1.status, JSON.stringify(r1.body)).toBe(200);
+    expect(r1.body.data.upfront).toMatchObject({ paid: true, receiptNo: second, collateral: 5_000, collateralHeld: 5_000, method: 'MOBILE_MONEY' });
+    expect(await savingsOf(custId)).toMatchObject({ balance: 13_000, collateralHeld: 5_000, available: 8_000 });
+    expect((await manager.get(`/receipts?q=${second}`)).body.data[0]).toMatchObject({ receiptNo: second, amount: 3_000 });
+    expect((await manager.get(`/receipts?q=${first}`)).body.data).toHaveLength(0);
+    expect((await reverse(manager, first)).status).toBe(409); // only once
+
+    // Locked from savings: nothing came in, so the money is only unlocked.
+    expect((await reverse(manager, third)).status).toBe(200);
+    expect(await savingsOf(custId)).toMatchObject({ balance: 13_000, collateralHeld: 3_000, available: 10_000 });
+
+    // The last one: the loan has no collateral any more.
+    const r3 = await reverse(admin, second, 'Customer paid the collateral to the wrong loan');
+    expect(r3.status, JSON.stringify(r3.body)).toBe(200);
+    expect(r3.body.data.upfront).toMatchObject({ paid: false, collateralHeld: 0, receiptNo: null });
+    expect(await savingsOf(custId)).toMatchObject({ balance: 10_000, collateralHeld: 0, available: 10_000 });
+    expect((await manager.get(`/compliance/cash-collateral?loanId=${l.id}`)).body.data.rows).toHaveLength(0);
+
+    const after = (await manager.get(`/loans/${l.id}/collateral-payments`)).body.data;
+    expect(after.every((p) => p.reversed)).toBe(true);
+    expect(after[2].reversed.by).toBe('Uma Manager');
+    expect(after[1].reversed).toMatchObject({ reason: 'Customer paid the collateral to the wrong loan' });
+    const st = (await manager.get(`/reports/customer-statement?customerId=${custId}`)).body.data;
+    expect(st.rows.filter((x) => /Collateral UP\d+ reversed/.test(x.narration ?? ''))).toHaveLength(2);
+    const c = (await admin.get('/accounting/control')).body.data;
+    if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
+  });
+
+  it('collateral already used to pay the loan cannot be reversed', async () => {
+    const custId = await customer('Esi');
+    const l = await apply(custId);
+    expect((await manager.post(`/loans/${l.id}/approve`)).status).toBe(200);
+    expect((await cashier.post(`/loans/${l.id}/disburse`, { method: 'CASH' })).status).toBe(200);
+    const receiptNo = (await cashier.post(`/loans/${l.id}/collateral`, { amount: '50', method: 'CASH' })).body.data.collateralReceiptNo;
+    expect((await manager.post(`/loans/${l.id}/apply-collateral`, { amount: '20' })).status).toBe(201);
+    const r = await manager.post(`/loans/${l.id}/collateral-payments/${receiptNo}/reverse`, { reason: 'Recorded in error' });
+    expect(r.status).toBe(409);
+    expect(r.body.error.message).toMatch(/used to pay the loan. Reverse that repayment first/);
+  });
 });
