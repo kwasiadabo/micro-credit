@@ -218,7 +218,16 @@ describe('processing fee and collateral before approval', () => {
     expect(more.status, JSON.stringify(more.body)).toBe(201);
     sav = await savingsOf(custId);
     expect(sav).toMatchObject({ balance: 15_000, collateralHeld: 8_000, available: 7_000 });
-    const cash = (await manager.get(`/compliance/cash-collateral?loanId=${pending.id}`)).body.data.rows[0];
+    // Customer balances report: the locked collateral is split out of savings, not counted twice.
+    const custNo = (await manager.get(`/customers/${custId}`)).body.data.customerNo;
+    const bal = (await manager.get('/reports/customer-balances')).body.data.rows.find((x) => x.customerNo === custNo);
+    expect(bal).toMatchObject({ savings: 7_000, collateral: 8_000, susu: 0, total: 15_000 });
+    // Customer loan balances: one row per customer, matching the loan in the portfolio report.
+    const pf = (await manager.get('/reports/portfolio')).body.data.rows.find((x) => x.loanNo === pending.loanNo);
+    const lb = (await manager.get('/reports/customer-loan-balances')).body.data.rows.find((x) => x.customerNo === custNo);
+    expect(lb).toMatchObject({ loans: 1, principalOs: pf.principalOs, interestOs: pf.interestOs, totalOs: pf.totalOs });
+    expect(lb.totalOs).toBeGreaterThan(0);
+    const cash =(await manager.get(`/compliance/cash-collateral?loanId=${pending.id}`)).body.data.rows[0];
     expect(cash).toMatchObject({ required: 8_000, held: 8_000, state: 'HELD' });
     // The first receipt keeps its amount.
     const rec = (await manager.get(`/receipts?q=${r.body.data.collateralReceiptNo}`)).body.data[0];
@@ -248,6 +257,23 @@ describe('processing fee and collateral before approval', () => {
       expect(later.rows.find((x) => x.type === acct.type && x.narration === 'Closing balance').balance).toBe(acct.balance);
     }
     for (const format of ['pdf', 'xlsx']) expect((await manager.get(`/reports/customer-statement?customerId=${custId}&format=${format}`)).status).toBe(200);
+    // Customer loans and payments: each payment with the balance left after it, then the balance now.
+    expect((await manager.get('/reports/customer-loan-payments')).status).toBe(400);
+    const before = (await manager.get(`/loans/${pending.id}`)).body.data;
+    const paidNow = await cashier.post(`/loans/${pending.id}/repayments`, { amount: '25', method: 'CASH' });
+    expect(paidNow.status, JSON.stringify(paidNow.body)).toBe(201);
+    const after = (await manager.get(`/loans/${pending.id}`)).body.data;
+    const lp = (await manager.get(`/reports/customer-loan-payments?customerId=${custId}`)).body.data;
+    expect(lp.title).toMatch(/^Loans and payments — Kojo Upfront \(CUS\d+\)$/);
+    const pay = lp.rows.find((x) => x.receipt === paidNow.body.data.receiptNo);
+    expect(pay).toMatchObject({ paid: 2_500, details: 'Repayment', method: 'Cash' });
+    expect(pay.principal + pay.interest + pay.other).toBe(2_500);
+    expect(pay.balance).toBe(after.totalOutstanding);
+    expect(after.totalOutstanding).toBe(before.totalOutstanding - 2_500);
+    const end = lp.rows.filter((x) => x._bold).at(-1);
+    expect(end).toMatchObject({ paid: 2_500, balance: after.totalOutstanding });
+    expect(lp.rows.filter((x) => x._bold)[0].balance).toBe(after.totalRepayable);
+    for (const format of ['pdf', 'xlsx']) expect((await manager.get(`/reports/customer-loan-payments?customerId=${custId}&format=${format}`)).status).toBe(200);
     const audit = (await admin.get(`/audit?entityType=Loan&entityId=${pending.id}`)).body.data.filter((a) => a.action === 'loan.collateral_added');
     expect(audit).toHaveLength(2);
     const c = (await admin.get('/accounting/control')).body.data;

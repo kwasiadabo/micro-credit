@@ -97,6 +97,7 @@ export default function CustomerDetailPage() {
         actions={
           <>
             {can('reports.view') && <Button variant="secondary" icon={FileText} onClick={() => nav(`/reports/customer-statement?customerId=${id}`)} title="All of this customer's accounts for a period, to print or download">Account statement</Button>}
+            {can('reports.view') && <Button variant="secondary" icon={FileText} onClick={() => nav(`/reports/customer-loan-payments?customerId=${id}`)} title="Each loan with every payment and the balance left, to print or download">Loans &amp; payments</Button>}
             {can('customers.manage') && <Button variant="secondary" icon={Pencil} onClick={() => nav(`/customers/${id}/edit`)}>Edit</Button>}
             {can('loans.apply') && c.status === 'ACTIVE' && <Button icon={HandCoins} onClick={() => nav(`/loans/new?customerId=${id}`)}>New loan</Button>}
           </>
