@@ -33,7 +33,6 @@ router.put(
       email: optionalString(150),
       // Paid by every applicant before approval (plus the software support fee). Collateral %: per product.
       registrationFee: moneyInput.optional(),
-      enforceCollateral: z.boolean().optional(),
       // Per loan, collected for the software vendor: at least GH¢10 (null = the server default).
       softwareSupportFee: moneyInput.refine((v) => v >= MIN_SOFTWARE_SUPPORT_FEE, 'The software support fee cannot be less than GH¢10.00').nullable().optional(),
     }),

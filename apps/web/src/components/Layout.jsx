@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  AlertTriangle, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
+  AlertTriangle, Banknote, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
   MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound,
@@ -22,6 +22,7 @@ const NAV = [
   { to: '/arrears', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view', badge: 'arrears' },
   { to: '/followup', label: 'Follow-up', icon: PhoneCall, perm: 'followup.log' },
   { to: '/field', label: 'Field app (offline)', icon: Smartphone, perm: 'repayments.post' },
+  { to: '/repayments', label: 'Loan repayment', icon: Banknote, perm: 'repayments.post' },
   { to: '/customers', label: 'Customers', icon: Users, perm: 'reports.view', badge: 'customers' },
   { to: '/groups', label: 'Groups', icon: UsersRound, perm: 'reports.view' },
   { to: '/loans', label: 'Loans', icon: HandCoins, perm: 'reports.view', badge: 'activeLoans' },

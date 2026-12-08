@@ -91,8 +91,8 @@ export function defineSchema(DataTypes) {
         opsSettings: { ...json('opsSettings'), addedIn: 13 },
         // v14: affordability limit, credit-check rule, cash transaction report threshold, roles that must use two-step sign-in
         complianceSettings: { ...json('complianceSettings'), addedIn: 14 },
-        // v14: a fixed registration fee replaces the processing fee %; cash collateral is set per product and
-        // required only when enforceCollateral is on.
+        // v14: a fixed registration fee replaces the processing fee %; cash collateral is set per product.
+        // enforceCollateral is no longer used (v25): a product's collateral % above 0 is what requires it.
         registrationFee: { ...money('registrationFee'), addedIn: 14 },
         enforceCollateral: { ...bool(false), addedIn: 14 },
         softwareSupportFee: { ...money('softwareSupportFee', { allowNull: true }), addedIn: 14 }, // per loan, for the vendor; null = SOFTWARE_SUPPORT_FEE

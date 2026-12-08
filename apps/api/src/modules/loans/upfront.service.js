@@ -5,8 +5,7 @@
  *     refunded if the application is rejected. (Stored in Loan.processingFee, its name before v14.)
  *   - Software support fee: GH¢10 (SOFTWARE_SUPPORT_FEE) on every loan, owed to the software vendor and paid
  *     over monthly (modules/vendor). Booked as a payable, not income.
- *   - Cash collateral: the product's percentage (frozen on the loan at application), only when the company
- *     settings enforce collateral.
+ *   - Cash collateral: the product's percentage (frozen on the loan at application); 0% = none required.
  *   - Fees are booked on the loan account (FEE + FEE_PAYMENT).
  *   - The collateral sits in the customer's savings account and is locked (Loan.collateralHeld) while the
  *     loan is pending or open. The ledger refuses savings debits that would eat into it. It is released
@@ -33,7 +32,7 @@ const fmt = (m) => (m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2,
 export const supportFeeMinor = (settings) => (settings?.softwareSupportFee != null ? Math.max(settings.softwareSupportFee, MIN_SOFTWARE_SUPPORT_FEE) : Math.round(env.SOFTWARE_SUPPORT_FEE * 100));
 /** The loan's collateral % is frozen at application; loans applied for before v14 use the old company rate. */
 const collateralPctOf = (loan, settings) => String(loan.terms?.collateralPct ?? settings.collateralPct ?? 0);
-export const rates = (loan, settings) => ({ registrationFee: settings.registrationFee ?? 0, supportFee: supportFeeMinor(settings), collateralPct: collateralPctOf(loan, settings), enforceCollateral: !!settings.enforceCollateral });
+export const rates = (loan, settings) => ({ registrationFee: settings.registrationFee ?? 0, supportFee: supportFeeMinor(settings), collateralPct: collateralPctOf(loan, settings) });
 
 /** What this loan must pay before approval (the amounts actually paid once it has been paid). */
 export function requirementFor(loan, settings) {
@@ -61,7 +60,7 @@ export async function upfrontInfo(loan, settings) {
     collateral: due.collateral,
     total: due.total,
     collateralPct: Number(collateralPctOf(loan, settings)),
-    collateralEnforced: !!settings.enforceCollateral,
+    collateralRequired: Number(collateralPctOf(loan, settings)) > 0,
     receiptNo: loan.upfrontReceiptNo,
     paidDate: loan.upfrontPaidDate,
     paidAt: loan.upfrontPaidAt ?? null,

@@ -54,11 +54,11 @@ beforeAll(async () => {
   expect(p.status, JSON.stringify(p.body)).toBe(201);
   productId = p.body.data.id;
   bankAccountId = (await admin.post('/bank-accounts', { bankName: 'Fidelity Bank', accountName: 'FTG Ledger Test', accountNumber: '2400112233445' })).body.data.id;
-  expect((await admin.put('/calendar/settings', { registrationFee: '20', enforceCollateral: true })).status).toBe(200);
+  expect((await admin.put('/calendar/settings', { registrationFee: '20' })).status).toBe(200);
 });
 
 afterAll(async () => {
-  await admin.put('/calendar/settings', { registrationFee: '0', enforceCollateral: false });
+  await admin.put('/calendar/settings', { registrationFee: '0' });
 });
 
 describe('before the books are opened', () => {

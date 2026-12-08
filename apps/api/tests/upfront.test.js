@@ -39,13 +39,13 @@ beforeAll(async () => {
   });
   expect(p.status, JSON.stringify(p.body)).toBe(201);
   productId = p.body.data.id;
-  const s = await admin.put('/calendar/settings', { registrationFee: '20', enforceCollateral: true });
+  const s = await admin.put('/calendar/settings', { registrationFee: '20' });
   expect(s.status, JSON.stringify(s.body)).toBe(200);
   expect((await manager.put('/calendar/settings', { registrationFee: '0' })).status).toBe(403);
 });
 
 afterAll(async () => {
-  await admin.put('/calendar/settings', { registrationFee: '0', enforceCollateral: false }); // other suites expect none
+  await admin.put('/calendar/settings', { registrationFee: '0' }); // other suites expect none
 });
 
 describe('processing fee and collateral before approval', () => {
@@ -54,7 +54,7 @@ describe('processing fee and collateral before approval', () => {
   it('an application shows what must be paid, and cannot be approved before it is paid', async () => {
     custId = await customer('Kwame');
     loan = await apply(custId);
-    expect(loan.upfront).toMatchObject({ required: true, paid: false, fee: 2_000, collateral: 10_000, total: 12_000, registrationFee: 2_000, collateralPct: 10, collateralEnforced: true });
+    expect(loan.upfront).toMatchObject({ required: true, paid: false, fee: 2_000, collateral: 10_000, total: 12_000, registrationFee: 2_000, collateralPct: 10, collateralRequired: true });
     const pending = (await manager.get(`/loans?status=PENDING&customerId=${custId}`)).body.data[0];
     expect(pending.upfront).toEqual({ required: true, paid: false, total: 12_000 });
     const r = await manager.post(`/loans/${loan.id}/approve`);
@@ -190,7 +190,9 @@ describe('processing fee and collateral before approval', () => {
   });
 
   it('with both rates at zero nothing is required', async () => {
-    await admin.put('/calendar/settings', { registrationFee: '0', enforceCollateral: false });
+    // Collateral is the product's: at 0% it is not required (and the registration fee is 0 here).
+    await admin.put('/calendar/settings', { registrationFee: '0' });
+    expect((await admin.put(`/products/${productId}`, { collateralPct: 0 })).status).toBe(200);
     const l = await apply(await customer('Fiifi'));
     expect(l.upfront).toMatchObject({ required: false, total: 0 });
     expect((await cashier.post(`/loans/${l.id}/upfront-payment`, { method: 'CASH' })).status).toBe(400);

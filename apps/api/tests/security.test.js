@@ -195,6 +195,11 @@ describe('authorization', () => {
     expect((await mgrB.post(`/accounts/${savingsId}/deposit`, { amount: '10' })).status).toBe(403);
     // Lists are filtered rather than refused.
     expect((await offB.get('/loans')).body.data.some((l) => l.id === loanId)).toBe(false);
+    // Loan repayment page: running loans of the officer's own customers only, even within the same branch.
+    const running = (who) => who.get('/loans?status=ACTIVE&pageSize=100').then((r) => r.body.data);
+    expect((await running(offA)).some((l) => l.id === loanId)).toBe(true);
+    expect((await running(offA2)).some((l) => l.id === loanId)).toBe(false);
+    expect((await running(offA)).every((l) => l.status === 'ACTIVE' && l.officerId === offAId)).toBe(true);
     expect((await mgrB.get('/arrears')).body.data.rows.some((r) => r.loanId === loanId)).toBe(false);
     expect((await mgrB.get('/collections')).body.data.rows.some((r) => r.loanId === loanId)).toBe(false);
     expect((await offB.get(`/reports/disbursements?branchId=${branchA}`)).body.data.rows).toHaveLength(0);

@@ -579,7 +579,8 @@ function DisburseModal({ open, loan, onClose }) {
   );
 }
 
-function RepayModal({ open, loan, onClose }) {
+/** Post a repayment on a running loan (also used by the Loan repayment page). */
+export function RepayModal({ open, loan, onClose }) {
   const suggested = loan.arrearsAmount || null;
   const [f, setF] = useState({ amount: suggested ? moneyPlain(suggested) : '', paymentDate: todayIso(), method: 'CASH', reference: '', notes: '' });
   const act = useAction(() => api.post(`/loans/${loan.id}/repayments`, f), {
@@ -619,7 +620,7 @@ function RepayModal({ open, loan, onClose }) {
         <Field label="Reference"><Input value={f.reference} onChange={set('reference')} /></Field>
         <Field label="Notes" className="sm:col-span-2"><Input value={f.notes} onChange={set('notes')} /></Field>
       </div>
-      <p className="mt-3 text-xs text-slate-500">Allocated oldest instalment first: {loan.terms.allocationOrder.map(humanize).join(' → ')}. Amounts above the current dues are applied to future instalments.</p>
+      <p className="mt-3 text-xs text-slate-500">Allocated oldest instalment first{loan.terms?.allocationOrder ? `: ${loan.terms.allocationOrder.map(humanize).join(' → ')}` : ''}. Amounts above the current dues are applied to future instalments.</p>
     </Modal>
   );
 }

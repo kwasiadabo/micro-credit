@@ -5,8 +5,8 @@ import { percentOf } from '../money.js';
  *   - the registration fee: a fixed amount set in the company settings (income, not refunded);
  *   - the software support fee: GH¢10 on every loan processed, collected for the software vendor and paid
  *     over to them monthly (see the vendor bill); it is not company income;
- *   - cash collateral, when the company settings enforce it: the product's percentage of the principal,
- *     held (locked) in the customer's savings account until the loan is repaid or rejected, and may be
+ *   - cash collateral, when the credit product requires it: the product's percentage of the principal
+ *     (0% = none), held (locked) in the customer's savings account until the loan is repaid or rejected, and may be
  *     applied to the loan.
  */
 export const UPFRONT_PAYMENT_METHODS = ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE', 'SAVINGS'];
@@ -15,10 +15,10 @@ export const UPFRONT_PAYMENT_METHODS = ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER',
 export const MIN_SOFTWARE_SUPPORT_FEE = 1_000;
 
 /** Amounts (minor units) an application of `principal` must pay before approval. */
-export function upfrontDue(principal, { registrationFee = 0, supportFee = 0, collateralPct = 0, enforceCollateral = false } = {}) {
+export function upfrontDue(principal, { registrationFee = 0, supportFee = 0, collateralPct = 0 } = {}) {
   const reg = Number(registrationFee ?? 0);
   const sup = Number(supportFee ?? 0);
-  const collateral = enforceCollateral ? percentOf(principal, collateralPct ?? 0) : 0;
+  const collateral = Number(collateralPct ?? 0) > 0 ? percentOf(principal, collateralPct) : 0;
   return { registrationFee: reg, supportFee: sup, fee: reg + sup, collateral, total: reg + sup + collateral };
 }
 

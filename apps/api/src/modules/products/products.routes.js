@@ -56,7 +56,7 @@ const productBody = z.object({
   allocationOrder: z.array(z.enum(COMPONENTS)).length(4).refine((a) => new Set(a).size === 4, 'Each component exactly once').default(['PENALTY', 'CHARGES', 'INTEREST', 'PRINCIPAL']),
   requireGuarantor: z.boolean().default(false),
   active: z.boolean().default(true),
-  collateralPct: z.coerce.number().min(0).max(100).default(0), // cash collateral, % of the principal (when the company enforces collateral)
+  collateralPct: z.coerce.number().min(0).max(100).default(0), // cash collateral, % of the principal paid before approval; 0 = none
   charges: z.array(chargeBody).max(20).default([]),
 });
 

@@ -30,12 +30,12 @@ test.describe.configure({ mode: 'serial' });
 test.afterAll(async ({ request }) => {
   const { token: t } = await token(request, 'admin@microcredit.local', 'Admin@12345');
   const headers = { Authorization: `Bearer ${t}` };
-  await request.put('/api/v1/calendar/settings', { headers, data: { registrationFee: '0', softwareSupportFee: null, enforceCollateral: false } });
+  await request.put('/api/v1/calendar/settings', { headers, data: { registrationFee: '0', softwareSupportFee: null } });
   const product = (await (await request.get('/api/v1/products', { headers })).json()).data.find((p) => p.code === 'MKT-W');
   await request.put(`/api/v1/products/${product.id}`, { headers, data: { collateralPct: 0 } });
 });
 
-test('administrator sets the registration and software support fees and requires collateral', async ({ page, request }) => {
+test('administrator sets the registration and software support fees; the product requires collateral', async ({ page, request }) => {
   const { token: t } = await token(request, 'admin@microcredit.local', 'Admin@12345');
   const headers = { Authorization: `Bearer ${t}` };
   const product = (await (await request.get('/api/v1/products', { headers })).json()).data.find((p) => p.code === 'MKT-W');
@@ -46,7 +46,7 @@ test('administrator sets the registration and software support fees and requires
   await page.getByLabel('Software support fee (GH₵)').fill('5');
   await expect(page.getByText('Cannot be less than GH₵10.00')).toBeVisible();
   await page.getByLabel('Software support fee (GH₵)').fill('10');
-  await page.getByLabel('Require cash collateral on every application').check();
+  await expect(page.getByText('Cash collateral is set on each credit product')).toBeVisible();
   await expect(page.getByText('Each applicant pays GH₵30.00 in fees before approval.')).toBeVisible();
   await shot(page, 'u1-company-rates');
   await page.getByRole('button', { name: 'Save' }).last().click();
