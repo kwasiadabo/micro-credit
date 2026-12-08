@@ -22,7 +22,7 @@ const NAV = [
   { to: '/arrears', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view', badge: 'arrears' },
   { to: '/followup', label: 'Follow-up', icon: PhoneCall, perm: 'followup.log' },
   { to: '/field', label: 'Field app (offline)', icon: Smartphone, perm: 'repayments.post' },
-  { to: '/repayments', label: 'Loan repayment', icon: Banknote, perm: 'repayments.post' },
+  { to: '/loan-repayment', label: 'Loan repayment', icon: Banknote, perm: 'repayments.post' },
   { to: '/customers', label: 'Customers', icon: Users, perm: 'reports.view', badge: 'customers' },
   { to: '/groups', label: 'Groups', icon: UsersRound, perm: 'reports.view' },
   { to: '/loans', label: 'Loans', icon: HandCoins, perm: 'reports.view', badge: 'activeLoans' },
