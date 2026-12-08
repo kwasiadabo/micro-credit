@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ImageUp, RotateCcw } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -7,10 +8,10 @@ import { MIN_SOFTWARE_SUPPORT_FEE, toMinor } from '@mc/shared';
 import { money, moneyPlain } from '../../lib/format.js';
 import { Button, Card, Field, Input, Loading, PageHeader } from '../../components/ui.jsx';
 
-/** What every applicant pays before approval: registration fee (+ the software support fee) and, if enforced, the product's collateral. */
+/** What every applicant pays before approval: registration fee (+ the software support fee) and the product's collateral, if it has one. */
 function UpfrontCard({ settings }) {
-  const [r, setR] = useState({ registrationFee: moneyPlain(settings.registrationFee ?? 0), softwareSupportFee: moneyPlain(settings.softwareSupportFee ?? 0), enforceCollateral: !!settings.enforceCollateral });
-  const save = useAction(() => api.put('/calendar/settings', { registrationFee: r.registrationFee || '0', softwareSupportFee: r.softwareSupportFee || '0', enforceCollateral: r.enforceCollateral }), {
+  const [r, setR] = useState({ registrationFee: moneyPlain(settings.registrationFee ?? 0), softwareSupportFee: moneyPlain(settings.softwareSupportFee ?? 0) });
+  const save = useAction(() => api.put('/calendar/settings', { registrationFee: r.registrationFee || '0', softwareSupportFee: r.softwareSupportFee || '0' }), {
     success: 'Loan requirements saved',
     invalidate: ['settings'],
   });
@@ -36,13 +37,11 @@ function UpfrontCard({ settings }) {
           <p className="text-xs text-slate-500 sm:col-span-2">{valid ? `Each applicant pays ${money(fee + support)} in fees before approval.` : 'Enter amounts such as 50 or 50.00.'}</p>
         </div>
         <div className="rounded-lg bg-slate-50 px-3 py-3 text-sm ring-1 ring-slate-200">
-          <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={r.enforceCollateral} onChange={(e) => setR({ ...r, enforceCollateral: e.target.checked })} />
-            <span>
-              <span className="font-medium text-slate-900">Require cash collateral on every application</span>
-              <span className="block text-xs text-slate-500">The percentage is set on each credit product. The collateral is locked in the customer&apos;s savings until the loan is repaid (or the application is rejected); a manager can use it if the customer falls behind.</span>
-            </span>
-          </label>
+          <p className="font-medium text-slate-900">Cash collateral is set on each credit product</p>
+          <p className="mt-1 text-xs text-slate-500">
+            A product with a collateral percentage above 0% requires it before approval; 0% means none. The collateral is locked in the customer&apos;s savings until the loan is repaid (or the application is rejected); a manager can use it if the customer falls behind.
+          </p>
+          <Link to="/products" className="mt-2 inline-block text-xs font-medium text-brand-700 underline">Credit products</Link>
         </div>
       </div>
     </Card>

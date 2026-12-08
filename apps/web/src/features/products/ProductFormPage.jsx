@@ -123,7 +123,7 @@ export default function ProductFormPage() {
             </div>
           </Card>
           <Card title="Cash collateral">
-            <Field label="Collateral (% of the loan)" hint="Paid into the customer's savings and locked before approval — only when the company settings require collateral"><Input inputMode="decimal" {...register('collateralPct')} /></Field>
+            <Field label="Collateral (% of the loan)" hint="Paid into the customer's savings and locked before approval. 0 = no collateral for this product"><Input inputMode="decimal" {...register('collateralPct')} /></Field>
           </Card>
           <GraceCard register={register} watch={watch} />
           <Card title="Late payment & default">

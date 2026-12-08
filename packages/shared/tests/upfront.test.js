@@ -3,8 +3,8 @@ import { companyFeeChargeProblem, upfrontDue, vendorAmountDue } from '../src/ind
 
 describe('upfrontDue', () => {
   it('registration fee + software support fee, and the product collateral when enforced', () => {
-    expect(upfrontDue(100_000, { registrationFee: 5_000, supportFee: 1_000, collateralPct: '10', enforceCollateral: true })).toEqual({ registrationFee: 5_000, supportFee: 1_000, fee: 6_000, collateral: 10_000, total: 16_000 });
-    expect(upfrontDue(100_000, { registrationFee: 5_000, supportFee: 1_000, collateralPct: '10', enforceCollateral: false }).collateral).toBe(0);
+    expect(upfrontDue(100_000, { registrationFee: 5_000, supportFee: 1_000, collateralPct: '10' })).toEqual({ registrationFee: 5_000, supportFee: 1_000, fee: 6_000, collateral: 10_000, total: 16_000 });
+    expect(upfrontDue(100_000, { registrationFee: 5_000, supportFee: 1_000, collateralPct: '0' }).collateral).toBe(0);
   });
   it('still charges the support fee when there is no registration fee', () => {
     expect(upfrontDue(100_000, { supportFee: 1_000 })).toMatchObject({ fee: 1_000, total: 1_000 });
