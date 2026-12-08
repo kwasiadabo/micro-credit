@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { DISBURSEMENT_METHODS, FREQUENCIES, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS } from '@mc/shared';
+import { DISBURSEMENT_METHODS, FREQUENCIES, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition } from '@mc/shared';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -10,7 +10,7 @@ import { idParam, isoDate, moneyInput, optionalString, positiveMoney, rateInput 
 import { today } from '../../lib/time.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { sequelize, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment, User, AccountTransaction } from '../../models/index.js';
-import { applyForLoan, decide, disburse, previewForLoan, previewSchedule, writeOff } from './loans.service.js';
+import { applyForLoan, decide, disburse, previewForLoan, previewSchedule, toEngine, writeOff } from './loans.service.js';
 import { postRepayment } from '../repayments/repayments.service.js';
 import { reissueCheque } from '../cheques/cheques.service.js';
 import { photoIdAttr } from '../customers/customers.routes.js';
@@ -104,6 +104,7 @@ router.get(
       productId: z.coerce.number().int().optional(),
       customerId: z.coerce.number().int().optional(),
       defaulted: z.enum(['true', 'false']).optional(),
+      withDue: z.enum(['true', 'false']).optional(), // add what is due now (Loan repayment page)
     }),
   }),
   asyncHandler(async (req, res) => {
@@ -125,9 +126,37 @@ router.get(
       const due = requirementFor(l, settings);
       l.dataValues.upfront = { required: due.total > 0, paid: !!l.upfrontPaidDate, total: due.total };
     }
+    if (q.withDue === 'true') await addAmountDue(rows.filter((l) => l.status === 'ACTIVE'));
     ok(res, rows, pageMeta(q, count));
   }),
 );
+
+/**
+ * What each running loan owes now, worked out from its schedule as of today:
+ *   OVERDUE   - instalments past their due date still unpaid (plus anything due today);
+ *   DUE_TODAY - nothing late, but today's instalment is unpaid;
+ *   UPCOMING  - nothing due yet: the next instalment's amount and date.
+ */
+async function addAmountDue(loans) {
+  if (!loans.length) return;
+  const asOf = today();
+  const rows = await LoanSchedule.findAll({ where: { loanId: loans.map((l) => l.id) }, order: [['loanId', 'ASC'], ['instalmentNo', 'ASC']] });
+  const byLoan = new Map();
+  for (const r of rows) (byLoan.get(r.loanId) ?? byLoan.set(r.loanId, []).get(r.loanId)).push(toEngine(r));
+  for (const l of loans) {
+    const pos = loanPosition(byLoan.get(l.id) ?? [], asOf);
+    const dueToday = pos.nextDue?.dueDate === asOf ? pos.nextDue.amount : 0;
+    const overdue = pos.arrears.total;
+    const state = overdue > 0 ? 'OVERDUE' : dueToday > 0 ? 'DUE_TODAY' : 'UPCOMING';
+    l.dataValues.due = {
+      state,
+      amount: state === 'UPCOMING' ? (pos.nextDue?.amount ?? 0) : overdue + dueToday,
+      overdue,
+      daysPastDue: pos.daysPastDue,
+      date: state === 'OVERDUE' ? pos.oldestArrearsDate : (pos.nextDue?.dueDate ?? null),
+    };
+  }
+}
 
 router.get('/waivers', requirePermission('waivers.approve'), validate({ query: z.object({ status: z.enum(['PENDING', 'APPROVED', 'REJECTED']).default('PENDING') }) }), asyncHandler(async (req, res) => {
   const rows = await Waiver.findAll({

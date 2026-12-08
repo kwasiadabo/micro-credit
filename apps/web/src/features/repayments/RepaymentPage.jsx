@@ -12,9 +12,28 @@ import { RepayModal } from '../loans/LoanDetailPage.jsx';
  * Loan repayment: running loans only, within the user's reach (a loan officer sees only their own customers,
  * a branch's staff their branch). Find the customer, then Take payment.
  */
+/** Red when overdue, amber when due today, green when the next instalment is not yet due. */
+const DUE_STYLE = {
+  OVERDUE: { amount: 'text-rose-700', badge: 'bg-rose-50 text-rose-700 ring-rose-200' },
+  DUE_TODAY: { amount: 'text-amber-700', badge: 'bg-amber-50 text-amber-800 ring-amber-200' },
+  UPCOMING: { amount: 'text-emerald-700', badge: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+};
+
+function AmountDue({ due }) {
+  if (!due) return '—';
+  const st = DUE_STYLE[due.state];
+  const label = due.state === 'OVERDUE' ? `Overdue · ${due.daysPastDue} day${due.daysPastDue === 1 ? '' : 's'}` : due.state === 'DUE_TODAY' ? 'Due today' : due.date ? `Due ${date(due.date)}` : 'Nothing due';
+  return (
+    <div className="flex flex-col items-end gap-0.5">
+      <span className={`font-semibold tabular-nums ${st.amount}`}>{money(due.amount)}</span>
+      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${st.badge}`}>{label}</span>
+    </div>
+  );
+}
+
 export default function RepaymentPage() {
   const { user } = useAuth();
-  const [p, setP] = useState({ page: 1, q: '', status: 'ACTIVE' });
+  const [p, setP] = useState({ page: 1, q: '', status: 'ACTIVE', withDue: 'true' });
   const { data, isFetching } = useList('loans', '/loans', p);
   const [loan, setLoan] = useState(null);
   const portfolio = !!user && portfolioOnly(user);
@@ -47,9 +66,7 @@ export default function RepaymentPage() {
               ),
             },
             { key: 'loanNo', label: 'Loan', render: (l) => <Link to={`/loans/${l.id}`} className="text-brand-700 hover:underline">{l.loanNo}</Link> },
-            { key: 'nextDueDate', label: 'Next due', render: (l) => (l.nextDueDate ? date(l.nextDueDate) : '—') },
-            { key: 'arrearsAmount', label: 'Overdue', align: 'right', render: (l) => (l.arrearsAmount > 0 ? <span className="font-medium text-rose-700">{money(l.arrearsAmount)}</span> : money(0)) },
-            { key: 'daysPastDue', label: 'Days late', align: 'right', render: (l) => l.daysPastDue || '—' },
+            { key: 'due', label: 'Amt due', align: 'right', render: (l) => <AmountDue due={l.due} /> },
             { key: 'totalOutstanding', label: 'Balance', align: 'right', emphasis: true, render: (l) => <span className="font-medium">{money(l.totalOutstanding)}</span> },
             { key: 'pay', label: '', align: 'right', render: (l) => <Button size="sm" icon={Receipt} onClick={() => setLoan(l)}>Take payment</Button> },
           ]}

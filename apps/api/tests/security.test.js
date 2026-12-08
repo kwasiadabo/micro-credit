@@ -200,6 +200,12 @@ describe('authorization', () => {
     expect((await running(offA)).some((l) => l.id === loanId)).toBe(true);
     expect((await running(offA2)).some((l) => l.id === loanId)).toBe(false);
     expect((await running(offA)).every((l) => l.status === 'ACTIVE' && l.officerId === offAId)).toBe(true);
+    // With withDue, each running loan says what is owed now and whether it is overdue.
+    const withDue = (await offA.get('/loans?status=ACTIVE&withDue=true&pageSize=100')).body.data.find((l) => l.id === loanId);
+    expect(withDue.due).toMatchObject({ state: expect.stringMatching(/^(OVERDUE|DUE_TODAY|UPCOMING)$/), amount: expect.any(Number) });
+    if (withDue.due.state === 'OVERDUE') expect(withDue.due.amount).toBeGreaterThanOrEqual(withDue.due.overdue);
+    else expect(withDue.due.overdue).toBe(0);
+    expect((await running(offA)).find((l) => l.id === loanId).due).toBeUndefined(); // only when asked
     expect((await mgrB.get('/arrears')).body.data.rows.some((r) => r.loanId === loanId)).toBe(false);
     expect((await mgrB.get('/collections')).body.data.rows.some((r) => r.loanId === loanId)).toBe(false);
     expect((await offB.get(`/reports/disbursements?branchId=${branchA}`)).body.data.rows).toHaveLength(0);

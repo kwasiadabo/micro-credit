@@ -27,6 +27,9 @@ test('the Loan repayment menu opens the officer\'s running loans, not Receipts',
   await expect(page.getByText('Your customers with a running loan.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Receipts' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: mine[0].loanNo })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Amt due' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Overdue' })).toHaveCount(0);
+  await expect(page.getByText(/^(Overdue · \d+ days?|Due today|Due \d)/).first()).toBeVisible();
   // The old /repayments address still goes to Receipts.
   await page.goto('/repayments');
   await page.waitForURL(/\/receipts$/);

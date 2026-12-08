@@ -35,6 +35,10 @@ it('moves the schedule to the right date and recalculates penalties', async () =
   const before = (await officer.get(`/loans/${loan.id}`)).body.data;
   expect(before.daysPastDue).toBeGreaterThan(40);
   expect(before.penaltyOutstanding).toBeGreaterThan(0);
+  // Loan repayment page: an overdue loan's amount due is its arrears, marked OVERDUE.
+  const listed = (await officer.get('/loans?status=ACTIVE&withDue=true&pageSize=100')).body.data.find((l) => l.id === loan.id);
+  expect(listed.due).toMatchObject({ state: 'OVERDUE', overdue: before.arrearsAmount, daysPastDue: before.daysPastDue });
+  expect(listed.due.amount).toBeGreaterThanOrEqual(before.arrearsAmount);
 
   const right = addDays(T, -20);
   expect((await manager.post(`/loans/${loan.id}/correct-disbursement/preview`, { disbursementDate: right })).status).toBe(403);
