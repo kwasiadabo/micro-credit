@@ -33,6 +33,8 @@ describe('roles', () => {
     expect(me.permissions).toEqual(['reports.view', 'customers.manage', 'creditcheck.record']);
     const cust = (await analyst.post('/customers', { branchId, firstName: 'Role', lastName: 'Customer', phone: '0244556677' })).body.data;
     expect(cust.id).toBeTruthy();
+    const lo = (await admin.post('/users', { mustChangePassword: false, name: 'Role Officer', email: 'r.role-officer@test.local', role: 'LOAN_OFFICER', branchId, password: PASS })).body.data;
+    expect((await admin.post('/customers/assign-officer', { customerIds: [cust.id], officerId: lo.id })).status).toBe(200);
     expect((await analyst.post('/loans', { customerId: cust.id, productId, principal: '1000', instalments: 2, frequency: 'MONTHLY' })).status).toBe(403);
     expect((await analyst.get('/roles')).status).toBe(200); // anyone can read the role list
     expect((await analyst.post('/roles', { name: 'Hack', scope: 'COMPANY', permissions: ['roles.manage'] })).status).toBe(403);

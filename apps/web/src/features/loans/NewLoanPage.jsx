@@ -92,6 +92,8 @@ export default function NewLoanPage() {
   useEffect(() => preset.data && setCustomer(preset.data), [preset.data]);
 
   const detail = useApi('customer', `/customers/${customer?.id}`, undefined, { enabled: !!customer?.id });
+  // A loan can only be booked for a customer who has a loan officer.
+  const noOfficer = !!customer && !(detail.data ?? customer).officerId;
   // Top-up: this loan will settle the customer's current loan when it is paid out.
   const topUpOf = sp.get('topUpOf');
   const quote = useApi('settle-quote', `/loans/${topUpOf}/settlement-quote`, undefined, { enabled: !!topUpOf });
@@ -125,12 +127,18 @@ export default function NewLoanPage() {
         back={<Link to="/loans" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Loans</Link>}
         title={topUpOf ? 'Top-up loan application' : 'New loan application'}
         subtitle={topUpOf && quote.data ? `Settles the current loan (about ${money(quote.data.total)} today, after the ${quote.data.rebatePct}% rebate on interest not yet due) when paid out; the customer receives the rest.` : 'The schedule below is a preview from today; it is recalculated from the actual disbursement date.'}
-        actions={<Button disabled={!customer || !ready || preview.isError} loading={apply.isPending} onClick={() => apply.mutate()}>Submit for approval</Button>}
+        actions={<Button disabled={!customer || noOfficer || !ready || preview.isError} loading={apply.isPending} onClick={() => apply.mutate()}>Submit for approval</Button>}
       />
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="space-y-4 lg:col-span-2">
           <Card title="Borrower">
             <CustomerPicker value={customer} onChange={setCustomer} />
+            {noOfficer && (
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <strong>No loan officer.</strong> A loan can't be booked until this customer is assigned to a loan officer.{' '}
+                <Link to={`/customers/${customer.id}/edit`} className="font-medium underline">Edit customer</Link> to choose one, or tick them on Customers → <b>Assign officer</b>.
+              </p>
+            )}
             {customer && (
               <Field label="Guarantor" className="mt-3" hint={product?.requireGuarantor ? 'Required for this product' : 'Optional'}>
                 <Select value={f.guarantorId} onChange={set('guarantorId')} placeholder="None" options={toOptions(detail.data?.guarantors, (g) => `${g.name} (${g.phone})`)} />
