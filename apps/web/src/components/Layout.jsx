@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
+  AlertTriangle, ArrowLeftRight, Banknote, DatabaseBackup, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
   MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound,
@@ -60,6 +60,7 @@ const NAV = [
   { to: '/admin/bank-accounts', label: 'Bank accounts', icon: Landmark, perm: 'bankaccounts.manage' },
   { to: '/admin/calendar', label: 'Calendar & holidays', icon: CalendarDays, perm: 'calendar.manage' },
   { to: '/admin/eod', label: 'End of day', icon: Moon, perm: 'eod.run' },
+  { to: '/admin/backups', label: 'Backups', icon: DatabaseBackup, perm: 'backups.manage', badge: 'backups' },
   { to: '/admin/import', label: 'Data import', icon: FileUp, perm: 'data.import' },
   { to: '/admin/operations', label: 'Operations settings', icon: Workflow, perm: 'ops.settings' },
   { to: '/admin/vendor', label: 'Software vendor', icon: Receipt, perm: 'vendor.billing' },
@@ -144,11 +145,15 @@ export default function Layout() {
   const customers = useList('nav-customers', '/customers', { status: 'ACTIVE', pageSize: 1 }, { ...live, enabled: can('reports.view') });
   const activeLoans = useList('nav-loans', '/loans', { status: 'ACTIVE', pageSize: 1 }, { ...live, enabled: can('reports.view') });
   const arrears = useApi('nav-arrears', '/arrears/count', undefined, { ...live, enabled: can('reports.view') });
+  // Administrators: a red banner (and menu dot) while backups are not working.
+  const backupHealth = useApi('backup-health', '/backups/health', undefined, { refetchInterval: 5 * 60_000, enabled: can('backups.manage') });
+  const backupProblems = backupHealth.data && !backupHealth.data.healthy ? backupHealth.data.problems : [];
   const BADGES = {
     smsReview: { count: smsReview.data?.meta?.total ?? 0, label: (n) => `${n} waiting to be sent`, title: (n) => `${n} message${n === 1 ? '' : 's'} waiting for review`, attention: true },
     customers: { count: customers.data?.meta?.total ?? 0, label: (n) => `${n} active customers`, title: (n) => `${n} active customer${n === 1 ? '' : 's'}` },
     activeLoans: { count: activeLoans.data?.meta?.total ?? 0, label: (n) => `${n} active loans`, title: (n) => `${n} running loan${n === 1 ? '' : 's'}` },
     arrears: { count: arrears.data?.count ?? 0, label: (n) => `${n} loans in arrears`, title: (n) => `${n} loan${n === 1 ? '' : 's'} in arrears`, announce: true },
+    backups: { count: backupProblems.length, label: () => 'Backups need attention', title: () => 'Backups need attention', attention: true },
   };
   const badgeOf = (n) => (n.badge ? BADGES[n.badge]?.count ?? 0 : 0);
   const toggle = (section) => saveCollapsed(setCollapsed, collapsed.includes(section) ? collapsed.filter((x) => x !== section) : [...collapsed, section]);
@@ -239,6 +244,13 @@ export default function Layout() {
         </div>
       </header>
       <main key={loc.pathname.split('/')[1]} className="mx-auto max-w-7xl px-4 pt-5 pb-28 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
+        {backupProblems.length > 0 && loc.pathname !== '/admin/backups' && (
+          <div role="alert" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-rose-50 px-4 py-2.5 text-sm text-rose-900 ring-1 ring-rose-200">
+            <DatabaseBackup className="size-4 shrink-0" />
+            <span className="flex-1"><b>Backups need attention.</b> {backupProblems[0]}</span>
+            <Link to="/admin/backups" className="font-medium underline">Open Backups</Link>
+          </div>
+        )}
         <Outlet />
       </main>
       <BottomNav onMore={() => setOpen(true)} tabs={can('insights.ask') ? MANAGER_TABS : TABS} />

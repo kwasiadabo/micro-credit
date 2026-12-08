@@ -88,20 +88,36 @@ The running version is the git commit shown in `deploy.sh` output and `docker co
 
 ## 4. Backups
 
-```bash
-./deploy/backup.sh
-```
+SikaDesk backs itself up. Every night at 01:15 (after end of day) the `worker`:
 
-Writes a full SQL Server backup and an archive of uploaded files (customer documents and photos, the company logo) to `./backups`. Backups older than 14 days are deleted; change this with `KEEP_DAYS`.
+1. has SQL Server write a full, checksummed backup of the database into `./backups` (`<DB_NAME>-<stamp>.bak`);
+2. adds an archive of the uploaded files: customer documents and photos, vouchers, the logo (`uploads-<stamp>.tar.gz`);
+3. copies both to an S3-compatible bucket and checks each copy's size, if a bucket is set up (below);
+4. deletes files older than 14 days on the server and 90 days in the bucket.
 
-Schedule it nightly, after end of day:
+Every run is recorded. **Administration → Backups** shows the last good backup, whether it was copied off the server, and the last 30 runs, with **Back up now**. Administrators see a red banner on every page if no backup has succeeded for 26 hours, the last one failed, or backups are not being copied off the server.
 
-```bash
-crontab -e
-15 1 * * *  /opt/ftg-microcredit/deploy/backup.sh >> /var/log/ftg-backup.log 2>&1
-```
+**Setting up the off-server copy.** Create a bucket with any S3-compatible provider (Cloudflare R2, Backblaze B2, Wasabi, AWS S3) in a different location from the server, and an access key that can only read and write that bucket. Then set these in `.env.production` and run `./deploy/deploy.sh`:
 
-> **Copy backups off the server.** A backup on the same disk does not survive a lost server. Sync `./backups` daily to another machine or cloud storage (for example with `rclone`, or `rsync` to an office machine), and keep it encrypted.
+| Setting | Example |
+|---|---|
+| `BACKUP_S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` (empty for AWS S3) |
+| `BACKUP_S3_REGION` | `auto` (AWS: the bucket's region, e.g. `eu-west-1`) |
+| `BACKUP_S3_BUCKET` | `ftg-sikadesk-backups` |
+| `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY` | the bucket key |
+| `BACKUP_S3_PREFIX` | `sikadesk/` (folder inside the bucket) |
+| `BACKUP_S3_KEEP_DAYS` | `90` (copies older than this are deleted; `0` keeps them all) |
+| `BACKUP_S3_FORCE_PATH_STYLE` | `true` only for MinIO and similar self-hosted storage |
+
+Other settings: `BACKUP_ENABLED` (default `true`), `BACKUP_CRON` (default `0 15 1 * * *`, 01:15, after end of day), `BACKUP_KEEP_DAYS` (on the server, default 14). The keys stay on the server: the Backups page shows only the bucket name and host.
+
+Then sign in as an administrator, open **Administration → Backups** and click **Back up now**. It should finish with *Succeeded* and *Copied*, and the green "Backups are working" line appears.
+
+> The worker is on the `frontend` network as well as `backend`: it needs the internet for the bucket, text messages and MTN MoMo. It publishes no ports.
+
+**Folder permissions.** SQL Server (uid 10001) writes the backups and the worker (uid 1000) reads them. The one-shot `backup-init` service sets `./backups` to owner 10001, group 1000, mode `2770` on every start. Run `deploy/backup.sh` and `deploy/restore.sh` as `root` or as the uid-1000 user (on Ubuntu cloud servers usually `ubuntu`).
+
+**By hand.** `./deploy/backup.sh` still makes the same two files (for example just before an update). It does not copy them off the server and is not shown on the Backups page.
 
 ### Restoring
 
@@ -179,7 +195,7 @@ The API refuses to start in production if:
 - [ ] Firewall allows only 22 (restricted), 80 and 443 (`sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw enable`)
 - [ ] Administrator password changed; demo/test accounts **not** present (production never loads demo data)
 - [ ] Company details, logo, branches, users, products, bank accounts and this year's holidays set up
-- [ ] Nightly `backup.sh` scheduled **and** copied off the server; one restore tested
+- [ ] Off-server copy set up (`BACKUP_S3_*`); **Administration → Backups** shows *Backups are working*; one restore tested
 - [ ] Uptime monitor on `/api/ready`
 - [ ] `.env.production` saved in a password manager
 - [ ] Staff trained: sign-in lockout, change password, sign out on shared computers

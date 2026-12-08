@@ -59,8 +59,32 @@ x-api-env: &api-env
   MOMO_DISBURSEMENT_USER: ${MOMO_DISBURSEMENT_USER:-}
   MOMO_DISBURSEMENT_API_KEY: ${MOMO_DISBURSEMENT_API_KEY:-}
   MOMO_CALLBACK_URL: ${MOMO_CALLBACK_URL:-}
+  # Automatic backups (worker): nightly, kept on the server, copied to an S3-compatible bucket when set.
+  BACKUP_ENABLED: ${BACKUP_ENABLED:-true}
+  BACKUP_CRON: ${BACKUP_CRON:-0 15 1 * * *}
+  BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+  BACKUP_SQL_DIR: /var/opt/mssql/backup
+  BACKUP_DIR: /backups
+  BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+  BACKUP_S3_REGION: ${BACKUP_S3_REGION:-auto}
+  BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+  BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-sikadesk/}
+  BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+  BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+  BACKUP_S3_FORCE_PATH_STYLE: ${BACKUP_S3_FORCE_PATH_STYLE:-false}
+  BACKUP_S3_KEEP_DAYS: ${BACKUP_S3_KEEP_DAYS:-90}
 
 services:
+  # One-shot: SQL Server (uid 10001) writes backups into ./backups and the worker (uid 1000) reads them. The
+  # folder belongs to group 1000 with the setgid bit, so every backup file is readable by the worker.
+  backup-init:
+    image: alpine:3.20
+    restart: "no"
+    command: ["sh", "-c", "chown 10001:1000 /backup && chmod 2770 /backup && find /backup -type f -exec chgrp 1000 {} + -exec chmod g+r {} +"]
+    volumes:
+      - ./backups:/backup
+    network_mode: none
+
   mssql:
     image: mcr.microsoft.com/mssql/server:2022-latest
     platform: linux/amd64
@@ -72,6 +96,8 @@ services:
     volumes:
       - mssql-data:/var/opt/mssql
       - ./backups:/var/opt/mssql/backup
+    depends_on:
+      backup-init: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
       interval: 15s
@@ -114,11 +140,16 @@ services:
     restart: unless-stopped
     command: ["node", "src/worker.js"]
     environment: *api-env
+    # Backups: the folder SQL Server writes to (read, archive, copy off, tidy) and the uploaded files (read only).
+    # Also on "frontend" for internet access: the bucket, text messages and MTN MoMo. No ports are published.
+    volumes:
+      - ./backups:/backups
+      - uploads:/app/uploads:ro
     healthcheck:
       disable: true
     depends_on:
       api: { condition: service_healthy }
-    networks: [backend]
+    networks: [backend, frontend]
 
   web:
     build:
