@@ -176,7 +176,7 @@ export default function ReportViewPage() {
               <Select className="w-44" value={filters.collateralState ?? ''} onChange={set('collateralState')} placeholder="Any" options={[{ value: 'HELD', label: 'Held in savings' }, { value: 'AWAITING', label: 'Not paid yet' }, { value: 'APPLIED', label: 'Applied to the loan' }, { value: 'RELEASED', label: 'Released' }]} />
             </Field>
           )}
-          {has('q') && <Field label="Search"><Input className="w-56" value={filters.q ?? ''} onChange={set('q')} placeholder="Customer, phone, loan no." /></Field>}
+          {has('q') && <Field label="Search"><Input className="w-56" value={filters.q ?? ''} onChange={set('q')} onKeyDown={(e) => { if (e.key === 'Enter') run(); }} placeholder="Name, customer no., phone, loan no." /></Field>}
           {has('bucket') && (
             <Field label="Days late">
               <Select className="w-36" value={filters.bucket ?? ''} onChange={set('bucket')} placeholder="Any" options={[{ value: 'PAR_1_30', label: '1–30 days' }, { value: 'PAR_31_60', label: '31–60 days' }, { value: 'PAR_61_90', label: '61–90 days' }, { value: 'PAR_90_PLUS', label: 'Over 90 days' }]} />

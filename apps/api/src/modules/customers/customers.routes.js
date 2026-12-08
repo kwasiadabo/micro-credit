@@ -22,6 +22,7 @@ import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { sequelize, Account, Branch, CreditProduct, Customer, CustomerDocument, Guarantor, Loan, User } from '../../models/index.js';
 import { openAccount } from '../accounts/accounts.service.js';
 import { portfolioRoleCodes } from '../../lib/roles.js';
+import { wordsWhere } from '../../lib/search.js';
 
 const router = Router();
 const uploadDir = path.resolve(env.UPLOAD_DIR, 'customers');
@@ -237,10 +238,9 @@ router.get(
     if (q.officerId) where.officerId = where.officerId ?? (q.officerId === 'none' ? null : q.officerId);
     if (q.status) where.status = q.status;
     if (q.kycStatus) where.kycStatus = q.kycStatus;
-    if (q.q) {
-      const like = { [Op.like]: `%${q.q}%` };
-      where[Op.or] = [{ firstName: like }, { lastName: like }, { phone: like }, { customerNo: like }, { idNumber: like }, { businessName: like }];
-    }
+    // Every word typed must match: "Selina Tettedzie" or "Tettedzie Selina" finds her.
+    const words = wordsWhere(q.q, ['firstName', 'otherNames', 'lastName', 'phone', 'customerNo', 'idNumber', 'businessName']);
+    if (words) where[Op.and] = [...(where[Op.and] ?? []), words];
     const { rows, count } = await Customer.findAndCountAll({ where, include: listInclude, attributes: { include: [photoIdAttr('Customer')] }, order: [['id', 'DESC']], ...pageOpts(q), distinct: true });
     if (q.withLoans === 'true' && rows.length) {
       // Open loans (applications, approved and running) and what is owed on the running ones.

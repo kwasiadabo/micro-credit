@@ -240,6 +240,13 @@ describe('processing fee and collateral before approval', () => {
     expect(rep.rows[0]).toMatchObject({ loanNo: pending.loanNo, collateral: 8_000, held: 8_000, applied: 0, receiptNo: r.body.data.collateralReceiptNo, method: 'cash', state: 'Held in savings' });
     expect(rep.rows[0].paidDate).toBeTruthy();
     expect((await manager.get(`/reports/cash-collateral?q=${pending.loanNo}&collateralState=RELEASED`)).body.data.rows).toHaveLength(0);
+    // Search: every word must match (full name in either order, or name plus loan number).
+    for (const q of ['Kojo Upfront', 'upfront kojo', `Kojo ${pending.loanNo}`]) {
+      expect((await manager.get(`/reports/cash-collateral?q=${encodeURIComponent(q)}`)).body.data.rows.map((x) => x.loanNo), q).toContain(pending.loanNo);
+    }
+    expect((await manager.get(`/reports/cash-collateral?q=${encodeURIComponent(`Nobody ${pending.loanNo}`)}`)).body.data.rows).toHaveLength(0);
+    expect((await manager.get(`/compliance/cash-collateral?q=${encodeURIComponent('Kojo Upfront')}`)).body.data.rows.map((x) => x.loanNo)).toContain(pending.loanNo);
+    expect((await manager.get(`/loans?q=${encodeURIComponent('Kojo Upfront')}`)).body.data.map((x) => x.loanNo)).toContain(pending.loanNo);
     expect((await manager.get(`/reports/cash-collateral?q=${pending.loanNo}&from=2000-01-01&to=2000-01-31`)).body.data.rows).toHaveLength(0);
     const all = (await manager.get('/reports/cash-collateral')).body.data;
     expect(all.rows.some((x) => x.state === 'Not paid yet' || x.state === 'Released')).toBe(true);

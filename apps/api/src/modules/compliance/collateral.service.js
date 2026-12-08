@@ -16,6 +16,7 @@ import { assertInScope, scopeWhere } from '../../middleware/auth.js';
 import { sequelize, Branch, Collateral, Customer, Loan, Repayment, User } from '../../models/index.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { requirementFor } from '../loans/upfront.service.js';
+import { LOAN_CUSTOMER_FIELDS, wordsWhere } from '../../lib/search.js';
 
 const include = [
   { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'branchId', 'officerId'] },
@@ -53,9 +54,8 @@ export async function listCashCollateral(req, { customerId, loanId, status, q })
   if (loanId) where.id = loanId;
   if (!loanId) where.status = { [Op.notIn]: ['REJECTED', 'CANCELLED'] };
   const cust = { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone'] };
-  if (q) {
-    where[Op.and].push({ [Op.or]: [{ loanNo: { [Op.like]: `%${q}%` } }, { '$customer.firstName$': { [Op.like]: `%${q}%` } }, { '$customer.lastName$': { [Op.like]: `%${q}%` } }, { '$customer.customerNo$': { [Op.like]: `%${q}%` } }] });
-  }
+  const words = wordsWhere(q, LOAN_CUSTOMER_FIELDS);
+  if (words) where[Op.and].push(words);
   const loans = await Loan.findAll({
     where,
     include: [cust, { model: Branch, as: 'branch', attributes: ['id', 'name'] }],

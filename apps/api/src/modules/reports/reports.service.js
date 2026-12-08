@@ -9,6 +9,7 @@ import { collectionSheet } from '../collections/collections.service.js';
 import { arrearsList } from '../arrears/arrears.service.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { requirementFor } from '../loans/upfront.service.js';
+import { LOAN_CUSTOMER_FIELDS, wordsWhere } from '../../lib/search.js';
 import {
   Account, AccountTransaction, SavingsProduct, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, PriorPayment, Repayment,
   RepaymentAllocation, User,
@@ -486,7 +487,8 @@ export const REPORTS = {
       // Paid: the amount is on the loan. Applications not paid yet: worked out from the product and settings.
       const and = [{ [Op.or]: [{ collateralAmount: { [Op.gt]: 0 } }, { upfrontPaidDate: null, status: ['PENDING', 'APPROVED'] }] }];
       if (f.from || f.to) and.push({ upfrontPaidDate: range(f.from, f.to) });
-      if (f.q) and.push({ [Op.or]: [{ loanNo: { [Op.like]: `%${f.q}%` } }, { externalRef: { [Op.like]: `%${f.q}%` } }, { '$customer.firstName$': { [Op.like]: `%${f.q}%` } }, { '$customer.lastName$': { [Op.like]: `%${f.q}%` } }, { '$customer.customerNo$': { [Op.like]: `%${f.q}%` } }, { '$customer.phone$': { [Op.like]: `%${f.q}%` } }] });
+      const words = wordsWhere(f.q, LOAN_CUSTOMER_FIELDS);
+      if (words) and.push(words);
       const loans = await Loan.findAll({
         where: loanWhere(user, f, { status: { [Op.notIn]: ['REJECTED', 'CANCELLED'] }, [Op.and]: and }),
         include: loanInclude,
