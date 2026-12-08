@@ -190,9 +190,46 @@ router.post(
   }),
 );
 
+/**
+ * Transfer customers page: each loan officer within reach with how many customers they hold (and how many of
+ * those have an open loan), plus the customers with no officer. Managers and administrators only.
+ */
+router.get(
+  '/officer-counts',
+  requirePermission('customers.manage'),
+  validate({ query: z.object({ branchId: z.coerce.number().int().optional() }) }),
+  asyncHandler(async (req, res) => {
+    if (portfolioOnly(req.user)) throw forbidden('Only a manager or administrator can reassign customers');
+    const where = { ...scopeWhere(req.user) };
+    if (req.validatedQuery.branchId && !where.branchId) where.branchId = req.validatedQuery.branchId;
+    const fn = Customer.sequelize.fn;
+    const col = Customer.sequelize.col;
+    const counts = await Customer.findAll({ where, attributes: ['officerId', [fn('COUNT', col('id')), 'n']], group: ['officerId'], raw: true });
+    const byOfficer = new Map(counts.map((r) => [r.officerId ?? 'none', Number(r.n)]));
+    const withLoans = await Customer.findAll({
+      where,
+      attributes: ['officerId', [fn('COUNT', fn('DISTINCT', col('Customer.id'))), 'n']],
+      include: [{ model: Loan, as: 'loans', attributes: [], where: { status: ['PENDING', 'APPROVED', 'ACTIVE'] }, required: true }],
+      group: ['Customer.officerId'],
+      raw: true,
+    });
+    const loansBy = new Map(withLoans.map((r) => [r.officerId, Number(r.n)]));
+    const officers = await User.findAll({
+      where: { role: await portfolioRoleCodes(), ...(where.branchId && { branchId: where.branchId }) },
+      attributes: ['id', 'name', 'active', 'branchId'],
+      include: [{ model: Branch, as: 'branch', attributes: ['id', 'name'] }],
+      order: [['name', 'ASC']],
+    });
+    ok(res, {
+      officers: officers.map((o) => ({ id: o.id, name: o.name, active: o.active, branchId: o.branchId, branch: o.branch?.name ?? null, customers: byOfficer.get(o.id) ?? 0, withOpenLoans: loansBy.get(o.id) ?? 0 })),
+      unassigned: byOfficer.get('none') ?? 0,
+    });
+  }),
+);
+
 router.get(
   '/',
-  validate({ query: z.object({ ...pageQuery, branchId: z.coerce.number().int().optional(), officerId: z.union([z.literal('none'), z.coerce.number().int()]).optional(), status: z.string().optional(), kycStatus: z.string().optional() }) }),
+  validate({ query: z.object({ ...pageQuery, branchId: z.coerce.number().int().optional(), officerId: z.union([z.literal('none'), z.coerce.number().int()]).optional(), status: z.string().optional(), kycStatus: z.string().optional(), withLoans: z.enum(['true', 'false']).optional() }) }),
   asyncHandler(async (req, res) => {
     const q = req.validatedQuery;
     const where = { ...scopeWhere(req.user) };
@@ -205,6 +242,14 @@ router.get(
       where[Op.or] = [{ firstName: like }, { lastName: like }, { phone: like }, { customerNo: like }, { idNumber: like }, { businessName: like }];
     }
     const { rows, count } = await Customer.findAndCountAll({ where, include: listInclude, attributes: { include: [photoIdAttr('Customer')] }, order: [['id', 'DESC']], ...pageOpts(q), distinct: true });
+    if (q.withLoans === 'true' && rows.length) {
+      // Open loans (applications, approved and running) and what is owed on the running ones.
+      const fn = Loan.sequelize.fn;
+      const col = Loan.sequelize.col;
+      const open = await Loan.findAll({ where: { customerId: rows.map((c) => c.id), status: ['PENDING', 'APPROVED', 'ACTIVE'] }, attributes: ['customerId', [fn('COUNT', col('id')), 'n'], [fn('SUM', col('totalOutstanding')), 'owed']], group: ['customerId'], raw: true });
+      const m = new Map(open.map((r) => [r.customerId, r]));
+      for (const c of rows) c.dataValues.openLoans = { count: Number(m.get(c.id)?.n ?? 0), owed: Number(m.get(c.id)?.owed ?? 0) };
+    }
     ok(res, rows, pageMeta(q, count));
   }),
 );

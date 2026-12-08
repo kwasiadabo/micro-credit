@@ -26,6 +26,7 @@ import CompanyPage from './features/admin/CompanyPage.jsx';
 import ChequesPage from './features/cheques/ChequesPage.jsx';
 import CollectionsPage from './features/collections/CollectionsPage.jsx';
 import RepaymentPage from './features/repayments/RepaymentPage.jsx';
+import TransferCustomersPage from './features/customers/TransferCustomersPage.jsx';
 import ArrearsPage from './features/arrears/ArrearsPage.jsx';
 import AskPage from './features/insights/AskPage.jsx';
 import GroupsPage from './features/groups/GroupsPage.jsx';
@@ -105,6 +106,7 @@ export default function App() {
         <Route path="cheques" element={<ChequesPage />} />
         <Route path="arrears" element={<Guard perm="reports.view"><ArrearsPage /></Guard>} />
         <Route path="collections" element={<Guard perm="reports.view"><CollectionsPage /></Guard>} />
+        <Route path="transfer-customers" element={<Guard perm="customers.manage"><TransferCustomersPage /></Guard>} />
         <Route path="loan-repayment" element={<Guard perm="repayments.post"><RepaymentPage /></Guard>} />
         <Route path="reports" element={<Guard perm="reports.view"><ReportsPage /></Guard>} />
         <Route path="reports/:key" element={<Guard perm="reports.view"><ReportViewPage /></Guard>} />
