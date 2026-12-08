@@ -350,3 +350,91 @@ describe('processing fee and collateral before approval', () => {
     expect(r.body.error.message).toMatch(/used to pay the loan. Reverse that repayment first/);
   });
 });
+
+describe('collateral the customer already has is used for a new loan', () => {
+  let reuseProduct;
+  const applyR = async (customerId, principal, extra = {}) => {
+    const r = await officer.post('/loans', { customerId, productId: reuseProduct, principal, instalments: 12, frequency: 'WEEKLY', ...extra });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    return r.body.data;
+  };
+  const pay = async (loanId, body) => {
+    const r = await cashier.post(`/loans/${loanId}/upfront-payment`, body);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    return r.body.data;
+  };
+
+  beforeAll(async () => {
+    const p = await admin.post('/products', {
+      code: 'UPF-R', name: 'Upfront Reuse', minPrincipal: '100', maxPrincipal: '5000', minInstalments: 2, maxInstalments: 12,
+      frequencies: ['WEEKLY'], ratePct: '5', rateBasis: 'PER_MONTH', requireGuarantor: false, defaultDpdThreshold: 30, collateralPct: 10,
+    });
+    expect(p.status, JSON.stringify(p.body)).toBe(201);
+    reuseProduct = p.body.data.id;
+    await admin.put('/calendar/settings', { registrationFee: '20' });
+  });
+
+  it('free savings count towards the collateral; only the top-up is paid in', async () => {
+    const custId = await customer('Akua');
+    const sav = (await cashier.post('/accounts', { customerId: custId, type: 'SAVINGS' })).body.data;
+    expect((await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '60', method: 'CASH' })).status).toBe(201);
+    const l = await applyR(custId, '1000');
+    expect(l.upfront.reuse).toMatchObject({ needed: 10_000, carry: 0, fromSavings: 6_000, usable: 6_000, topUp: 4_000, savingsFree: 6_000 });
+    const pre = (await officer.get(`/loans/reusable-collateral?customerId=${custId}&amount=10000`)).body.data;
+    expect(pre).toMatchObject({ usable: 6_000, topUp: 4_000 });
+
+    const paid = await pay(l.id, { method: 'CASH', useHeld: true });
+    expect(paid.upfront).toMatchObject({ paid: true, collateral: 10_000, collateralHeld: 10_000, collateralFromSavings: 6_000, collateralCarried: 0, reuse: null });
+    expect(await savingsOf(custId)).toMatchObject({ balance: 10_000, collateralHeld: 10_000, available: 0 }); // 60 already there + 40 top-up
+    expect((await manager.get(`/loans/${l.id}/upfront-receipt`)).status).toBe(200);
+    const c = (await admin.get('/accounting/control')).body.data;
+    if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
+  });
+
+  it('declined: the full collateral is paid in and the savings stay free', async () => {
+    const custId = await customer('Abena');
+    const sav = (await cashier.post('/accounts', { customerId: custId, type: 'SAVINGS' })).body.data;
+    expect((await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '60', method: 'CASH' })).status).toBe(201);
+    const l = await applyR(custId, '1000');
+    const paid = await pay(l.id, { method: 'CASH' });
+    expect(paid.upfront).toMatchObject({ collateralHeld: 10_000, collateralFromSavings: 0 });
+    expect(await savingsOf(custId)).toMatchObject({ balance: 16_000, collateralHeld: 10_000, available: 6_000 });
+  });
+
+  it("a top-up takes over the old loan's collateral: given back if rejected, kept when paid out", async () => {
+    const custId = await customer('Yaw');
+    const old = await applyR(custId, '1000');
+    await pay(old.id, { method: 'CASH' });
+    expect((await manager.post(`/loans/${old.id}/approve`)).status).toBe(200);
+    expect((await cashier.post(`/loans/${old.id}/disburse`, { method: 'CASH' })).status).toBe(200);
+
+    // Bigger loan, bigger collateral: the 100 held moves over, a top-up of 200 is asked for.
+    const t1 = await applyR(custId, '3000', { topUpOfLoanId: old.id });
+    expect(t1.upfront.reuse).toMatchObject({ needed: 30_000, carry: 10_000, carriedFrom: { loanNo: old.loanNo }, fromSavings: 0, topUp: 20_000 });
+    const p1 = await pay(t1.id, { method: 'MOBILE_MONEY', reference: 'MM123', useHeld: true });
+    expect(p1.upfront).toMatchObject({ collateralHeld: 30_000, collateralCarried: 10_000 });
+    expect((await cashier.get(`/loans/${old.id}`)).body.data.upfront.collateralHeld).toBe(0);
+    expect(await savingsOf(custId)).toMatchObject({ balance: 30_000, collateralHeld: 30_000, available: 0 });
+
+    // Rejected: the old loan gets its collateral back; the top-up is free to withdraw.
+    expect((await manager.post(`/loans/${t1.id}/reject`, { notes: 'Income too low for 3000' })).status).toBe(200);
+    expect((await cashier.get(`/loans/${old.id}`)).body.data.upfront.collateralHeld).toBe(10_000);
+    expect((await cashier.get(`/loans/${t1.id}`)).body.data.upfront.collateralHeld).toBe(0);
+    expect(await savingsOf(custId)).toMatchObject({ balance: 30_000, collateralHeld: 10_000, available: 20_000 });
+
+    // Again: what is held plus what is now free in savings covers it all, so only the fee is paid.
+    const t2 = await applyR(custId, '3000', { topUpOfLoanId: old.id });
+    expect(t2.upfront.reuse).toMatchObject({ carry: 10_000, fromSavings: 20_000, topUp: 0 });
+    const p2 = await pay(t2.id, { method: 'CASH', useHeld: true });
+    expect(p2.upfront).toMatchObject({ collateralHeld: 30_000, collateralCarried: 10_000, collateralFromSavings: 20_000 });
+    expect(await savingsOf(custId)).toMatchObject({ balance: 30_000, collateralHeld: 30_000, available: 0 });
+    expect((await manager.post(`/loans/${t2.id}/approve`)).status).toBe(200);
+    expect((await cashier.post(`/loans/${t2.id}/disburse`, { method: 'CASH' })).status).toBe(200);
+    expect((await cashier.get(`/loans/${old.id}`)).body.data).toMatchObject({ status: 'CLOSED', upfront: { collateralHeld: 0 } });
+    expect((await cashier.get(`/loans/${t2.id}`)).body.data.upfront.collateralHeld).toBe(30_000);
+    expect(await savingsOf(custId)).toMatchObject({ balance: 30_000, collateralHeld: 30_000, available: 0 });
+    expect((await manager.get(`/loans/${t2.id}/upfront-receipt`)).status).toBe(200);
+    const c = (await admin.get('/accounting/control')).body.data;
+    if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
+  });
+});

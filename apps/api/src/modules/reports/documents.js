@@ -105,6 +105,9 @@ export function upfrontReceiptPdf(doc, loan, receiver, settings) {
   letterhead(doc, { companyName: settings.companyName, logo: settings.logo });
   if (settings.address || settings.phone) doc.font('Helvetica').fontSize(8).fillColor('#555').text([settings.address, settings.phone].filter(Boolean).join(' · '));
   doc.moveDown(0.4).font('Helvetica-Bold').fontSize(13).fillColor(BRAND_BLUE).text('Registration Fee & Collateral Receipt');
+  const collateral = loan.collateralAmount - (loan.collateralAdded ?? 0);
+  // Collateral the customer already had (not received now): moved from the topped-up loan, or free savings locked.
+  const reused = (loan.collateralCarried ?? 0) + (loan.upfrontMethod === 'SAVINGS' ? 0 : loan.collateralFromSavings ?? 0);
   doc.moveDown(0.4);
   const end = kv(doc, [
     ['Receipt number', loan.upfrontReceiptNo],
@@ -117,7 +120,12 @@ export function upfrontReceiptPdf(doc, loan, receiver, settings) {
     ['Registration fee', money(loan.processingFee)],
     ...(loan.supportFee ? [['Software support fee', money(loan.supportFee)]] : []),
     ['Cash collateral', money(loan.collateralAmount - (loan.collateralAdded ?? 0))],
-    ['Total received', money(loan.processingFee + (loan.supportFee ?? 0) + loan.collateralAmount - (loan.collateralAdded ?? 0))],
+    ...(reused ? [
+      ...(loan.collateralCarried ? [['  Moved from the loan topped up', money(loan.collateralCarried)]] : []),
+      ...(loan.collateralFromSavings && loan.upfrontMethod !== 'SAVINGS' ? [['  Already in savings', money(loan.collateralFromSavings)]] : []),
+      ['  Top-up paid now', money(collateral - reused)],
+    ] : []),
+    ['Total received', money(loan.processingFee + (loan.supportFee ?? 0) + collateral - reused)],
     ['Received by', receiver?.name],
   ], doc.page.margins.left, doc.y, doc.page.width - doc.page.margins.left - doc.page.margins.right);
   doc.font('Helvetica').fontSize(8).fillColor('#555').text(
