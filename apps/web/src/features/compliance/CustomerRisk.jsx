@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, BadgeCheck, Banknote, Flag, Lock, Plus, ScanSearch, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, Banknote, Flag, Lock, Plus, RotateCcw, ScanSearch, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { BUREAU_LABELS, BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, UPFRONT_PAYMENT_METHODS, ghanaCardProblem } from '@mc/shared';
 import { api } from '../../lib/api.js';
@@ -187,6 +187,7 @@ export function CollateralCard({ customerId, loanId, loan, loans = [], title = '
         {canAddCash && <Button size="sm" variant="ghost" icon={Plus} onClick={() => setAddCash(true)}>Add cash collateral</Button>}
       </div>
       <CashCollateral customerId={customerId} loanId={loanId} />
+      {loan && <CollateralPayments loan={loan} />}
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Other security (items)</h4>
         {can('collateral.manage') && <Button size="sm" variant="ghost" icon={Plus} onClick={() => setAdd(true)}>Add item</Button>}
@@ -214,6 +215,63 @@ export function CollateralCard({ customerId, loanId, loan, loans = [], title = '
   );
 }
 
+/**
+ * Each cash collateral payment added to this loan after the application stage, with Reverse for one recorded
+ * in error (managers and administrators): the deposit leaves savings again, as if it was never taken.
+ */
+function CollateralPayments({ loan }) {
+  const { can } = useAuth();
+  const { data } = useApi('collateral-payments', `/loans/${loan.id}/collateral-payments`);
+  const [undo, setUndo] = useState(null);
+  if (!data?.length) return null;
+  return (
+    <div className="mt-3">
+      <h5 className="text-xs font-medium text-slate-500">Collateral payments added to this loan</h5>
+      <ul className="divide-y divide-slate-100 text-sm">
+        {data.map((p) => (
+          <li key={p.receiptNo} className="flex items-start justify-between gap-2 py-2">
+            <span className={p.reversed ? 'text-slate-400' : ''}>
+              <span className={`font-medium ${p.reversed ? 'line-through' : ''}`}>{money(p.amount)}</span>
+              <span className="block text-xs text-slate-500">
+                <span className="font-mono">{p.receiptNo}</span> · {p.method === 'SAVINGS' ? 'locked from savings' : humanize(p.method).toLowerCase()} · {date(p.paymentDate)}{p.recordedBy ? ` · by ${p.recordedBy}` : ''}
+              </span>
+              {p.reversed && <span className="block text-xs text-rose-700">Reversed {dateTime(p.reversed.at)}{p.reversed.by ? ` by ${p.reversed.by}` : ''}: {p.reversed.reason}</span>}
+            </span>
+            {!p.reversed && can('repayments.reverse') && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => setUndo(p)}>Reverse</Button>}
+          </li>
+        ))}
+      </ul>
+      <ReverseCollateralModal loan={loan} payment={undo} onClose={() => setUndo(null)} />
+    </div>
+  );
+}
+
+function ReverseCollateralModal({ loan, payment: p, onClose }) {
+  const [reason, setReason] = useState('');
+  const act = useAction(() => api.post(`/loans/${loan.id}/collateral-payments/${p.receiptNo}/reverse`, { reason }), {
+    success: () => `Collateral payment ${p.receiptNo} reversed`,
+    invalidate: ['loan', 'loans', 'cash-collateral', 'collateral-payments', 'security', 'accounts', 'customer', 'receipts', 'ledger'],
+    onSuccess: () => { setReason(''); onClose(); },
+  });
+  if (!p) return null;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Reverse collateral ${p.receiptNo}`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} disabled={reason.trim().length < 5} onClick={() => act.mutate()}>Reverse {money(p.amount)}</Button></>}
+    >
+      <p className="mb-3 text-sm text-slate-600">
+        {p.method === 'SAVINGS'
+          ? <>The {money(p.amount)} was locked from the customer's own savings. Reversing it unlocks it: it stays in their savings and they can withdraw it.</>
+          : <>The {money(p.amount)} taken on {date(p.paymentDate)} ({humanize(p.method).toLowerCase()}) comes out of the customer's savings again and its accounting entry is reversed, as if it had never been taken. If the money was really received, pay it back to the customer.</>}
+        {' '}The payment stays on record, marked reversed with your reason.
+      </p>
+      <Field label="Reason *" hint="At least 5 characters; kept in the audit log"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Recorded on the wrong customer" /></Field>
+    </Modal>
+  );
+}
+
 const CASH_METHOD_LABEL = { SAVINGS: "From the customer's savings (lock money already saved)" };
 
 /** Cash collateral on a loan already approved or paid out: brought in now, or locked from savings. */
@@ -223,7 +281,7 @@ function AddCashCollateralModal({ open, loan, onClose }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const act = useAction(() => api.post(`/loans/${loan.id}/collateral`, { amount: f.amount, method: f.method, paymentDate: f.paymentDate || undefined, reference: f.reference || null }), {
     success: (r) => `${money(Math.round(Number(f.amount) * 100))} cash collateral recorded (receipt ${r.collateralReceiptNo})`,
-    invalidate: ['loan', 'loans', 'cash-collateral', 'security', 'accounts', 'customer', 'receipts', 'ledger'],
+    invalidate: ['loan', 'loans', 'cash-collateral', 'collateral-payments', 'security', 'accounts', 'customer', 'receipts', 'ledger'],
     onSuccess: () => { setF(blank); onClose(); },
   });
   return (

@@ -20,7 +20,7 @@ import { schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
 import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
 import { loanDisclosure } from './disclosure.service.js';
 import { correctDisbursementDate, correctLoan } from './correct.service.js';
-import { addCashCollateral, payUpfront, requirementFor, upfrontInfo } from './upfront.service.js';
+import { addCashCollateral, collateralPayments, payUpfront, requirementFor, reverseCashCollateral, upfrontInfo } from './upfront.service.js';
 import { decideWaiver, recordRecovery, requestWaiver, restructure, settleEarly, settlementQuote } from './modify.service.js';
 import { Waiver } from '../../models/index.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -393,6 +393,27 @@ router.post(
   asyncHandler(async (req, res) => {
     const { receiptNo } = await addCashCollateral(req, req.params.id, req.body);
     created(res, { ...(await loadLoanDetail(req, req.params.id)).get({ plain: true }), collateralReceiptNo: receiptNo });
+  }),
+);
+
+/** Cash collateral payments added to this loan after the application stage, with any reversals. */
+router.get(
+  '/:id/collateral-payments',
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const loan = await loadLoanDetail(req, req.params.id);
+    ok(res, (await collateralPayments(loan.id)).map(({ recordedById, ...p }) => p));
+  }),
+);
+
+/** Reverse a cash collateral payment recorded in error (managers and administrators, with a reason). */
+router.post(
+  '/:id/collateral-payments/:receiptNo/reverse',
+  requirePermission('repayments.reverse'),
+  validate({ params: z.object({ id: idParam.shape.id, receiptNo: z.string().trim().min(1).max(30) }), body: z.object({ reason: z.string().trim().min(5).max(500) }) }),
+  asyncHandler(async (req, res) => {
+    await reverseCashCollateral(req, req.params.id, req.params.receiptNo, req.body);
+    ok(res, await loadLoanDetail(req, req.params.id));
   }),
 );
 
