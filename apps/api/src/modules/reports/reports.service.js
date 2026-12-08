@@ -1,7 +1,7 @@
 import { Op } from 'sequelize';
 import { ACCOUNTING_REPORTS } from '../accounting/reports.js';
 import { FINANCE_REPORTS } from '../finance/reports.js';
-import { addDays, can, displayDate, PAR_BUCKETS, sum, displayTime } from '@mc/shared';
+import { addDays, can, displayDate, formatMoney, PAR_BUCKETS, sum, displayTime } from '@mc/shared';
 import { badRequest, forbidden } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { assertInScope, scopeWhere } from '../../middleware/auth.js';
@@ -10,7 +10,7 @@ import { arrearsList } from '../arrears/arrears.service.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { requirementFor } from '../loans/upfront.service.js';
 import {
-  Account, AccountTransaction, SavingsProduct, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment,
+  Account, AccountTransaction, SavingsProduct, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, PriorPayment, Repayment,
   RepaymentAllocation, User,
 } from '../../models/index.js';
 
@@ -135,6 +135,146 @@ export const REPORTS = {
           { label: 'KYC verified', value: customers.filter((c) => c.kycStatus === 'VERIFIED').length, type: 'int' },
           { label: 'With a running loan', value: rows.filter((r) => r.activeLoans > 0).length, type: 'int' },
           { label: 'Savings held', value: sum(rows.map((r) => r.savings)), type: 'money' },
+        ],
+      };
+    },
+  },
+
+  'customer-balances': {
+    title: 'Customer balances',
+    description: 'Every customer\'s savings, cash collateral held and susu as separate balances. Collateral is locked inside the savings account, so it is shown apart from the savings the customer can withdraw.',
+    filters: ['branchId', 'officerId', 'customerStatus'],
+    async run(user, f) {
+      const where = { ...scopeWhere(user) };
+      if (f.branchId && !where.branchId) where.branchId = f.branchId;
+      if (f.officerId && !where.officerId) where.officerId = f.officerId;
+      if (f.customerStatus) where.status = f.customerStatus;
+      const customers = await Customer.findAll({
+        where,
+        include: [{ model: Branch, as: 'branch', attributes: ['name'] }, { model: User, as: 'officer', attributes: ['name'] }],
+        order: [['customerNo', 'ASC']],
+      });
+      const ids = customers.map((c) => c.id);
+      const savings = new Map();
+      const susu = new Map();
+      const collateral = new Map();
+      if (ids.length) {
+        const fn = Account.sequelize.fn;
+        const col = Account.sequelize.col;
+        for (const r of await Account.findAll({ attributes: ['customerId', 'type', [fn('SUM', col('balance')), 'total']], where: { customerId: ids, type: ['SAVINGS', 'SUSU'] }, group: ['customerId', 'type'], raw: true })) {
+          (r.type === 'SUSU' ? susu : savings).set(r.customerId, Number(r.total ?? 0));
+        }
+        for (const r of await Loan.findAll({ attributes: ['customerId', [fn('SUM', col('collateralHeld')), 'total']], where: { customerId: ids, collateralHeld: { [Op.gt]: 0 } }, group: ['customerId'], raw: true })) {
+          collateral.set(r.customerId, Number(r.total ?? 0));
+        }
+      }
+      const columns = [
+        { key: 'customerNo', label: 'Customer no.', type: 'text', width: 1.2 },
+        { key: 'name', label: 'Name', type: 'text', width: 2 },
+        { key: 'phone', label: 'Phone', type: 'text', width: 1.3 },
+        { key: 'branch', label: 'Branch', type: 'text', width: 1.3 },
+        { key: 'officer', label: 'Loan officer', type: 'text', width: 1.4 },
+        { key: 'savings', label: 'Savings (available)', type: 'money' },
+        { key: 'collateral', label: 'Collateral held', type: 'money' },
+        { key: 'susu', label: 'Susu', type: 'money' },
+        { key: 'total', label: 'Total balance', type: 'money' },
+      ];
+      const rows = customers.map((c) => {
+        // Collateral sits locked in the savings account: split it out so nothing is counted twice.
+        const book = savings.get(c.id) ?? 0;
+        const u = susu.get(c.id) ?? 0;
+        const k = Math.min(collateral.get(c.id) ?? 0, book);
+        const s = book - k;
+        return {
+          customerNo: c.customerNo,
+          name: [c.firstName, c.otherNames, c.lastName].filter(Boolean).join(' '),
+          phone: c.phone,
+          branch: c.branch?.name ?? '',
+          officer: c.officer?.name ?? 'Unassigned',
+          savings: s,
+          susu: u,
+          collateral: k,
+          total: sum([s, u, k]),
+        };
+      });
+      return {
+        columns,
+        rows,
+        totals: totalsFor(rows, columns),
+        summary: [
+          { label: 'Customers', value: rows.length, type: 'int' },
+          { label: 'Savings (available)', value: sum(rows.map((r) => r.savings)), type: 'money' },
+          { label: 'Collateral held', value: sum(rows.map((r) => r.collateral)), type: 'money' },
+          { label: 'Susu', value: sum(rows.map((r) => r.susu)), type: 'money' },
+        ],
+      };
+    },
+  },
+
+  'customer-loan-balances': {
+    title: 'Customer loan balances',
+    description: 'Every customer with a running loan and what they still owe, all their loans added together: principal, interest, charges and penalty, overdue amount and days late. Filter by branch or loan officer.',
+    filters: ['branchId', 'officerId', 'productId'],
+    async run(user, f) {
+      const loans = await Loan.findAll({
+        where: loanWhere(user, f, { status: 'ACTIVE' }),
+        include: [
+          { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'otherNames', 'lastName', 'phone'] },
+          { model: Branch, as: 'branch', attributes: ['name'] },
+          { model: User, as: 'officer', attributes: ['name'] },
+        ],
+      });
+      const byCustomer = new Map();
+      for (const l of loans) {
+        const c = l.customer;
+        if (!c) continue;
+        if (!byCustomer.has(c.id)) {
+          byCustomer.set(c.id, {
+            customerNo: c.customerNo,
+            name: [c.firstName, c.otherNames, c.lastName].filter(Boolean).join(' '),
+            phone: c.phone,
+            branch: l.branch?.name ?? '',
+            officer: l.officer?.name ?? 'Unassigned',
+            loans: 0, principalOs: 0, interestOs: 0, chargesOs: 0, penaltyOs: 0, totalOs: 0, arrears: 0, dpd: 0,
+          });
+        }
+        const r = byCustomer.get(c.id);
+        r.loans += 1;
+        r.principalOs = sum([r.principalOs, l.principalOutstanding]);
+        r.interestOs = sum([r.interestOs, l.interestOutstanding]);
+        r.chargesOs = sum([r.chargesOs, l.chargesOutstanding]);
+        r.penaltyOs = sum([r.penaltyOs, l.penaltyOutstanding]);
+        r.totalOs = sum([r.totalOs, l.totalOutstanding]);
+        r.arrears = sum([r.arrears, l.arrearsAmount]);
+        r.dpd = Math.max(r.dpd, l.daysPastDue ?? 0);
+      }
+      const rows = [...byCustomer.values()].sort((a, b) => String(a.customerNo).localeCompare(String(b.customerNo)));
+      const columns = [
+        { key: 'customerNo', label: 'Customer no.', type: 'text', width: 1.2 },
+        { key: 'name', label: 'Name', type: 'text', width: 2 },
+        { key: 'phone', label: 'Phone', type: 'text', width: 1.3 },
+        { key: 'branch', label: 'Branch', type: 'text', width: 1.3 },
+        { key: 'officer', label: 'Loan officer', type: 'text', width: 1.4 },
+        { key: 'loans', label: 'Loans', type: 'int', sum: true, width: 0.6 },
+        { key: 'principalOs', label: 'Principal o/s', type: 'money' },
+        { key: 'interestOs', label: 'Interest o/s', type: 'money' },
+        { key: 'chargesOs', label: 'Charges o/s', type: 'money' },
+        { key: 'penaltyOs', label: 'Penalty o/s', type: 'money' },
+        { key: 'totalOs', label: 'Total owed', type: 'money' },
+        { key: 'arrears', label: 'Overdue', type: 'money' },
+        { key: 'dpd', label: 'Days late', type: 'int', width: 0.6 },
+      ];
+      const totals = totalsFor(rows, columns);
+      totals.dpd = null;
+      return {
+        columns,
+        rows,
+        totals,
+        summary: [
+          { label: 'Customers owing', value: rows.length, type: 'int' },
+          { label: 'Running loans', value: loans.length, type: 'int' },
+          { label: 'Total owed', value: totals.totalOs, type: 'money' },
+          { label: 'Overdue', value: totals.arrears, type: 'money' },
         ],
       };
     },
@@ -1035,6 +1175,97 @@ export const REPORTS = {
         columns,
         rows,
         summary: [{ label: 'Phone', value: customer.phone ?? '', type: 'text' }, { label: 'Branch', value: customer.branch?.name ?? '', type: 'text' }, { label: 'Period', value: period, type: 'text' }, ...summary],
+        filtersApplied: { customerId: null }, // the title names the customer
+      };
+    },
+  },
+
+  'customer-loan-payments': {
+    title: 'Customer loans and payments',
+    description: 'One customer\'s loans, each with the amount to repay, every payment received (and how it was split) with the balance left after it, and what is still owed.',
+    filters: ['customerId'],
+    numbered: false,
+    async run(user, f) {
+      if (!f.customerId) throw badRequest('Choose a customer');
+      const customer = await Customer.findByPk(f.customerId, { include: [{ model: Branch, as: 'branch', attributes: ['id', 'name'] }] });
+      if (!customer) throw badRequest('Customer not found');
+      assertInScope(user, customer);
+      const loans = await Loan.findAll({
+        where: { customerId: customer.id, status: ['ACTIVE', 'CLOSED', 'WRITTEN_OFF', 'RESTRUCTURED'] },
+        include: [{ model: CreditProduct, as: 'product', attributes: ['code', 'name'] }],
+        order: [['disbursementDate', 'ASC'], ['id', 'ASC']],
+      });
+      const loanIds = loans.map((l) => l.id);
+      const payments = loanIds.length ? await Repayment.findAll({ where: { loanId: loanIds, reversed: false }, order: [['paymentDate', 'ASC'], ['id', 'ASC']] }) : [];
+      const prior = loanIds.length ? await PriorPayment.findAll({ where: { loanId: loanIds, reversed: false }, order: [['paymentDate', 'ASC'], ['id', 'ASC']] }) : [];
+      // The loan account's balance straight after each payment was posted.
+      const balanceAfter = new Map();
+      if (payments.length) {
+        for (const t of await AccountTransaction.findAll({ where: { repaymentId: payments.map((p) => p.id) }, attributes: ['id', 'repaymentId', 'balanceAfter', 'accountId'], order: [['id', 'ASC']] })) {
+          const loan = loans.find((l) => l.accountId === t.accountId);
+          if (loan) balanceAfter.set(t.repaymentId, t.balanceAfter);
+        }
+      }
+      const columns = [
+        { key: 'date', label: 'Date', type: 'date' },
+        { key: 'details', label: 'Details', type: 'text', width: 2.8 },
+        { key: 'receipt', label: 'Receipt / ref.', type: 'text', width: 1.2 },
+        { key: 'method', label: 'Method', type: 'text', width: 0.9 },
+        { key: 'paid', label: 'Paid', type: 'money' },
+        { key: 'principal', label: 'Principal', type: 'money' },
+        { key: 'interest', label: 'Interest', type: 'money' },
+        { key: 'other', label: 'Charges & penalty', type: 'money' },
+        { key: 'balance', label: 'Balance', type: 'money' },
+      ];
+      const word = (s) => (s ? s.charAt(0) + s.slice(1).toLowerCase().replaceAll('_', ' ') : '');
+      const rows = [];
+      for (const l of loans) {
+        const label = `Loan ${l.loanNo}${l.product ? ` · ${l.product.name}` : ''}`;
+        rows.push({ _bold: true, date: l.disbursementDate, details: `${label} — ${formatMoney(l.principal)} lent, ${formatMoney(l.totalRepayable)} to repay (${word(l.status)})`, balance: l.totalRepayable });
+        const lines = [
+          ...prior.filter((p) => p.loanId === l.id).map((p) => ({ date: p.paymentDate, details: 'Payment in the previous system', receipt: p.reference ?? '', method: word(p.method), paid: p.amount, _id: 0 })),
+          ...payments.filter((p) => p.loanId === l.id).map((p) => ({
+            date: p.paymentDate,
+            details: p.isRecovery ? 'Recovery after write-off' : 'Repayment',
+            receipt: p.receiptNo,
+            method: word(p.method),
+            paid: p.amount,
+            principal: p.principalPaid,
+            interest: p.interestPaid,
+            other: sum([p.chargesPaid, p.penaltyPaid]),
+            balance: balanceAfter.get(p.id) ?? null,
+            _id: p.id,
+          })),
+        ].sort((a, b) => String(a.date).localeCompare(String(b.date)) || a._id - b._id);
+        for (const { _id, ...r } of lines) rows.push(r);
+        const paid = sum(lines.map((r) => r.paid));
+        const extra = l.status === 'ACTIVE' && l.arrearsAmount > 0 ? ` · ${formatMoney(l.arrearsAmount)} overdue, ${l.daysPastDue} days late` : '';
+        rows.push({
+          _bold: true,
+          date: today(),
+          details: `${label} — ${l.status === 'ACTIVE' ? 'balance now' : word(l.status)}${extra}`,
+          paid,
+          principal: sum(lines.map((r) => r.principal ?? 0)),
+          interest: sum(lines.map((r) => r.interest ?? 0)),
+          other: sum(lines.map((r) => r.other ?? 0)),
+          balance: l.totalOutstanding,
+        });
+      }
+      if (!rows.length) rows.push({ details: 'This customer has no loans that have been paid out' });
+      const running = loans.filter((l) => l.status === 'ACTIVE');
+      return {
+        title: `Loans and payments — ${customerName(customer)} (${customer.customerNo})`,
+        columns,
+        rows,
+        summary: [
+          { label: 'Phone', value: customer.phone ?? '', type: 'text' },
+          { label: 'Branch', value: customer.branch?.name ?? '', type: 'text' },
+          { label: 'Loans', value: loans.length, type: 'int' },
+          { label: 'Total lent', value: sum(loans.map((l) => l.principal)), type: 'money' },
+          { label: 'Total paid', value: sum([...payments.map((p) => p.amount), ...prior.map((p) => p.amount)]), type: 'money' },
+          { label: 'Still owed', value: sum(running.map((l) => l.totalOutstanding)), type: 'money' },
+          { label: 'Overdue', value: sum(running.map((l) => l.arrearsAmount)), type: 'money' },
+        ],
         filtersApplied: { customerId: null }, // the title names the customer
       };
     },
