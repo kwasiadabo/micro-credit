@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  AlertTriangle, Banknote, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
+  AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
   MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound,
 } from 'lucide-react';
-import { BRAND } from '@mc/shared';
+import { BRAND, portfolioOnly } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
 import { useApi, useList } from '../lib/hooks.js';
 import { cx } from './ui.jsx';
@@ -24,6 +24,7 @@ const NAV = [
   { to: '/field', label: 'Field app (offline)', icon: Smartphone, perm: 'repayments.post' },
   { to: '/loan-repayment', label: 'Loan repayment', icon: Banknote, perm: 'repayments.post' },
   { to: '/customers', label: 'Customers', icon: Users, perm: 'reports.view', badge: 'customers' },
+  { to: '/transfer-customers', label: 'Transfer customers', icon: ArrowLeftRight, perm: 'customers.manage', notPortfolio: true },
   { to: '/groups', label: 'Groups', icon: UsersRound, perm: 'reports.view' },
   { to: '/loans', label: 'Loans', icon: HandCoins, perm: 'reports.view', badge: 'activeLoans' },
   { to: '/approvals', label: 'Approvals & disbursement', icon: ClipboardCheck, anyPerm: ['loans.approve', 'loans.disburse'] },
@@ -121,12 +122,12 @@ function saveCollapsed(set, list) {
 }
 
 export default function Layout() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const brand = useBranding();
   const [open, setOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const loc = useLocation();
-  const visible = NAV.filter((n) => (n.perm ? can(n.perm) : n.anyPerm ? n.anyPerm.some(can) : true));
+  const visible = NAV.filter((n) => (n.notPortfolio && user && portfolioOnly(user) ? false : n.perm ? can(n.perm) : n.anyPerm ? n.anyPerm.some(can) : true));
   const groups = [];
   visible.forEach((n) => (n.section ? groups.push({ section: n.section, items: [] }) : groups.at(-1)?.items.push(n)));
   const shown = groups.filter((g) => g.items.length);
