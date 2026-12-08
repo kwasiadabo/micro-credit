@@ -27,6 +27,7 @@ import { findForUpdate } from '../../lib/locking.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { pdfLogo } from '../branding/branding.service.js';
 import { listPriorPayments, reversePriorPayment } from '../migration/prior-payments.service.js';
+import { LOAN_CUSTOMER_FIELDS, wordsWhere } from '../../lib/search.js';
 
 const router = Router();
 
@@ -115,10 +116,8 @@ router.get(
     if (q.officerId && !where.officerId) where.officerId = q.officerId;
     if (q.defaulted) where.isDefaulted = q.defaulted === 'true';
     const include = listInclude.map((i) => ({ ...i }));
-    if (q.q) {
-      const like = { [Op.like]: `%${q.q}%` };
-      where[Op.or] = [{ loanNo: like }, { '$customer.firstName$': like }, { '$customer.lastName$': like }, { '$customer.customerNo$': like }, { '$customer.phone$': like }];
-    }
+    const words = wordsWhere(q.q, LOAN_CUSTOMER_FIELDS);
+    if (words) Object.assign(where, words);
     const { rows, count } = await Loan.findAndCountAll({ where, include, order: [['id', 'DESC']], ...pageOpts(q), subQuery: false });
     const settings = await getSettings();
     for (const l of rows) {
