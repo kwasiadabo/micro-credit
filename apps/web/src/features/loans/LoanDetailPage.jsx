@@ -146,7 +146,16 @@ function UpfrontPanel({ loan: l, onPay, onApply }) {
       <div className="mb-4 flex flex-col gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex gap-2.5">
           <Wallet className="mt-0.5 size-4 shrink-0" />
-          <span>Before this loan can be approved the customer must pay the {parts} = <strong>{money(u.total)}</strong>. Not paid yet.</span>
+          <span>
+            Before this loan can be approved the customer must pay the {parts} = <strong>{money(u.total)}</strong>. Not paid yet.
+            {u.reuse?.usable > 0 && (
+              <span className="mt-1 block">
+                <Lock className="mr-1 inline size-3.5 align-[-2px]" />
+                The customer already has <strong>{money(u.reuse.usable)}</strong> that can be used as collateral for this loan ({reuseParts(u.reuse)}).{' '}
+                {u.reuse.topUp > 0 ? <>Use it, and ask for a <strong>collateral top-up of {money(u.reuse.topUp)}</strong>.</> : <>Use it: no new collateral is needed.</>}
+              </span>
+            )}
+          </span>
         </p>
         {can('repayments.post') && <Button size="sm" className="shrink-0" icon={Receipt} onClick={onPay}>Record fee &amp; collateral</Button>}
       </div>
@@ -184,10 +193,21 @@ function UpfrontPanel({ loan: l, onPay, onApply }) {
   );
 }
 
+/** "GH₵100.00 held on LN0000004, which this loan tops up; GH₵50.00 free in savings" */
+const reuseParts = (r) => [
+  r.carry > 0 && `${money(r.carry)} held on ${r.carriedFrom.loanNo}, which this loan tops up`,
+  r.fromSavings > 0 && `${money(r.fromSavings)} free in savings`,
+].filter(Boolean).join('; ');
+
 function UpfrontModal({ open, loan, onClose }) {
   const u = loan.upfront;
-  const [f, setF] = useState({ method: 'CASH', paymentDate: todayIso(), reference: '' });
-  const act = useAction(() => api.post(`/loans/${loan.id}/upfront-payment`, { ...f, reference: f.reference || null }), {
+  const r = u?.reuse;
+  const [f, setF] = useState({ method: 'CASH', paymentDate: todayIso(), reference: '', useHeld: true });
+  const reusing = !!(r?.usable > 0 && f.useHeld);
+  // Paid now by the method: from savings, everything not moved from the topped-up loan; otherwise only the top-up.
+  const usedHere = !reusing ? 0 : f.method === 'SAVINGS' ? r.carry : r.usable;
+  const payNow = u ? u.total - usedHere : 0;
+  const act = useAction(() => api.post(`/loans/${loan.id}/upfront-payment`, { ...f, useHeld: reusing, reference: f.reference || null }), {
     success: (l) => `Fee and collateral recorded (receipt ${l.upfront.receiptNo} — kept under Receipts). The loan can now be approved`,
     invalidate: [...inv, 'accounts', 'receipts'],
     onSuccess: () => onClose(),
@@ -195,13 +215,24 @@ function UpfrontModal({ open, loan, onClose }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   if (!u) return null;
   return (
-    <Modal open={open} onClose={onClose} title={`Fee & collateral — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record {money(u.total)}</Button></>}>
+    <Modal open={open} onClose={onClose} title={`Fee & collateral — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record {money(payNow)}</Button></>}>
       <dl className="mb-4 divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
         <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Registration fee · not refundable</dt><dd className="tabular-nums">{money(u.registrationFee)}</dd></div>
         {u.supportFee > 0 && <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Software support fee · not refundable</dt><dd className="tabular-nums">{money(u.supportFee)}</dd></div>}
         {u.collateral > 0 && <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Cash collateral ({u.collateralPct}%) · held in savings</dt><dd className="tabular-nums">{money(u.collateral)}</dd></div>}
-        <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>Total to receive</dt><dd className="tabular-nums">{money(u.total)}</dd></div>
+        {usedHere > 0 && <div className="flex justify-between px-3 py-2 text-emerald-800"><dt>Less collateral the customer already has</dt><dd className="tabular-nums">−{money(usedHere)}</dd></div>}
+        {reusing && f.method !== 'SAVINGS' && u.collateral > 0 && <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Collateral top-up to collect</dt><dd className="tabular-nums">{money(r.topUp)}</dd></div>}
+        <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>{f.method === 'SAVINGS' ? 'Total from savings' : 'Total to receive now'}</dt><dd className="tabular-nums">{money(payNow)}</dd></div>
       </dl>
+      {r?.usable > 0 && (
+        <label className="mb-4 flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200">
+          <input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.useHeld} onChange={(e) => setF({ ...f, useHeld: e.target.checked })} />
+          <span>
+            <b>Use the {money(r.usable)} the customer already has as collateral for this loan</b> ({reuseParts(r)}).{' '}
+            {r.topUp > 0 ? <>It does not cover the {money(u.collateral)} needed: collect a <b>top-up of {money(r.topUp)}</b>.</> : 'It covers all the collateral needed.'}
+          </span>
+        </label>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Method"><Select value={f.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From the customer's savings" : humanize(m) }))} /></Field>
         <Field label="Payment date"><Input type="date" max={todayIso()} min={loan.applicationDate} value={f.paymentDate} onChange={set('paymentDate')} /></Field>
@@ -210,7 +241,9 @@ function UpfrontModal({ open, loan, onClose }) {
       <p className="mt-3 text-xs text-slate-500">
         {f.method === 'SAVINGS'
           ? 'The fee is taken from the savings balance and the collateral amount is locked where it is. The customer needs at least the total available (not already held for another loan).'
-          : 'The collateral is deposited into the customer\'s savings account (opened automatically if they have none) and locked until the loan is fully repaid.'}
+          : reusing
+            ? 'The collateral the customer already has is locked for this loan where it is; the top-up is deposited into their savings and locked with it, until the loan is fully repaid.'
+            : 'The collateral is deposited into the customer\'s savings account (opened automatically if they have none) and locked until the loan is fully repaid.'}
       </p>
     </Modal>
   );

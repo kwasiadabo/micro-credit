@@ -20,7 +20,7 @@ import { schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
 import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
 import { loanDisclosure } from './disclosure.service.js';
 import { correctDisbursementDate, correctLoan } from './correct.service.js';
-import { addCashCollateral, collateralPayments, payUpfront, requirementFor, reverseCashCollateral, upfrontInfo } from './upfront.service.js';
+import { addCashCollateral, collateralPayments, payUpfront, requirementFor, reusableCollateral, reverseCashCollateral, upfrontInfo } from './upfront.service.js';
 import { decideWaiver, recordRecovery, requestWaiver, restructure, settleEarly, settlementQuote } from './modify.service.js';
 import { Waiver } from '../../models/index.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -173,6 +173,24 @@ router.post(
   '/preview-schedule',
   validate({ body: applyBody.omit({ customerId: true, guarantorId: true, officerId: true, purpose: true }).extend({ disbursementDate: isoDate.optional() }) }),
   asyncHandler(async (req, res) => ok(res, await previewSchedule(req.body))),
+);
+
+/** Before applying: collateral the customer already has towards `amount` (free savings; held on the loan topped up). */
+router.get(
+  '/reusable-collateral',
+  validate({ query: z.object({ customerId: z.coerce.number().int().positive(), amount: z.coerce.number().int().min(0), topUpOf: z.coerce.number().int().positive().optional() }) }),
+  asyncHandler(async (req, res) => {
+    const { customerId, amount, topUpOf } = req.validatedQuery;
+    const customer = await Customer.findByPk(customerId, { attributes: ['id', 'branchId', 'officerId'] });
+    if (!customer) throw notFound('Customer');
+    assertInScope(req.user, customer);
+    let topUpOfLoanId = null;
+    if (topUpOf) {
+      const old = await Loan.findByPk(topUpOf, { attributes: ['id', 'customerId'] });
+      if (old?.customerId === customer.id) topUpOfLoanId = old.id;
+    }
+    ok(res, await reusableCollateral({ customerId: customer.id, topUpOfLoanId }, amount));
+  }),
 );
 
 router.post('/', requirePermission('loans.apply'), validate({ body: applyBody }), asyncHandler(async (req, res) => {
@@ -365,7 +383,7 @@ router.post(
 router.post(
   '/:id/upfront-payment',
   requirePermission('repayments.post'),
-  validate({ params: idParam, body: z.object({ method: z.enum(UPFRONT_PAYMENT_METHODS), paymentDate: isoDate.optional(), reference: optionalString(100) }) }),
+  validate({ params: idParam, body: z.object({ method: z.enum(UPFRONT_PAYMENT_METHODS), paymentDate: isoDate.optional(), reference: optionalString(100), useHeld: z.boolean().default(false) }) }),
   asyncHandler(async (req, res) => {
     await payUpfront(req, req.params.id, req.body);
     created(res, await loadLoanDetail(req, req.params.id));

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Search, Wallet } from 'lucide-react';
+import { ArrowLeft, Lock, Search, Wallet } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useProducts, toOptions } from '../../lib/lookups.js';
@@ -121,6 +121,8 @@ export default function NewLoanPage() {
 
   const s = preview.data;
   const upfront = s && settings.data ? upfrontFor(s.totals.principal, settings.data, product) : null;
+  // Collateral the customer already has (free savings; held on the loan being topped up) counts towards it.
+  const reuse = useApi('reusable-collateral', '/loans/reusable-collateral', { customerId: customer?.id, amount: upfront?.collateral, topUpOf: topUpOf || undefined }, { enabled: !!(customer?.id && upfront?.collateral > 0) }).data;
   return (
     <>
       <PageHeader
@@ -195,6 +197,17 @@ export default function NewLoanPage() {
                     <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
                       <Wallet className="mt-0.5 size-4 shrink-0" />
                       <span>Before approval the customer pays <strong>{money(upfront.fee)}</strong> in fees (registration {money(upfront.registrationFee)}{upfront.supportFee ? ` + software support ${money(upfront.supportFee)}` : ''}){upfront.collateral ? <> and cash collateral of <strong>{money(upfront.collateral)}</strong>, held in their savings until the loan is repaid</> : ''} — total {money(upfront.total)}.</span>
+                    </p>
+                  )}
+                  {upfront?.collateral > 0 && reuse?.usable > 0 && (
+                    <p className="mt-2 flex gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200">
+                      <Lock className="mt-0.5 size-4 shrink-0" />
+                      <span>
+                        The customer already has <strong>{money(reuse.usable)}</strong> that can be used as collateral for this loan
+                        {' '}({[reuse.carry > 0 && `${money(reuse.carry)} held on ${reuse.carriedFrom.loanNo}`, reuse.fromSavings > 0 && `${money(reuse.fromSavings)} free in savings`].filter(Boolean).join('; ')}).{' '}
+                        {reuse.topUp > 0 ? <>Ask them to use it, with a <strong>collateral top-up of {money(reuse.topUp)}</strong>.</> : <>Ask them to use it: no new collateral is needed.</>}
+                        {' '}You choose this when recording the fee &amp; collateral.
+                      </span>
                     </p>
                   )}
                 </div>

@@ -49,6 +49,27 @@ export async function collateralApplied(loanId, transaction) {
   return (await Repayment.sum('amount', { where: { loanId, method: 'COLLATERAL', reversed: false }, transaction })) || 0;
 }
 
+/**
+ * Collateral the customer already has that can count towards this application's collateral, before any new
+ * money is asked for: first what is held on the loan this one tops up (it moves over), then free savings
+ * (often collateral released from an earlier loan). `topUp` is what is still to be paid in.
+ */
+export async function reusableCollateral(loan, needed, transaction) {
+  let carry = 0;
+  let from = null;
+  if (loan.topUpOfLoanId) {
+    const old = await Loan.findByPk(loan.topUpOfLoanId, { attributes: ['id', 'loanNo', 'status', 'collateralHeld'], transaction });
+    if (old && ['ACTIVE', 'APPROVED'].includes(old.status) && old.collateralHeld > 0) {
+      carry = Math.min(old.collateralHeld, needed);
+      from = { id: old.id, loanNo: old.loanNo, held: old.collateralHeld };
+    }
+  }
+  const savings = await Account.findOne({ where: { customerId: loan.customerId, type: 'SAVINGS', status: 'ACTIVE' }, attributes: ['id', 'balance'], transaction });
+  const free = savings ? Math.max(0, savings.balance - (await collateralHeld(loan.customerId, transaction))) : 0;
+  const fromSavings = Math.min(free, needed - carry);
+  return { needed, carry, carriedFrom: from, savingsFree: free, fromSavings, usable: carry + fromSavings, topUp: needed - carry - fromSavings };
+}
+
 /** The "upfront" block returned with a loan. */
 export async function upfrontInfo(loan, settings) {
   const due = requirementFor(loan, settings);
@@ -70,6 +91,10 @@ export async function upfrontInfo(loan, settings) {
     collateralHeld: loan.collateralHeld,
     collateralApplied: loan.upfrontPaidDate ? await collateralApplied(loan.id) : 0,
     collateralReleasedDate: loan.collateralReleasedDate,
+    collateralFromSavings: loan.collateralFromSavings ?? 0,
+    collateralCarried: loan.collateralCarried ?? 0,
+    // Not paid yet: what the customer already has towards the collateral, and the top-up still needed.
+    reuse: !loan.upfrontPaidDate && loan.status === 'PENDING' && due.collateral > 0 ? await reusableCollateral(loan, due.collateral) : null,
   };
 }
 
@@ -115,14 +140,32 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
     const how = input.method.replace('_', ' ').toLowerCase();
     const base = { loanId: loan.id, txnDate: paymentDate, userId: req.user.id, reference: receiptNo };
 
-    const savings = await savingsFor(customer, req.user.id, paymentDate, transaction, { open: due.collateral > 0 || input.method === 'SAVINGS' });
+    // Collateral the customer already has (useHeld): moved over from the loan being topped up, then free savings.
+    const reuse = input.useHeld && due.collateral > 0 ? await reusableCollateral(loan, due.collateral, transaction) : null;
+    const carried = reuse?.carry ?? 0;
+    if (carried) {
+      // Held stays held: it is only re-pointed from the old loan to this one (no money moves).
+      const old = await findForUpdate(Loan, { id: reuse.carriedFrom.id }, { transaction });
+      await old.update({ collateralHeld: old.collateralHeld - carried }, { transaction });
+      await audit(req, 'loan.collateral_moved', 'Loan', old.id, { to: loan.loanNo, amount: carried, receiptNo }, transaction);
+    }
+    const savings = await savingsFor(customer, req.user.id, paymentDate, transaction, { open: due.collateral > carried || input.method === 'SAVINGS' });
+    let fromSavings = 0;
+    let collateralIn = due.collateral - carried; // collateral paid in now by the method
     if (input.method === 'SAVINGS') {
-      if (!savings || savings.balance === 0) throw badRequest('Customer has no savings balance to pay from');
-      const available = savings.balance - (await collateralHeld(customer.id, transaction));
-      if (available < due.total) throw badRequest(`Savings available (${fmt(Math.max(0, available))}) do not cover the fee and collateral of ${fmt(due.total)}`);
+      const owed = due.fee + collateralIn;
+      if (owed > 0 && (!savings || savings.balance === 0)) throw badRequest('Customer has no savings balance to pay from');
+      const available = owed > 0 ? savings.balance - (await collateralHeld(customer.id, transaction)) : 0;
+      if (available < owed) throw badRequest(`Savings available (${fmt(Math.max(0, available))}) do not cover the fee and collateral of ${fmt(owed)}`);
       if (due.fee > 0) await post(savings, { ...base, type: 'FEE_PAYMENT', direction: 'DEBIT', amount: due.fee, narration: `Registration and support fee for ${loan.loanNo}` }, transaction);
-    } else if (due.collateral > 0) {
-      await post(savings, { ...base, type: 'COLLATERAL_DEPOSIT', direction: 'CREDIT', amount: due.collateral, narration: `Cash collateral for ${loan.loanNo} (${how})` }, transaction);
+      fromSavings = collateralIn;
+    } else {
+      if (reuse) {
+        // Free savings are locked where they are; only the top-up comes in.
+        fromSavings = Math.min(reuse.fromSavings, collateralIn);
+        collateralIn -= fromSavings;
+      }
+      if (collateralIn > 0) await post(savings, { ...base, type: 'COLLATERAL_DEPOSIT', direction: 'CREDIT', amount: collateralIn, narration: `Cash collateral${fromSavings || carried ? ' top-up' : ''} for ${loan.loanNo} (${how})` }, transaction);
     }
 
     // The fee is booked on the loan's own account, opened now so the fee shows on the loan statement.
@@ -143,6 +186,8 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
         supportFee: due.supportFee,
         collateralAmount: due.collateral,
         collateralHeld: due.collateral,
+        collateralFromSavings: fromSavings,
+        collateralCarried: carried,
         collateralReleasedDate: null,
         upfrontReceiptNo: receiptNo,
         upfrontPaidDate: paymentDate,
@@ -153,8 +198,13 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
       },
       { transaction },
     );
-    await postUpfront(loan, { fee: due.registrationFee, supportFee: due.supportFee, collateral: due.collateral, method: input.method, date: paymentDate, receiptNo, userId: req.user.id }, transaction);
-    await audit(req, 'loan.upfront_paid', 'Loan', loan.id, { receiptNo, registrationFee: due.registrationFee, supportFee: due.supportFee, collateral: due.collateral, method: input.method }, transaction);
+    if (input.method === 'SAVINGS') {
+      await postUpfront(loan, { fee: due.registrationFee, supportFee: due.supportFee, collateral: due.collateral - carried, method: input.method, date: paymentDate, receiptNo, userId: req.user.id }, transaction);
+    } else {
+      await postUpfront(loan, { fee: due.registrationFee, supportFee: due.supportFee, collateral: collateralIn, method: input.method, date: paymentDate, receiptNo, userId: req.user.id }, transaction);
+      if (fromSavings) await postCollateralMove(loan, -fromSavings, { date: paymentDate, userId: req.user.id, why: `collateral from savings, ${receiptNo}` }, transaction);
+    }
+    await audit(req, 'loan.upfront_paid', 'Loan', loan.id, { receiptNo, registrationFee: due.registrationFee, supportFee: due.supportFee, collateral: due.collateral, method: input.method, ...(reuse && { fromSavings, carried, carriedFrom: reuse.carriedFrom?.loanNo ?? null, toppedUp: collateralIn }) }, transaction);
     return loan;
   });
 }
@@ -304,6 +354,16 @@ export async function reverseCashCollateral(req, loanId, receiptNo, { reason }, 
 /** Unlock whatever collateral is still held (rejection, full repayment, write-off). The cash stays in savings. */
 export async function releaseCollateral(loan, date, transaction) {
   if (!loan.collateralHeld) return;
+  // A rejected top-up gives the collateral it took over back to the loan it was to top up, if that is still open.
+  if (loan.status === 'REJECTED' && loan.collateralCarried && loan.topUpOfLoanId) {
+    const old = await findForUpdate(Loan, { id: loan.topUpOfLoanId }, { transaction });
+    if (old && ['ACTIVE', 'APPROVED'].includes(old.status)) {
+      const back = Math.min(loan.collateralCarried, loan.collateralHeld);
+      await old.update({ collateralHeld: old.collateralHeld + back, collateralReleasedDate: null }, { transaction });
+      await loan.update({ collateralHeld: loan.collateralHeld - back }, { transaction });
+      if (!loan.collateralHeld) { await loan.update({ collateralReleasedDate: date }, { transaction }); return; }
+    }
+  }
   const amount = loan.collateralHeld;
   await loan.update({ collateralHeld: 0, collateralReleasedDate: date }, { transaction });
   await postCollateralMove(loan, amount, { date, why: loan.status.toLowerCase().replace('_', ' ') }, transaction);
