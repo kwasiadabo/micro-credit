@@ -60,17 +60,32 @@ x-app-env: &app-env
   MOMO_DISBURSEMENT_USER: ${MOMO_DISBURSEMENT_USER:-}
   MOMO_DISBURSEMENT_API_KEY: ${MOMO_DISBURSEMENT_API_KEY:-}
   MOMO_CALLBACK_URL: ${MOMO_CALLBACK_URL:-}
+  # Automatic backups (worker): nightly, kept on the server, copied to an S3-compatible bucket when set.
+  BACKUP_ENABLED: ${BACKUP_ENABLED:-true}
+  BACKUP_CRON: ${BACKUP_CRON:-0 15 1 * * *}
+  BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+  BACKUP_SQL_DIR: /var/opt/mssql/backup
+  BACKUP_DIR: /backups
+  BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+  BACKUP_S3_REGION: ${BACKUP_S3_REGION:-auto}
+  BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+  BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-sikadesk/}
+  BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+  BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+  BACKUP_S3_FORCE_PATH_STYLE: ${BACKUP_S3_FORCE_PATH_STYLE:-false}
+  BACKUP_S3_KEEP_DAYS: ${BACKUP_S3_KEEP_DAYS:-90}
 
 x-app-build: &app-build
   context: .
   dockerfile: apps/api/Dockerfile
 
 services:
-  # One-shot: let SQL Server (runs as uid 10001) write backups into the separate db-backups volume.
+  # One-shot: SQL Server (uid 10001) writes backups into the db-backups volume and the worker (uid 1000) reads
+  # them. The folder belongs to group 1000 with the setgid bit, so every backup file is readable by the worker.
   volume-init:
     image: alpine:3.20
     restart: "no"
-    command: ["sh", "-c", "chown -R 10001:0 /backup && chmod 770 /backup"]
+    command: ["sh", "-c", "chown 10001:1000 /backup && chmod 2770 /backup && find /backup -type f -exec chgrp 1000 {} + -exec chmod g+r {} +"]
     volumes:
       - db-backups:/backup
     network_mode: none
@@ -153,11 +168,16 @@ services:
     restart: unless-stopped
     command: ["node", "src/worker.js"]
     environment: *app-env
+    # Backups: the folder SQL Server writes to (read, archive, copy off, tidy) and the uploaded files (read only).
+    # Also on "frontend" for internet access: the bucket, text messages and MTN MoMo. No ports are published.
+    volumes:
+      - db-backups:/backups
+      - uploads:/app/uploads:ro
     healthcheck:
       disable: true
     depends_on:
       api: { condition: service_healthy }
-    networks: [backend]
+    networks: [backend, frontend]
 
   web:
     build:

@@ -26,7 +26,7 @@ const {
   GlAccount, Journal, JournalLine, CashCount, BankStatementLine,
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
-  SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment,
+  SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -74,6 +74,7 @@ LoanSchedule.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
 Repayment.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
 Loan.hasMany(PriorPayment, { as: 'priorPayments', foreignKey: 'loanId' });
 PriorPayment.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+Backup.belongsTo(User, { as: 'requester', foreignKey: 'requestedBy' });
 PriorPayment.belongsTo(User, { as: 'reverser', foreignKey: 'reversedBy' });
 Repayment.belongsTo(User, { as: 'receiver', foreignKey: 'receivedBy' });
 Repayment.hasMany(RepaymentAllocation, { as: 'allocations', foreignKey: 'repaymentId' });
@@ -203,5 +204,5 @@ export {
   GlAccount, Journal, JournalLine, CashCount, BankStatementLine,
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
-  SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment,
+  SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
 };

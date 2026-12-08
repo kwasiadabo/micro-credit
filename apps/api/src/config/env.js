@@ -67,10 +67,26 @@ const schema = z.object({
   MOMO_DISBURSEMENT_USER: z.string().optional(),
   MOMO_DISBURSEMENT_API_KEY: z.string().optional(),
   MOMO_CALLBACK_URL: z.string().optional(), // https://<domain>/api/v1/momo/callback (same domain as the API user)
+  // Automatic backups, run by the worker. SQL Server writes the database backup into BACKUP_SQL_DIR (the folder
+  // as SQL Server sees it); the worker sees the same folder as BACKUP_DIR, adds the uploaded files and copies
+  // both off the server when BACKUP_S3_BUCKET is set.
+  BACKUP_ENABLED: bool(false),
+  BACKUP_CRON: z.string().default('0 15 1 * * *'), // 01:15 daily (TZ_BUSINESS)
+  BACKUP_SQL_DIR: z.string().default('/var/opt/mssql/backup'),
+  BACKUP_DIR: z.string().default('/backups'),
+  BACKUP_KEEP_DAYS: z.coerce.number().int().min(1).max(365).default(14), // on the server
+  BACKUP_S3_ENDPOINT: z.string().url().optional(), // empty = AWS S3; otherwise e.g. https://<account>.r2.cloudflarestorage.com
+  BACKUP_S3_REGION: z.string().default('auto'),
+  BACKUP_S3_BUCKET: z.string().optional(),
+  BACKUP_S3_PREFIX: z.string().default('sikadesk/'),
+  BACKUP_S3_ACCESS_KEY_ID: z.string().optional(),
+  BACKUP_S3_SECRET_ACCESS_KEY: z.string().optional(),
+  BACKUP_S3_FORCE_PATH_STYLE: bool(false), // true for MinIO and most self-hosted S3
+  BACKUP_S3_KEEP_DAYS: z.coerce.number().int().min(0).max(3650).default(90), // off the server; 0 = never delete
 });
 
 // Compose passes unset optional settings as empty strings: treat those as not set.
-const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO|NALO|VENDOR|SOFTWARE|TOTP)_/.test(k))));
+const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO|NALO|VENDOR|SOFTWARE|TOTP|BACKUP)_/.test(k))));
 const parsed = schema.safeParse(raw);
 if (!parsed.success) {
   console.error('Invalid environment configuration', parsed.error.flatten().fieldErrors);

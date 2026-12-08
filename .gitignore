@@ -13,5 +13,5 @@ docs/*Credentials*
 
 # Production secrets and backups: never commit
 .env.production
-backups/
+/backups/
 .env.dokploy

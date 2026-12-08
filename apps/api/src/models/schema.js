@@ -1300,6 +1300,29 @@ export function defineSchema(DataTypes) {
       indexes: [{ unique: true, fields: ['kind', 'period'], name: 'ux_savings_runs' }],
     },
     {
+      // v26: automatic and manual backups (database + uploaded files), and their copy off the server.
+      model: 'Backup',
+      table: 'Backups',
+      addedIn: 26,
+      attributes: {
+        id,
+        trigger: str(10, false), // SCHEDULED | MANUAL
+        requestedBy: fk('Users', true),
+        status: str(10, false, { defaultValue: 'RUNNING' }), // RUNNING | OK | FAILED
+        startedAt: ts(false),
+        finishedAt: ts(),
+        stamp: str(20, false), // YYYYMMDD-HHMMSS, as in the file names
+        dbFile: str(200),
+        dbBytes: { type: DataTypes.BIGINT, allowNull: true, get() { const v = this.getDataValue('dbBytes'); return v == null ? null : Number(v); } },
+        uploadsFile: str(200),
+        uploadsBytes: { type: DataTypes.BIGINT, allowNull: true, get() { const v = this.getDataValue('uploadsBytes'); return v == null ? null : Number(v); } },
+        offsite: str(10, false, { defaultValue: 'OFF' }), // OFF (not set up) | PENDING | OK | FAILED
+        offsiteDetail: str(500),
+        error: str(1000),
+      },
+      indexes: [{ fields: ['startedAt'], name: 'ix_backups_started' }, { fields: ['status'], name: 'ix_backups_status' }],
+    },
+    {
       model: 'SupplierPayment',
       table: 'SupplierPayments',
       addedIn: 11,

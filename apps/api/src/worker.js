@@ -13,6 +13,8 @@ import { pollPending } from './modules/momo/momo.service.js';
 import { payrollDaily } from './modules/finance/payroll.service.js';
 import { holidayGreetings } from './modules/sms/holiday.service.js';
 import { vendorDaily } from './modules/vendor/vendor.service.js';
+import { runBackup } from './modules/backups/backup.service.js';
+import { BACKUP_QUEUE } from './lib/queue.js';
 
 const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
 const queue = new Queue('eod', { connection });
@@ -47,13 +49,26 @@ const worker = new Worker(
   },
   { connection, concurrency: 1 },
 );
+// Backups: nightly at BACKUP_CRON, or when an administrator clicks "Back up now". Their own queue and worker,
+// so a long backup never holds up text messages or end of day.
+const backupQueue = new Queue(BACKUP_QUEUE, { connection });
+if (env.BACKUP_ENABLED) await backupQueue.upsertJobScheduler('daily-backup', { pattern: env.BACKUP_CRON, tz: env.TZ_BUSINESS }, { name: 'backup', data: { trigger: 'SCHEDULED' } });
+else await backupQueue.removeJobScheduler('daily-backup');
+const backupWorker = new Worker(BACKUP_QUEUE, async (job) => {
+  const run = await runBackup({ trigger: job.data?.trigger ?? 'SCHEDULED', userId: job.data?.userId ?? null });
+  return run && { id: run.id, status: run.status, offsite: run.offsite };
+}, { connection, concurrency: 1, lockDuration: 10 * 60_000 });
+backupWorker.on('failed', (job, err) => logger.error({ jobId: job?.id, err }, 'backup job failed'));
+
 worker.on('completed', (job, run) => logger.info({ jobId: job.id, runDate: run?.runDate }, 'EOD job completed'));
 worker.on('failed', (job, err) => logger.error({ jobId: job?.id, err }, 'EOD job failed'));
-logger.info({ cron: env.EOD_CRON, tz: env.TZ_BUSINESS }, 'EOD worker started');
+logger.info({ cron: env.EOD_CRON, tz: env.TZ_BUSINESS, backups: env.BACKUP_ENABLED ? env.BACKUP_CRON : 'off' }, 'EOD worker started');
 
 const shutdown = async () => {
   await worker.close();
+  await backupWorker.close();
   await queue.close();
+  await backupQueue.close();
   await connection.quit();
   await sequelize.close();
   process.exit(0);

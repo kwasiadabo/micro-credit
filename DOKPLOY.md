@@ -126,49 +126,49 @@ Open `https://loans.ftgconsult.com/api/ready`. It should show `{"ok":true}`. The
 
 ## 6. Backups (do this before real data goes in)
 
-### a. Where backups go
+SikaDesk backs itself up. Every night at 01:15 (after end of day) the `worker`:
 
-**Settings → S3 Destinations**: add a bucket (AWS S3, Cloudflare R2, Backblaze B2, Wasabi…) in a different location from the server.
+1. has SQL Server write a full, checksummed backup of the database into the `db-backups` volume (`<DB_NAME>-<stamp>.bak`);
+2. adds an archive of the uploaded files: customer documents and photos, vouchers, the logo (`uploads-<stamp>.tar.gz`);
+3. copies both to an S3-compatible bucket and checks each copy's size, if a bucket is set up (below);
+4. deletes files older than 14 days on the server and 90 days in the bucket.
 
-### b. Nightly database backup file
+Every run is recorded. **Administration → Backups** shows the last good backup, whether it was copied off the server, and the last 30 runs, with **Back up now**. Administrators see a red banner on every page if no backup has succeeded for 26 hours, the last one failed, or backups are not being copied off the server.
 
-**Schedules → Create**:
-- Type: Compose
-- Service: **`mssql`**
-- Schedule: `0 1 * * *` (01:00, after end of day)
-- Command:
+**Setting up the off-server copy.** Create a bucket with any S3-compatible provider (Cloudflare R2, Backblaze B2, Wasabi, AWS S3) in a different location from the server, and an access key that can only read and write that bucket. Then set these under **Environment** and click **Deploy**:
 
-```bash
-bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -b -Q "BACKUP DATABASE [microcredit] TO DISK = N'\''/var/opt/mssql/backup/microcredit-$(date +%Y%m%d-%H%M).bak'\'' WITH INIT, CHECKSUM" && find /var/opt/mssql/backup -name "*.bak" -mtime +14 -delete'
-```
+| Setting | Example |
+|---|---|
+| `BACKUP_S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` (empty for AWS S3) |
+| `BACKUP_S3_REGION` | `auto` (AWS: the bucket's region, e.g. `eu-west-1`) |
+| `BACKUP_S3_BUCKET` | `ftg-sikadesk-backups` |
+| `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY` | the bucket key |
+| `BACKUP_S3_PREFIX` | `sikadesk/` (folder inside the bucket) |
+| `BACKUP_S3_KEEP_DAYS` | `90` (copies older than this are deleted; `0` keeps them all) |
+| `BACKUP_S3_FORCE_PATH_STYLE` | `true` only for MinIO and similar self-hosted storage |
 
-This writes a consistent SQL Server backup into the `db-backups` volume and keeps 14 days.
+Other settings: `BACKUP_ENABLED` (default `true`), `BACKUP_CRON` (default `0 15 1 * * *`, 01:15, after end of day), `BACKUP_KEEP_DAYS` (on the server, default 14). The keys stay on the server: the Backups page shows only the bucket name and host.
 
-### c. Copy backups and uploaded files off the server
+Then sign in as an administrator, open **Administration → Backups** and click **Back up now**. It should finish with *Succeeded* and *Copied*, and the green "Backups are working" line appears.
 
-**Volume Backups → Create**, once for each volume, to your S3 destination:
+> The worker is on the `frontend` network as well as `backend`: it needs the internet for the bucket, text messages and MTN MoMo. It publishes no ports.
 
-| Name | Service | Volume | Schedule |
-|---|---|---|---|
-| `db-backups` | `mssql` | `…_db-backups` | `30 1 * * *` |
-| `uploads` | `api` | `…_uploads` | `30 1 * * *` |
+**Folder permissions.** SQL Server (uid 10001) writes the backups and the worker (uid 1000) reads them; `volume-init` sets the `db-backups` volume to owner 10001, group 1000, mode `2770` on every deploy.
 
-`uploads` holds customer documents and photos and the company logo.
-
-> Do **not** use Volume Backups on `mssql-data` directly. Copying a live database's files can produce a corrupt copy. Use the `.bak` files from step b.
+> If you set up the older **Schedules** job (`sqlcmd … BACKUP DATABASE`) and the **Volume Backups** for `db-backups` and `uploads`, you can remove them once the Backups page shows *Backups are working*. Never use Volume Backups on `mssql-data`: copying a live database's files can produce a corrupt copy.
 
 **Test a restore** on a spare Dokploy project every few months.
 
 ### Restoring
 
-1. Stop the `api` and `worker` services. Copy the chosen `.bak` into the `db-backups` volume (from S3, or it may already be there).
+1. Stop the `api` and `worker` services. Copy the chosen `.bak` into the `db-backups` volume (from the bucket, or it may still be there: the server keeps 14 days).
 2. Open a terminal into **`mssql`** (Docker → container → Terminal) and run:
 
    ```bash
-   /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "ALTER DATABASE [microcredit] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; RESTORE DATABASE [microcredit] FROM DISK = N'/var/opt/mssql/backup/microcredit-YYYYMMDD-HHMM.bak' WITH REPLACE, CHECKSUM; ALTER DATABASE [microcredit] SET MULTI_USER;"
+   /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "ALTER DATABASE [microcredit] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; RESTORE DATABASE [microcredit] FROM DISK = N'/var/opt/mssql/backup/microcredit-YYYYMMDD-HHMMSS.bak' WITH REPLACE, CHECKSUM; ALTER DATABASE [microcredit] SET MULTI_USER;"
    ```
 
-3. Restore the `uploads` volume from its Volume Backup if needed.
+3. If the uploaded files are needed too, unpack the matching `uploads-<stamp>.tar.gz` into the `uploads` volume (`tar -xzf … -C <uploads>`), owned by uid 1000.
 4. Click **Deploy**. `migrate` re-links the app's login to the restored database and applies any newer migrations.
 
 ## 7. Updating
