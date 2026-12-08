@@ -123,6 +123,10 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
     assertInScope(req.user, customer);
     if (customer.status !== 'ACTIVE') throw badRequest('Customer is not active');
     assertNotUnderReview(customer); // sanctions / PEP possible match waiting for compliance
+    if (!customer.officerId) {
+      const name = [customer.firstName, customer.lastName].filter(Boolean).join(' ');
+      throw conflict(`${name} (${customer.customerNo}) is not assigned to a loan officer. Choose their loan officer (Edit customer, or Customers → Assign officer) before booking a loan.`, 'NO_OFFICER');
+    }
     const product = await loadProduct(input.productId, transaction);
     checkAgainstProduct(product, input);
     if (input.guarantorId) {

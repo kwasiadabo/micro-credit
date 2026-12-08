@@ -3,7 +3,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { as, login } from './helpers.js';
 
 const PASS = 'Assign-pass-2026!';
-let admin, manager, officerA, officerB, branchA, branchB, productId;
+let admin, manager, officerA, officerB, officerOld, branchA, branchB, productId;
 const ids = [];
 
 beforeAll(async () => {
@@ -17,6 +17,7 @@ beforeAll(async () => {
   };
   officerA = await mk('as.officer.a@test.local', 'LOAN_OFFICER', branchA);
   officerB = await mk('as.officer.b@test.local', 'LOAN_OFFICER', branchB);
+  officerOld = await mk('as.officer.old@test.local', 'LOAN_OFFICER', branchA);
   manager = await mk('as.manager.a@test.local', 'BRANCH_MANAGER', branchA);
   productId = (await admin.post('/products', { name: 'Assign Weekly', minPrincipal: '100', maxPrincipal: '10000', minInstalments: 1, maxInstalments: 20, frequencies: ['WEEKLY'], ratePct: '20', rateBasis: 'PER_LOAN' })).body.data.id;
   for (const n of ['One', 'Two', 'Three']) {
@@ -27,7 +28,15 @@ beforeAll(async () => {
 });
 
 it('a manager assigns several customers to one officer; their open loans follow', async () => {
-  const loan = (await manager.api.post('/loans', { customerId: ids[0], productId, principal: '500', instalments: 4, frequency: 'WEEKLY' })).body.data;
+  // No loan can be booked until the customer has a loan officer.
+  const refused = await manager.api.post('/loans', { customerId: ids[0], productId, principal: '500', instalments: 4, frequency: 'WEEKLY' });
+  expect(refused.status).toBe(409);
+  expect(refused.body.error).toMatchObject({ code: 'NO_OFFICER', message: expect.stringMatching(/^Assign One \(CUS\d+\) is not assigned to a loan officer/) });
+  expect((await manager.api.post('/customers/assign-officer', { customerIds: [ids[0]], officerId: officerOld.id })).status).toBe(200);
+  const booked = await manager.api.post('/loans', { customerId: ids[0], productId, principal: '500', instalments: 4, frequency: 'WEEKLY' });
+  expect(booked.status, JSON.stringify(booked.body)).toBe(201);
+  const loan = booked.body.data;
+  expect(loan.officerId).toBe(officerOld.id);
   const r = await manager.api.post('/customers/assign-officer', { customerIds: ids, officerId: officerA.id, reason: 'New officer takes over Makola' });
   expect(r.status, JSON.stringify(r.body)).toBe(200);
   expect(r.body.data).toMatchObject({ assigned: 3, alreadyAssigned: 0, loansMoved: 1, officer: { id: officerA.id } });
