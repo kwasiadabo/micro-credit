@@ -42,3 +42,27 @@ test('reports can be filtered by group and found by name', async ({ page }) => {
   await expect(page.getByLabel('Find a report by name')).toHaveValue('');
   await expect(page.getByRole('link', { name: /Portfolio at risk/ })).toBeVisible();
 });
+
+test('the search in a report filters customers as you type', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.goto('/');
+  await page.getByLabel('Username').fill('admin@microcredit.local');
+  await page.getByLabel('Password', { exact: true }).fill('Admin@12345');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible();
+  for (const key of ['customer-balances', 'customer-loan-balances', 'portfolio']) {
+    const who = /Kofi( Adjei)? Kukubor/;
+    await page.goto(`/reports/${key}`);
+    const rows = page.locator('tbody tr');
+    await expect(rows.first()).toBeVisible();
+    const before = await rows.count();
+    await page.getByLabel('Search').fill('kofi kukubor'); // no Run report
+    await expect(page.getByText(who).first()).toBeVisible();
+    await expect.poll(() => rows.count()).toBeLessThan(before);
+    await expect(page).toHaveURL(/q=kofi/);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/rf2-${key}.png`, fullPage: true });
+    await page.getByLabel('Search').fill('');
+    await expect.poll(() => rows.count()).toBe(before);
+  }
+});

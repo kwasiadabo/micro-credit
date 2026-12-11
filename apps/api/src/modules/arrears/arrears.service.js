@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import { loanPosition, PAR_BUCKETS, sum } from '@mc/shared';
 import { today } from '../../lib/time.js';
 import { scopeWhere } from '../../middleware/auth.js';
+import { LOAN_CUSTOMER_FIELDS, wordsWhere } from '../../lib/search.js';
 import { Branch, CreditProduct, Customer, Guarantor, Loan, LoanSchedule, Repayment, User } from '../../models/index.js';
 import { toEngine } from '../loans/loans.service.js';
 
@@ -42,8 +43,11 @@ export async function arrearsList(user, f = {}) {
   const ids = overdue.map((o) => o.loanId);
   if (!ids.length) return summarise([], asOf);
 
+  // The report's search box: customer name, number, phone or loan number.
+  const words = wordsWhere(f.q, LOAN_CUSTOMER_FIELDS);
   const loans = await Loan.findAll({
-    where: { id: ids },
+    where: { id: ids, ...(words ?? {}) },
+    subQuery: false,
     include: [
       { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone', 'altPhone', 'businessName', 'businessAddress', 'address', 'city'] },
       { model: CreditProduct, as: 'product', attributes: ['id', 'code', 'name'] },

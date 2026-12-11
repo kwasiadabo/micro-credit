@@ -33,13 +33,29 @@ const totalsFor = (rows, columns, label = 'Total') => {
   return t;
 };
 
-function loanWhere(user, f, extra = {}) {
+/**
+ * `search`: also apply the report's search box (customer name, number, phone, loan number) — only where the
+ * loan is the top of the query; a query that starts elsewhere adds `loanSearch(f, 'loan')` to its own where.
+ */
+function loanWhere(user, f, extra = {}, { search = false } = {}) {
   const where = { ...extra, ...scopeWhere(user) };
   if (f.branchId && !where.branchId) where.branchId = f.branchId;
   if (f.officerId && !where.officerId) where.officerId = f.officerId;
   if (f.productId) where.productId = f.productId;
+  if (search) addWords(where, loanSearch(f));
   return where;
 }
+
+/** Search box condition on a loan and its customer; `under`: the loan's association when the query starts elsewhere. */
+function loanSearch(f, under = null) {
+  const fields = LOAN_CUSTOMER_FIELDS.map((c) => (under ? `$${under}.${c.split('$').join('')}$` : c));
+  return wordsWhere(f.q, fields);
+}
+const addWords = (where, words) => {
+  if (words) where[Op.and] = [...(where[Op.and] ?? []), words];
+  return where;
+};
+const CUSTOMER_FIELDS = ['firstName', 'otherNames', 'lastName', 'customerNo', 'phone', 'idNumber', 'businessName'];
 
 const loanInclude = [
   { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone'] },
@@ -80,9 +96,9 @@ export const REPORTS = {
   customers: {
     title: 'Customer list',
     description: 'Every customer with contact details, ID, branch, loan officer, KYC and standing, savings balance and what they owe on running loans.',
-    filters: ['branchId', 'officerId', 'from', 'to', 'customerStatus', 'kycStatus'],
+    filters: ['branchId', 'officerId', 'from', 'to', 'customerStatus', 'kycStatus', 'q'],
     async run(user, f) {
-      const where = { ...scopeWhere(user) };
+      const where = addWords({ ...scopeWhere(user) }, wordsWhere(f.q, CUSTOMER_FIELDS));
       if (f.branchId && !where.branchId) where.branchId = f.branchId;
       if (f.officerId && !where.officerId) where.officerId = f.officerId;
       if (f.customerStatus) where.status = f.customerStatus;
@@ -147,9 +163,9 @@ export const REPORTS = {
     title: 'Customer balances',
     category: 'Savings',
     description: 'Every customer\'s savings, cash collateral held and susu as separate balances. Collateral is locked inside the savings account, so it is shown apart from the savings the customer can withdraw.',
-    filters: ['branchId', 'officerId', 'customerStatus'],
+    filters: ['branchId', 'officerId', 'customerStatus', 'q'],
     async run(user, f) {
-      const where = { ...scopeWhere(user) };
+      const where = addWords({ ...scopeWhere(user) }, wordsWhere(f.q, CUSTOMER_FIELDS));
       if (f.branchId && !where.branchId) where.branchId = f.branchId;
       if (f.officerId && !where.officerId) where.officerId = f.officerId;
       if (f.customerStatus) where.status = f.customerStatus;
@@ -218,10 +234,10 @@ export const REPORTS = {
   'customer-loan-balances': {
     title: 'Customer loan balances',
     description: 'Every customer with a running loan and what they still owe, all their loans added together: principal, interest, charges and penalty, overdue amount and days late. Filter by branch or loan officer.',
-    filters: ['branchId', 'officerId', 'productId'],
+    filters: ['branchId', 'officerId', 'productId', 'q'],
     async run(user, f) {
       const loans = await Loan.findAll({
-        where: loanWhere(user, f, { status: 'ACTIVE' }),
+        where: loanWhere(user, f, { status: 'ACTIVE' }, { search: true }),
         include: [
           { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'otherNames', 'lastName', 'phone'] },
           { model: Branch, as: 'branch', attributes: ['name'] },
@@ -331,13 +347,13 @@ export const REPORTS = {
   defaulters: {
     title: 'Defaulters list',
     description: 'Active loans in arrears beyond the product default threshold (or a chosen days-past-due range).',
-    filters: ['branchId', 'officerId', 'productId', 'minDpd', 'maxDpd'],
+    filters: ['branchId', 'officerId', 'productId', 'minDpd', 'maxDpd', 'q'],
     async run(user, f) {
       const extra = { status: 'ACTIVE' };
       if (f.minDpd != null || f.maxDpd != null) extra.daysPastDue = { [Op.gte]: f.minDpd ?? 1, ...(f.maxDpd != null && { [Op.lte]: f.maxDpd }) };
       else extra.isDefaulted = true;
       const loans = await Loan.findAll({
-        where: loanWhere(user, f, extra),
+        where: loanWhere(user, f, extra, { search: true }),
         include: [...loanInclude, { model: Guarantor, as: 'guarantor', attributes: ['name', 'phone'] }],
         order: [['daysPastDue', 'DESC']],
       });
@@ -406,7 +422,7 @@ export const REPORTS = {
   arrears: {
     title: 'Arrears list',
     description: 'Every loan behind on payments: instalments missed, oldest unpaid due date, days past due, arrears split into principal, interest, charges and penalty, last payment and guarantor.',
-    filters: ['branchId', 'officerId', 'productId', 'bucket', 'minDpd', 'maxDpd'],
+    filters: ['branchId', 'officerId', 'productId', 'bucket', 'minDpd', 'maxDpd', 'q'],
     async run(user, f) {
       const list = await arrearsList(user, f);
       const columns = [
@@ -446,10 +462,10 @@ export const REPORTS = {
   disbursements: {
     title: 'Disbursements',
     description: 'Loans disbursed in a period with principal, fees and net cash paid out.',
-    filters: ['from', 'to', 'branchId', 'officerId', 'productId', 'bankAccountId'],
+    filters: ['from', 'to', 'branchId', 'officerId', 'productId', 'bankAccountId', 'q'],
     async run(user, f) {
       const loans = await Loan.findAll({
-        where: loanWhere(user, f, { disbursementDate: { [Op.ne]: null, ...range(f.from, f.to) }, ...(f.bankAccountId && { disbursementBankAccountId: f.bankAccountId }) }),
+        where: loanWhere(user, f, { disbursementDate: { [Op.ne]: null, ...range(f.from, f.to) }, ...(f.bankAccountId && { disbursementBankAccountId: f.bankAccountId }) }, { search: true }),
         include: [...loanInclude, { model: CompanyBankAccount, as: 'disbursementBankAccount' }],
         order: [['disbursementDate', 'ASC'], ['id', 'ASC']],
       });
@@ -567,14 +583,14 @@ export const REPORTS = {
   cheques: {
     title: 'Cheques disbursed',
     description: 'Cheque register of loan disbursements: cheque number, date, payee, amount, bank account drawn on, and whether it has cleared or been cancelled.',
-    filters: ['from', 'to', 'chequeStatus', 'bankAccountId', 'branchId', 'officerId', 'productId'],
+    filters: ['from', 'to', 'chequeStatus', 'bankAccountId', 'branchId', 'officerId', 'productId', 'q'],
     async run(user, f) {
       const where = {};
       if (f.chequeStatus) where.status = f.chequeStatus;
       if (f.from || f.to) where.chequeDate = range(f.from, f.to);
       if (f.bankAccountId) where.bankAccountId = f.bankAccountId;
       const cheques = await DisbursementCheque.findAll({
-        where,
+        where: addWords(where, loanSearch(f, 'loan')),
         include: [
           { model: Loan, as: 'loan', where: loanWhere(user, f), required: true, include: loanInclude },
           { model: CompanyBankAccount, as: 'bankAccount' },
@@ -636,10 +652,10 @@ export const REPORTS = {
   collections: {
     title: 'Collections (repayments received)',
     description: 'Repayments received in a period, split into principal, interest, charges and penalty.',
-    filters: ['from', 'to', 'branchId', 'officerId', 'productId'],
+    filters: ['from', 'to', 'branchId', 'officerId', 'productId', 'q'],
     async run(user, f) {
       const reps = await Repayment.findAll({
-        where: { reversed: false, ...(f.from || f.to ? { paymentDate: range(f.from, f.to) } : {}) },
+        where: addWords({ reversed: false, ...(f.from || f.to ? { paymentDate: range(f.from, f.to) } : {}) }, loanSearch(f, 'loan')),
         include: [
           { model: Loan, as: 'loan', where: loanWhere(user, f), required: true, include: loanInclude },
           { model: User, as: 'receiver', attributes: ['name'] },
@@ -724,9 +740,9 @@ export const REPORTS = {
   portfolio: {
     title: 'Outstanding loan portfolio',
     description: 'All active loans with outstanding principal, interest, charges and penalty.',
-    filters: ['branchId', 'officerId', 'productId'],
+    filters: ['branchId', 'officerId', 'productId', 'q'],
     async run(user, f) {
-      const loans = await Loan.findAll({ where: loanWhere(user, f, { status: 'ACTIVE' }), include: loanInclude, order: [['disbursementDate', 'ASC']] });
+      const loans = await Loan.findAll({ where: loanWhere(user, f, { status: 'ACTIVE' }, { search: true }), include: loanInclude, order: [['disbursementDate', 'ASC']] });
       const columns = [
         ...baseCols.slice(0, 2),
         ...baseCols.slice(3),
@@ -1000,12 +1016,12 @@ export const REPORTS = {
   'upcoming-dues': {
     title: 'Upcoming dues',
     description: 'Instalments falling due in the next N days (default 7) — the collection call list.',
-    filters: ['days', 'branchId', 'officerId', 'productId'],
+    filters: ['days', 'branchId', 'officerId', 'productId', 'q'],
     async run(user, f) {
       const from = today();
       const to = addDays(from, f.days ?? 7);
       const insts = await LoanSchedule.findAll({
-        where: { dueDate: { [Op.between]: [from, to] }, status: { [Op.ne]: 'PAID' } },
+        where: addWords({ dueDate: { [Op.between]: [from, to] }, status: { [Op.ne]: 'PAID' } }, loanSearch(f, 'loan')),
         include: [{ model: Loan, as: 'loan', where: loanWhere(user, f, { status: 'ACTIVE' }), required: true, include: loanInclude }],
         order: [['dueDate', 'ASC']],
       });
@@ -1030,11 +1046,11 @@ export const REPORTS = {
   maturing: {
     title: 'Maturing loans',
     description: 'Active loans whose final instalment falls in a period.',
-    filters: ['from', 'to', 'branchId', 'officerId', 'productId'],
+    filters: ['from', 'to', 'branchId', 'officerId', 'productId', 'q'],
     async run(user, f) {
       const from = f.from ?? today();
       const to = f.to ?? addDays(from, 30);
-      const loans = await Loan.findAll({ where: loanWhere(user, f, { status: 'ACTIVE', maturityDate: range(from, to) }), include: loanInclude, order: [['maturityDate', 'ASC']] });
+      const loans = await Loan.findAll({ where: loanWhere(user, f, { status: 'ACTIVE', maturityDate: range(from, to) }, { search: true }), include: loanInclude, order: [['maturityDate', 'ASC']] });
       const columns = [
         { key: 'maturity', label: 'Maturity', type: 'date' },
         ...baseCols,
@@ -1050,9 +1066,9 @@ export const REPORTS = {
   'written-off': {
     title: 'Written-off loans',
     description: 'Loans written off in a period with the amount and reason.',
-    filters: ['from', 'to', 'branchId', 'officerId', 'productId'],
+    filters: ['from', 'to', 'branchId', 'officerId', 'productId', 'q'],
     async run(user, f) {
-      const loans = await Loan.findAll({ where: loanWhere(user, f, { status: 'WRITTEN_OFF', ...(f.from || f.to ? { writtenOffDate: range(f.from, f.to) } : {}) }), include: loanInclude, order: [['writtenOffDate', 'DESC']] });
+      const loans = await Loan.findAll({ where: loanWhere(user, f, { status: 'WRITTEN_OFF', ...(f.from || f.to ? { writtenOffDate: range(f.from, f.to) } : {}) }, { search: true }), include: loanInclude, order: [['writtenOffDate', 'DESC']] });
       const columns = [
         { key: 'date', label: 'Written off', type: 'date' },
         ...baseCols.slice(0, 2),
