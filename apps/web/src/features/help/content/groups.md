@@ -1,0 +1,51 @@
+---
+title: Groups and group loans
+section: Customers & groups
+order: 5
+routes: /groups, /groups/:id, /groups/:id/loans/new, /group-loans/:id
+who: Loan officers, branch managers, administrators (Solidarity groups); cashiers for payments
+summary: Solidarity groups that borrow together: forming a group, members and roles, group loan applications, fees, payout and group payments.
+---
+
+## Groups list
+
+Groups within your reach: **No.**, **Group**, **Members**, **Current loan**, meeting **Place**, **Officer**, **Branch**. Search by name or number; filter **Active** / **Inactive**.
+
+**New group**: **Group name** (e.g. *Asafo Market Women*), **Branch**, **Loan officer**, how often it **Meets**, the **Meeting day** and **Meeting place**, the date **Formed on**, **Status**, **Notes**.
+
+## A group's page
+
+- Members (**Member**, **Role**, **Phone**, **Joined**, **Current loan**, **Outstanding**, **Arrears**). Leader, secretary and treasurer are held by one member each.
+- **Add member**: an active customer of the group's branch, and their **Role in the group**. A member with a loan in progress can't be removed.
+- **Edit** changes the group's details.
+- **Group loans** and **Former members**.
+
+## Applying for a group loan
+
+Group page → **Apply for group loan**. One application for the group; each member gets their own loan on the same terms and repays on the same dates.
+
+1. **Credit product**, **Repayment frequency**, **Number of instalments**, **First payment date (optional)**, **Purpose**.
+2. Under **Members borrowing**, tick each member and enter their principal. Each member must have a loan officer and no name match.
+3. Submit. The group loan (GL…) waits for fees and approval.
+
+## Fees & collateral for a group loan
+
+Every member pays a registration fee (not refundable) and cash collateral, held in their own savings until their loan is repaid. Group loan page → **Record fees & collateral**: one **Method** for every member (cash, mobile money, bank transfer, cheque, or **From each member's savings**), the date and reference. Each member gets their own receipt. Approval waits until every member has paid.
+
+## Approve and disburse
+
+- **Approve** / **Reject** (approval limits apply to the group total).
+- **Disburse to members**: every member is paid on the same day by the same method; the total to pay out is shown. Cheque or transfer needs the **Paid from (company bank account)**.
+
+## Group payments
+
+**Record group payment**: the **Amount received from the group**, method, date, reference, notes.
+
+- **Share automatically** pays what each member has due first (in proportion if the money is short), then spreads any extra over their balances.
+- Or change any member's amount by hand; the shared total must equal the amount received.
+
+One receipt (GR…) is issued for the group; each member's share prints from their own loan page. A manager can **Reverse group payment** with a reason.
+
+## Group loan page tabs
+
+**Members** (each member's loan, principal, instalment, days late, what they receive, fee & collateral, status), **Group payments**, **Details**. Totals: lent, total repayable, paid, outstanding, due now, arrears.

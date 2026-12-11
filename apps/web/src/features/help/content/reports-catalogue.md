@@ -1,0 +1,85 @@
+---
+title: Report catalogue
+section: Reports & messages
+order: 2
+who: Everyone with Reports; accounting groups need View the books
+summary: Every report in SikaDesk, by group, with what it contains and how to filter it.
+---
+
+All reports export to PDF and Excel. Reports marked 🔍 have a Search box (customer name, number, phone or loan number).
+
+## Lending
+
+| Report | Contains | Filters |
+|---|---|---|
+| Customer list 🔍 | Every customer with contact details, ID, branch, loan officer, KYC and standing, savings balance and what they owe on running loans. | Branch, officer, registered from/to, status, KYC |
+| Customer loan balances 🔍 | One row per customer with a running loan: all their loans added together — principal, interest, charges and penalty outstanding, total owed, overdue, worst days late. | Branch, officer, product |
+| Payment schedule | One loan's instalments with amounts paid and balances. | Loan |
+| Defaulters list 🔍 | Active loans beyond their product's default threshold, or a chosen days-late range. Leave days late blank for each product's threshold. | Branch, officer, product, min/max days late |
+| Portfolio at risk (PAR) | Outstanding principal by days-late bucket, grouped by branch, product or officer. | Branch, officer, product, group by |
+| Arrears list 🔍 | Every loan behind: instalments missed, oldest due date, days late, arrears split into principal, interest, charges and penalty, last payment, guarantor. | Branch, officer, product, bucket, min/max days late |
+| Disbursements 🔍 | Loans paid out in a period with principal, fees and net cash paid out. | Dates, branch, officer, product, bank account |
+| Cash collateral 🔍 | Each loan's cash collateral: date paid, amount, receipt, method, held, applied, released, state. | Dates paid, branch, officer, product, state |
+| Cheques disbursed 🔍 | Cheque register: number, date, payee, amount, bank account, cleared or cancelled. | Dates, cheque status, bank account, branch, officer, product |
+| Collections (repayments received) 🔍 | Repayments received in a period, split into principal, interest, charges and penalty. | Dates, branch, officer, product |
+| Expected vs actual collections | Instalments due in a period against what was paid on them (repayment rate). | Dates, branch, officer, product, group by |
+| Outstanding loan portfolio 🔍 | All active loans with outstanding principal, interest, charges and penalty — one row per loan. | Branch, officer, product |
+| Interest and fee income | Income collected in a period: interest, charges and penalties from repayments, registration fees (the software support fee is not income), upfront fees on disbursement. | Dates, branch, officer, product, group by |
+| Daily collection sheet | What each officer must collect on a day: due that day plus arrears brought forward, with phone and location, and what's collected so far. | Date, branch, officer, product |
+| Loan portfolio performance | Each officer's book: active loans, outstanding, arrears, PAR, defaulters, plus disbursed and written off in the period. | Dates, branch, officer, product, group by |
+| Collection performance | Each officer's collection in a period: due vs collected, on-time rate, arrears recovered, prepayments, total cash. | Dates, branch, officer, product, group by |
+| Upcoming dues 🔍 | Instalments falling due in the next N days (7 by default) — the call list. | Next (days), branch, officer, product |
+| Maturing loans 🔍 | Active loans whose last instalment falls in a period. | Dates, branch, officer, product |
+| Written-off loans 🔍 | Loans written off in a period with the amount and reason. | Dates, branch, officer, product |
+| Group loans portfolio | Each group loan in progress: members borrowing, lent, outstanding, arrears, members behind, worst days late, PAR>30. | Branch, officer, product |
+| Customer account statement | One customer's accounts for a period: opening balance, every entry, closing balance. Also on the customer page. | Customer, dates |
+| Customer loans and payments | One customer's loans with every payment, its split and the balance left after it. Also on the customer page. | Customer |
+| Loan account statement | One loan account's ledger: disbursement, interest, charges, penalties, repayments, reversals. | Loan |
+
+## Savings
+
+| Report | Contains | Filters |
+|---|---|---|
+| Customer balances 🔍 | One row per customer: savings (available), collateral held (locked in savings, shown apart, never counted twice), susu, total. | Branch, officer, status |
+| Savings accounts 🔍 | Each savings or susu account for a period: opening, money in, money out, closing, collateral locked now, available now, last activity, days idle; the summary counts accounts idle 180+ days. | Dates, branch, officer, account type |
+| Savings deposits and withdrawals 🔍 | Every entry on savings and susu accounts in a period — deposits, withdrawals, susu contributions, interest, collateral, fees and loan repayments from savings, reversals — with the balance after it and who posted it. | Dates, branch, officer, account type |
+
+## Investments
+
+| Report | Contains | Filters |
+|---|---|---|
+| Investment register 🔍 | Every investment: investor, product, amount, rate (and the standard rate where one was agreed), term, start, maturity, earned to date, interest paid, tax withheld, status. | Start dates, branch, product, status |
+| Investment maturity schedule 🔍 | Investments maturing in a period (next 30 days by default): principal, final interest, tax, due to the investor, instruction, cash needed after rollovers. | Dates, branch, product |
+| Investment interest: accrued and payable 🔍 | As at a date: earned so far, fallen due, paid, due and unpaid, accrued not yet due. Use at month-end. | As at, branch, product |
+| Investment payments 🔍 | Payments by due date — scheduled, due, paid or rolled over — with tax and the amount to the investor. | Dates, branch, product |
+| Investor statement | One investor's investments and every payment. | Investor, dates |
+| Withholding tax on investment interest 🔍 | Tax withheld in a period (this month by default) with each investor's TIN, for the GRA return. | Dates, branch |
+
+## Accounting
+
+| Report | Contains |
+|---|---|
+| Trial balance | Every ledger account's balance on a date; debits equal credits. |
+| Income statement (profit and loss) | Income and expenses for a period, and the profit or loss. Loan income is counted when collected. |
+| Balance sheet | Assets, liabilities and equity on a date, including profit not yet closed to retained earnings. |
+| General ledger (account statement) | Every entry on one account for a period with the running balance — the cash book for a cash or bank account. |
+| Day book (journal register) | All journal entries in a period, line by line. |
+| Fixed asset register | Every asset with cost, accumulated depreciation and book value; disposals with proceeds. |
+| Amounts owed to suppliers (aging) | Unpaid supplier bills by how long they are overdue. |
+
+## Tax & payroll
+
+| Report | Contains |
+|---|---|
+| Withholding tax return | Tax withheld from supplier payments in a period, by supplier, for the monthly GRA return. |
+| VAT and levies on purchases | VAT, NHIL and GETFund on supplier bills in a period (a cost unless the company is VAT-registered; lending is VAT-exempt). |
+| PAYE schedule | Each employee's pay and income tax for a payroll month. |
+| SSNIT contribution schedule | Tier 1 (SSNIT) and tier 2 (trustee) for a payroll month. |
+
+## Bank of Ghana
+
+| Report | Contains |
+|---|---|
+| BoG: loan classification and provisioning | The portfolio in BoG classes (current, OLEM, substandard, doubtful, loss) with provision required and held. |
+| BoG: prudential summary | Capital adequacy, liquidity, portfolio quality and deposits on a date, against the minimums in [Tax & payroll settings](help:tax-payroll-settings). |
+| BoG: large exposures and top borrowers | The 20 largest borrowers, flagging any above the single-obligor limit. |

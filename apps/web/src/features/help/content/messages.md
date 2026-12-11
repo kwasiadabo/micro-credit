@@ -1,0 +1,43 @@
+---
+title: Messages
+section: Reports & messages
+order: 3
+routes: /messages
+who: Branch managers and administrators (Customer text messages)
+summary: Every text message sent to customers and staff, reviewing reminders before they go, and their statuses.
+---
+
+## What it lists
+
+Every text: receipts, payout notices, payment reminders, arrears notices, promise reminders, investor messages, broadcasts and holiday greetings. Columns: **When**, **To** (the customer, a staff member marked *Staff*, or an *Investor*, and the number), **Kind**, **Message**, **Status**.
+
+| Status | Means |
+|---|---|
+| Review | A reminder or notice waiting for someone to check it. |
+| Queued | Waiting to be sent (within a minute). |
+| Sent | Accepted by the SMS provider. |
+| Failed | Not sent; the reason is shown (e.g. invalid number, insufficient credit). |
+| Skipped | Not sent on purpose: texts switched off, the customer opted out, or no valid number. |
+| Removed | Taken off during review, with who removed it. |
+
+## Reviewing reminders every morning
+
+At 07:00 the system prepares payment reminders, arrears notices and promise reminders. They wait with the status **Review**, an amber banner shows how many, and the **Messages** menu badge counts them.
+
+1. Click **Review**.
+2. Tick the messages to send, or **Select all** and untick anyone who should not get one (e.g. just paid, or in talks with the branch).
+3. **Send selected** sends the ticked ones now. **Remove selected** takes those off — they are never sent and stay listed as removed.
+
+If nobody reviews them, those reminders are not sent that day. **Receipts and payout notices are never held** — they go at once. An administrator can switch review off in [Operations settings](help:operations-settings).
+
+## Buttons
+
+- **Queue today's reminders** — prepares today's reminders now (if they didn't run at 07:00).
+- **Send queued now** — sends anything queued immediately.
+
+## Why a customer didn't get a text
+
+Check here: it may still be in review, removed, skipped (opted out, no valid number) or failed (with the reason). Check the phone number on the customer. Networks can delay messages to numbers on *do not disturb*.
+
+> [!note]
+> Texts go out through the SMS provider under the company's sender name. A customer can be opted out of texts on their record.

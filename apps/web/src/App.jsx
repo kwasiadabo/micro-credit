@@ -27,6 +27,7 @@ import InvestorsPage from './features/investments/InvestorsPage.jsx';
 import InvestorDetailPage from './features/investments/InvestorDetailPage.jsx';
 import PayoutsPage from './features/investments/PayoutsPage.jsx';
 import InvestmentProductsPage from './features/investments/InvestmentProductsPage.jsx';
+import HelpPage from './features/help/HelpPage.jsx';
 import AuditPage from './features/admin/AuditPage.jsx';
 import BankAccountsPage from './features/admin/BankAccountsPage.jsx';
 import CompanyPage from './features/admin/CompanyPage.jsx';
@@ -128,6 +129,8 @@ export default function App() {
         <Route path="admin/bank-accounts" element={<Guard perm="bankaccounts.manage"><BankAccountsPage /></Guard>} />
         <Route path="admin/eod" element={<Guard perm="eod.run"><EodPage /></Guard>} />
         <Route path="admin/backups" element={<Guard perm="backups.manage"><BackupsPage /></Guard>} />
+        <Route path="help" element={<HelpPage />} />
+        <Route path="help/:slug" element={<HelpPage />} />
         <Route path="investments" element={<Guard perm="investments.view"><InvestmentsPage /></Guard>} />
         <Route path="investments/investors" element={<Guard perm="investments.view"><InvestorsPage /></Guard>} />
         <Route path="investments/investors/:id" element={<Guard perm="investments.view"><InvestorDetailPage /></Guard>} />
