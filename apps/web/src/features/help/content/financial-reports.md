@@ -5,6 +5,7 @@ order: 6
 routes: /accounting/reports
 who: Accountants, administrators, auditors; branch managers for their branch (View the books)
 summary: Trial balance, income statement, balance sheet, general ledger, day book, tax and payroll schedules, and Bank of Ghana returns.
+perms: accounting.view
 ---
 
 The same page as [Reports](help:reports), showing the **Accounting**, **Tax & payroll** and **Bank of Ghana** groups, with group buttons and **Find a report by name**. Every report exports to PDF and Excel.

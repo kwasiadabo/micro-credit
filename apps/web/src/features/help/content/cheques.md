@@ -5,6 +5,7 @@ order: 7
 routes: /cheques
 who: Everyone with Reports; cashiers clear, managers cancel
 summary: Disbursement cheques: issued, cleared or cancelled; clearing them, cancelling them and issuing a replacement.
+perms: reports.view
 ---
 
 ## What it shows

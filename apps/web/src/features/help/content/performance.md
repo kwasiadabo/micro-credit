@@ -5,6 +5,7 @@ order: 5
 routes: /performance
 who: Administrators, branch managers, accountants, auditors (Staff performance); commission needs Officer commission
 summary: Each loan officer's portfolio, quality, disbursements, collections and follow-up, and the monthly officer commission.
+perms: performance.view
 ---
 
 ## Performance

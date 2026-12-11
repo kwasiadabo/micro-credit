@@ -5,6 +5,7 @@ order: 1
 routes: /savings
 who: Cashiers, branch managers, administrators; loan officers collect susu; accountants run interest
 summary: Savings accounts, deposits and withdrawals, susu collection and commission, fixed deposits, savings interest and the savings products.
+perms: deposits.manage, susu.collect, savings.runs, savings.products
 ---
 
 ## The Savings & deposits page

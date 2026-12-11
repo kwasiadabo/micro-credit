@@ -5,6 +5,7 @@ order: 2
 routes: /admin/branches
 who: Administrators (Branches)
 summary: Adding and editing the company's branches.
+perms: branches.manage
 ---
 
 ## The list

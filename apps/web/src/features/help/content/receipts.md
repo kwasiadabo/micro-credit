@@ -5,6 +5,7 @@ order: 6
 routes: /receipts
 who: Everyone with Reports
 summary: Every receipt issued — find, view, print on A5 or download it.
+perms: reports.view
 ---
 
 ## What it shows

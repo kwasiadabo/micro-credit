@@ -22,18 +22,18 @@ const MAX_QUESTIONS_PER_CONVERSATION = 40;
 const unavailable = (message) => new AppError(503, 'AI_UNAVAILABLE', message);
 
 // USD per million tokens. Cache writes are 1.25x input; cache reads as listed.
-const PRICES = {
+export const PRICES = {
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01 },
 };
-function costMicroUsd(model, u) {
+export function costMicroUsd(model, u) {
   const p = PRICES[model] ?? PRICES['claude-opus-5-5'];
   return Math.round(u.inputTokens * p.input + u.cacheWriteTokens * p.input * 1.25 + u.cacheReadTokens * p.cacheRead + u.outputTokens * p.output); // tokens × $/MTok = micro-USD
 }
 
 let client;
-const anthropic = () => (client ??= new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 2, timeout: 5 * 60_000 }));
+export const anthropic = () => (client ??= new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 2, timeout: 5 * 60_000 }));
 export const aiEnabled = () => Boolean(env.ANTHROPIC_API_KEY) || env.isTest;
 /** Tests replace the client with a fake. */
 export function _setClientForTests(fake) {
@@ -79,7 +79,7 @@ export async function usageStatus(user) {
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const [spent, todayCount] = await Promise.all([
     AiUsage.sum('costMicroUsd', { where: { createdAt: { [Op.gte]: monthStart } } }),
-    AiUsage.count({ where: { userId: user.id, createdAt: { [Op.gte]: dayStart }, status: { [Op.ne]: 'limit' } } }),
+    AiUsage.count({ where: { userId: user.id, feature: null, createdAt: { [Op.gte]: dayStart }, status: { [Op.ne]: 'limit' } } }), // Ask SikaDesk's own questions (not Sikaba's)
   ]);
   const spentUsd = Number(spent ?? 0) / 1e6;
   return {
@@ -148,15 +148,15 @@ async function runTool(user, block, emit, visuals) {
   }
 }
 
-const emptyUsage = () => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
-function addUsage(total, u) {
+export const emptyUsage = () => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
+export function addUsage(total, u) {
   total.inputTokens += u?.input_tokens ?? 0;
   total.outputTokens += u?.output_tokens ?? 0;
   total.cacheReadTokens += u?.cache_read_input_tokens ?? 0;
   total.cacheWriteTokens += u?.cache_creation_input_tokens ?? 0;
 }
 
-function friendlyApiError(err) {
+export function friendlyApiError(err) {
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return unavailable('Ask SikaDesk could not sign in to the AI service. An administrator should check the ANTHROPIC_API_KEY setting.');
   if (err instanceof Anthropic.RateLimitError) return new AppError(429, 'AI_RATE_LIMITED', 'The AI service is busy. Please try again in a minute.');
   if (err instanceof Anthropic.APIConnectionError) return unavailable('The AI service could not be reached. Check the server\'s internet connection and try again.');

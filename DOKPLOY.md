@@ -61,6 +61,7 @@ SEED_ADMIN_PASSWORD=<a strong password, 12+ characters>
 # ANTHROPIC_API_KEY=sk-ant-...
 # AI_MONTHLY_BUDGET_USD=100
 # AI_DAILY_QUESTIONS=80
+# SIKABA_DAILY_QUESTIONS=60        # Sikaba, the guide to the app (uses the same key and budget)
 
 # Customer text messages — optional; without a provider messages are recorded, not sent (README → Operations)
 # SMS_PROVIDER=nalo              # nalo, hubtel, mnotify or arkesel

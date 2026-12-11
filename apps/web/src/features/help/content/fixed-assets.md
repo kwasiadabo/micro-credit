@@ -5,6 +5,7 @@ order: 2
 routes: /finance/assets
 who: Accountants and administrators; others with View the books see
 summary: The asset register, adding assets, monthly depreciation and disposals.
+perms: accounting.view
 ---
 
 ## The register

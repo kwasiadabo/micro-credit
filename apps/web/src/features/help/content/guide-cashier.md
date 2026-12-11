@@ -4,6 +4,7 @@ section: Role guides
 order: 4
 who: Cashiers
 summary: The branch counter: fees and collateral, payouts, repayments, savings, susu, fixed deposits, investors, cheques and the cash count.
+roles: CASHIER
 ---
 
 ## Your job in SikaDesk

@@ -4,6 +4,7 @@ section: Role guides
 order: 5
 who: Accountants
 summary: The books, bank reconciliation, month-end, payroll, suppliers, tax and Bank of Ghana returns.
+roles: ACCOUNTANT
 ---
 
 ## Your job in SikaDesk

@@ -5,6 +5,7 @@ order: 8
 routes: /accounting/close
 who: Accountants and administrators (period close); re-opening needs Re-open a closed period
 summary: The loan loss provision, closing a period, year-end, and the book-keeping settings.
+perms: accounting.view
 ---
 
 ## Month-end checklist

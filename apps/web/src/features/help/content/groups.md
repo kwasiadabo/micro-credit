@@ -5,6 +5,7 @@ order: 5
 routes: /groups, /groups/:id, /groups/:id/loans/new, /group-loans/:id
 who: Loan officers, branch managers, administrators (Solidarity groups); cashiers for payments
 summary: Solidarity groups that borrow together: forming a group, members and roles, group loan applications, fees, payout and group payments.
+perms: reports.view
 ---
 
 ## Groups list

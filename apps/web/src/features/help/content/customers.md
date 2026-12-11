@@ -5,6 +5,7 @@ order: 1
 routes: /customers
 who: Everyone who works with customers (officers see their own)
 summary: The customer list: search, filters, downloading the list, assigning a loan officer, and verifying KYC in bulk.
+perms: reports.view
 ---
 
 ## What it shows

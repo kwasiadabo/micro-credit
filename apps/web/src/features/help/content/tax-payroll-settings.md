@@ -5,6 +5,7 @@ order: 5
 routes: /finance/settings
 who: Accountants and administrators
 summary: VAT and levies, withholding tax on supplier payments, the payroll schedule, SSNIT, PAYE bands and Bank of Ghana minimums.
+perms: accounting.view
 ---
 
 Check these against current GRA and Bank of Ghana guidance; save each section after changing it.

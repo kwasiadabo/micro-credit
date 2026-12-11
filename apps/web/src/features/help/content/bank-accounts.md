@@ -5,6 +5,7 @@ order: 6
 routes: /admin/bank-accounts
 who: Administrators (Company bank accounts)
 summary: The company's bank accounts that loans are paid out from and money is banked into.
+perms: bankaccounts.manage
 ---
 
 ## The list

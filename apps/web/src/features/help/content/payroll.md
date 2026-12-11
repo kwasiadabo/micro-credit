@@ -5,6 +5,7 @@ order: 3
 routes: /finance/payroll, /finance/payroll/:id
 who: Accountants and administrators run it (Run payroll); auditors view (View payroll). Confidential.
 summary: Employees, monthly payroll with PAYE and SSNIT, approval, payment, payslips, the monthly schedule and commission.
+perms: payroll.view
 ---
 
 > [!warning]

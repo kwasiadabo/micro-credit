@@ -26,6 +26,8 @@ COPY apps/api/package.json apps/api/.sequelizerc apps/api/
 COPY apps/api/src apps/api/src
 COPY apps/api/scripts apps/api/scripts
 COPY apps/api/assets apps/api/assets
+# Sikaba answers from the built-in manual: the same chapters the web app shows, in the same place.
+COPY apps/web/src/features/help/content apps/web/src/features/help/content
 COPY package.json ./
 # Run as the unprivileged "node" user; uploads live on a mounted volume it owns.
 RUN mkdir -p /app/uploads && chown -R node:node /app/uploads

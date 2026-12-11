@@ -5,6 +5,7 @@ order: 10
 routes: /admin/import
 who: Administrators (Data import)
 summary: Bringing customers, savings balances, running loans and their payment history over from an old system; fixing imported interest rates.
+perms: data.import
 ---
 
 ## Steps, in order

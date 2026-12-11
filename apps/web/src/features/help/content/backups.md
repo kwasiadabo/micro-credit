@@ -5,6 +5,7 @@ order: 9
 routes: /admin/backups
 who: Administrators (Backups)
 summary: Nightly backups of the database and uploaded files, the copy off the server, Back up now, and the warning banner.
+perms: backups.manage
 ---
 
 ## What is backed up

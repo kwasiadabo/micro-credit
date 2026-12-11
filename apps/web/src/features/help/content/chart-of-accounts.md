@@ -5,6 +5,7 @@ order: 7
 routes: /accounting/accounts
 who: Accountants and administrators change; others view
 summary: Every ledger account with its balance; adding and editing accounts.
+perms: accounting.view
 ---
 
 ## The list

@@ -43,6 +43,9 @@ const schema = z.object({
   AI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
   AI_MONTHLY_BUDGET_USD: z.coerce.number().min(0).default(100), // whole company; questions stop when reached
   AI_DAILY_QUESTIONS: z.coerce.number().int().min(1).default(80), // per user
+  // Sikaba, the guide to using the app (answers from the built-in manual). Shares the company's monthly AI budget.
+  SIKABA_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('low'),
+  SIKABA_DAILY_QUESTIONS: z.coerce.number().int().min(1).default(60), // per user
   // SMS: 'log' records messages without sending (default until a provider account is set up).
   SMS_PROVIDER: z.enum(['log', 'nalo', 'hubtel', 'mnotify', 'arkesel']).default('log'),
   SMS_SENDER_ID: z.string().max(11).default('FTG'),

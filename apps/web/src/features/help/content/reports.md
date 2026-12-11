@@ -5,6 +5,7 @@ order: 1
 routes: /reports, /reports/:key
 who: Everyone with Reports (figures within your reach)
 summary: Finding a report, running it with filters, searching inside it, and exporting to PDF or Excel.
+perms: reports.view
 ---
 
 ## Finding a report

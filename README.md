@@ -207,6 +207,15 @@ How it works (`apps/api/src/modules/insights/`):
 
 To switch it on, set `ANTHROPIC_API_KEY` (see [DEPLOYMENT.md](DEPLOYMENT.md)). Without a key the page explains how to switch it on. **Data protection:** report figures, and customer names in lists, are sent to Anthropic to produce answers. Record Anthropic as a data processor.
 
+### Sikaba (the guide to using the app)
+
+Everyone signed in can click **Sikaba** in the top bar and ask, in their own words, how to do something, what a screen or term means, or who does what. Sikaba answers from the built-in manual only (`apps/api/src/modules/sikaba/`):
+- The whole manual (the same chapter files the Help & manual screen shows, `apps/web/src/features/help/content/`) is in Claude's system prompt, cached for an hour. A question costs little more than its own words.
+- Each question carries the asker's role, reach and permissions and the screen they are on, so answers fit the person ("you'll need a branch manager to approve it"). Answers link to manual chapters (`help:` links) and screens.
+- It sees **no company data** and has no tools: nothing about customers or loans is sent to Anthropic, only the question, the recent conversation, the company's name, and the asker's name, role and branch.
+- The conversation stays in the browser tab and goes back with each question (up to 20 turns). Each question is in the audit log (`sikaba.ask`), and its cost goes to `AiUsages` (`feature = 'sikaba'`).
+- Limits: `SIKABA_DAILY_QUESTIONS` per user per day (default 60), counted apart from Ask SikaDesk; the company-wide `AI_MONTHLY_BUDGET_USD` is shared. `SIKABA_EFFORT` (default `low`) sets how hard it thinks. Without `ANTHROPIC_API_KEY` the button is hidden.
+
 ### Daily collections
 
 The **Collections** page (loan officers see **My collections**) lists everyone to collect from on a date: instalments due that day plus arrears brought forward, the amount collected so far, and what is still outstanding. Payments can be taken straight from the list, and the sheet prints for field visits. Past dates are rebuilt as they stood at the start of that day, so later payments don't hide what was due. The dashboard shows today's total.

@@ -4,6 +4,7 @@ section: Lending
 order: 5
 who: Depends on the action (see each)
 summary: Approve, disburse, post and reverse repayments, settle early, waive, restructure, top up, write off, recoveries, MoMo requests and payouts, apply collateral.
+perms: reports.view
 ---
 
 Actions appear as buttons at the top of the [loan page](help:loan-page), only when your role may use them and the loan's status allows.

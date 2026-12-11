@@ -5,6 +5,7 @@ order: 4
 routes: /admin/roles
 who: Administrators (Roles); those with Users can view
 summary: What each kind of staff member may do and how much they see; changing roles and creating new ones.
+perms: roles.manage, users.manage
 ---
 
 ## The list

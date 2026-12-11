@@ -5,6 +5,7 @@ order: 3
 routes: /investments, /investments/:id
 who: Cashiers and branch managers capture; managers and administrators approve; everyone with investments views
 summary: Capturing an investment, agreed rates, approving or rejecting, the payment schedule, maturity and rollover, changing what happens at maturity, and closing early.
+perms: investments.view
 ---
 
 ## The Investments page

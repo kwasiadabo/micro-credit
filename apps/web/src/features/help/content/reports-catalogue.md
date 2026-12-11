@@ -4,6 +4,7 @@ section: Reports & messages
 order: 2
 who: Everyone with Reports; accounting groups need View the books
 summary: Every report in SikaDesk, by group, with what it contains and how to filter it.
+perms: reports.view
 ---
 
 All reports export to PDF and Excel. Reports marked 🔍 have a Search box (customer name, number, phone or loan number).

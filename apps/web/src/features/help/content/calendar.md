@@ -5,6 +5,7 @@ order: 7
 routes: /admin/calendar
 who: Administrators (Calendar & holidays)
 summary: Working days, how due dates move off non-working days, the day count, public holidays and their greetings.
+perms: calendar.manage
 ---
 
 Due dates that fall on a non-working day are moved according to these rules. Changes apply to schedules made from now on.

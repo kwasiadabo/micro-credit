@@ -5,6 +5,7 @@ order: 3
 routes: /customers/:id
 who: Everyone who works with customers
 summary: A customer's profile, loans, accounts and statements, group, guarantors, documents, identity and screening, credit bureau checks and collateral.
+perms: reports.view
 ---
 
 ## The top of the page

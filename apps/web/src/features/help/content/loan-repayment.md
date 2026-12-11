@@ -5,6 +5,7 @@ order: 2
 routes: /loan-repayment
 who: Loan officers (their customers), cashiers and branch managers (their branch), administrators
 summary: Find a customer with a running loan and take their payment; Amt due coloured by whether it is late.
+perms: repayments.post
 ---
 
 ## What it shows

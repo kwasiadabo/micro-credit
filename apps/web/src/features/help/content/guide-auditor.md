@@ -4,6 +4,7 @@ section: Role guides
 order: 6
 who: Auditors (internal or external)
 summary: Read everything, change nothing: where to look for evidence.
+roles: AUDITOR
 ---
 
 ## Your access

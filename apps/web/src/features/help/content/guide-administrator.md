@@ -4,6 +4,7 @@ section: Role guides
 order: 1
 who: Administrators (head office)
 summary: Setting up the company, people and rules, approving what is above a branch, and keeping the system healthy.
+roles: ADMIN
 ---
 
 ## Your job in SikaDesk

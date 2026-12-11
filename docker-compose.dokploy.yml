@@ -33,6 +33,9 @@ x-app-env: &app-env
   AI_EFFORT: ${AI_EFFORT:-medium}
   AI_MONTHLY_BUDGET_USD: ${AI_MONTHLY_BUDGET_USD:-100}
   AI_DAILY_QUESTIONS: ${AI_DAILY_QUESTIONS:-80}
+  # Sikaba, the guide to using the app (same key and monthly budget)
+  SIKABA_EFFORT: ${SIKABA_EFFORT:-low}
+  SIKABA_DAILY_QUESTIONS: ${SIKABA_DAILY_QUESTIONS:-60}
   # Customer text messages ("log" = recorded, not sent, until a provider is chosen: nalo, hubtel, mnotify, arkesel) and MTN MoMo (off by default)
   SMS_PROVIDER: ${SMS_PROVIDER:-log}
   SMS_SENDER_ID: ${SMS_SENDER_ID:-FTG}

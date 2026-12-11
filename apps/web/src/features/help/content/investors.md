@@ -5,6 +5,7 @@ order: 2
 routes: /investments/investors, /investments/investors/:id
 who: Cashiers and branch managers (their branch), administrators, accountants, auditors
 summary: The investor register: registering people and companies, their payout details and tax exemption, and each investor's page.
+perms: investments.view
 ---
 
 ## The list

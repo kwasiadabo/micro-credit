@@ -12,6 +12,7 @@ import { useApi, useList } from '../lib/hooks.js';
 import { cx } from './ui.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 import UserMenu from './UserMenu.jsx';
+import Sikaba from '../features/sikaba/Sikaba.jsx';
 import { useBranding } from '../lib/branding.js';
 import { articleForPath } from '../features/help/articles.js';
 
@@ -315,6 +316,7 @@ export default function Layout() {
               </Link>
             );
           })()}
+          <Sikaba />
           <UserMenu onChangePassword={() => setPwOpen(true)} />
         </div>
       </header>

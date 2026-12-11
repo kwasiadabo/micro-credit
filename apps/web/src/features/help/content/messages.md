@@ -5,6 +5,7 @@ order: 3
 routes: /messages
 who: Branch managers and administrators (Customer text messages)
 summary: Every text message sent to customers and staff, reviewing reminders before they go, and their statuses.
+perms: sms.manage
 ---
 
 ## What it lists

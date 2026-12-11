@@ -5,6 +5,7 @@ order: 8
 routes: /approvals
 who: Branch managers and administrators approve; cashiers disburse
 summary: Applications to decide, approved loans to pay out, group loans, and waivers to approve.
+perms: loans.approve, loans.disburse
 ---
 
 ## The page

@@ -5,6 +5,7 @@ order: 1
 routes: /products, /products/new, /products/:id
 who: Administrators (Credit products)
 summary: Every setting of a loan product: amounts and terms, interest method and rate basis, grace period, collateral, penalties, default threshold, allocation order and charges.
+perms: products.manage
 ---
 
 ## The list

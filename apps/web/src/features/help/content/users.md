@@ -5,6 +5,7 @@ order: 3
 routes: /admin/users
 who: Administrators (Users)
 summary: Staff accounts: creating them, roles and branches, passwords, unlocking, two-step resets, and moving an officer's customers.
+perms: users.manage
 ---
 
 ## The list

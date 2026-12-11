@@ -5,6 +5,7 @@ order: 1
 routes: /investments/products
 who: Administrators change; everyone with investments sees
 summary: What investors can buy: terms and rates, payout options, amount limits, the early-closing rate, the highest agreed rate, and withholding tax.
+perms: investments.view
 ---
 
 > [!warning]
