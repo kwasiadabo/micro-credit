@@ -29,6 +29,7 @@ import PayoutsPage from './features/investments/PayoutsPage.jsx';
 import InvestmentProductsPage from './features/investments/InvestmentProductsPage.jsx';
 import HelpPage from './features/help/HelpPage.jsx';
 import AuditPage from './features/admin/AuditPage.jsx';
+import SikabaHistoryPage from './features/admin/SikabaHistoryPage.jsx';
 import BankAccountsPage from './features/admin/BankAccountsPage.jsx';
 import CompanyPage from './features/admin/CompanyPage.jsx';
 import ChequesPage from './features/cheques/ChequesPage.jsx';
@@ -138,6 +139,7 @@ export default function App() {
         <Route path="investments/products" element={<Guard perm="investments.view"><InvestmentProductsPage /></Guard>} />
         <Route path="investments/:id" element={<Guard perm="investments.view"><InvestmentDetailPage /></Guard>} />
         <Route path="admin/audit" element={<Guard perm="audit.view"><AuditPage /></Guard>} />
+        <Route path="admin/sikaba" element={<Guard perm="sikaba.history"><SikabaHistoryPage /></Guard>} />
         <Route path="accounting" element={<Guard perm="accounting.view"><AccountingPage /></Guard>} />
         <Route path="accounting/opening" element={<Guard perm="accounting.manage"><OpeningBalancesPage /></Guard>} />
         <Route path="accounting/accounts" element={<Guard perm="accounting.view"><ChartPage /></Guard>} />

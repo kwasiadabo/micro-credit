@@ -96,6 +96,7 @@ export const PERMISSIONS = {
   'performance.view': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT', 'AUDITOR'],
   'eod.run': ['ADMIN'],
   'backups.manage': ['ADMIN'],
+  'sikaba.history': ['ADMIN'], // read everyone's conversations with Sikaba
   'groups.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'], // form groups, add and remove members
   'insights.ask': ['ADMIN', 'BRANCH_MANAGER'], // "Ask SikaDesk" analytics assistant; managers see their branch only
   // Collateral register: officers record what is pledged; a manager releases it.
@@ -217,6 +218,7 @@ export const PERMISSION_GROUPS = [
     ['ops.settings', 'Operations settings', 'Messages, approval limits, settlement, commission'],
     ['eod.run', 'Run end of day', ''],
     ['backups.manage', 'Backups', 'See backup status and start a backup'],
+    ['sikaba.history', 'Sikaba chat history', 'Read every conversation staff have had with Sikaba'],
     ['data.import', 'Data import', 'Bring data over from an old system'],
   ]],
 ];

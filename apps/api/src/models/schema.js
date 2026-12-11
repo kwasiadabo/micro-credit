@@ -707,6 +707,24 @@ export function defineSchema(DataTypes) {
       indexes: [{ fields: ['userId', 'updatedAt'], name: 'ix_ai_conversations_user' }],
     },
     {
+      // v32: every question put to Sikaba and its answer, for administrators (Sikaba chat history).
+      model: 'SikabaMessage',
+      table: 'SikabaMessages',
+      addedIn: 32,
+      updatedAt: false,
+      attributes: {
+        id,
+        userId: fk('Users'),
+        conversationKey: str(36, false), // the browser's id for one conversation (New conversation starts another)
+        question: text(),
+        answer: text(),
+        screen: str(300),
+        status: str(20, false), // ok | refused | error | stopped | limit
+        answeredAt: ts(),
+      },
+      indexes: [{ fields: ['createdAt'], name: 'ix_sikaba_messages_created' }, { fields: ['conversationKey'], name: 'ix_sikaba_messages_conversation' }, { fields: ['userId', 'createdAt'], name: 'ix_sikaba_messages_user' }],
+    },
+    {
       model: 'AiUsage',
       table: 'AiUsages',
       addedIn: 7,

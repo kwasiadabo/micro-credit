@@ -9,7 +9,10 @@ import { asyncHandler, ok } from '../../lib/response.js';
 import { AppError } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import logger from '../../lib/logger.js';
-import { MAX_TURNS, askSikaba, assertCanAskSikaba, sikabaStatus } from './sikaba.service.js';
+import { requirePermission } from '../../middleware/auth.js';
+import { isoDate } from '../../lib/schemas.js';
+import { pageMeta, pageQuery } from '../../lib/pagination.js';
+import { MAX_TURNS, askSikaba, assertCanAskSikaba, getConversation, listConversations, sikabaStatus } from './sikaba.service.js';
 
 const router = Router();
 
@@ -25,6 +28,7 @@ router.post(
         .refine((t) => t.at(-1).role === 'user' && t.at(-1).content.length <= 2000, 'End with your question (up to 2,000 characters)')
         .refine((t) => t[0].role === 'user', 'Start with a question'),
       screen: z.string().max(300).regex(/^\/[^\s]*$/).optional(),
+      conversationKey: z.string().uuid().optional(), // the browser's id for this conversation (for the history)
     }),
   }),
   asyncHandler(async (req, res) => {
@@ -53,6 +57,27 @@ router.post(
       clearInterval(ping);
       res.end();
     }
+  }),
+);
+
+/** Chat history: every conversation with Sikaba, for administrators only (Sikaba chat history permission). */
+router.get(
+  '/history',
+  requirePermission('sikaba.history'),
+  validate({ query: z.object({ ...pageQuery, userId: z.coerce.number().int().positive().optional(), from: isoDate.optional(), to: isoDate.optional() }) }),
+  asyncHandler(async (req, res) => {
+    const { rows, total } = await listConversations(req.validatedQuery);
+    ok(res, rows, pageMeta(req.validatedQuery, total));
+  }),
+);
+router.get(
+  '/history/:key',
+  requirePermission('sikaba.history'),
+  validate({ params: z.object({ key: z.string().uuid() }) }),
+  asyncHandler(async (req, res) => {
+    const c = await getConversation(req.params.key);
+    await audit(req, 'sikaba.history_view', 'Sikaba', null, { conversation: req.params.key, of: c.user?.id ?? null });
+    ok(res, c);
   }),
 );
 
