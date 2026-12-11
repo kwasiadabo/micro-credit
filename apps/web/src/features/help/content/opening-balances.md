@@ -5,6 +5,7 @@ order: 2
 routes: /accounting/opening
 who: Accountants and administrators (Chart, opening balances, period close)
 summary: Starting the general ledger once: system balances from the records plus the balances you enter.
+perms: accounting.view
 ---
 
 ## When

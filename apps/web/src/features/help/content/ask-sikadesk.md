@@ -5,6 +5,7 @@ order: 6
 routes: /ask
 who: Administrators and branch managers (Ask the AI assistant)
 summary: Asking questions about the business in plain English and getting answers from your own figures.
+perms: insights.ask
 ---
 
 ## What it does

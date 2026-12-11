@@ -5,6 +5,7 @@ order: 4
 routes: /broadcast
 who: Branch managers (their branch) and administrators (Broadcast text messages)
 summary: One text message to many customers and staff at once, and the record of broadcasts sent.
+perms: sms.broadcast
 ---
 
 ## Writing the message

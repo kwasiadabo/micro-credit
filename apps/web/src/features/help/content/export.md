@@ -5,6 +5,7 @@ order: 6
 routes: /finance/export
 who: Accountants and administrators (Chart of accounts, opening balances, period close)
 summary: Downloading the general ledger as an import file for Xero or QuickBooks.
+perms: accounting.manage
 ---
 
 ## Formats

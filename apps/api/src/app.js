@@ -40,6 +40,7 @@ import vendorRoutes from './modules/vendor/vendor.routes.js';
 import rolesRoutes from './modules/roles/roles.routes.js';
 import backupRoutes from './modules/backups/backups.routes.js';
 import investmentRoutes from './modules/investments/investments.routes.js';
+import sikabaRoutes from './modules/sikaba/sikaba.routes.js';
 
 export function createApp() {
   const app = express();
@@ -104,6 +105,7 @@ export function createApp() {
   v1.use('/roles', rolesRoutes);
   v1.use('/backups', backupRoutes);
   v1.use('/investments', investmentRoutes);
+  v1.use('/sikaba', sikabaRoutes); // the guide to using the app, for everyone signed in
   app.use('/api/v1', v1);
 
   app.use(notFoundHandler);

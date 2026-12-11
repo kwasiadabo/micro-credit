@@ -4,6 +4,7 @@ section: Role guides
 order: 2
 who: Branch managers
 summary: Running a branch: approvals, identity checks, exceptions, arrears, the team and the cash.
+roles: BRANCH_MANAGER
 ---
 
 ## Your job in SikaDesk

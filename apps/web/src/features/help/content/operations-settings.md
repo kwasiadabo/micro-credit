@@ -5,6 +5,7 @@ order: 11
 routes: /admin/operations
 who: Administrators (Operations settings)
 summary: Text messages and reminders, holiday greetings, loan approval limits per role, early settlement rebate and officer commission.
+perms: ops.settings
 ---
 
 Customer messages, loan approval limits, early settlement and officer commission. **Save** the page to keep changes.

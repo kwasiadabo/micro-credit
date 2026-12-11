@@ -5,6 +5,7 @@ order: 4
 routes: /investments/payouts
 who: Cashiers, branch managers, administrators pay; others view
 summary: Interest, maturities and early closings due to investors — paying them and printing the advice.
+perms: investments.view
 ---
 
 ## Due

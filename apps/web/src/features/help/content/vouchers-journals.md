@@ -5,6 +5,7 @@ order: 3
 routes: /accounting/journals, /accounting/journals/:id, /accounting/new/:kind
 who: Accountants and administrators post; branch managers and accountants approve (never their own); others view
 summary: Payment, receipt and transfer vouchers, manual journals, approval, attachments and reversal.
+perms: accounting.view
 ---
 
 ## The list

@@ -722,6 +722,8 @@ export function defineSchema(DataTypes) {
         cacheWriteTokens: int(0),
         costMicroUsd: { type: DataTypes.BIGINT, allowNull: false, defaultValue: 0, get() { return Number(this.getDataValue('costMicroUsd') ?? 0); } },
         status: str(20, false), // ok | refused | error | limit
+        // v31: which assistant: null = Ask SikaDesk (analytics), 'sikaba' = Sikaba (the guide to the app)
+        feature: { ...str(20), addedIn: 31 },
       },
       indexes: [{ fields: ['createdAt'], name: 'ix_ai_usages_created' }, { fields: ['userId', 'createdAt'], name: 'ix_ai_usages_user' }],
     },

@@ -5,6 +5,7 @@ order: 13
 routes: /admin/audit
 who: Administrators, accountants, auditors (Audit log)
 summary: Every sign-in, change and financial action: who, when, what, on which device and where.
+perms: audit.view
 ---
 
 ## What it records

@@ -5,6 +5,7 @@ order: 1
 routes: /compliance
 who: Administrators manage; auditors view; accountants download the bureau file; managers see collateral
 summary: Sanctions and PEP name matches, suspicious transaction reports, the cash transaction report, the credit bureau file, watchlists, collateral and lending rules.
+perms: compliance.view, bureau.report, collateral.release
 ---
 
 ## Name matches

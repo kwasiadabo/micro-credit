@@ -5,6 +5,7 @@ order: 3
 routes: /field
 who: Loan officers and anyone who collects (Post repayments)
 summary: Collecting payments and recording visits on a phone, with or without signal.
+perms: repayments.post
 ---
 
 ## How it works

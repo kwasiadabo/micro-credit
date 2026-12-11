@@ -5,6 +5,7 @@ order: 1
 routes: /finance/bills, /finance/bills/new, /finance/bills/:id
 who: Accountants and administrators post; a second person approves above the limit; others with View the books see
 summary: Suppliers, bills with VAT and levies, approving and voiding bills, and paying suppliers with withholding tax.
+perms: accounting.view
 ---
 
 ## Tabs

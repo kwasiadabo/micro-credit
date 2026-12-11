@@ -9,7 +9,7 @@ summary: The menu and its search, menu counts, the top bar, tables, searching an
 ## The screen
 
 - **The menu** down the left side lists the screens your role may use, in groups: Operations, Investments, Accounting, Finance, Administration and Help. On a phone or small tablet it opens from **☰** at the top left.
-- **The top bar** has **Help** (the chapter for the screen you are on) and your name and role (your account menu).
+- **The top bar** has **Help** (the chapter for the screen you are on), [Sikaba](help:sikaba) (ask how to do something, in your own words) and your name and role (your account menu).
 - **The page** fills the rest: a title and a one-line description, buttons for what you can do, then the content.
 
 On a phone, a bar along the bottom gives one-tap access to **Home**, **Collect**, **Arrears** and **Loans** (managers see **Ask** in place of one of them).

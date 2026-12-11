@@ -5,6 +5,7 @@ order: 5
 routes: /followup
 who: Loan officers, cashiers, branch managers, administrators (Log arrears follow-up)
 summary: Working arrears: last contact, promises to pay, next steps, recovery officers and arrears notices by SMS.
+perms: followup.log
 ---
 
 ## What it shows

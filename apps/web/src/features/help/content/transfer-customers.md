@@ -5,6 +5,7 @@ order: 4
 routes: /transfer-customers
 who: Branch managers (their branch) and administrators
 summary: Moving customers, with their open loans, from one loan officer to another.
+perms: customers.manage
 ---
 
 ## When to use it

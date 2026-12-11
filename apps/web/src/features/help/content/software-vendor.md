@@ -5,6 +5,7 @@ order: 12
 routes: /admin/vendor
 who: Administrators pay; accountants view
 summary: The monthly software support bill from Variable-X Solutions and recording its payment.
+perms: vendor.billing
 ---
 
 ## The fee on every loan

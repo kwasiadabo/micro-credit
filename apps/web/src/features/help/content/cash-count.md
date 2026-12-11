@@ -5,6 +5,7 @@ order: 4
 routes: /accounting/cash-count
 who: Cashiers, branch managers, accountants, administrators (Count cash); managers and accountants approve
 summary: Counting the cash in the branch at close of day and posting any shortage or overage.
+perms: accounting.cashcount
 ---
 
 ## Recording today's count

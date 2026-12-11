@@ -5,6 +5,7 @@ order: 5
 routes: /admin/company
 who: Administrators (Company settings)
 summary: The company's name, contact details and logo, and the fees paid before every loan is approved.
+perms: company.manage
 ---
 
 ## Company details

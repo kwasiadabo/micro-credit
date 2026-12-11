@@ -5,6 +5,7 @@ order: 4
 routes: /loans/:id
 who: Everyone who works with loans
 summary: Everything about one loan: its figures, dates, schedule, repayments, ledger, follow-up, assessment, security and documents.
+perms: reports.view
 ---
 
 ## The top of the page

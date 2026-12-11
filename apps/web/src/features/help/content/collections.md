@@ -5,6 +5,7 @@ order: 1
 routes: /collections
 who: Everyone with Reports (officers see their own: "My collections")
 summary: What should be collected on a day, by officer and customer, and collecting a payment from the list.
+perms: reports.view
 ---
 
 ## What it shows

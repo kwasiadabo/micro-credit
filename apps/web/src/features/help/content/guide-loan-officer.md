@@ -4,6 +4,7 @@ section: Role guides
 order: 3
 who: Loan officers
 summary: Finding and serving customers: registering, applying, collecting, susu and following up arrears — also offline in the field.
+roles: LOAN_OFFICER
 ---
 
 ## Your job in SikaDesk

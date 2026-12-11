@@ -5,6 +5,7 @@ order: 1
 routes: /accounting
 who: Accountants, administrators, auditors; branch managers see their branch (View the books)
 summary: The general ledger at a glance: cash position, what awaits approval, the control checks, and new vouchers.
+perms: accounting.view
 ---
 
 ## How the books work

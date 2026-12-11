@@ -4,6 +4,7 @@ section: Lending
 order: 7
 who: Cashiers, loan officers, branch managers, administrators
 summary: The registration and support fees, cash collateral before approval, collateral the customer already has, collateral on running loans, reversing it, applying it and releasing it.
+perms: loans.apply, loans.approve, loans.disburse, repayments.post
 ---
 
 ## What every applicant pays before approval

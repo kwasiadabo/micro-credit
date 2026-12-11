@@ -23,7 +23,8 @@ test('help opens the chapter for the screen in view', async ({ page }) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/help1-dashboard.png`, fullPage: true });
   // A loan's own page opens the loan page chapter.
   await page.goto('/loans');
-  await page.locator('tbody tr').first().click();
+  await page.locator('tbody tr').filter({ hasText: /LN\d/ }).first().click(); // a loaded loan row, not the loading one
+  await expect(page).toHaveURL(/\/loans\/\d+/);
   await page.getByRole('link', { name: 'Help', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'The loan page' })).toBeVisible();
   // Open this screen goes back.
@@ -66,8 +67,11 @@ test('search the manual and follow links', async ({ page }) => {
   // Through the contents (inside the app, no reloads).
   const toc = page.getByRole('navigation', { name: 'Manual contents' });
   for (const href of links) {
-    await toc.locator(`a[href="${href}"]`).click();
-    await expect(page).toHaveURL(new RegExp(`${href}$`));
+    // Clicked again if the first click landed while the previous chapter was still scrolling into place.
+    await expect(async () => {
+      await toc.locator(`a[href="${href}"]`).click();
+      await expect(page).toHaveURL(new RegExp(`${href}$`), { timeout: 1500 });
+    }).toPass({ timeout: 10_000 });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByText("That chapter doesn't exist")).toHaveCount(0);
   }

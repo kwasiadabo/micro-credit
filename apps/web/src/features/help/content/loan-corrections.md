@@ -4,6 +4,7 @@ section: Lending
 order: 6
 who: Administrators (the Correct disbursement dates responsibility)
 summary: Fixing a loan booked with the wrong amount, rate, term, dates or charges; entering a loan late; editing single instalments.
+perms: loans.correct
 ---
 
 ## When to use it

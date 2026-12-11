@@ -5,6 +5,7 @@ order: 2
 routes: /customers/new, /customers/:id/edit
 who: Loan officers, branch managers, administrators (Register and edit customers)
 summary: Every field on the customer form: personal details, livelihood, guarantors, photo and assignment.
+perms: customers.manage
 ---
 
 ## Personal details

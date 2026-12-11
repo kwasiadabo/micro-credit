@@ -5,6 +5,7 @@ order: 4
 routes: /arrears
 who: Everyone with Reports (officers see "My arrears")
 summary: Every loan with an instalment past due and unpaid, oldest first, with the totals and days-late buckets.
+perms: reports.view
 ---
 
 ## What it shows

@@ -5,6 +5,7 @@ order: 5
 routes: /accounting/bank
 who: Accountants and administrators (View the books; posting needs Post vouchers)
 summary: Loading the bank statement, matching it to the books, and recording bank charges and interest.
+perms: accounting.view
 ---
 
 ## Choose the account

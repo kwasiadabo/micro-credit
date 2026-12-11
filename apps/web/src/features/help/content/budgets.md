@@ -5,6 +5,7 @@ order: 4
 routes: /finance/budgets, /finance/budgets/:id
 who: Accountants and administrators; others with View the books see
 summary: Monthly income and expense budgets for a year, and budget against actual.
+perms: accounting.view
 ---
 
 ## The list

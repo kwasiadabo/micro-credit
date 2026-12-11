@@ -168,6 +168,7 @@ $C run --rm api npx sequelize-cli db:seed --seed 20261128000001-base.cjs
 | `MSSQL_PID` | SQL Server edition: `Express` (free), `Standard` or `Web` |
 | `ANTHROPIC_API_KEY` | Switches on **Ask SikaDesk**, the plain-English analytics assistant. Empty = off. |
 | `AI_MONTHLY_BUDGET_USD` / `AI_DAILY_QUESTIONS` | Company-wide monthly spend cap (default 100) and questions per user per day (default 80) |
+| `SIKABA_DAILY_QUESTIONS` / `SIKABA_EFFORT` | Sikaba, the guide to the app (same key, same monthly cap): questions per user per day (default 60) and how hard it thinks (default `low`) |
 | `AI_MODEL` / `AI_EFFORT` | Claude model (default `claude-opus-5-5`) and reasoning effort (default `medium`) |
 | `SMS_PROVIDER` | `log` (default: messages are recorded, not sent), `nalo`, `hubtel`, `mnotify` or `arkesel` |
 | `NALO_AUTH_KEY` or `NALO_USERNAME` / `NALO_PASSWORD` | Nalo Solutions: the auth key from the Nalo portal (preferred), or the account username and password. `NALO_BASE_URL` overrides the API address (default `https://sms.nalosolutions.com/smsbackend/Resl_Nalo`). |

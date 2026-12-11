@@ -5,6 +5,7 @@ order: 3
 routes: /loans/new
 who: Loan officers, branch managers, administrators (Apply for loans)
 summary: Taking an application: the borrower, product and terms, affordability, guarantor, the schedule preview, and collateral the customer already has.
+perms: loans.apply
 ---
 
 ## Before you start

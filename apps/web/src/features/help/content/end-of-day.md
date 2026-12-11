@@ -5,6 +5,7 @@ order: 8
 routes: /admin/eod
 who: Administrators (Run end of day)
 summary: The nightly run that marks overdue instalments, adds penalties and updates days late; running it by hand; equal instalments for older flat loans.
+perms: eod.run
 ---
 
 ## What it does

@@ -5,6 +5,7 @@ order: 2
 routes: /loans
 who: Everyone who works with loans (officers see their own)
 summary: The list of every application and loan, by status, with search and the defaulter filter.
+perms: reports.view
 ---
 
 ## What it shows
