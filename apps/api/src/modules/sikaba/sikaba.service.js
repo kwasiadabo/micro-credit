@@ -6,6 +6,7 @@
  * The whole manual goes in the system prompt, cached for an hour, so each question costs little more than its own
  * words. The conversation lives in the browser; each question sends the last few turns back.
  */
+import crypto from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import { Op } from 'sequelize';
 import { PERMISSION_GROUPS, can } from '@mc/shared';
@@ -13,7 +14,7 @@ import env from '../../config/env.js';
 import logger from '../../lib/logger.js';
 import { AppError } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
-import { AiUsage, Branch } from '../../models/index.js';
+import { AiUsage, Branch, SikabaMessage, User } from '../../models/index.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { PRICES, addUsage, aiEnabled, anthropic, emptyUsage, friendlyApiError } from '../insights/insights.service.js';
 import { canRead, chapterForPath, chaptersFor, manualText } from './manual.js';
@@ -109,9 +110,13 @@ function cost(model, u, write1h) {
  * Answer the last question in `turns` ([{ role: 'user' | 'assistant', content }], oldest first, ending with the
  * question). `emit` receives { type: 'text', delta } while it writes, then { type: 'done', chapter }.
  */
-export async function askSikaba(user, { turns, screen }, emit, { signal } = {}) {
+export async function askSikaba(user, { turns, screen, conversationKey }, sendEvent, { signal } = {}) {
   await assertCanAskSikaba(user);
   busy.add(user.id);
+  // Everything shown to the person is also kept for the chat history (administrators read it).
+  let answer = '';
+  const emit = (e) => { if (e.type === 'text') answer += e.delta; sendEvent(e); };
+  const asked = new Date();
   const usage = emptyUsage();
   let write1h = 0;
   let status = 'error';
@@ -163,13 +168,66 @@ export async function askSikaba(user, { turns, screen }, emit, { signal } = {}) 
   } catch (err) {
     if (signal?.aborted) { status = 'stopped'; return { status }; }
     const friendly = friendlyApiError(err);
-    if (friendly) throw new AppError(friendly.status, friendly.code, friendly.message.replace(/Ask SikaDesk/g, 'Sikaba'));
+    if (friendly) {
+      answer = friendly.message.replace(/Ask SikaDesk/g, 'Sikaba');
+      throw new AppError(friendly.status, friendly.code, answer);
+    }
     throw err;
   } finally {
     busy.delete(user.id);
+    await SikabaMessage.create({
+      userId: user.id, conversationKey: conversationKey ?? crypto.randomUUID(), question: turns.at(-1).content, answer: answer || null,
+      screen: screen ?? null, status, createdAt: asked, answeredAt: new Date(),
+    }).catch((e) => logger.error({ err: e }, 'could not record the Sikaba message'));
     if (usage.inputTokens || usage.outputTokens || usage.cacheReadTokens) {
       await AiUsage.create({ userId: user.id, conversationId: null, model: env.AI_MODEL, ...usage, costMicroUsd: cost(env.AI_MODEL, usage, write1h), status, feature: FEATURE })
         .catch((e) => logger.error({ err: e }, 'could not record Sikaba usage'));
     }
   }
+}
+
+// --- Chat history (administrators) --------------------------------------------------------------------
+/**
+ * Conversations, newest first: who, when it started and last moved, how many questions, and the first question.
+ * `q` finds conversations with those words in any question or answer.
+ */
+export async function listConversations({ userId, from, to, q, page, pageSize }) {
+  const where = {};
+  if (userId) where.userId = userId;
+  if (from || to) where.createdAt = { ...(from && { [Op.gte]: new Date(`${from}T00:00:00Z`) }), ...(to && { [Op.lt]: new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) }) };
+  if (q) {
+    const like = `%${q.replace(/[%_[\]]/g, (c) => `[${c}]`)}%`;
+    const keys = await SikabaMessage.findAll({ where: { ...where, [Op.or]: [{ question: { [Op.like]: like } }, { answer: { [Op.like]: like } }] }, attributes: ['conversationKey'], group: ['conversationKey'], order: [['conversationKey', 'ASC']], raw: true, limit: 2000 });
+    where.conversationKey = keys.map((k) => k.conversationKey);
+  }
+  const sequelize = SikabaMessage.sequelize;
+  const groups = await SikabaMessage.findAll({
+    where,
+    attributes: ['conversationKey', 'userId', [sequelize.fn('MIN', sequelize.col('createdAt')), 'startedAt'], [sequelize.fn('MAX', sequelize.col('createdAt')), 'lastAt'], [sequelize.fn('COUNT', sequelize.col('id')), 'questions']],
+    group: ['conversationKey', 'userId'],
+    order: [[sequelize.fn('MAX', sequelize.col('createdAt')), 'DESC']],
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
+    raw: true,
+  });
+  const total = (await SikabaMessage.findAll({ where, attributes: ['conversationKey'], group: ['conversationKey'], raw: true })).length;
+  const keys = groups.map((g) => g.conversationKey);
+  const [firsts, users] = await Promise.all([
+    keys.length ? SikabaMessage.findAll({ where: { conversationKey: keys }, attributes: ['conversationKey', 'question', 'screen', 'id'], order: [['id', 'ASC']], raw: true }) : [],
+    User.findAll({ where: { id: [...new Set(groups.map((g) => g.userId))] }, attributes: ['id', 'name', 'email', 'role'], raw: true }),
+  ]);
+  const first = {};
+  for (const f of firsts) first[f.conversationKey] ??= f;
+  const byId = Object.fromEntries(users.map((u) => [u.id, u]));
+  return {
+    rows: groups.map((g) => ({ key: g.conversationKey, user: byId[g.userId] ?? { id: g.userId }, startedAt: g.startedAt, lastAt: g.lastAt, questions: Number(g.questions), firstQuestion: first[g.conversationKey]?.question ?? '', screen: first[g.conversationKey]?.screen ?? null })),
+    total,
+  };
+}
+
+/** One conversation, question by question, with the times. */
+export async function getConversation(key) {
+  const messages = await SikabaMessage.findAll({ where: { conversationKey: key }, include: [{ model: User, as: 'user', attributes: ['id', 'name', 'email', 'role'] }], order: [['id', 'ASC']] });
+  if (!messages.length) throw new AppError(404, 'NOT_FOUND', 'Conversation not found');
+  return { key, user: messages[0].user, messages: messages.map((m) => ({ id: m.id, question: m.question, answer: m.answer, screen: m.screen, status: m.status, askedAt: m.createdAt, answeredAt: m.answeredAt })) };
 }

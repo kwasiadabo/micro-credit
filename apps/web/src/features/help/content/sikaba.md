@@ -18,9 +18,9 @@ Its answers come from this manual. Most answers end with a link to the chapter t
 
 ## Asking
 
-1. Click **Sikaba** in the top bar, next to **Help**, on any screen.
+1. Click **Sikaba** in the top bar, next to **Help**, or the round **Ask Sikaba** button at the bottom right of any screen.
 2. Type your question and press **Enter** (**Shift + Enter** starts a new line), or click one of the suggested questions. The suggestions are about the screen you are on.
-3. The answer appears as it is written. **■** stops it.
+3. The answer appears as it is written. **■** stops it. Each question and answer shows the time it was sent (with the date if it wasn't today).
 
 Sikaba knows **which screen you are on** ("this screen" means that one) and **your role**: what you may do and how far you reach.
 
@@ -37,6 +37,10 @@ Ask follow-up questions in the same conversation: Sikaba remembers it while the 
 - It **can't see your company's data**: customers, loans, amounts or reports. For figures, it tells you which report or screen shows them. Managers can use [Ask SikaDesk](help:ask-sikadesk) for questions about the figures.
 - It **can't do anything** in the app for you, such as approving, posting or changing records.
 - It only helps with SikaDesk.
+
+## Your chats are kept
+
+Every question and answer is saved. Administrators can read them under [Sikaba chat history](help:sikaba-history) (they need the Sikaba chat history responsibility), and each time they open a conversation it is recorded in the audit log. Don't type passwords or customers' private details into Sikaba.
 
 > [!note]
 > Each person can ask Sikaba up to **60 questions a day**, and it shares the company's monthly AI budget with Ask SikaDesk. When a limit is reached, the [Help & manual](help:welcome) still has every answer. If Sikaba says it isn't set up, an administrator needs to add the AI key to the server settings.

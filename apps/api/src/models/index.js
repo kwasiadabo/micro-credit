@@ -27,7 +27,7 @@ const {
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
-  InvestmentProduct, Investor, Investment, InvestmentPayment,
+  InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -118,6 +118,7 @@ GroupRepayment.belongsTo(User, { as: 'receiver', foreignKey: 'receivedBy' });
 GroupRepayment.hasMany(Repayment, { as: 'memberRepayments', foreignKey: 'groupRepaymentId' });
 Repayment.belongsTo(GroupRepayment, { as: 'groupRepayment', foreignKey: 'groupRepaymentId' });
 AiUsage.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+SikabaMessage.belongsTo(User, { as: 'user', foreignKey: 'userId' });
 
 GlAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
 GlAccount.belongsTo(CompanyBankAccount, { as: 'bankAccount', foreignKey: 'bankAccountId' });
@@ -218,5 +219,5 @@ export {
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
-  InvestmentProduct, Investor, Investment, InvestmentPayment,
+  InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage,
 };

@@ -4,7 +4,7 @@ import {
   AlertTriangle, ArrowLeftRight, Banknote, DatabaseBackup, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
-  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound, Search, BookOpen, CircleHelp, TrendingUp, Contact, CircleDollarSign, Layers,
+  MessageSquare, MessagesSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound, Search, BookOpen, CircleHelp, TrendingUp, Contact, CircleDollarSign, Layers,
 } from 'lucide-react';
 import { BRAND, portfolioOnly } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -72,6 +72,7 @@ const NAV = [
   { to: '/admin/operations', label: 'Operations settings', icon: Workflow, perm: 'ops.settings' },
   { to: '/admin/vendor', label: 'Software vendor', icon: Receipt, perm: 'vendor.billing' },
   { to: '/admin/audit', keys: 'history log changes', label: 'Audit log', icon: FileClock, perm: 'audit.view' },
+  { to: '/admin/sikaba', keys: 'sikaba chats conversations questions guide', label: 'Sikaba chat history', icon: MessagesSquare, perm: 'sikaba.history' },
   { section: 'Help' },
   { to: '/help', keys: 'manual guide how to instructions documentation', label: 'Help & manual', icon: BookOpen },
 ];
@@ -320,7 +321,7 @@ export default function Layout() {
           <UserMenu onChangePassword={() => setPwOpen(true)} />
         </div>
       </header>
-      <main key={loc.pathname.split('/')[1]} className="mx-auto max-w-7xl px-4 pt-5 pb-28 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
+      <main key={loc.pathname.split('/')[1]} className="mx-auto max-w-7xl px-4 pt-5 pb-28 sm:px-6 sm:pt-6 lg:px-8 lg:pb-24">
         {backupProblems.length > 0 && loc.pathname !== '/admin/backups' && (
           <div role="alert" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-rose-50 px-4 py-2.5 text-sm text-rose-900 ring-1 ring-rose-200">
             <DatabaseBackup className="size-4 shrink-0" />

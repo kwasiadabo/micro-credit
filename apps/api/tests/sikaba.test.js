@@ -162,4 +162,38 @@ describe('Sikaba', () => {
     expect(sikabaToday).toBeGreaterThanOrEqual(1);
     expect(insights.questionsToday).toBe(await AiUsage.count({ where: { userId: 1, feature: null, createdAt: { [(await import('sequelize')).Op.gte]: new Date(new Date().toISOString().slice(0, 10)) } } }));
   });
+
+  it('keeps every conversation for administrators only, with the times', async () => {
+    const key = '3f8a1c2e-7b4d-4e9a-9c1f-2a6b8d0e4f13';
+    _setClientForTests(fakeClient([answer('Open **Collections**.'), answer('Tick **Paid in full**.')]));
+    await ask(officer, { turns: [{ role: 'user', content: 'Where are today\'s collections?' }], screen: '/', conversationKey: key });
+    await ask(officer, { turns: [{ role: 'user', content: 'Where are today\'s collections?' }, { role: 'assistant', content: 'Open **Collections**.' }, { role: 'user', content: 'And who has paid?' }], screen: '/collections', conversationKey: key });
+
+    const list = await admin.get('/sikaba/history');
+    expect(list.status).toBe(200);
+    const conv = list.body.data.find((c) => c.key === key);
+    expect(conv).toMatchObject({ questions: 2, firstQuestion: "Where are today's collections?", user: { name: 'Sikaba Officer' } });
+    expect(new Date(conv.startedAt).getTime()).toBeLessThanOrEqual(new Date(conv.lastAt).getTime());
+    expect(list.body.meta.total).toBeGreaterThanOrEqual(1);
+
+    const one = (await admin.get(`/sikaba/history/${key}`)).body.data;
+    expect(one.messages.map((m) => [m.question, m.answer, m.status, m.screen])).toEqual([
+      ["Where are today's collections?", 'Open **Collections**.', 'ok', '/'],
+      ['And who has paid?', 'Tick **Paid in full**.', 'ok', '/collections'],
+    ]);
+    expect(one.messages[0].askedAt).toBeTruthy();
+    expect(one.messages[0].answeredAt).toBeTruthy();
+
+    // Filters: by person, by words in a question or answer.
+    const mine = (await admin.get(`/sikaba/history?userId=${one.user.id}`)).body.data;
+    expect(mine.every((c) => c.user.id === one.user.id)).toBe(true);
+    expect((await admin.get('/sikaba/history?q=Paid%20in%20full')).body.data.map((c) => c.key)).toContain(key);
+    expect((await admin.get('/sikaba/history?q=zzqqxx')).body.data).toHaveLength(0);
+
+    // Nobody else may read it, not even the person who asked.
+    expect((await officer.get('/sikaba/history')).status).toBe(403);
+    expect((await officer.get(`/sikaba/history/${key}`)).status).toBe(403);
+    // Reading a conversation is itself recorded.
+    expect(await AuditLog.count({ where: { action: 'sikaba.history_view' } })).toBeGreaterThan(0);
+  });
 });
