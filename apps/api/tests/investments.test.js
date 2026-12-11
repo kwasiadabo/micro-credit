@@ -181,6 +181,37 @@ describe('investments', () => {
     await booksBalance();
   });
 
+  it('the maturity instruction can be changed before maturity, asked for and approved by different people', async () => {
+    const inv0 = await investor('Kojo Change');
+    const a = await approve(await capture(cashier, { investorId: inv0.id, amount: '4000', termMonths: 3, payoutFrequency: 'MATURITY', maturityInstruction: 'PAYOUT' }));
+    expect((await officer.post(`/investments/${a.id}/instruction`, { instruction: 'ROLLOVER_ALL', reason: 'Investor phoned' })).status).toBe(403);
+    expect((await cashier.post(`/investments/${a.id}/instruction`, { instruction: 'PAYOUT', reason: 'Same as now' })).status).toBe(400);
+    const r = await cashier.post(`/investments/${a.id}/instruction`, { instruction: 'ROLLOVER_ALL', reason: 'Investor phoned to reinvest' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.data).toMatchObject({ maturityInstruction: 'PAYOUT', instructionChange: { status: 'PENDING', from: 'PAYOUT', to: 'ROLLOVER_ALL', requestedByName: 'Isaac Cashier' } });
+    expect((await cashier.post(`/investments/${a.id}/instruction`, { instruction: 'ROLLOVER_PRINCIPAL', reason: 'Asked again' })).status).toBe(409);
+    expect((await cashier.post(`/investments/${a.id}/early-close`, { reason: 'Close it instead' })).status).toBe(409); // decide the change first
+    expect((await manager.get('/investments?changePending=true')).body.data.map((x) => x.id)).toContain(a.id);
+    expect((await manager.get('/investments/summary')).body.data.changePending).toBeGreaterThanOrEqual(1);
+    expect((await cashier.post(`/investments/${a.id}/instruction/decide`, { approve: true })).status).toBe(403); // no permission
+    const d = await manager.post(`/investments/${a.id}/instruction/decide`, { approve: true, notes: 'Confirmed by phone' });
+    expect(d.status, JSON.stringify(d.body)).toBe(200);
+    expect(d.body.data).toMatchObject({ maturityInstruction: 'ROLLOVER_ALL', instructionChange: { status: 'APPROVED', decidedByName: 'Ivy Manager' } });
+    expect((await admin.get(`/audit?action=investment.instruction_change`)).body.data.length).toBeGreaterThan(0);
+
+    // The one who asked can't approve; a decline leaves the instruction as it was.
+    await manager.post(`/investments/${a.id}/instruction`, { instruction: 'ROLLOVER_PRINCIPAL', reason: 'Manager asking this time' });
+    expect((await manager.post(`/investments/${a.id}/instruction/decide`, { approve: true })).status).toBe(403);
+    const no = await admin.post(`/investments/${a.id}/instruction/decide`, { approve: false, notes: 'Investor did not confirm' });
+    expect(no.body.data).toMatchObject({ maturityInstruction: 'ROLLOVER_ALL', instructionChange: { status: 'DECLINED' } });
+
+    // At maturity it is too late; a change still waiting lapses and the instruction in force is carried out.
+    const start = addMonths(today(), -3);
+    const m = await approve(await capture(manager, { investorId: inv0.id, amount: '4000', termMonths: 3, payoutFrequency: 'MATURITY', maturityInstruction: 'PAYOUT', receivedDate: start }));
+    expect(m.status).toBe('PAYOUT_DUE');
+    expect((await cashier.post(`/investments/${m.id}/instruction`, { instruction: 'ROLLOVER_ALL', reason: 'Too late now' })).status).toBe(409);
+  });
+
   it('rejected: the money is handed back; exempt investors pay no tax', async () => {
     const inv0 = await investor('Kofi Reject');
     const inv = await capture(cashier, { investorId: inv0.id, amount: '1500', termMonths: 3, payoutFrequency: 'MATURITY' });

@@ -1436,6 +1436,8 @@ export function defineSchema(DataTypes) {
         closeType: str(12), // MATURITY | EARLY | ROLLOVER | REJECTED
         closedDate: date(),
         earlyCloseRequest: json('earlyCloseRequest'), // { date, reason, requestedBy, requestedAt, quote }
+        // v29: a change of the maturity instruction, asked for and approved by different people (kept once decided, for the record)
+        instructionChange: { ...json('instructionChange'), addedIn: 29 }, // { from, to, reason, requestedBy…, status: PENDING | APPROVED | DECLINED, decidedBy… }
         rolloverOfId: fk('Investments', true),
         rolledIntoId: fk('Investments', true),
         capturedBy: fk('Users', true),
