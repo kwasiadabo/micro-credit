@@ -37,6 +37,7 @@ const filters = z.object({
   collateralState: z.enum(['AWAITING', 'HELD', 'APPLIED', 'RELEASED']).optional(),
   q: z.string().trim().max(100).optional(),
   investorId: id,
+  accountType: z.enum(['SAVINGS', 'SUSU']).optional(),
   investmentProductId: id,
   investmentStatus: z.enum(['PENDING', 'ACTIVE', 'PAYOUT_DUE', 'CLOSED', 'REJECTED']).optional(),
 });
