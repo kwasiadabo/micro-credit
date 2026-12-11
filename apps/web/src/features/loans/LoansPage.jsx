@@ -39,7 +39,7 @@ export default function LoansPage() {
           <Select className="w-48" value={p.productId} onChange={set('productId')} placeholder="All products" options={toOptions(products.data)} />
           <Select className="w-40" value={p.defaulted} onChange={set('defaulted')} placeholder="Any arrears status" options={[{ value: 'true', label: 'Defaulters only' }, { value: 'false', label: 'Not defaulted' }]} />
         </div>
-        <LoanTable rows={data?.data} startIndex={pageStart(data?.meta)} onRowClick={(l) => nav(`/loans/${l.id}`)} />
+        <LoanTable paidOutOnly rows={data?.data} startIndex={pageStart(data?.meta)} onRowClick={(l) => nav(`/loans/${l.id}`)} />
         <Pagination meta={data?.meta} onPage={(page) => setP((x) => ({ ...x, page }))} />
       </Card>
     </>
