@@ -1362,6 +1362,7 @@ export function defineSchema(DataTypes) {
         minAmount: money('minAmount'),
         maxAmount: money('maxAmount', { allowNull: true }),
         earlyRatePct: { ...rate(false), defaultValue: 0 }, // yearly rate for the days held when closed before maturity
+        maxRatePct: { ...rate(), addedIn: 30 }, // v30: highest rate staff may agree with an investor (null: any)
         active: bool(true),
         createdBy: fk('Users', true),
       },
@@ -1417,7 +1418,9 @@ export function defineSchema(DataTypes) {
         branchId: fk('Branches'),
         productId: fk('InvestmentProducts'),
         amount: money('amount'),
-        ratePct: rate(false), // yearly, from the product's term (frozen)
+        ratePct: rate(false), // yearly: the product's rate for the term, or the rate agreed with the investor (frozen)
+        standardRatePct: { ...rate(), addedIn: 30 }, // v30: the product's rate for the term at capture, when a different rate was agreed
+        rateReason: { ...str(255), addedIn: 30 }, // v30: why a different rate was agreed
         earlyRatePct: rate(false), // frozen at capture
         termMonths: int(1),
         payoutFrequency: str(12, false), // MATURITY | MONTHLY | QUARTERLY

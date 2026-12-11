@@ -212,6 +212,37 @@ describe('investments', () => {
     expect((await cashier.post(`/investments/${m.id}/instruction`, { instruction: 'ROLLOVER_ALL', reason: 'Too late now' })).status).toBe(409);
   });
 
+  it('a rate agreed with the investor: with a reason, within the product ceiling, and never more when closed early', async () => {
+    const inv0 = await investor('Nana Negotiates');
+    const body = { investorId: inv0.id, productId, amount: '20000', termMonths: 6, payoutFrequency: 'MATURITY', fundedBy: 'CASH', maturityInstruction: 'PAYOUT' };
+    expect((await cashier.post('/investments', { ...body, ratePct: 26 })).status).toBe(400); // a reason is needed
+    // The product's ceiling.
+    const p = (await admin.get('/investments/products')).body.data.find((x) => x.id === productId);
+    const put = (max) => admin.put(`/investments/products/${productId}`, { name: p.name, terms: p.terms, payoutOptions: p.payoutOptions.split(','), minAmount: '1000', earlyRatePct: 10, maxRatePct: max });
+    expect((await put(26)).status).toBe(200);
+    expect((await cashier.post('/investments', { ...body, ratePct: 27, rateReason: 'Large amount' })).status).toBe(400);
+    const pv = (await cashier.get(`/investments/preview?productId=${productId}&termMonths=6&amount=20000&payoutFrequency=MATURITY&ratePct=26`)).body.data;
+    expect(pv).toMatchObject({ ratePct: 26, standardRatePct: 24, maxRatePct: 26 });
+    const neg = await capture(cashier, { ...body, ratePct: 26, rateReason: 'Large amount, two-year relationship' });
+    expect(Number(neg.ratePct)).toBe(26);
+    expect(Number(neg.standardRatePct)).toBe(24);
+    expect(neg.rateReason).toBe('Large amount, two-year relationship');
+    const a = await approve(neg);
+    expect(a.payments[0].interest).toBe(interest(2_000_000, 26, a.startDate, a.maturityDate));
+    // Same as the standard rate: nothing recorded as agreed.
+    const std = await capture(cashier, { ...body, ratePct: 24 });
+    expect(std.standardRatePct).toBeNull();
+    // Agreed below the early-closing rate: closing early uses the lower one.
+    const low = await approve(await capture(manager, { ...body, amount: '5000', ratePct: 8, rateReason: 'Staff welfare fund', receivedDate: addMonths(today(), -1) }));
+    const q = (await cashier.get(`/investments/${low.id}/early-quote`)).body.data;
+    expect(q.earlyRatePct).toBe(8);
+    expect(q.earned).toBe(interest(500_000, 8, low.startDate, today()));
+    const reg = (await manager.get('/reports/investment-register?q=Nana Negotiates')).body.data.rows;
+    expect(reg.some((r) => r.standard === '24 (agreed)')).toBe(true);
+    expect((await put(null)).status).toBe(200);
+    await booksBalance();
+  });
+
   it('rejected: the money is handed back; exempt investors pay no tax', async () => {
     const inv0 = await investor('Kofi Reject');
     const inv = await capture(cashier, { investorId: inv0.id, amount: '1500', termMonths: 3, payoutFrequency: 'MATURITY' });

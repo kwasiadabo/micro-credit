@@ -53,6 +53,11 @@ test('investments: set up, capture, approve, pay, report', async ({ page, reques
   await dlg.getByLabel('Amount (GH₵) *').fill('10000');
   await dlg.getByLabel('Interest paid *').selectOption('MONTHLY');
   await expect(dlg.getByText('24% a year', { exact: true })).toBeVisible();
+  // A rate agreed with the investor: needs a reason, shown to the approver.
+  await dlg.getByLabel('Rate (% a year)').fill('25');
+  await expect(dlg.getByRole('button', { name: /Capture/ })).toBeDisabled();
+  await dlg.getByLabel('Why this rate was agreed *').fill('Large amount, long-standing investor');
+  await expect(dlg.getByText('Agreed rate: 25% a year instead of the standard 24%.', { exact: false })).toBeVisible();
   await expect(dlg.getByText(/over 6 payments/)).toBeVisible();
   await shot(page, 'iv2-capture');
   await dlg.getByRole('button', { name: /Capture/ }).click();
@@ -64,8 +69,10 @@ test('investments: set up, capture, approve, pay, report', async ({ page, reques
   // Manager: approves; the certificate is ready.
   await login(page, 'manager.accra@microcredit.local');
   await page.goto(url);
+  await expect(page.getByText('Agreed rate 25% a year instead of the standard 24%')).toBeVisible();
   await page.getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByText(/approved: it is running/)).toBeVisible();
+  await expect(page.getByText('25% a year (agreed; standard 24%)')).toBeVisible();
   await expect(page.getByText('Running').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Certificate' })).toBeVisible();
   await shot(page, 'iv3-approved');

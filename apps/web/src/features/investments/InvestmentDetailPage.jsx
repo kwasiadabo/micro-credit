@@ -41,7 +41,7 @@ export default function InvestmentDetailPage() {
       />
       {i.status === 'PENDING' && (
         <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
-          Captured by {i.capturer?.name} on {dateTime(i.createdAt)}. {mine ? 'Someone else must approve it.' : can('investments.approve') ? 'Check the money was received, then approve it; the certificate prints after approval.' : 'Waiting for a branch manager or administrator to approve it.'}
+          Captured by {i.capturer?.name} on {dateTime(i.createdAt)}.{i.standardRatePct != null && <> <b>Agreed rate {Number(i.ratePct)}% a year instead of the standard {Number(i.standardRatePct)}%</b>: <i>{i.rateReason}</i>.</>} {mine ? 'Someone else must approve it.' : can('investments.approve') ? 'Check the money was received, then approve it; the certificate prints after approval.' : 'Waiting for a branch manager or administrator to approve it.'}
         </p>
       )}
       {i.status === 'REJECTED' && <p className="mb-4 rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-900 ring-1 ring-rose-200">Rejected: {i.rejectedReason}. The money was handed back.</p>}
@@ -64,7 +64,7 @@ export default function InvestmentDetailPage() {
         <Card title="The investment" className="lg:col-span-2">
           <DescList cols={3} items={[
             ['Amount', money(i.amount)],
-            ['Rate', `${Number(i.ratePct)}% a year`],
+            ['Rate', i.standardRatePct != null ? `${Number(i.ratePct)}% a year (agreed; standard ${Number(i.standardRatePct)}%)` : `${Number(i.ratePct)}% a year`],
             ['Term', `${i.termMonths} months`],
             ['Start', date(i.startDate)],
             ['Matures', date(i.maturityDate)],
@@ -73,10 +73,11 @@ export default function InvestmentDetailPage() {
             ['Earned to date', money(i.earnedToDate)],
             ['Withholding tax', Number(i.whtPct) ? `${Number(i.whtPct)}%` : 'Exempt'],
             ['At maturity', INSTRUCTION[i.maturityInstruction]],
-            ['Early-closing rate', `${Number(i.earlyRatePct)}% a year`],
+            ['Early-closing rate', `${Math.min(Number(i.earlyRatePct), Number(i.ratePct))}% a year`],
             ['Money received', `${METHOD[i.fundedBy]}${i.reference ? ` · ${i.reference}` : ''}`],
             i.closedDate && ['Closed', `${date(i.closedDate)} (${{ MATURITY: 'matured', EARLY: 'early', ROLLOVER: 'rolled over', REJECTED: 'rejected' }[i.closeType] ?? ''})`],
           ]} />
+          {i.rateReason && <p className="mt-3 text-sm text-slate-600">Rate agreed with the investor: {i.rateReason}</p>}
           {i.notes && <p className="mt-3 text-sm text-slate-600">{i.notes}</p>}
         </Card>
         <Card title="Paid so far">

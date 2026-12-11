@@ -41,6 +41,7 @@ const productBody = z.object({
   minAmount: moneyInput.default(0),
   maxAmount: moneyInput.nullable().optional(),
   earlyRatePct: z.coerce.number().min(0).max(200),
+  maxRatePct: z.coerce.number().min(0).max(200).nullable().optional(),
   active: z.boolean().default(true),
 });
 router.get('/products', asyncHandler(async (req, res) => ok(res, await InvestmentProduct.findAll({ order: [['active', 'DESC'], ['name', 'ASC']] }))));
@@ -133,21 +134,23 @@ router.get('/', validate({ query: z.object({ ...pageQuery, status: z.enum(STATUS
 }));
 
 /** What an investment would earn, before capturing it. */
-router.get('/preview', validate({ query: z.object({ productId: id, termMonths: z.coerce.number().int().min(1).max(120), amount: moneyInput, payoutFrequency: z.enum(PAYOUT_FREQUENCIES), startDate: isoDate.optional(), investorId: id.optional() }) }), asyncHandler(async (req, res) => {
+router.get('/preview', validate({ query: z.object({ productId: id, termMonths: z.coerce.number().int().min(1).max(120), amount: moneyInput, payoutFrequency: z.enum(PAYOUT_FREQUENCIES), startDate: isoDate.optional(), investorId: id.optional(), ratePct: z.coerce.number().min(0).max(200).optional() }) }), asyncHandler(async (req, res) => {
   const q = req.validatedQuery;
   const p = await InvestmentProduct.findByPk(q.productId);
   if (!p) throw notFound('Product');
-  const ratePct = rateForTerm(p, q.termMonths);
-  if (ratePct == null) return ok(res, null);
+  const standard = rateForTerm(p, q.termMonths);
+  if (standard == null) return ok(res, null);
+  const ratePct = q.ratePct != null ? String(q.ratePct) : standard;
   const investor = q.investorId ? await Investor.findByPk(q.investorId, { attributes: ['id', 'whtExempt'] }) : null;
   const whtPct = investor?.whtExempt ? 0 : Number((await getSettings()).investmentWhtPct ?? 8);
   const plan = buildSchedule({ amount: q.amount, ratePct, whtPct, startDate: q.startDate ?? today(), termMonths: q.termMonths, payoutFrequency: q.payoutFrequency });
-  ok(res, { ratePct: Number(ratePct), whtPct, ...plan });
+  ok(res, { ratePct: Number(ratePct), standardRatePct: Number(standard), maxRatePct: p.maxRatePct != null ? Number(p.maxRatePct) : null, whtPct, ...plan });
 }));
 
 router.post('/', requirePermission('investments.capture'), validate({ body: z.object({
   investorId: id, productId: id, amount: positiveMoney, termMonths: z.coerce.number().int().min(1).max(120), payoutFrequency: z.enum(PAYOUT_FREQUENCIES), maturityInstruction: z.enum(MATURITY_INSTRUCTIONS).default('PAYOUT'),
   fundedBy: z.enum(MONEY_METHODS), bankAccountId: id.optional().nullable(), reference: optionalString(100), receivedDate: isoDate.optional(), notes: optionalString(500),
+  ratePct: z.coerce.number().min(0).max(200).optional().nullable(), rateReason: optionalString(255),
 }) }), asyncHandler(async (req, res) => created(res, await investmentDetail(req, (await captureInvestment(req, req.body)).id))));
 
 /** Counts for the menu badge and dashboard. */
