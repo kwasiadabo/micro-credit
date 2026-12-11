@@ -1,0 +1,32 @@
+---
+title: Backups
+section: Administration
+order: 9
+routes: /admin/backups
+who: Administrators (Backups)
+summary: Nightly backups of the database and uploaded files, the copy off the server, Back up now, and the warning banner.
+---
+
+## What is backed up
+
+Every night (01:15 by default) a full copy of the **database** and the **uploaded files** (customer documents and photos, vouchers, the logo). Kept on the server for **14 days**; when set up, **copied off the server** to cloud storage, checked, and kept there for **90 days**.
+
+## The page
+
+- A green line when all is well, or a red **Backups need attention** box with the reasons.
+- **Last good backup**: when, how long ago, database and file sizes, and whether it was copied off the server.
+- **On this server**: the schedule (or *Switched off*), how long backups are kept, and any backup running now.
+- **Off the server**: the bucket and host, folder, how long they're kept — or *Not set up* (without it, losing the server loses the backups too).
+- **Recent backups**: the last 30 — **Started**, **How** (scheduled, or by whom), **Result**, **Database** and **Files** sizes, **Off the server** (copied, copy failed, copying, not set up), **Took**, **Detail** (file names or the error).
+
+## Back up now
+
+Takes one straight away — e.g. before a large data import or a recalculation. It appears in the list when it finishes (usually within a minute or two).
+
+## The red banner
+
+Administrators see **Backups need attention** on every page when backups are switched off, the last one failed, none succeeded in the last 26 hours, or they aren't being copied off the server. Open Backups for the reason and tell whoever runs the server: switching backups on and setting up the cloud storage is done on the server, not here.
+
+## Restoring
+
+Backups can't be downloaded from this page. Restoring replaces **all** current data, so it's done on the server by whoever runs it (deployment guide → Restore).

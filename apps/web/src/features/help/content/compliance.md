@@ -1,0 +1,54 @@
+---
+title: Compliance
+section: Compliance
+order: 1
+routes: /compliance
+who: Administrators manage; auditors view; accountants download the bureau file; managers see collateral
+summary: Sanctions and PEP name matches, suspicious transaction reports, the cash transaction report, the credit bureau file, watchlists, collateral and lending rules.
+---
+
+## Name matches
+
+Every customer is screened against the uploaded watchlists when registered, when their name changes, and when a list is uploaded. A **possible match** stops new loans until decided.
+
+**Review** a customer: compare the date of birth, nationality, ID and address with the **Similar listed names** found. Decide, with **Reasons** (e.g. *Different date of birth and Ghana Card number*):
+
+- **Not the same person** — the customer can borrow again.
+- **Confirmed match** — on a sanctions list: the customer is **blacklisted** (report it to the FIC); on a PEP list: marked **high risk** (enhanced checks).
+
+## Suspicious reports
+
+Raised by staff from a customer page (**Report suspicion**). Each: **Report** number, customer, **Grounds**, **Raised by**, **Status**. Open one and decide:
+
+- **Filed with the FIC (goAML)** — enter the **FIC reference**.
+- **Closed: not suspicious after review** — with reasons.
+
+Staff who raise a report see only its number. **Never discuss it with the customer** (tipping off is an offence).
+
+## Cash transactions
+
+Every cash transaction at or above the **cash transaction report threshold** (GH₵50,000 by default) in a period — **Date**, customer, **In / out**, **Transactions**, **Amount** — for the FIC cash transaction report. Choose **From** / **To**.
+
+## Credit bureau file
+
+Licensed lenders send their loan data to the credit bureaus every month. Choose the **Month** and download (CSV or Excel): every loan running in the month with the borrower's identity, balances, arrears and Bank of Ghana classification. Map the columns to each bureau's template when uploading. Balances are as at download time, so **download at month end**.
+
+## Watchlists
+
+**Lists in use**: each **List** (e.g. UN, OFAC, GHANA PEP), its **Type** (**Sanctions** or **Politically exposed persons**), how many **Names**, when **Uploaded**; **Remove list**.
+
+**Upload or replace a list**: **List name**, type, **File (Excel or CSV)** → **Upload and screen everyone**. Uploading the same name replaces it. Upload the UN consolidated sanctions list (as Ghana must apply it) and a PEP list.
+
+## Collateral
+
+- **Cash collateral**: every loan's cash collateral — **Required**, **Held now**, **Applied to loan**, **Paid**, **State** (not paid yet, held in savings, applied, released). Search and filter; **Full report, PDF & Excel** opens the Cash collateral report.
+- **Other security (items)**: vehicles, land documents and other items — **No.**, **Item**, loan, **Forced sale** value, **Insured to**, status. Managers release them or mark them sold.
+
+## Settings
+
+| Setting | Means |
+|---|---|
+| Most of a customer's income repayments may take (%) | The debt-to-income limit (50% by default). Above it, approving needs a written reason. |
+| Credit bureau check needed for loans from (GH₵) | Blank = never required. From this amount a check from the last 90 days is needed to approve. |
+| Cash transaction report threshold (GH₵) | For the cash transactions list. |
+| Two-step sign-in | Roles ticked must confirm every sign-in with a code from an authenticator app; they're taken through set-up at their next sign-in. Recommended: administrator, accountant, branch manager. |

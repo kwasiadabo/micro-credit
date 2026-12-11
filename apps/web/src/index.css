@@ -57,3 +57,10 @@
   #document-print img { display: block; width: 100%; height: auto; break-after: page; page-break-after: always; }
   #document-print img:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* Printing a manual chapter: just the chapter, full width. */
+@media print {
+  .no-print, .help-toc { display: none !important; }
+  .lg\:pl-64 { padding-left: 0 !important; }
+  .help-body { font-size: 11pt; }
+}

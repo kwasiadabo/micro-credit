@@ -1,0 +1,45 @@
+---
+title: Loan officer
+section: Role guides
+order: 3
+who: Loan officers
+summary: Finding and serving customers: registering, applying, collecting, susu and following up arrears — also offline in the field.
+---
+
+## Your job in SikaDesk
+
+You find and serve customers: register them, take loan applications, collect repayments and susu, and follow up arrears. You see **only the customers assigned to you** and their loans. Customers you register are assigned to you automatically.
+
+> [!warning]
+> Your phone must share its location. Until it does, SikaDesk shows **Turn on location to continue**, and payments and changes are refused. See [Signing in → Location](help:signing-in#location).
+
+## Start of the day
+
+1. **Dashboard → My collections today**: what your customers should pay today.
+2. Open the **[Field app](help:field-app)** while you have signal: it downloads your collection list for the day.
+3. **[Follow-up](help:follow-up)** → *Due today*: promises to pay that fall today.
+
+## In the field
+
+- **Collect**: in the Field app, record each payment (cash or MoMo) and visit; it works without signal and sends everything once you're back online. Or use **[Loan repayment](help:loan-repayment)** when online.
+- **Susu**: [Savings & deposits → Susu collection](help:savings#susu-collection): record each customer's daily contribution.
+- **MoMo request**: on a loan, send a payment prompt to the customer's MTN phone ([Loan actions](help:loan-actions#momo-request)).
+- **Log follow-up**: every call, visit and promise ([Follow-up](help:follow-up)).
+
+## New customers and loans
+
+1. **[Register the customer](help:customer-form)**: names, phone, Ghana Card (GHA-123456789-0), income and expenses, guarantors; take the photo; upload the ID copy.
+2. Record the **credit bureau check** if the amount needs one ([customer page → Credit bureau](help:customer-page#credit-bureau)), with the customer's written consent.
+3. **[Apply](help:new-loan)**: product, amount, frequency, instalments, affordability, guarantor, purpose → **Submit for approval**.
+4. Print the **key facts statement**, **offer letter** and **loan agreement** (loan → Cost & documents) for signing.
+5. The cashier takes the fees and collateral; a manager approves; the cashier pays out.
+
+## What you can't do
+
+Approve or disburse loans, verify KYC, reverse payments, withdraw savings, or transfer customers. Ask your branch manager.
+
+## Tips
+
+- A customer with **no loan officer** can't borrow: ask your manager to assign them.
+- Your arrears list is your daily to-do: work it oldest first.
+- Every payment you record texts the customer a receipt.

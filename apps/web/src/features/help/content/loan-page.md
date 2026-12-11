@@ -1,0 +1,56 @@
+---
+title: The loan page
+section: Lending
+order: 4
+routes: /loans/:id
+who: Everyone who works with loans
+summary: Everything about one loan: its figures, dates, schedule, repayments, ledger, follow-up, assessment, security and documents.
+---
+
+## The top of the page
+
+- **Loan number, status** and badges (e.g. *Defaulted*, *Part of group loan*, *Brought over from the previous system*).
+- The customer (click to open), product and branch.
+- **Action buttons** — only those your role and the loan's status allow. See [Loan actions](help:loan-actions).
+- A **dates strip**: applied (booked), paid out, first payment due, last payment due, and last paid.
+- **Fee & collateral banner**: before approval, what must be paid (amber) with **Record fee & collateral**; afterwards, what was paid, the receipt, and the collateral held, applied or released (green), with **Receipt** and **Apply collateral**.
+- **Figures**: Principal, Total repayable, Paid, Outstanding, Arrears, Next due.
+
+## Tabs
+
+### Schedule
+
+Every instalment: **Due date**, **Principal**, **Interest**, **Charges**, **Penalty**, **Total due**, **Paid**, **Balance** and **Status** (Pending, Due, Partial, Paid, Overdue). **Schedule PDF** prints it. Before payout it says the schedule is generated at disbursement and shows what was expected at application. *Instalments edited by hand on …* appears after [Edit instalments](help:loan-corrections#edit-instalments).
+
+### Repayments
+
+Every payment: **Receipt**, **Date & time**, **Amount**, method, how it was split (principal, interest, charges, penalty — *allocated oldest instalment first*), **Received by**. Reversed payments are struck through with the reason. Managers see **Reverse**. On an imported loan, payments from the old system are listed, marked *Previous system*; any part of the amount repaid before the import not listed one by one shows as *Not itemised*.
+
+### Account ledger
+
+The loan account's entries: **Date**, **Type** (fee, disbursement, interest, charge, penalty, repayment, waiver, reversal…), **Ref.**, **Debit**, **Credit**, balance after, **Posted** by. The account opens when the fee is paid or the loan is disbursed.
+
+### Follow-up
+
+Every call, visit and promise logged, with outcomes; the recovery officer; waivers asked for and their decisions; MoMo requests. See [Arrears follow-up](help:follow-up).
+
+### Details
+
+The application: purpose, guarantor, the terms frozen at application (rate, method, frequency, instalments, charges, penalty, collateral %), who captured and approved it and when, notes. **Disbursement cheques** shows any cheques, their status, and **Issue replacement** / **Clear**.
+
+### Assessment
+
+- **Credit score** out of 100 with grade A–D and the reason for each point. Loans applied for before scoring existed say so.
+- **Affordability**: the share of income repayments take, against the limit; or that income wasn't recorded.
+- The latest credit bureau check (or that none was done in the last 90 days).
+
+### Security
+
+- **Coverage**: exposure, cash collateral held, items at forced-sale and market value, and the share of the loan covered.
+- **Collateral for this loan**: cash collateral (required, held, applied, released), **Add cash collateral**, the list of **collateral payments added to this loan** (with **Reverse** for managers), and other security items (**Add item**, **Release**, **Sold to recover**). See [Fees and collateral](help:fees-and-collateral).
+- **Guarantor**: who, and what else they already guarantee.
+
+### Cost & documents
+
+- **Cost of credit**: interest and every fee, per year (APR), and the total cost.
+- **Documents for the customer**: **Key facts statement**, **Offer letter**, **Loan agreement** — each prints with signature lines. Give the key facts statement before the customer signs.

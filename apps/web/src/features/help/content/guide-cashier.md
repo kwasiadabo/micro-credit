@@ -1,0 +1,38 @@
+---
+title: Cashier
+section: Role guides
+order: 4
+who: Cashiers
+summary: The branch counter: fees and collateral, payouts, repayments, savings, susu, fixed deposits, investors, cheques and the cash count.
+---
+
+## Your job in SikaDesk
+
+You handle the money at the branch counter. You see everything in your branch. You cannot apply for or approve loans, reverse payments, cancel cheques, or date anything more than three days back.
+
+## At the counter
+
+| Customer wants to… | You do | Chapter |
+|---|---|---|
+| Pay the fees for a new application | Loan → **Record fee & collateral** | [Fees and collateral](help:fees-and-collateral) |
+| Receive an approved loan | Approvals & disbursement → **Disburse** | [Approvals & disbursement](help:approvals) |
+| Repay a loan | **Loan repayment** → find → **Take payment** | [Loan repayment](help:loan-repayment) |
+| Pay collateral on a running loan | Loan → Security → **Add cash collateral** | [Fees and collateral](help:fees-and-collateral#collateral-on-an-approved-or-running-loan) |
+| Deposit or withdraw savings | Customer → Accounts → **Deposit** / **Withdraw** | [Savings](help:savings#deposits-and-withdrawals) |
+| Open a savings or susu account | Customer → **Open account** | [Savings](help:savings) |
+| Place a fixed deposit | Savings & deposits → **New fixed deposit** | [Savings](help:savings#fixed-deposits) |
+| Invest money | Investor → **New investment** | [Investments](help:investments) |
+| Receive investment interest | Investments → **Payouts due** → **Pay** | [Investment payouts](help:investment-payouts) |
+| Get a copy of a receipt | **Receipts** → find → **View** → Print | [Receipts](help:receipts) |
+
+## Close of day
+
+1. **[Cheque register](help:cheques)**: mark cheques the bank has paid as **Cleared**.
+2. **[Cash count](help:cash-count)**: count the till and record it; a manager approves it.
+3. **[Reports → Savings deposits and withdrawals](help:reports-catalogue#savings)** and **Collections** to check the day.
+
+## Good habits
+
+- Always choose the right **method** (cash, MoMo, bank transfer, cheque, savings) and put the MoMo transaction ID or slip number in **Reference**.
+- The receipt isn't shown on screen; the confirmation gives its number and it's kept under Receipts.
+- A mistake can't be deleted: tell your branch manager, who reverses it with a reason.

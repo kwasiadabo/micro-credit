@@ -4,7 +4,7 @@ import {
   AlertTriangle, ArrowLeftRight, Banknote, DatabaseBackup, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
-  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound, Search, TrendingUp, Contact, CircleDollarSign, Layers,
+  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound, Search, BookOpen, CircleHelp, TrendingUp, Contact, CircleDollarSign, Layers,
 } from 'lucide-react';
 import { BRAND, portfolioOnly } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -13,6 +13,7 @@ import { cx } from './ui.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 import UserMenu from './UserMenu.jsx';
 import { useBranding } from '../lib/branding.js';
+import { articleForPath } from '../features/help/articles.js';
 
 const NAV = [
   { section: 'Operations' },
@@ -70,6 +71,8 @@ const NAV = [
   { to: '/admin/operations', label: 'Operations settings', icon: Workflow, perm: 'ops.settings' },
   { to: '/admin/vendor', label: 'Software vendor', icon: Receipt, perm: 'vendor.billing' },
   { to: '/admin/audit', keys: 'history log changes', label: 'Audit log', icon: FileClock, perm: 'audit.view' },
+  { section: 'Help' },
+  { to: '/help', keys: 'manual guide how to instructions documentation', label: 'Help & manual', icon: BookOpen },
 ];
 
 /** Phone/tablet tab bar: the daily field-work screens one thumb-tap away; everything else under "More". */
@@ -286,7 +289,7 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 lg:block">{sidebar}</aside>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 lg:block print:hidden">{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/50" onClick={() => setOpen(false)} />
@@ -296,13 +299,22 @@ export default function Layout() {
           </button>
         </div>
       )}
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 lg:h-16 lg:px-8">
+      <header className="sticky top-0 z-20 flex print:hidden h-14 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 lg:h-16 lg:px-8">
         <button onClick={() => setOpen(true)} className="-ml-1.5 grid size-11 place-items-center rounded-lg hover:bg-slate-100 lg:hidden" aria-label="Open menu">
           <Menu className="size-5" />
         </button>
         <img src={brand.logoUrl} alt="" className="size-8 rounded-md bg-white object-contain lg:hidden" />
         <span className="max-w-[40vw] truncate font-semibold lg:hidden">{brand.hasCustomLogo ? brand.companyName : BRAND.shortName}</span>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-1">
+          {(() => {
+            // Help opens the manual's chapter about the screen in view (or the manual's start).
+            const here = loc.pathname.startsWith('/help') ? null : articleForPath(loc.pathname);
+            return (
+              <Link to={here ? `/help/${here.slug}` : '/help'} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900" title={here ? `How the ${here.title} screen works` : 'Help & manual'}>
+                <CircleHelp className="size-5" /><span className="hidden sm:inline">Help</span>
+              </Link>
+            );
+          })()}
           <UserMenu onChangePassword={() => setPwOpen(true)} />
         </div>
       </header>
