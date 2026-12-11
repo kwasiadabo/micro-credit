@@ -38,7 +38,7 @@ test('investments: set up, capture, approve, pay, report', async ({ page, reques
 
   // Cashier: register the investor and capture an investment.
   await login(page, 'cashier.accra@microcredit.local');
-  await page.getByRole('link', { name: 'Investors' }).click();
+  await page.getByRole('link', { name: 'Investors', exact: true }).click();
   await page.getByRole('button', { name: 'Register investor' }).click();
   dlg = page.getByRole('dialog');
   await dlg.getByLabel('Full name *').fill(`Akosua Investor ${stamp}`);
