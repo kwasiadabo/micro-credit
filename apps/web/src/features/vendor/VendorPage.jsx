@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Smartphone } from 'lucide-react';
+import { AlertTriangle, FileText, Smartphone } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -19,7 +19,7 @@ export function VendorBillBanner() {
     <Link to="/admin/vendor" className={`mb-4 flex items-start gap-3 rounded-lg px-4 py-3 text-sm ring-1 ${data.overdue ? 'bg-rose-50 text-rose-900 ring-rose-200' : 'bg-amber-50 text-amber-900 ring-amber-200'}`}>
       <AlertTriangle className="mt-0.5 size-4 shrink-0" />
       <span>
-        <b>Software support bill for {monthName(b.period)}: {money(data.owing)}.</b>{' '}
+        <b>Software support invoice {b.invoiceNo} for {monthName(b.period)}: {money(data.owing)}</b> ({b.loans} loan{b.loans === 1 ? '' : 's'}{b.feeEach != null ? ` × ${money(b.feeEach)}` : ''}).{' '}
         {data.overdue ? `${b.daysLate} day(s) late: 5% of the bill is added every day until it is paid.` : `Pay ${data.vendor.name} by MoMo (${data.vendor.momoNumber}) by ${date(b.dueDate)}; from the next day 5% is added daily.`}
         <span className="ml-1 font-semibold underline">Record payment</span>
       </span>
@@ -37,7 +37,7 @@ export default function VendorPage() {
   const v = data.vendor;
   return (
     <>
-      <PageHeader title="Software vendor" subtitle={`${v.name} is paid ${money(v.feePerLoan)} for every loan whose fees are paid. The bill for each month is raised on the 1st and due by the ${v.paymentDays}th; after that 5% of the bill is added every day.`} />
+      <PageHeader title="Software vendor" subtitle={`Every loan carries the software support fee (${money(v.feePerLoan)}, set in Company settings), paid with its registration fee. On the 1st of each month ${v.name} invoices the previous month: the number of loans × the fee. It is due by the ${v.paymentDays}th; after that 5% of the bill is added every day.`} />
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
         <Card><p className="text-xs text-slate-500">Owing today</p><p className={`mt-1 text-2xl font-semibold tabular-nums ${data.overdue ? 'text-rose-600' : ''}`}>{money(data.owing)}</p>{data.overdue && <Badge tone="red">Late</Badge>}</Card>
         <Card><p className="text-xs text-slate-500">This month so far ({monthName(data.thisMonth.period)})</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(data.thisMonth.amount)}</p><p className="text-xs text-slate-500">{data.thisMonth.loans} loans</p></Card>
@@ -47,14 +47,22 @@ export default function VendorPage() {
         <Table
           rows={data.bills}
           columns={[
-            { key: 'period', label: 'Month', primary: true, render: (b) => monthName(b.period) },
-            { key: 'loans', label: 'Loans', align: 'right', render: (b) => b.loans },
+            { key: 'period', label: 'Month', primary: true, render: (b) => <span>{monthName(b.period)}<span className="block font-mono text-xs text-slate-500">{b.invoiceNo}</span></span> },
+            { key: 'loans', label: 'Loans × fee', align: 'right', render: (b) => (b.feeEach != null && b.loans ? `${b.loans} × ${money(b.feeEach)}` : b.loans) },
             { key: 'amount', label: 'Bill', align: 'right', render: (b) => money(b.amount) },
             { key: 'due', label: 'Due by', render: (b) => date(b.dueDate) },
             { key: 'late', label: 'Late charge', align: 'right', render: (b) => (b.penalty ? <span className="text-rose-600">{money(b.penalty)}{b.status === 'DUE' ? ` (${b.daysLate} days)` : ''}</span> : '—') },
             { key: 'total', label: 'To pay / paid', align: 'right', emphasis: true, render: (b) => money(b.status === 'PAID' ? b.paidAmount : b.totalDue) },
             { key: 'status', label: 'Status', render: (b) => <span><StatusBadge status={b.status === 'DUE' && b.overdue ? 'OVERDUE' : b.status} />{b.momoReference && <span className="block text-xs text-slate-500">{date(b.paidDate)} · {b.momoReference}</span>}</span> },
-            { key: 'a', label: '', align: 'right', render: (b) => b.status === 'DUE' && can('vendor.pay') && <Button size="sm" onClick={() => { setPay(b); setF({ momoReference: '', paidDate: todayIso() }); }}>Record payment</Button> },
+            {
+              key: 'a', label: '', align: 'right',
+              render: (b) => (
+                <span className="flex justify-end gap-2">
+                  <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${b.id}/invoice`)}>Invoice</Button>
+                  {b.status === 'DUE' && can('vendor.pay') && <Button size="sm" onClick={() => { setPay(b); setF({ momoReference: '', paidDate: todayIso() }); }}>Record payment</Button>}
+                </span>
+              ),
+            },
           ]}
           empty={<p className="py-10 text-center text-sm text-slate-500">No bills yet. The first is raised on the 1st of next month.</p>}
         />

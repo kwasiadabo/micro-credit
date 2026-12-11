@@ -418,8 +418,23 @@ describe('software support fee and the vendor bill', () => {
       await vendorDaily(first); // same day again: no second reminder
       expect(await SmsMessage.count({ where: { event: 'VENDOR_BILL', phone: { [(await import('sequelize')).Op.like]: '%241112233' } } })).toBe(1);
 
+      const sms = await SmsMessage.findOne({ where: { event: 'VENDOR_BILL', phone: { [(await import('sequelize')).Op.like]: '%241112233' } } });
+      expect(sms.body).toContain(`invoice VX-${period.replace('-', '')}`);
+      expect(sms.body).toContain(`${inv.loans} loan(s) x GH¢10.00`);
+
+      // The invoice: N loans × the fee, and the loans it covers.
+      const detail = (await admin.get(`/vendor/bills/${inv.id}`)).body.data;
+      expect(detail).toMatchObject({ invoiceNo: `VX-${period.replace('-', '')}`, lines: [{ count: inv.loans, fee: 1_000, amount: inv.amount }], vendor: { name: 'Variable-X Solutions', momoNumber: '0500008001' } });
+      expect(detail.loans.map((l) => l.loanNo)).toContain(loan.loanNo);
+      expect(detail.bill).toMatchObject({ feeEach: 1_000, loans: inv.loans, amount: inv.amount });
+      const pdf = await admin.get(`/vendor/bills/${inv.id}/invoice`);
+      expect(pdf.status).toBe(200);
+      expect(pdf.headers['content-type']).toContain('application/pdf');
+      expect((await manager.get(`/vendor/bills/${inv.id}/invoice`)).status).toBe(403);
+
       const status = (await admin.get('/vendor')).body.data;
       expect(status.vendor).toMatchObject({ name: 'Variable-X Solutions', momoNumber: '0500008001', feePerLoan: 1_000 });
+      expect(status.bills.find((b) => b.period === period)).toMatchObject({ invoiceNo: `VX-${period.replace('-', '')}`, feeEach: 1_000 });
       expect(status.open.find((b) => b.period === period)).toMatchObject({ totalDue: inv.amount, overdue: false });
       expect((await manager.get('/vendor')).status).toBe(403);
       expect((await accountant().get('/vendor')).status).toBe(200);
