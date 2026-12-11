@@ -138,7 +138,8 @@ describe('investments', () => {
     expect(all).toMatchObject({ status: 'CLOSED', closeType: 'ROLLOVER', rolledInto: { investmentNo: expect.any(String) } });
     expect(all.payments[0].status).toBe('ROLLED');
     const next = await detail(all.rolledIntoId);
-    expect(next).toMatchObject({ status: 'ACTIVE', amount: 300_000 + i - wht(i), fundedBy: 'ROLLOVER', startDate: today(), maturityDate: addMonths(today(), 3), rolloverOf: { id: all.id } });
+    expect(next).toMatchObject({ status: 'ACTIVE', amount: 300_000 + i - wht(i), fundedBy: 'ROLLOVER', startDate: today(), maturityDate: addMonths(today(), 3), rolloverOf: { id: all.id }, standardRatePct: null });
+    expect(Number(next.ratePct)).toBe(20); // booked at the standard rate: the product's rate for the term
 
     const prin = await approve(await capture(manager, { investorId: inv0.id, amount: '3000', termMonths: 3, payoutFrequency: 'MATURITY', maturityInstruction: 'ROLLOVER_PRINCIPAL', receivedDate: start }));
     expect(prin).toMatchObject({ status: 'PAYOUT_DUE', closeType: 'ROLLOVER' });
@@ -239,6 +240,14 @@ describe('investments', () => {
     expect(q.earned).toBe(interest(500_000, 8, low.startDate, today()));
     const reg = (await manager.get('/reports/investment-register?q=Nana Negotiates')).body.data.rows;
     expect(reg.some((r) => r.standard === '24 (agreed)')).toBe(true);
+    // At maturity a rollover keeps the agreed rate; the product's rate is kept beside it.
+    const rolled = await approve(await capture(manager, { ...body, amount: '3000', ratePct: 26, rateReason: 'Loyal investor', maturityInstruction: 'ROLLOVER_ALL', receivedDate: addMonths(today(), -6) }));
+    expect(rolled.status).toBe('CLOSED');
+    const next = await detail(rolled.rolledIntoId);
+    expect(Number(next.ratePct)).toBe(26);
+    expect(Number(next.standardRatePct)).toBe(24);
+    expect(next.rateReason).toMatch(new RegExp(`^Agreed rate kept from ${rolled.investmentNo}: Loyal investor`));
+    expect(next.payments.at(-1).interest).toBe(interest(next.amount, 26, next.startDate, next.maturityDate));
     expect((await put(null)).status).toBe(200);
     await booksBalance();
   });

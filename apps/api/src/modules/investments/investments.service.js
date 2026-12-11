@@ -283,7 +283,10 @@ async function mature(inv, row, userId, transaction) {
   let next = null;
   if (inv.maturityInstruction !== 'PAYOUT') {
     const p = await InvestmentProduct.findByPk(inv.productId, { transaction });
-    const ratePct = p?.active ? rateForTerm(p, inv.termMonths) : null;
+    const productRate = p?.active ? rateForTerm(p, inv.termMonths) : null;
+    // A rate agreed with the investor carries over; otherwise the product's rate for the term today.
+    const agreed = inv.standardRatePct != null;
+    const ratePct = productRate == null ? null : agreed ? String(inv.ratePct) : productRate;
     if (ratePct != null) {
       const all = inv.maturityInstruction === 'ROLLOVER_ALL';
       const amount = inv.amount + (all ? row.interest - row.wht : 0);
@@ -295,6 +298,7 @@ async function mature(inv, row, userId, transaction) {
         investmentNo, investorId: inv.investorId, branchId: inv.branchId, productId: inv.productId, amount, ratePct, earlyRatePct: String(p.earlyRatePct), termMonths: inv.termMonths,
         payoutFrequency: inv.payoutFrequency, maturityInstruction: inv.maturityInstruction, whtPct, receivedDate: row.dueDate, startDate: row.dueDate, maturityDate: plan.maturityDate, expectedInterest: plan.interest,
         fundedBy: 'ROLLOVER', status: 'ACTIVE', rolloverOfId: inv.id, capturedBy: userId, approvedAt: new Date(), notes: `Rolled over from ${inv.investmentNo}`,
+        ...(agreed && { standardRatePct: productRate, rateReason: `Agreed rate kept from ${inv.investmentNo}: ${inv.rateReason ?? ''}`.trim().slice(0, 255) }),
       }, { transaction });
       await createSchedule(next, transaction);
       if (all) {
