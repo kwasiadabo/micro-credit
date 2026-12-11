@@ -123,6 +123,17 @@ export default function ReportViewPage() {
   const [filters, setFilters] = useState(() => Object.fromEntries(sp.entries()));
   const [applied, setApplied] = useState(filters);
   useEffect(() => setSp(applied, { replace: true }), [applied, setSp]);
+  // The search box filters as you type (a moment after the last key), without Run report.
+  const typed = filters.q ?? '';
+  useEffect(() => {
+    if (typed === (applied.q ?? '')) return undefined;
+    const t = setTimeout(() => setApplied((a) => {
+      const n = { ...a };
+      if (typed.trim()) n.q = typed.trim(); else delete n.q;
+      return n;
+    }), 350);
+    return () => clearTimeout(t);
+  }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const needsLoan = meta?.filters.includes('loanId');
   const needsCustomer = meta?.filters.includes('customerId');

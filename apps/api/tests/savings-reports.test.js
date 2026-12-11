@@ -48,6 +48,12 @@ describe('savings reports', () => {
     expect(r.summary.find((s) => s.label === 'Deposits').value).toBe(15_000);
     expect(r.summary.find((s) => s.label === 'Withdrawals').value).toBe(3_000);
     for (const key of ['savings-accounts', 'savings-transactions']) for (const format of ['pdf', 'xlsx']) expect((await cashier.get(`/reports/${key}?format=${format}`)).status).toBe(200);
+    // The search box on the customer reports.
+    for (const key of ['customers', 'customer-balances']) {
+      const rows = (await cashier.get(`/reports/${key}?q=${encodeURIComponent('saver adwoa')}`)).body.data.rows;
+      expect(rows.map((x) => x.customerNo), key).toEqual([custNo]);
+      expect((await cashier.get(`/reports/${key}?q=nobody-at-all`)).body.data.rows, key).toHaveLength(0);
+    }
     const list = (await cashier.get('/reports')).body.data;
     expect(list.filter((x) => x.category === 'Savings').map((x) => x.key)).toEqual(expect.arrayContaining(['customer-balances', 'savings-accounts', 'savings-transactions']));
   });
