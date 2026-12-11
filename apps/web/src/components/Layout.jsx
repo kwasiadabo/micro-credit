@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle, ArrowLeftRight, Banknote, DatabaseBackup, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
-  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound, TrendingUp, Contact, CircleDollarSign, Layers,
+  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound, Search, TrendingUp, Contact, CircleDollarSign, Layers,
 } from 'lucide-react';
 import { BRAND, portfolioOnly } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -17,59 +17,59 @@ import { useBranding } from '../lib/branding.js';
 const NAV = [
   { section: 'Operations' },
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/ask', label: 'Ask SikaDesk', icon: Sparkles, perm: 'insights.ask' },
-  { to: '/collections', label: 'Collections', icon: Wallet, perm: 'reports.view' },
-  { to: '/arrears', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view', badge: 'arrears' },
-  { to: '/followup', label: 'Follow-up', icon: PhoneCall, perm: 'followup.log' },
+  { to: '/ask', keys: 'ai assistant question insights', label: 'Ask SikaDesk', icon: Sparkles, perm: 'insights.ask' },
+  { to: '/collections', keys: 'collect today due', label: 'Collections', icon: Wallet, perm: 'reports.view' },
+  { to: '/arrears', keys: 'overdue late par', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view', badge: 'arrears' },
+  { to: '/followup', keys: 'calls visits promises recovery', label: 'Follow-up', icon: PhoneCall, perm: 'followup.log' },
   { to: '/field', label: 'Field app (offline)', icon: Smartphone, perm: 'repayments.post' },
-  { to: '/loan-repayment', label: 'Loan repayment', icon: Banknote, perm: 'repayments.post' },
-  { to: '/customers', label: 'Customers', icon: Users, perm: 'reports.view', badge: 'customers' },
-  { to: '/transfer-customers', label: 'Transfer customers', icon: ArrowLeftRight, perm: 'customers.manage', notPortfolio: true },
+  { to: '/loan-repayment', keys: 'repayment payment pay momo take payment', label: 'Loan repayment', icon: Banknote, perm: 'repayments.post' },
+  { to: '/customers', keys: 'clients kyc borrowers', label: 'Customers', icon: Users, perm: 'reports.view', badge: 'customers' },
+  { to: '/transfer-customers', keys: 'move officer reassign', label: 'Transfer customers', icon: ArrowLeftRight, perm: 'customers.manage', notPortfolio: true },
   { to: '/groups', label: 'Groups', icon: UsersRound, perm: 'reports.view' },
-  { to: '/loans', label: 'Loans', icon: HandCoins, perm: 'reports.view', badge: 'activeLoans' },
-  { to: '/approvals', label: 'Approvals & disbursement', icon: ClipboardCheck, anyPerm: ['loans.approve', 'loans.disburse'] },
-  { to: '/receipts', label: 'Receipts', icon: Receipt, perm: 'reports.view' },
+  { to: '/loans', keys: 'loan applications', label: 'Loans', icon: HandCoins, perm: 'reports.view', badge: 'activeLoans' },
+  { to: '/approvals', keys: 'approve disburse payout pending', label: 'Approvals & disbursement', icon: ClipboardCheck, anyPerm: ['loans.approve', 'loans.disburse'] },
+  { to: '/receipts', keys: 'receipt payments', label: 'Receipts', icon: Receipt, perm: 'reports.view' },
   { to: '/cheques', label: 'Cheque register', icon: Landmark, perm: 'reports.view' },
   { to: '/reports', label: 'Reports', icon: BarChart3, perm: 'reports.view' },
-  { to: '/messages', label: 'Messages', icon: MessageSquare, perm: 'sms.manage', badge: 'smsReview' },
-  { to: '/broadcast', label: 'Broadcast SMS', icon: Megaphone, perm: 'sms.broadcast' },
+  { to: '/messages', keys: 'sms text reminders outbox', label: 'Messages', icon: MessageSquare, perm: 'sms.manage', badge: 'smsReview' },
+  { to: '/broadcast', keys: 'sms text bulk announcement', label: 'Broadcast SMS', icon: Megaphone, perm: 'sms.broadcast' },
   { to: '/performance', label: 'Staff performance', icon: Trophy, perm: 'performance.view' },
-  { to: '/savings', label: 'Savings & deposits', icon: PiggyBank, anyPerm: ['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products'] },
-  { to: '/compliance', label: 'Compliance', icon: ShieldAlert, anyPerm: ['compliance.view', 'bureau.report', 'collateral.release'] },
+  { to: '/savings', keys: 'susu fixed deposits savings products', label: 'Savings & deposits', icon: PiggyBank, anyPerm: ['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products'] },
+  { to: '/compliance', keys: 'aml sanctions pep collateral bureau suspicious', label: 'Compliance', icon: ShieldAlert, anyPerm: ['compliance.view', 'bureau.report', 'collateral.release'] },
   { section: 'Investments', anyPerm: ['investments.view'] },
-  { to: '/investments/products', label: 'Investment products', icon: Layers, perm: 'investments.view' },
+  { to: '/investments/products', keys: 'rates terms withholding tax', label: 'Investment products', icon: Layers, perm: 'investments.view' },
   { to: '/investments/investors', label: 'Investors', icon: Contact, perm: 'investments.view' },
   { to: '/investments', label: 'Investments', icon: TrendingUp, perm: 'investments.view', end: true, badge: 'investApprovals' },
-  { to: '/investments/payouts', label: 'Payouts due', icon: CircleDollarSign, perm: 'investments.view', badge: 'investPayouts' },
+  { to: '/investments/payouts', keys: 'investment interest payments pay investors', label: 'Payouts due', icon: CircleDollarSign, perm: 'investments.view', badge: 'investPayouts' },
   { section: 'Accounting', anyPerm: ['accounting.view', 'accounting.cashcount'] },
   { to: '/accounting', label: 'Overview', icon: Calculator, perm: 'accounting.view', end: true },
-  { to: '/accounting/journals', label: 'Vouchers & journals', icon: NotebookTabs, perm: 'accounting.view' },
+  { to: '/accounting/journals', keys: 'voucher journal entries', label: 'Vouchers & journals', icon: NotebookTabs, perm: 'accounting.view' },
   { to: '/accounting/cash-count', label: 'Cash count', icon: Coins, perm: 'accounting.cashcount' },
   { to: '/accounting/bank', label: 'Bank reconciliation', icon: Scale, perm: 'accounting.view' },
-  { to: '/accounting/reports', label: 'Financial reports', icon: FileSpreadsheet, perm: 'accounting.view' },
+  { to: '/accounting/reports', keys: 'trial balance income statement balance sheet ledger', label: 'Financial reports', icon: FileSpreadsheet, perm: 'accounting.view' },
   { to: '/accounting/accounts', label: 'Chart of accounts', icon: ListTree, perm: 'accounting.view' },
-  { to: '/accounting/close', label: 'Month-end & year-end', icon: BookOpenCheck, perm: 'accounting.view' },
+  { to: '/accounting/close', keys: 'month end year end period close', label: 'Month-end & year-end', icon: BookOpenCheck, perm: 'accounting.view' },
   { section: 'Finance', anyPerm: ['accounting.view', 'payroll.view'] },
-  { to: '/finance/bills', label: 'Suppliers & bills', icon: Truck, perm: 'accounting.view' },
+  { to: '/finance/bills', keys: 'suppliers vendors bills payables', label: 'Suppliers & bills', icon: Truck, perm: 'accounting.view' },
   { to: '/finance/assets', label: 'Fixed assets', icon: Armchair, perm: 'accounting.view' },
   { to: '/finance/payroll', label: 'Payroll', icon: FileText, perm: 'payroll.view' },
   { to: '/finance/budgets', label: 'Budgets', icon: PiggyBank, perm: 'accounting.view' },
-  { to: '/finance/settings', label: 'Tax & payroll settings', icon: SlidersHorizontal, perm: 'accounting.view' },
+  { to: '/finance/settings', keys: 'tax paye ssnit vat', label: 'Tax & payroll settings', icon: SlidersHorizontal, perm: 'accounting.view' },
   { to: '/finance/export', label: 'Export (QuickBooks / Xero)', icon: Download, perm: 'accounting.manage' },
   { section: 'Administration', anyPerm: ['products.manage', 'users.manage', 'roles.manage', 'audit.view', 'vendor.billing'] },
-  { to: '/products', label: 'Credit products', icon: Package, perm: 'products.manage' },
+  { to: '/products', keys: 'loan products interest rates charges', label: 'Credit products', icon: Package, perm: 'products.manage' },
   { to: '/admin/branches', label: 'Branches', icon: Building2, perm: 'branches.manage' },
-  { to: '/admin/users', label: 'Users', icon: UserCog, perm: 'users.manage' },
-  { to: '/admin/roles', label: 'Roles & responsibilities', icon: KeyRound, anyPerm: ['roles.manage', 'users.manage'] },
-  { to: '/admin/company', label: 'Company settings', icon: Settings, perm: 'company.manage' },
+  { to: '/admin/users', keys: 'staff accounts passwords', label: 'Users', icon: UserCog, perm: 'users.manage' },
+  { to: '/admin/roles', keys: 'permissions access', label: 'Roles & responsibilities', icon: KeyRound, anyPerm: ['roles.manage', 'users.manage'] },
+  { to: '/admin/company', keys: 'settings logo registration fee', label: 'Company settings', icon: Settings, perm: 'company.manage' },
   { to: '/admin/bank-accounts', label: 'Bank accounts', icon: Landmark, perm: 'bankaccounts.manage' },
   { to: '/admin/calendar', label: 'Calendar & holidays', icon: CalendarDays, perm: 'calendar.manage' },
-  { to: '/admin/eod', label: 'End of day', icon: Moon, perm: 'eod.run' },
+  { to: '/admin/eod', keys: 'end of day penalties', label: 'End of day', icon: Moon, perm: 'eod.run' },
   { to: '/admin/backups', label: 'Backups', icon: DatabaseBackup, perm: 'backups.manage', badge: 'backups' },
-  { to: '/admin/import', label: 'Data import', icon: FileUp, perm: 'data.import' },
+  { to: '/admin/import', keys: 'upload migration old system', label: 'Data import', icon: FileUp, perm: 'data.import' },
   { to: '/admin/operations', label: 'Operations settings', icon: Workflow, perm: 'ops.settings' },
   { to: '/admin/vendor', label: 'Software vendor', icon: Receipt, perm: 'vendor.billing' },
-  { to: '/admin/audit', label: 'Audit log', icon: FileClock, perm: 'audit.view' },
+  { to: '/admin/audit', keys: 'history log changes', label: 'Audit log', icon: FileClock, perm: 'audit.view' },
 ];
 
 /** Phone/tablet tab bar: the daily field-work screens one thumb-tap away; everything else under "More". */
@@ -166,10 +166,64 @@ export default function Layout() {
   const badgeOf = (n) => (n.badge ? BADGES[n.badge]?.count ?? 0 : 0);
   const toggle = (section) => saveCollapsed(setCollapsed, collapsed.includes(section) ? collapsed.filter((x) => x !== section) : [...collapsed, section]);
 
+  // Menu search: every word must be in an item's name, its other words or its section. "/" or Ctrl+K jumps here.
+  const navigate = useNavigate();
+  const [menuQ, setMenuQ] = useState('');
+  const words = menuQ.toLowerCase().split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+  const hit = (n, section) => words.every((w) => `${n.label} ${n.keys ?? ''} ${section}`.toLowerCase().includes(w));
+  const results = searching ? shown.map((g) => ({ ...g, items: g.items.filter((n) => hit(n, g.section)) })).filter((g) => g.items.length) : shown;
+  const firstHit = results[0]?.items[0];
+  const searchBox = useRef(null);
+  useEffect(() => {
+    const onKey = (e) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+      if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+        // The visible box: the sidebar on a laptop, the opened menu on a phone.
+        const box = [...document.querySelectorAll('[data-menu-search]')].find((el) => el.offsetParent !== null);
+        if (box) { e.preventDefault(); box.focus(); box.select(); } else if (e.key !== '/') { e.preventDefault(); setOpen(true); }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  // The phone menu opened by Ctrl+K: put the cursor in its search box.
+  useEffect(() => { if (open) setTimeout(() => [...document.querySelectorAll('[data-menu-search]')].find((el) => el.offsetParent !== null)?.focus(), 50); }, [open]);
+  const go = (n) => { setMenuQ(''); setOpen(false); navigate(n.to); };
+  const onSearchKey = (e) => {
+    if (e.key === 'Enter' && firstHit) { e.preventDefault(); go(firstHit); e.currentTarget.blur(); }
+    if (e.key === 'Escape') { if (menuQ) setMenuQ(''); else e.currentTarget.blur(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); e.currentTarget.closest('[data-sidebar]')?.querySelector('nav a')?.focus(); }
+  };
+  const search = (
+    <div className="border-b border-white/10 px-3 py-3">
+      <label className="relative block">
+        <span className="sr-only">Search the menu</span>
+        <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-brand-200/70" />
+        <input
+          ref={searchBox}
+          data-menu-search
+          type="search"
+          value={menuQ}
+          onChange={(e) => setMenuQ(e.target.value)}
+          onKeyDown={onSearchKey}
+          placeholder="Search the menu"
+          aria-label="Search the menu"
+          autoComplete="off"
+          className="w-full rounded-lg border-0 bg-white/8 py-2 pr-9 pl-8 text-sm text-white ring-1 ring-white/10 placeholder:text-brand-200/60 focus:bg-white/12 focus:ring-2 focus:ring-gold-400 focus:outline-none"
+        />
+        {!menuQ && <kbd className="pointer-events-none absolute top-2 right-2 rounded border border-white/15 px-1.5 text-[11px] text-brand-200/70" aria-hidden="true">/</kbd>}
+      </label>
+    </div>
+  );
+
   const nav = (
     <nav className="flex flex-1 flex-col overflow-y-auto px-3 py-4" aria-label="Main menu">
-      {shown.map((g, i) => {
-        const isOpen = !collapsed.includes(g.section);
+      {searching && !results.length && <p className="px-2.5 py-2 text-sm text-brand-100/80">Nothing in the menu matches “{menuQ.trim()}”.</p>}
+      {searching && results.length > 0 && <p className="sr-only" role="status">{results.reduce((t, g) => t + g.items.length, 0)} menu items match. Press Enter to open {firstHit.label}.</p>}
+      {results.map((g, i) => {
+        // While searching every section with a match is open.
+        const isOpen = searching || !collapsed.includes(g.section);
         const id = `nav-${g.section.toLowerCase()}`;
         return (
           <div key={g.section} className={cx(i > 0 && 'mt-3')}>
@@ -192,7 +246,7 @@ export default function Layout() {
                     key={n.to}
                     to={n.to}
                     end={n.end}
-                    onClick={() => setOpen(false)}
+                    onClick={() => { setOpen(false); setMenuQ(''); }}
                     className={({ isActive }) =>
                       cx('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors', isActive ? 'bg-white/12 text-white shadow-[inset_3px_0_0_var(--color-gold-500)]' : 'text-brand-100/80 hover:bg-white/6 hover:text-white')
                     }
@@ -215,7 +269,7 @@ export default function Layout() {
   );
 
   const sidebar = (
-    <div className="flex h-full flex-col bg-brand-800">
+    <div className="flex h-full flex-col bg-brand-800" data-sidebar>
       <div className="flex h-16 items-center gap-3 border-b border-white/10 px-4">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white p-0.5 shadow-sm">
           <img src={brand.logoUrl} alt="" className="size-full object-contain" />
@@ -225,6 +279,7 @@ export default function Layout() {
           <span className="block truncate text-[11px] font-medium text-gold-400">SikaDesk</span>
         </span>
       </div>
+      {search}
       {nav}
     </div>
   );
