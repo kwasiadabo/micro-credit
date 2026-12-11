@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import { ACCOUNTING_REPORTS } from '../accounting/reports.js';
 import { FINANCE_REPORTS } from '../finance/reports.js';
 import { INVESTMENT_REPORTS } from '../investments/reports.js';
+import { SAVINGS_REPORTS } from './savings-reports.js';
 import { addDays, can, displayDate, formatMoney, PAR_BUCKETS, sum, displayTime } from '@mc/shared';
 import { badRequest, forbidden } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
@@ -144,6 +145,7 @@ export const REPORTS = {
 
   'customer-balances': {
     title: 'Customer balances',
+    category: 'Savings',
     description: 'Every customer\'s savings, cash collateral held and susu as separate balances. Collateral is locked inside the savings account, so it is shown apart from the savings the customer can withdraw.',
     filters: ['branchId', 'officerId', 'customerStatus'],
     async run(user, f) {
@@ -1301,7 +1303,7 @@ export const REPORTS = {
   },
 };
 
-Object.assign(REPORTS, ACCOUNTING_REPORTS, FINANCE_REPORTS, INVESTMENT_REPORTS);
+Object.assign(REPORTS, SAVINGS_REPORTS, ACCOUNTING_REPORTS, FINANCE_REPORTS, INVESTMENT_REPORTS);
 
 /** Reports the user may run (accounting statements need `accounting.view`). */
 export function listReports(user) {

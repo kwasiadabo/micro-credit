@@ -143,7 +143,7 @@ export default function ReportViewPage() {
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
   const has = (f) => meta.filters.includes(f);
   const isAdmin = companyWide(user);
-  const financial = !!meta.category && !['Lending', 'Investments'].includes(meta.category);
+  const financial = !!meta.category && !['Lending', 'Savings', 'Investments'].includes(meta.category);
   const r = report.data;
 
   const run = () => setApplied(Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '' && v != null)));
@@ -166,6 +166,7 @@ export default function ReportViewPage() {
           {has('customerId') && <Field label="Customer" className="w-80"><CustomerPicker value={filters.customerId} onChange={(v) => { set('customerId')(v); setApplied((a) => ({ ...a, customerId: v })); }} /></Field>}
           {has('investorId') && <Field label="Investor" className="w-80"><InvestorPicker value={filters.investorId} onChange={(v) => { set('investorId')(v); setApplied((a) => ({ ...a, investorId: v })); }} /></Field>}
           {has('investmentProductId') && <Field label="Product"><Select className="w-44" value={filters.investmentProductId ?? ''} onChange={set('investmentProductId')} placeholder="All products" options={toOptions(investmentProducts.data, (p) => p.name)} /></Field>}
+          {has('accountType') && <Field label="Account type"><Select className="w-36" value={filters.accountType ?? ''} onChange={set('accountType')} placeholder="Savings & susu" options={[{ value: 'SAVINGS', label: 'Savings' }, { value: 'SUSU', label: 'Susu' }]} /></Field>}
           {has('investmentStatus') && <Field label="Status"><Select className="w-40" value={filters.investmentStatus ?? ''} onChange={set('investmentStatus')} placeholder="Any status" options={[{ value: 'ACTIVE', label: 'Running' }, { value: 'PENDING', label: 'Awaiting approval' }, { value: 'PAYOUT_DUE', label: 'Awaiting payout' }, { value: 'CLOSED', label: 'Closed' }, { value: 'REJECTED', label: 'Rejected' }]} /></Field>}
           {has('loanId') && <Field label="Loan" className="w-80"><LoanPicker value={filters.loanId} onChange={(v) => { set('loanId')(v); setApplied((a) => ({ ...a, loanId: v })); }} /></Field>}
           {has('payrollRunId') && (
