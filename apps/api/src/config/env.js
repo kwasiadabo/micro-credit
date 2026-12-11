@@ -18,6 +18,7 @@ const schema = z.object({
   SOFTWARE_SUPPORT_FEE: z.coerce.number().min(0).max(1000).default(10), // GH¢ per loan, until set in the company settings
   VENDOR_NAME: z.string().default('Variable-X Solutions'),
   VENDOR_MOMO_NUMBER: z.string().default('0500008001'),
+  VENDOR_ADDRESS: z.string().default('No. 2 Saxel Street, Tesano, Accra'),
   TOTP_ENCRYPTION_KEY: z.string().min(32).optional(), // encrypts two-step sign-in secrets; default: derived from JWT_SECRET
   JWT_EXPIRES_IN: z.string().default('8h'),
   DB_HOST: z.string(),

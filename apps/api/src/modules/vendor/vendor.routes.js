@@ -5,7 +5,10 @@ import { validate } from '../../middleware/validate.js';
 import { asyncHandler, ok } from '../../lib/response.js';
 import { idParam, isoDate } from '../../lib/schemas.js';
 import { badRequest } from '../../lib/errors.js';
-import { payInvoice, raiseInvoice, vendorStatus } from './vendor.service.js';
+import { invoiceDetail, payInvoice, raiseInvoice, vendorStatus } from './vendor.service.js';
+import { vendorInvoicePdf } from './invoice-pdf.js';
+import { getSettings } from '../calendar/calendar.service.js';
+import { sendPdf } from '../reports/export.js';
 
 const router = Router();
 router.use(requirePermission('vendor.billing'));
@@ -16,6 +19,13 @@ router.post('/bills', requirePermission('vendor.pay'), validate({ body: z.object
   const current = new Date().toISOString().slice(0, 7);
   if (req.body.period >= current) throw badRequest('A month is billed once it is over');
   ok(res, await raiseInvoice(req.body.period));
+}));
+/** The invoice for a month's bill: N loans × the fee, due date, how to pay, and the loans it covers. */
+router.get('/bills/:id', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await invoiceDetail(req.params.id))));
+router.get('/bills/:id/invoice', validate({ params: idParam }), asyncHandler(async (req, res) => {
+  const d = await invoiceDetail(req.params.id);
+  const s = await getSettings();
+  sendPdf(res, `invoice-${d.invoiceNo}.pdf`, (doc) => vendorInvoicePdf(doc, d, { companyName: s.companyName, address: s.address, phone: s.phone, email: s.email }));
 }));
 router.post(
   '/bills/:id/pay',

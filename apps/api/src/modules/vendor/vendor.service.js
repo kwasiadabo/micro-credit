@@ -19,7 +19,7 @@ import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { findForUpdate } from '../../lib/locking.js';
 import logger from '../../lib/logger.js';
 import { today } from '../../lib/time.js';
-import { sequelize, Loan, User, VendorInvoice } from '../../models/index.js';
+import { sequelize, Branch, Customer, Loan, User, VendorInvoice } from '../../models/index.js';
 import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
 import { queueSms } from '../sms/sms.service.js';
 import { getSettings } from '../calendar/calendar.service.js';
@@ -46,9 +46,37 @@ export async function raiseInvoice(period, transaction) {
   return VendorInvoice.create({ period, loans: loans.length, amount, dueDate: dueDateFor(period), status: amount > 0 ? 'DUE' : 'NIL', loanNos: loans.map((l) => l.loanNo).join(',') }, { transaction });
 }
 
+/** The invoice number shown to the company: VX-YYYYMM. */
+export const invoiceNo = (period) => `VX-${period.replace('-', '')}`;
+
+/**
+ * Everything on a bill's invoice: the loans it covers and the lines "N loans × fee" (more than one line if
+ * the fee changed during the month), what is owed or was paid, and who pays whom.
+ */
+export async function invoiceDetail(id) {
+  const inv = await VendorInvoice.findByPk(id);
+  if (!inv) throw notFound('Bill');
+  const nos = (inv.loanNos ?? '').split(',').filter(Boolean);
+  const loans = nos.length
+    ? await Loan.findAll({
+      where: { loanNo: nos },
+      attributes: ['loanNo', 'supportFee', 'upfrontPaidDate', 'principal'],
+      include: [{ model: Customer, as: 'customer', attributes: ['customerNo', 'firstName', 'lastName'] }, { model: Branch, as: 'branch', attributes: ['name'] }],
+      order: [['upfrontPaidDate', 'ASC'], ['loanNo', 'ASC']],
+    })
+    : [];
+  const byFee = new Map();
+  for (const l of loans) byFee.set(l.supportFee, (byFee.get(l.supportFee) ?? 0) + 1);
+  const lines = [...byFee].sort((a, b) => a[0] - b[0]).map(([fee, count]) => ({ count, fee, amount: count * fee }));
+  return { invoiceNo: invoiceNo(inv.period), bill: withAmountDue(inv), lines, loans: loans.map((l) => l.get({ plain: true })), vendor: { ...(await vendorDetails()), address: env.VENDOR_ADDRESS } };
+}
+
 /** A bill with what it costs if paid on `asOf`. */
 export function withAmountDue(inv, asOf = today()) {
   const plain = inv.get ? inv.get({ plain: true }) : inv;
+  // The fee each loan carried, when every loan in the bill carried the same (shown as "N × fee").
+  plain.feeEach = plain.loans && plain.amount % plain.loans === 0 ? plain.amount / plain.loans : null;
+  plain.invoiceNo = invoiceNo(plain.period);
   delete plain.loanNos;
   if (plain.status !== 'DUE') return { ...plain, daysLate: 0, penalty: plain.penaltyPaid ?? 0, totalDue: 0 };
   const d = vendorAmountDue(plain, asOf);
@@ -61,7 +89,7 @@ async function remind(inv, asOf, why) {
   const d = withAmountDue(inv, asOf);
   const body = d.overdue
     ? `${env.VENDOR_NAME}: the software support bill for ${inv.period} is ${d.daysLate} day(s) late. Now ${ghs(d.totalDue)} (5% added daily). Pay by MoMo to ${env.VENDOR_MOMO_NUMBER} and record it under Administration > Software vendor.`
-    : `${env.VENDOR_NAME}: software support bill for ${inv.period}: ${inv.loans} loan(s), ${ghs(inv.amount)}. Pay by MoMo to ${env.VENDOR_MOMO_NUMBER} by ${inv.dueDate}; after that 5% is added daily.`;
+    : `${env.VENDOR_NAME}: software support invoice ${invoiceNo(inv.period)} for ${inv.period}: ${inv.loans} loan(s)${d.feeEach != null && inv.loans ? ` x ${ghs(d.feeEach)}` : ''} = ${ghs(inv.amount)}. Pay by MoMo to ${env.VENDOR_MOMO_NUMBER} by ${inv.dueDate}; after that 5% is added daily. The invoice is under Administration > Software vendor.`;
   for (const a of admins) {
     await queueSms({ customer: { id: null, firstName: a.name, phone: a.phone, smsOptOut: false }, event: 'VENDOR_BILL', body, dedupeKey: `vendor:${inv.period}:${why}:${a.id}` });
   }

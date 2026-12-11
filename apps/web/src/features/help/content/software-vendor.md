@@ -7,11 +7,19 @@ who: Administrators pay; accountants view
 summary: The monthly software support bill from Variable-X Solutions and recording its payment.
 ---
 
-## The bill
+## The fee on every loan
 
-On the **1st of each month** a bill is raised for the previous month's loans: the software support fee collected with each loan. It appears on the dashboard and administrators are texted.
+Every application pays the **software support fee** set in [Company settings](help:company-settings) (at least GH₵10) together with its registration fee, before approval — each member of a group loan and every top-up too. The fee is held in *Software support fees payable* until it's paid to the vendor.
 
-The list: **Month**, **Loans**, **Bill**, **Due by** (the 12th), **Late charge**, **To pay / paid**, **Status**.
+## The monthly invoice
+
+On the **1st of each month** an invoice is raised for the previous month: **the number of loans whose fees were paid in the month × the support fee**. Its number is **VX-** and the month (e.g. *VX-202611* for November 2026). Administrators see it on the dashboard and are texted (on the 1st, two days before it's due, and on the first day it's late).
+
+The list: **Month** (with the invoice number), **Loans × fee** (e.g. *12 × GH₵10.00*), **Bill**, **Due by** (the 12th), **Late charge**, **To pay / paid**, **Status**.
+
+**Invoice** on a row opens the invoice PDF: from Variable-X Solutions to the company, the line *N loans × fee = amount*, any late charge, the total to pay (or what was paid, with the MoMo reference), how to pay, and the **loans it covers** (loan, customer, branch, date the fees were paid, fee). If the fee changed during the month, each fee gets its own line.
+
+**This month so far** shows the loans and fees collected towards next month's invoice.
 
 ## Paying
 

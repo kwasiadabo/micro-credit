@@ -1,0 +1,96 @@
+/**
+ * The monthly software support invoice from the vendor (Variable-X Solutions) to the company:
+ * N loans × the support fee, the due date and how to pay, what is late or paid, and the loans it covers.
+ */
+import { displayDate } from '@mc/shared';
+import { drawTable, pdfMoney as money } from '../reports/export.js';
+
+const monthName = (p) => new Date(`${p}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const INK = '#111';
+const SOFT = '#555';
+const BLUE = '#1f3fa6';
+
+export function vendorInvoicePdf(doc, d, company) {
+  const { bill: b, lines, loans, vendor: v } = d;
+  const left = doc.page.margins.left;
+  const width = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+  const right = left + width;
+
+  // From (the vendor) and the title.
+  doc.font('Helvetica-Bold').fontSize(16).fillColor(BLUE).text(v.name, left, doc.page.margins.top);
+  doc.font('Helvetica').fontSize(9).fillColor(SOFT).text(v.address).text(`Mobile money: ${v.momoNumber}`);
+  doc.font('Helvetica-Bold').fontSize(22).fillColor(INK).text('INVOICE', left, doc.page.margins.top, { width, align: 'right' });
+  doc.font('Helvetica').fontSize(9).fillColor(SOFT).text(`No. ${d.invoiceNo}`, { width, align: 'right' });
+  doc.moveTo(left, doc.page.margins.top + 62).lineTo(right, doc.page.margins.top + 62).strokeColor('#ccd3e0').stroke();
+
+  // Bill to, and the invoice's key facts.
+  let y = doc.page.margins.top + 74;
+  doc.font('Helvetica-Bold').fontSize(9).fillColor(SOFT).text('BILL TO', left, y);
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(INK).text(company.companyName, left, y + 13, { width: width / 2 });
+  doc.font('Helvetica').fontSize(9).fillColor(SOFT).text([company.address, company.phone, company.email].filter(Boolean).join('\n'), { width: width / 2 });
+  const facts = [
+    ['Invoice date', displayDate(b.createdAt ? new Date(b.createdAt).toISOString().slice(0, 10) : `${b.period}-01`)],
+    ['For', `Software support, ${monthName(b.period)}`],
+    ['Due by', displayDate(b.dueDate)],
+    ['Status', b.status === 'PAID' ? `Paid ${displayDate(b.paidDate)}` : b.status === 'NIL' ? 'Nothing to pay' : b.overdue ? `Overdue (${b.daysLate} day${b.daysLate === 1 ? '' : 's'})` : 'Due'],
+  ];
+  let fy = y;
+  for (const [k, val] of facts) {
+    doc.font('Helvetica').fontSize(9).fillColor(SOFT).text(k, left + width / 2 + 20, fy, { width: 90 });
+    doc.font('Helvetica-Bold').fillColor(b.overdue && k === 'Status' ? '#b00020' : INK).text(val, left + width / 2 + 110, fy, { width: width / 2 - 110 });
+    fy += 14;
+  }
+  doc.y = Math.max(doc.y, fy) + 18;
+
+  // The lines: N loans × fee.
+  drawTable(doc, [
+    { key: 'description', label: 'Description', type: 'text', width: 3.2 },
+    { key: 'count', label: 'Loans', type: 'int', width: 0.8 },
+    { key: 'fee', label: 'Fee per loan', type: 'money' },
+    { key: 'amount', label: 'Amount', type: 'money' },
+  ], lines.length
+    ? lines.map((l) => ({ description: `Software support fee: loans whose fees were paid in ${monthName(b.period)}`, count: l.count, fee: l.fee, amount: l.amount }))
+    : [{ description: `No loans in ${monthName(b.period)}`, count: 0, fee: 0, amount: 0 }]);
+
+  // Totals.
+  doc.moveDown(0.6);
+  const late = b.status === 'PAID' ? b.penaltyPaid ?? 0 : b.penalty ?? 0;
+  const totals = [
+    [`${b.loans} loan${b.loans === 1 ? '' : 's'}${b.feeEach != null && b.loans ? ` × ${money(b.feeEach)}` : ''}`, money(b.amount)],
+    ...(late ? [[b.status === 'PAID' ? 'Late charge paid' : `Late charge to date (5% a day, ${b.daysLate} day${b.daysLate === 1 ? '' : 's'})`, money(late)]] : []),
+    [b.status === 'PAID' ? 'Total paid' : 'Total to pay', money(b.status === 'PAID' ? b.paidAmount : b.status === 'NIL' ? 0 : b.totalDue)],
+  ];
+  for (const [i, [k, val]] of totals.entries()) {
+    const last = i === totals.length - 1;
+    const ty = doc.y;
+    doc.font(last ? 'Helvetica-Bold' : 'Helvetica').fontSize(last ? 11 : 9).fillColor(INK).text(k, left + width * 0.4, ty, { width: width * 0.4, align: 'right' });
+    doc.text(val, left + width * 0.8, ty, { width: width * 0.2, align: 'right' });
+    doc.moveDown(0.3);
+  }
+
+  // How to pay, or the payment.
+  doc.moveDown(0.8);
+  const box = doc.y;
+  const msg = b.status === 'PAID'
+    ? `Paid by mobile money on ${displayDate(b.paidDate)}, transaction ${b.momoReference}. Thank you.`
+    : b.status === 'NIL'
+      ? 'No loans were billed this month: nothing to pay.'
+      : `Please pay ${money(b.totalDue)} by mobile money to ${v.momoNumber} (${v.name}) by ${displayDate(b.dueDate)}, then record the payment in SikaDesk under Administration > Software vendor with the MoMo transaction ID. From the day after the due date, 5% of the bill is added for every day it stays unpaid.`;
+  doc.font('Helvetica').fontSize(9).fillColor(INK).text(msg, left + 10, box + 8, { width: width - 20 });
+  doc.rect(left, box, width, doc.y - box + 8).strokeColor('#ccd3e0').stroke();
+  doc.y += 18;
+
+  // The loans this invoice covers.
+  if (loans.length) {
+    doc.font('Helvetica-Bold').fontSize(11).fillColor(BLUE).text(`Loans covered (${loans.length})`, left, doc.y);
+    doc.moveDown(0.3);
+    drawTable(doc, [
+      { key: 'loanNo', label: 'Loan', type: 'text', width: 1.2 },
+      { key: 'customer', label: 'Customer', type: 'text', width: 2.2 },
+      { key: 'branch', label: 'Branch', type: 'text', width: 1.3 },
+      { key: 'paid', label: 'Fees paid', type: 'date' },
+      { key: 'fee', label: 'Support fee', type: 'money' },
+    ], loans.map((l) => ({ loanNo: l.loanNo, customer: `${l.customer?.firstName ?? ''} ${l.customer?.lastName ?? ''} (${l.customer?.customerNo ?? ''})`, branch: l.branch?.name ?? '', paid: l.upfrontPaidDate, fee: l.supportFee })),
+    { loanNo: 'Total', fee: loans.reduce((t, l) => t + l.supportFee, 0) });
+  }
+}
