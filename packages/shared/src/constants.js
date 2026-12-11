@@ -115,6 +115,12 @@ export const PERMISSIONS = {
   'vendor.billing': ['ADMIN', 'ACCOUNTANT'],
   'vendor.pay': ['ADMIN'],
   'susu.collect': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'], // daily susu collection by field agents
+  // Investments: investors' money placed for a term. Branch staff see their branch; head office sees all.
+  'investments.view': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR'],
+  'investments.capture': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'], // register investors, capture investments, request early closing
+  'investments.approve': ['ADMIN', 'BRANCH_MANAGER'], // approve investments and early closings (never their own)
+  'investments.pay': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'], // pay interest and payouts from the due list
+  'investments.products': ['ADMIN'], // investment products and the withholding tax rate
 };
 
 /**
@@ -167,6 +173,13 @@ export const PERMISSION_GROUPS = [
     ['deposits.manage', 'Fixed deposits', 'Open, pay out, break early'],
     ['savings.runs', 'Savings interest and susu commission runs', ''],
     ['savings.products', 'Savings products', ''],
+  ]],
+  ['Investments', [
+    ['investments.view', 'View investors and investments', 'Within the role\'s reach'],
+    ['investments.capture', 'Register investors and capture investments', 'Also asks for early closing'],
+    ['investments.approve', 'Approve investments and early closings', 'Never one they captured or asked for'],
+    ['investments.pay', 'Pay investment interest and payouts', 'From the payouts due list'],
+    ['investments.products', 'Investment products', 'Terms, rates, early-closing rate, withholding tax'],
   ]],
   ['Accounting and finance', [
     ['accounting.view', 'View the books', 'Ledgers, trial balance, financial reports (own branch unless company-wide)'],

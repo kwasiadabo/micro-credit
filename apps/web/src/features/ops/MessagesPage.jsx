@@ -63,7 +63,7 @@ export default function MessagesPage() {
           columns={[
             ...(selectable.length && can('sms.manage') ? [{ key: 'pick', label: '', render: (m) => ((m.status === 'REVIEW' || m.status === 'QUEUED') ? <input type="checkbox" className="size-4 accent-brand-700" checked={picked.has(m.id)} onChange={() => toggle(m.id)} onClick={(e) => e.stopPropagation()} aria-label={`Select message to ${m.customer ? fullName(m.customer) : m.phone}`} /> : null) }] : []),
             { key: 'at', label: 'When', render: (m) => <span className="text-xs">{dateTime(m.createdAt)}</span> },
-            { key: 'to', label: 'To', render: (m) => <span>{m.customer ? fullName(m.customer) : m.user ? <>{m.user.name} <Badge>Staff</Badge></> : ''}<span className="block text-xs text-slate-500">{m.phone}</span></span> },
+            { key: 'to', label: 'To', render: (m) => <span>{m.customer ? fullName(m.customer) : m.user ? <>{m.user.name} <Badge>Staff</Badge></> : m.event === 'INVESTMENT' ? <Badge tone="blue">Investor</Badge> : ''}<span className="block text-xs text-slate-500">{m.phone}</span></span> },
             { key: 'event', label: 'Kind', render: (m) => humanize(m.event) },
             { key: 'body', label: 'Message', primary: true, render: (m) => <span className="text-xs">{m.body}</span> },
             { key: 'status', label: 'Status', render: (m) => <span title={m.error ?? ''}><StatusBadge status={m.status} />{m.error && <span className="block text-[11px] text-slate-500">{m.error}</span>}</span> },

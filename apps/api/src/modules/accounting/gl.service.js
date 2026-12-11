@@ -39,6 +39,8 @@ export const CHART = [
   { code: '2010', name: 'Customer savings', type: 'LIABILITY', systemKey: 'SAVINGS', description: 'Free savings balances owed to customers' },
   { code: '2012', name: 'Susu deposits', type: 'LIABILITY', systemKey: 'SUSU_DEPOSITS', description: 'Balances of customers\' susu accounts' },
   { code: '2015', name: 'Fixed deposits', type: 'LIABILITY', systemKey: 'FIXED_DEPOSITS', description: 'Customers\' term deposits, until paid out' },
+  { code: '2016', name: 'Investor funds', type: 'LIABILITY', systemKey: 'INVESTOR_FUNDS', description: 'Money placed by investors, until paid back' },
+  { code: '2017', name: 'Investment interest payable', type: 'LIABILITY', systemKey: 'INVESTMENT_INTEREST_PAYABLE', description: 'Interest due to investors and not yet paid (net of withholding tax)' },
   { code: '2020', name: 'Cash collateral held', type: 'LIABILITY', systemKey: 'COLLATERAL_HELD', description: 'Customers\' cash collateral locked against their loans' },
   { code: '2030', name: 'Disbursements payable', type: 'LIABILITY', systemKey: 'DISBURSEMENT_PAYABLE', description: 'Loans whose cheque was cancelled and not yet replaced' },
   { code: '2100', name: 'Borrowings', type: 'LIABILITY', description: 'Loans taken from banks and other lenders' },
@@ -78,6 +80,7 @@ export const CHART = [
   { code: '5100', name: 'Loan loss provision expense', type: 'EXPENSE', systemKey: 'PROVISION_EXPENSE' },
   { code: '5110', name: 'Cash shortages and overages', type: 'EXPENSE', systemKey: 'CASH_VARIANCE' },
   { code: '5120', name: 'Interest on savings and deposits', type: 'EXPENSE', systemKey: 'SAVINGS_INTEREST' },
+  { code: '5125', name: 'Interest on investments', type: 'EXPENSE', systemKey: 'INVESTMENT_INTEREST' },
   { code: '5130', name: 'Software support late charges', type: 'EXPENSE', systemKey: 'SOFTWARE_LATE_CHARGES' },
   { code: '5200', name: 'Depreciation', type: 'EXPENSE', systemKey: 'DEPRECIATION' },
   { code: '5210', name: 'Loss on disposal of assets', type: 'EXPENSE', systemKey: 'LOSS_ON_DISPOSAL' },
@@ -153,7 +156,7 @@ export async function bookSettings(transaction) {
   return s;
 }
 
-const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY', 'SAVINGS_INTEREST', 'SUSU_COMMISSION', 'FIXED_DEPOSIT', 'VENDOR', 'LOAN_CORRECTION']);
+const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY', 'SAVINGS_INTEREST', 'SUSU_COMMISSION', 'FIXED_DEPOSIT', 'VENDOR', 'LOAN_CORRECTION', 'INVESTMENT']);
 
 /**
  * Post one journal. `lines`: [{ account (GlAccount) | accountId, debit?, credit?, memo?, branchId? }].

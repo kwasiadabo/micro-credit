@@ -7,12 +7,12 @@ import { badRequest, conflict } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { today } from '../../lib/time.js';
-import { sequelize, Account, DisbursementCheque, FixedDeposit, GlAccount, Loan, Setting } from '../../models/index.js';
+import { sequelize, Account, DisbursementCheque, FixedDeposit, GlAccount, Investment, InvestmentPayment, Loan, Setting } from '../../models/index.js';
 import { accountTotals, bookSettings, ensureChart, postJournal, signedBalance, systemAccount } from './gl.service.js';
 import { payablesOutstanding } from '../finance/payables.service.js';
 
 /** Keys whose opening balance the system works out from its own records (the accountant can't type them). */
-export const SYSTEM_COMPUTED = ['LOAN_PORTFOLIO', 'SAVINGS', 'COLLATERAL_HELD', 'DISBURSEMENT_PAYABLE', 'ACCOUNTS_PAYABLE', 'OPENING_BALANCE', 'SUSU_DEPOSITS', 'FIXED_DEPOSITS'];
+export const SYSTEM_COMPUTED = ['LOAN_PORTFOLIO', 'SAVINGS', 'COLLATERAL_HELD', 'DISBURSEMENT_PAYABLE', 'ACCOUNTS_PAYABLE', 'OPENING_BALANCE', 'SUSU_DEPOSITS', 'FIXED_DEPOSITS', 'INVESTOR_FUNDS', 'INVESTMENT_INTEREST_PAYABLE'];
 
 const byBranch = (rows, key = 'branchId', val = 'total') => new Map(rows.map((r) => [r[key], Number(r[val] ?? 0)]));
 
@@ -36,6 +36,22 @@ export async function subledgerTotals(transaction) {
 
 const total = (m) => [...m.values()].reduce((a, v) => a + v, 0);
 
+/**
+ * Investments, per branch: investors' money still held (running or awaiting approval, plus principal due on a
+ * payout not yet made), and interest fallen due but not yet paid (net of withholding tax).
+ */
+export async function investmentTotals(transaction) {
+  const funds = byBranch(await Investment.findAll({ attributes: ['branchId', [fn('SUM', col('amount')), 'total']], where: { status: ['PENDING', 'ACTIVE'] }, group: ['branchId'], raw: true, transaction }));
+  const interest = new Map();
+  const due = await InvestmentPayment.findAll({ where: { status: 'DUE' }, attributes: ['principal', 'interest', 'wht'], include: [{ model: Investment, as: 'investment', attributes: ['branchId'] }], transaction });
+  for (const p of due) {
+    const b = p.investment.branchId;
+    if (p.principal) funds.set(b, (funds.get(b) ?? 0) + p.principal);
+    interest.set(b, (interest.get(b) ?? 0) + p.interest - p.wht);
+  }
+  return { funds, interest };
+}
+
 /** The opening-balance lines the system fills in (per branch), before the accountant adds cash, bank etc. */
 export async function systemOpeningLines(transaction) {
   await ensureChart(transaction);
@@ -57,6 +73,12 @@ export async function systemOpeningLines(transaction) {
     const [U, F] = await Promise.all(['SUSU_DEPOSITS', 'FIXED_DEPOSITS'].map((k) => systemAccount(k, transaction)));
     for (const [branchId, v] of susu) if (v) lines.push({ account: U, branchId, credit: v, memo: 'Susu account balances' });
     for (const [branchId, v] of fds) if (v) lines.push({ account: F, branchId, credit: v, memo: 'Fixed deposits not yet paid out' });
+  }
+  const inv = await investmentTotals(transaction);
+  if (inv.funds.size || inv.interest.size) {
+    const [IF, IP] = await Promise.all(['INVESTOR_FUNDS', 'INVESTMENT_INTEREST_PAYABLE'].map((k) => systemAccount(k, transaction)));
+    for (const [branchId, v] of inv.funds) if (v) lines.push({ account: IF, branchId, credit: v, memo: 'Investors\' money not yet paid back' });
+    for (const [branchId, v] of inv.interest) if (v) lines.push({ account: IP, branchId, credit: v, memo: 'Interest due to investors, not yet paid' });
   }
   return lines;
 }
@@ -118,6 +140,13 @@ export async function controlCheck() {
     { key: 'suppliers', label: 'Accounts payable = unpaid supplier bills', ledger: await keyBal('ACCOUNTS_PAYABLE'), records: await payablesOutstanding() },
     { key: 'susu', label: 'Susu deposits = susu account balances', ledger: await keyBal('SUSU_DEPOSITS'), records: Number((await Account.sum('balance', { where: { type: 'SUSU' } })) ?? 0) },
     { key: 'deposits', label: 'Fixed deposits = deposits not yet paid out', ledger: await keyBal('FIXED_DEPOSITS'), records: Number((await FixedDeposit.sum('amount', { where: { status: 'ACTIVE' } })) ?? 0) },
+    ...(await (async () => {
+      const inv = await investmentTotals();
+      return [
+        { key: 'investors', label: 'Investor funds = investors\' money not yet paid back', ledger: await keyBal('INVESTOR_FUNDS'), records: total(inv.funds) },
+        { key: 'investmentInterest', label: 'Investment interest payable = interest due to investors, unpaid', ledger: await keyBal('INVESTMENT_INTEREST_PAYABLE'), records: total(inv.interest) },
+      ];
+    })()),
   ].map((c) => ({ ...c, difference: c.ledger - c.records, ok: c.ledger === c.records }));
   return { open: true, openedDate: settings.booksOpenedDate, checks, ok: checks.every((c) => c.ok) };
 }

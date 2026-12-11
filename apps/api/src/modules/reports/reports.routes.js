@@ -36,6 +36,9 @@ const filters = z.object({
   kycStatus: z.enum(['PENDING', 'VERIFIED', 'REJECTED']).optional(),
   collateralState: z.enum(['AWAITING', 'HELD', 'APPLIED', 'RELEASED']).optional(),
   q: z.string().trim().max(100).optional(),
+  investorId: id,
+  investmentProductId: id,
+  investmentStatus: z.enum(['PENDING', 'ACTIVE', 'PAYOUT_DUE', 'CLOSED', 'REJECTED']).optional(),
 });
 
 router.use(requirePermission('reports.view'));
