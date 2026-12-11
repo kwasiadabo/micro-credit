@@ -110,27 +110,37 @@ export function NewInvestmentModal({ investor: fixed, onClose, onSaved }) {
   const products = useApi('investment-products', '/investments/products');
   const banks = useBankAccounts();
   const [investor, setInvestor] = useState(fixed ?? null);
-  const [f, setF] = useState({ productId: '', termMonths: '', amount: '', payoutFrequency: '', maturityInstruction: 'PAYOUT', fundedBy: 'CASH', bankAccountId: '', reference: '', receivedDate: todayIso(), notes: '' });
+  const [f, setF] = useState({ productId: '', termMonths: '', amount: '', payoutFrequency: '', maturityInstruction: 'PAYOUT', fundedBy: 'CASH', bankAccountId: '', reference: '', receivedDate: todayIso(), notes: '', ratePct: '', rateReason: '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const active = (products.data ?? []).filter((p) => p.active);
   const p = active.find((x) => String(x.id) === f.productId);
   const options = p ? p.payoutOptions.split(',').filter((o) => o !== 'QUARTERLY' || Number(f.termMonths || 99) >= 3) : [];
-  const ready = investor && p && f.termMonths && Number(f.amount) > 0 && f.payoutFrequency;
-  const preview = useApi('investment-preview', '/investments/preview', ready ? { productId: p.id, termMonths: f.termMonths, amount: f.amount, payoutFrequency: f.payoutFrequency, startDate: f.receivedDate, investorId: investor.id } : undefined, { enabled: !!ready });
+  // The rate: the product's for the term unless a different one is agreed with the investor (with a reason).
+  const standard = p && f.termMonths ? Number((p.terms ?? []).find((t) => String(t.months) === f.termMonths)?.ratePct) : null;
+  const rate = f.ratePct === '' ? standard : Number(f.ratePct);
+  const agreed = standard != null && f.ratePct !== '' && Number.isFinite(rate) && rate !== standard;
+  const overCap = agreed && p?.maxRatePct != null && rate > Number(p.maxRatePct);
+  const rateOk = !agreed || (f.rateReason.trim().length >= 3 && !overCap && rate >= 0);
+  const ready = investor && p && f.termMonths && Number(f.amount) > 0 && f.payoutFrequency && Number.isFinite(rate);
+  const preview = useApi('investment-preview', '/investments/preview', ready ? { productId: p.id, termMonths: f.termMonths, amount: f.amount, payoutFrequency: f.payoutFrequency, startDate: f.receivedDate, investorId: investor.id, ratePct: agreed ? rate : undefined } : undefined, { enabled: !!ready && !overCap });
   const pv = preview.data;
-  const save = useAction(() => api.post('/investments', { investorId: investor.id, productId: p.id, termMonths: Number(f.termMonths), amount: f.amount, payoutFrequency: f.payoutFrequency, maturityInstruction: f.maturityInstruction, fundedBy: f.fundedBy, bankAccountId: f.bankAccountId ? Number(f.bankAccountId) : null, reference: f.reference || null, receivedDate: f.receivedDate, notes: f.notes || null }), {
+  const save = useAction(() => api.post('/investments', { investorId: investor.id, productId: p.id, termMonths: Number(f.termMonths), amount: f.amount, payoutFrequency: f.payoutFrequency, maturityInstruction: f.maturityInstruction, fundedBy: f.fundedBy, bankAccountId: f.bankAccountId ? Number(f.bankAccountId) : null, reference: f.reference || null, receivedDate: f.receivedDate, notes: f.notes || null, ...(agreed && { ratePct: rate, rateReason: f.rateReason }) }), {
     success: (r) => `${r.investmentNo} captured (receipt ${r.receiptNo}). It starts once approved.`,
     invalidate: ['investments', 'investor', 'investment-summary', 'investors'],
     onSuccess: (r) => { onClose(); onSaved?.(r); },
   });
   const needBank = f.fundedBy === 'BANK_TRANSFER' || f.fundedBy === 'CHEQUE';
   return (
-    <Modal open onClose={onClose} wide title="New investment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!ready || (needBank && !f.bankAccountId)} onClick={() => save.mutate()}>Capture {f.amount ? money(Math.round(Number(f.amount) * 100)) : ''}</Button></>}>
+    <Modal open onClose={onClose} wide title="New investment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!ready || !rateOk || (needBank && !f.bankAccountId)} onClick={() => save.mutate()}>Capture {f.amount ? money(Math.round(Number(f.amount) * 100)) : ''}</Button></>}>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Investor *" className="sm:col-span-3">{fixed ? <p className="text-sm font-medium">{fixed.name} <span className="text-slate-500">{fixed.investorNo}</span></p> : <InvestorPicker value={investor} onChange={setInvestor} />}</Field>
         <Field label="Product *"><Select value={f.productId} onChange={(e) => setF({ ...f, productId: e.target.value, termMonths: '', payoutFrequency: '' })} placeholder={active.length ? 'Choose' : 'No active products'} options={active.map((x) => ({ value: String(x.id), label: x.name }))} /></Field>
-        <Field label="Term *"><Select value={f.termMonths} onChange={set('termMonths')} placeholder={p ? 'Choose' : 'Choose a product'} disabled={!p} options={(p?.terms ?? []).map((t) => ({ value: String(t.months), label: `${t.months} months — ${Number(t.ratePct)}% a year` }))} /></Field>
+        <Field label="Term *"><Select value={f.termMonths} onChange={(e) => setF({ ...f, termMonths: e.target.value, ratePct: '', rateReason: '' })} placeholder={p ? 'Choose' : 'Choose a product'} disabled={!p} options={(p?.terms ?? []).map((t) => ({ value: String(t.months), label: `${t.months} months — ${Number(t.ratePct)}% a year` }))} /></Field>
         <Field label="Amount (GH₵) *" hint={p ? `${money(p.minAmount)}${p.maxAmount ? ` to ${money(p.maxAmount)}` : ' or more'}` : undefined}><Input inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
+        <Field label="Rate (% a year) *" hint={standard == null ? 'Choose the term' : agreed ? `Standard ${standard}%${p.maxRatePct != null ? ` · at most ${Number(p.maxRatePct)}%` : ''}` : `Standard for the term${p.maxRatePct != null ? ` · up to ${Number(p.maxRatePct)}% if agreed` : '; change it if agreed'}`}>
+          <Input inputMode="decimal" value={f.ratePct === '' && standard != null ? String(standard) : f.ratePct} onChange={(e) => setF({ ...f, ratePct: e.target.value })} disabled={standard == null} aria-label="Rate (% a year)" />
+        </Field>
+        {agreed && <Field label="Why this rate was agreed *" className="sm:col-span-2" error={overCap ? `${p.name} allows at most ${Number(p.maxRatePct)}% a year` : undefined}><Input value={f.rateReason} onChange={set('rateReason')} placeholder="e.g. large amount, long-standing investor, approved by the MD" /></Field>}
         <Field label="Interest paid *"><Select value={f.payoutFrequency} onChange={set('payoutFrequency')} placeholder="Choose" disabled={!p} options={options.map((o) => ({ value: o, label: FREQ[o] }))} /></Field>
         <Field label="At maturity" className="sm:col-span-2"><Select value={f.maturityInstruction} onChange={set('maturityInstruction')} options={Object.entries(INSTRUCTION).map(([value, label]) => ({ value, label }))} /></Field>
         <Field label="Money received by *"><Select value={f.fundedBy} onChange={set('fundedBy')} options={MONEY_METHODS.map((m) => ({ value: m, label: METHOD[m] }))} /></Field>
@@ -142,7 +152,8 @@ export function NewInvestmentModal({ investor: fixed, onClose, onSaved }) {
       {pv && (
         <div className="mt-4 rounded-lg bg-brand-50 p-3 text-sm text-brand-900 ring-1 ring-brand-100">
           <p><b>{pv.ratePct}% a year</b> from {date(f.receivedDate)} to <b>{date(pv.maturityDate)}</b>: interest {money(pv.interest)}, tax withheld {pv.whtPct ? `${money(pv.wht)} (${pv.whtPct}%)` : 'none (exempt)'}, the investor receives <b>{money(pv.interest - pv.wht)}</b> in interest{pv.rows.length > 1 ? ` over ${pv.rows.length} payments (${money(pv.rows[0].net)} the first)` : ' at maturity'}.</p>
-          {p && <p className="mt-1 text-xs">Closed early: interest for the days held at {Number(p.earlyRatePct)}% a year instead; interest already paid above that is taken off what is returned.</p>}
+          {agreed && <p className="mt-1 font-medium">Agreed rate: {rate}% a year instead of the standard {standard}%. The approver sees both and your reason.</p>}
+          {p && <p className="mt-1 text-xs">Closed early: interest for the days held at {Math.min(Number(p.earlyRatePct), rate)}% a year instead; interest already paid above that is taken off what is returned.</p>}
         </div>
       )}
     </Modal>

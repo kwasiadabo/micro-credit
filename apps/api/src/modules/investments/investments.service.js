@@ -150,8 +150,13 @@ export async function captureInvestment(req, input) {
     if (investor.status !== 'ACTIVE') throw badRequest('This investor is not active');
     const p = await InvestmentProduct.findByPk(input.productId, { transaction });
     if (!p || !p.active) throw badRequest('Choose an active investment product');
-    const ratePct = rateForTerm(p, input.termMonths);
-    if (ratePct == null) throw badRequest(`${p.name} is offered for ${(p.terms ?? []).map((t) => t.months).join(', ')} months`);
+    const standard = rateForTerm(p, input.termMonths);
+    if (standard == null) throw badRequest(`${p.name} is offered for ${(p.terms ?? []).map((t) => t.months).join(', ')} months`);
+    // A rate agreed with the investor replaces the product's, with a reason; the product may cap it.
+    const negotiated = input.ratePct != null && Number(input.ratePct) !== Number(standard);
+    if (negotiated && !input.rateReason) throw badRequest(`The standard rate for ${input.termMonths} months is ${Number(standard)}%: give the reason for agreeing ${Number(input.ratePct)}%`);
+    if (negotiated && p.maxRatePct != null && Number(input.ratePct) > Number(p.maxRatePct)) throw badRequest(`${p.name} allows at most ${Number(p.maxRatePct)}% a year`);
+    const ratePct = negotiated ? String(input.ratePct) : standard;
     if (!p.payoutOptions.split(',').includes(input.payoutFrequency)) throw badRequest(`${p.name} pays interest ${p.payoutOptions.split(',').map((o) => FREQ_TEXT[o]).join(' or ')}`);
     if (input.payoutFrequency === 'QUARTERLY' && input.termMonths < 3) throw badRequest('Quarterly interest needs a term of at least 3 months');
     if (input.amount < p.minAmount) throw badRequest(`The smallest investment in ${p.name} is ${ghs(p.minAmount)}`);
@@ -167,6 +172,7 @@ export async function captureInvestment(req, input) {
     const receiptNo = await nextNumber('investment-receipt', { prefix: 'IR', width: 7, transaction });
     const inv = await Investment.create({
       investmentNo, investorId: investor.id, branchId: investor.branchId, productId: p.id, amount: input.amount, ratePct, earlyRatePct: String(p.earlyRatePct), termMonths: input.termMonths,
+      standardRatePct: negotiated ? standard : null, rateReason: negotiated ? input.rateReason : null,
       payoutFrequency: input.payoutFrequency, maturityInstruction: input.maturityInstruction, whtPct, receivedDate, startDate: receivedDate, maturityDate: plan.maturityDate, expectedInterest: plan.interest,
       fundedBy: input.fundedBy, bankAccountId: input.bankAccountId ?? null, reference: input.reference ?? null, receiptNo, status: 'PENDING', capturedBy: req.user.id, notes: input.notes ?? null,
     }, { transaction });
@@ -174,7 +180,7 @@ export async function captureInvestment(req, input) {
       { account: await paymentAccount(input.fundedBy, { branchId: inv.branchId, bankAccountId: inv.bankAccountId }, transaction), debit: inv.amount },
       { account: await systemAccount('INVESTOR_FUNDS', transaction), credit: inv.amount },
     ], req.user.id, transaction);
-    await audit(req, 'investment.capture', 'Investment', inv.id, { investmentNo, receiptNo, investor: investor.investorNo, amount: inv.amount, ratePct, termMonths: inv.termMonths, payoutFrequency: inv.payoutFrequency, fundedBy: inv.fundedBy }, transaction);
+    await audit(req, 'investment.capture', 'Investment', inv.id, { investmentNo, receiptNo, investor: investor.investorNo, amount: inv.amount, ratePct, ...(negotiated && { standardRatePct: standard, rateReason: input.rateReason }), termMonths: inv.termMonths, payoutFrequency: inv.payoutFrequency, fundedBy: inv.fundedBy }, transaction);
     return inv;
   });
 }
@@ -325,14 +331,15 @@ export async function earlyQuote(inv, date = today(), transaction) {
   if (date < inv.startDate) throw badRequest('The closing date is before the investment started');
   if (date >= inv.maturityDate) throw badRequest('On or after the maturity date the investment matures normally');
   const days = daysBetween(inv.startDate, date);
-  const earned = interestFor(inv.amount, inv.earlyRatePct, days);
+  const earlyRate = earlyRateOf(inv);
+  const earned = interestFor(inv.amount, earlyRate, days);
   const credited = (await InvestmentPayment.findAll({ where: { investmentId: inv.id, status: ['DUE', 'PAID'] }, attributes: ['interest', 'wht', 'net', 'status', 'principal'], transaction }));
   const creditedInterest = credited.reduce((t, r) => t + r.interest, 0);
   const unpaid = credited.filter((r) => r.status === 'DUE').reduce((t, r) => t + r.net, 0);
   const interest = earned - creditedInterest;
   const wht = whtOn(interest, inv.whtPct);
   return {
-    date, days, earlyRatePct: Number(inv.earlyRatePct), fullRatePct: Number(inv.ratePct), earned, credited: creditedInterest, interest, wht,
+    date, days, earlyRatePct: Number(earlyRate), fullRatePct: Number(inv.ratePct), earned, credited: creditedInterest, interest, wht,
     principal: inv.amount, net: inv.amount + interest - wht, unpaidDue: unpaid, totalToInvestor: inv.amount + interest - wht + unpaid,
     atFullRate: interestFor(inv.amount, inv.ratePct, days),
   };
@@ -456,10 +463,13 @@ async function notify(investor, body, dedupeKey, userId, transaction) {
 }
 
 // --- Reading -----------------------------------------------------------------------------------------------
+/** Closing early never pays more than running to maturity: the lower of the early-closing and agreed rates. */
+export const earlyRateOf = (inv) => String(Math.min(Number(inv.earlyRatePct), Number(inv.ratePct)));
+
 /** Interest earned from the start up to `asOf` (gross), whatever has been paid. */
 export const earnedTo = (inv, asOf = today()) => {
   const end = [asOf, inv.closedDate, inv.maturityDate].filter(Boolean).sort()[0];
-  return interestFor(inv.amount, inv.closeType === 'EARLY' ? inv.earlyRatePct : inv.ratePct, daysBetween(inv.startDate, end));
+  return interestFor(inv.amount, inv.closeType === 'EARLY' ? earlyRateOf(inv) : inv.ratePct, daysBetween(inv.startDate, end));
 };
 
 export const investmentInclude = [

@@ -27,6 +27,7 @@ export default function InvestmentProductsPage() {
               { key: 'o', label: 'Interest paid', render: (p) => p.payoutOptions.split(',').map((o) => FREQ[o]).join(', ') },
               { key: 'a', label: 'Amount', render: (p) => `${money(p.minAmount)}${p.maxAmount ? ` – ${money(p.maxAmount)}` : ' or more'}` },
               { key: 'e', label: 'Early closing', align: 'right', render: (p) => `${Number(p.earlyRatePct)}%` },
+              { key: 'm', label: 'Agreed up to', align: 'right', render: (p) => (p.maxRatePct != null ? `${Number(p.maxRatePct)}%` : 'Any') },
               { key: 's', label: 'Status', render: (p) => <Badge tone={p.active ? 'green' : 'slate'}>{p.active ? 'Active' : 'Inactive'}</Badge> },
             ]}
             empty={<p className="py-10 text-center text-sm text-slate-500">No investment products yet{edit ? ': add one to start taking investments' : ''}.</p>}
@@ -62,13 +63,13 @@ function ProductModal({ product: p, onClose }) {
     terms: (p.terms ?? [{ months: 3, ratePct: '' }, { months: 6, ratePct: '' }, { months: 12, ratePct: '' }]).map((t) => ({ months: String(t.months), ratePct: String(t.ratePct) })),
     payoutOptions: p.payoutOptions ? p.payoutOptions.split(',') : ['MATURITY', 'MONTHLY'],
     minAmount: p.minAmount != null ? moneyPlain(p.minAmount) : '1000', maxAmount: p.maxAmount ? moneyPlain(p.maxAmount) : '',
-    earlyRatePct: p.earlyRatePct != null ? String(Number(p.earlyRatePct)) : '', active: p.active ?? true,
+    earlyRatePct: p.earlyRatePct != null ? String(Number(p.earlyRatePct)) : '', maxRatePct: p.maxRatePct != null ? String(Number(p.maxRatePct)) : '', active: p.active ?? true,
   });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const setTerm = (i, k) => (e) => setF({ ...f, terms: f.terms.map((t, j) => (j === i ? { ...t, [k]: e.target.value } : t)) });
   const toggle = (o) => setF({ ...f, payoutOptions: f.payoutOptions.includes(o) ? f.payoutOptions.filter((x) => x !== o) : [...f.payoutOptions, o] });
   const terms = f.terms.filter((t) => t.months && t.ratePct !== '');
-  const body = { code: f.code || null, name: f.name, description: f.description || null, terms: terms.map((t) => ({ months: Number(t.months), ratePct: Number(t.ratePct) })), payoutOptions: f.payoutOptions, minAmount: f.minAmount || '0', maxAmount: f.maxAmount || null, earlyRatePct: Number(f.earlyRatePct || 0), active: f.active };
+  const body = { code: f.code || null, name: f.name, description: f.description || null, terms: terms.map((t) => ({ months: Number(t.months), ratePct: Number(t.ratePct) })), payoutOptions: f.payoutOptions, minAmount: f.minAmount || '0', maxAmount: f.maxAmount || null, earlyRatePct: Number(f.earlyRatePct || 0), maxRatePct: f.maxRatePct === '' ? null : Number(f.maxRatePct), active: f.active };
   const save = useAction(() => (p.id ? api.put(`/investments/products/${p.id}`, body) : api.post('/investments/products', body)), { success: (r) => `${r.name} saved`, invalidate: ['investment-products'], onSuccess: onClose });
   return (
     <Modal open onClose={onClose} wide title={p.id ? `Edit ${p.name}` : 'New investment product'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!f.name || !terms.length || !f.payoutOptions.length || f.earlyRatePct === ''} onClick={() => save.mutate()}>Save</Button></>}>
@@ -97,6 +98,7 @@ function ProductModal({ product: p, onClose }) {
         <Field label="Smallest amount (GH₵)"><Input inputMode="decimal" value={f.minAmount} onChange={set('minAmount')} /></Field>
         <Field label="Largest amount (GH₵)" hint="Blank: no limit"><Input inputMode="decimal" value={f.maxAmount} onChange={set('maxAmount')} /></Field>
         <Field label="Early-closing rate (% a year) *" hint="Used for the days held when closed before maturity"><Input inputMode="decimal" value={f.earlyRatePct} onChange={set('earlyRatePct')} /></Field>
+        <Field label="Highest rate staff may agree (% a year)" hint="Blank: any rate. An agreed rate needs a reason and is shown to the approver" className="sm:col-span-2"><Input inputMode="decimal" value={f.maxRatePct} onChange={set('maxRatePct')} /></Field>
         <Field label="Description" className="sm:col-span-3"><Textarea rows={2} value={f.description} onChange={set('description')} /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.active} onChange={set('active')} />Active (offered to investors)</label>
       </div>

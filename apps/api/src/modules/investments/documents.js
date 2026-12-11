@@ -49,7 +49,7 @@ export function certificatePdf(doc, inv, settings) {
     ['Branch', inv.branch?.name],
   ], left, doc.y, width(doc), 10);
   doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(
-    `Closing before maturity: interest for the days held is worked out at ${Number(inv.earlyRatePct)}% a year instead, and interest already paid above that is deducted from the amount returned. This certificate is not transferable.`,
+    `Closing before maturity: interest for the days held is worked out at ${Math.min(Number(inv.earlyRatePct), Number(inv.ratePct))}% a year instead, and interest already paid above that is deducted from the amount returned. This certificate is not transferable.`,
     left, end + 10, { width: width(doc) },
   );
   const y = doc.y + 50;
@@ -96,7 +96,7 @@ export function paymentAdvicePdf(doc, inv, p, settings) {
     ['Advice number', p.adviceNo],
     ['Date paid', displayDate(p.paidDate)],
     ['Paid to', `${inv.investor.name} (${inv.investor.investorNo})`],
-    ['Investment', `${inv.investmentNo} — ${money(inv.amount)} at ${Number(p.kind === 'EARLY_CLOSE' ? inv.earlyRatePct : inv.ratePct)}% a year`],
+    ['Investment', `${inv.investmentNo} — ${money(inv.amount)} at ${p.kind === 'EARLY_CLOSE' ? Math.min(Number(inv.earlyRatePct), Number(inv.ratePct)) : Number(inv.ratePct)}% a year`],
     ['Payment', kind],
     ['Period', p.periodFrom ? `${displayDate(p.periodFrom)} – ${displayDate(p.periodTo)} (${p.days} days)` : '—'],
     [p.interest < 0 ? 'Interest overpaid, recovered' : 'Interest (gross)', money(p.interest)],

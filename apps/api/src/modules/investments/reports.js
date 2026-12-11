@@ -8,7 +8,7 @@ import { badRequest } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { wordsWhere } from '../../lib/search.js';
 import { Branch, Investment, InvestmentPayment, InvestmentProduct, Investor } from '../../models/index.js';
-import { assertInvestmentScope, earnedTo, interestFor, investmentScope } from './investments.service.js';
+import { assertInvestmentScope, earlyRateOf, earnedTo, interestFor, investmentScope } from './investments.service.js';
 
 const range = (from, to) => ({ ...(from && { [Op.gte]: from }), ...(to && { [Op.lte]: to }) });
 const totalsFor = (rows, columns, label = 'Total') => {
@@ -63,6 +63,7 @@ export const INVESTMENT_REPORTS = {
         ...baseCols,
         { key: 'amount', label: 'Amount', type: 'money' },
         { key: 'rate', label: 'Rate %', type: 'pct', width: 0.7 },
+        { key: 'standard', label: 'Standard %', type: 'text', width: 0.7 },
         { key: 'term', label: 'Months', type: 'int', width: 0.6 },
         { key: 'start', label: 'Start', type: 'date' },
         { key: 'maturity', label: 'Matures', type: 'date' },
@@ -73,7 +74,7 @@ export const INVESTMENT_REPORTS = {
         { key: 'status', label: 'Status', type: 'text', width: 1.1 },
       ];
       const rows = list.map((i) => ({
-        ...base(i), amount: i.amount, rate: Number(i.ratePct), term: i.termMonths, start: i.startDate, maturity: i.maturityDate, payout: FREQ[i.payoutFrequency],
+        ...base(i), amount: i.amount, rate: Number(i.ratePct), standard: i.standardRatePct != null ? `${Number(i.standardRatePct)} (agreed)` : '', term: i.termMonths, start: i.startDate, maturity: i.maturityDate, payout: FREQ[i.payoutFrequency],
         earned: ['PENDING', 'REJECTED'].includes(i.status) ? 0 : earnedTo(i), paid: paid.get(i.id)?.interest ?? 0, wht: paid.get(i.id)?.wht ?? 0,
         status: i.earlyCloseRequest && i.status === 'ACTIVE' ? 'Early closing asked' : STATUS[i.status],
       }));
@@ -151,7 +152,7 @@ export const INVESTMENT_REPORTS = {
       const rows = list.map((i) => {
         const ps = pays.get(i.id) ?? [];
         const end = [asOf, i.maturityDate, i.closedDate].filter(Boolean).sort()[0];
-        const earned = interestFor(i.amount, i.closeType === 'EARLY' && i.closedDate <= asOf ? i.earlyRatePct : i.ratePct, Math.max(0, Math.round((Date.parse(end) - Date.parse(i.startDate)) / 86_400_000)));
+        const earned = interestFor(i.amount, i.closeType === 'EARLY' && i.closedDate <= asOf ? earlyRateOf(i) : i.ratePct, Math.max(0, Math.round((Date.parse(end) - Date.parse(i.startDate)) / 86_400_000)));
         const booked = sum(ps.map((p) => p.interest));
         return {
           ...base(i), amount: i.amount, rate: Number(i.ratePct), earned, booked,
