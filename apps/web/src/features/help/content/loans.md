@@ -40,7 +40,7 @@ Every loan within your reach: applications, approved loans, running loans and hi
 | Outstanding | Everything still owed (principal, interest, charges, penalties). |
 | Arrears | Overdue amount now. |
 | Days late | From the oldest unpaid instalment. |
-| Dates | Applied, paid out, first and last payment due. |
+| Paid out | The date the loan was paid out (*Not yet* before payout). The other dates — applied, first and last payment due, last paid — are on the [loan page](help:loan-page). |
 | Next due | The next instalment's date and amount. |
 | Officer | The loan officer. |
 | Status | As the tabs. |
