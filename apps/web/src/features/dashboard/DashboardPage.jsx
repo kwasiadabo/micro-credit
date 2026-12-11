@@ -9,6 +9,7 @@ import { Card, Hint, Loading, PageHeader, Stat, ErrorBox } from '../../component
 import { VendorBillBanner } from '../vendor/VendorPage.jsx';
 import { PayrollBanner } from '../finance/PayrollPage.jsx';
 import ManagementOverview from './ManagementOverview.jsx';
+import InvestmentsOverview from './InvestmentsOverview.jsx';
 
 const short = (minor) => {
   const v = minor / 100;
@@ -98,6 +99,7 @@ export default function DashboardPage() {
           </div>
         </Card>
       </div>
+      {can('investments.view') && <InvestmentsOverview />}
       {can('performance.view') && <ManagementOverview />}
     </>
   );

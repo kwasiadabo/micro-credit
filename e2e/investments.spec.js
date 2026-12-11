@@ -99,6 +99,14 @@ test('investments: set up, capture, approve, pay, report', async ({ page, reques
   await page.getByRole('button', { name: 'Run report' }).click();
   await expect(page.getByText(`Akosua Investor ${stamp}`).first()).toBeVisible();
   await shot(page, 'iv5-register');
+
+  // The main dashboard has the investments block.
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Investments', exact: true })).toBeVisible();
+  await expect(page.getByText('Funds held')).toBeVisible();
+  await expect(page.getByText('Invested vs paid out (6 months)')).toBeVisible();
+  await page.getByRole('heading', { name: 'Investments', exact: true }).scrollIntoViewIfNeeded();
+  await shot(page, 'iv8-dashboard');
 });
 
 test('change what happens at maturity: asked by a cashier, approved by a manager', async ({ page, request }) => {

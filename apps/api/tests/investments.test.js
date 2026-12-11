@@ -247,6 +247,15 @@ describe('investments', () => {
     expect(w.totals.wht).toBe(w.rows.reduce((t, r) => t + r.wht, 0));
     for (const key of ['investment-register', 'investment-maturities', 'investment-wht']) for (const format of ['pdf', 'xlsx']) expect((await manager.get(`/reports/${key}?format=${format}`)).status).toBe(200);
     expect((await officer.get('/reports/investment-register')).status).toBe(403);
+    // The block on the main dashboard.
+    const dash = (await manager.get('/investments/dashboard')).body.data;
+    expect(dash.fundsHeld).toBeGreaterThan(0);
+    expect(dash.running).toBeGreaterThan(0);
+    expect(dash.payouts.count).toBeGreaterThan(0);
+    expect(dash.trend).toHaveLength(6);
+    expect(dash.trend.at(-1).invested + dash.trend.at(-2).invested + dash.trend.at(-3).invested + dash.trend.at(-4).invested).toBeGreaterThan(0);
+    expect(dash.duePayouts.length).toBeGreaterThan(0);
+    expect((await officer.get('/investments/dashboard')).status).toBe(403);
     const list = (await admin.get('/reports')).body.data;
     expect(list.filter((r) => r.category === 'Investments')).toHaveLength(6);
   });

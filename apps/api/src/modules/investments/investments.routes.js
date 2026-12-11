@@ -10,6 +10,7 @@ import { idParam, isoDate, moneyInput, optionalString, positiveMoney } from '../
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { wordsWhere } from '../../lib/search.js';
 import { today } from '../../lib/time.js';
+import { addDays, addMonths } from '@mc/shared';
 import { Branch, Customer, Investment, InvestmentPayment, InvestmentProduct, Investor, User } from '../../models/index.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { pdfLogo } from '../branding/branding.service.js';
@@ -159,6 +160,47 @@ router.get('/summary', asyncHandler(async (req, res) => {
   const funds = await Investment.sum('amount', { where: { ...scope, status: ['ACTIVE', 'PAYOUT_DUE'] } });
   const changePending = await Investment.count({ where: { ...scope, status: 'ACTIVE', ...pendingChangeWhere } });
   ok(res, { payoutsDue: due.length, payoutsOverdue: due.filter((d) => d.dueDate < today()).length, payoutsAmount: due.reduce((t, d) => t + d.net, 0), pendingApproval: pending, earlyClosePending: earlyPending, changePending, fundsHeld: funds ?? 0 });
+}));
+
+/** The investments block on the main dashboard: position, what needs action, the next 30 days, six months of flows. */
+router.get('/dashboard', asyncHandler(async (req, res) => {
+  await processDue({ asOf: today() });
+  const scope = investmentScope(req.user);
+  const asOf = today();
+  const in30 = addDays(asOf, 30);
+  const monthStart = `${asOf.slice(0, 7)}-01`;
+  const running = await Investment.findAll({ where: { ...scope, status: ['ACTIVE', 'PAYOUT_DUE'] }, attributes: ['id', 'amount', 'status', 'maturityDate', 'maturityInstruction', 'investorId'] });
+  const active = running.filter((i) => i.status === 'ACTIVE');
+  const invWhere = { model: Investment, as: 'investment', where: scope, include: investmentInclude };
+  const due = await InvestmentPayment.findAll({ where: { status: 'DUE' }, include: [invWhere], order: [['dueDate', 'ASC'], ['id', 'ASC']] });
+  const maturing = active.filter((i) => i.maturityDate <= in30);
+  const finals = maturing.length ? await InvestmentPayment.findAll({ where: { investmentId: maturing.map((i) => i.id), kind: 'MATURITY' }, attributes: ['investmentId', 'interest', 'wht'] }) : [];
+  const fin = new Map(finals.map((p) => [p.investmentId, p.interest - p.wht]));
+  const cash = maturing.reduce((t, i) => t + (i.maturityInstruction === 'PAYOUT' ? i.amount + (fin.get(i.id) ?? 0) : i.maturityInstruction === 'ROLLOVER_PRINCIPAL' ? fin.get(i.id) ?? 0 : 0), 0);
+  const nextMaturities = await Investment.findAll({ where: { ...scope, status: 'ACTIVE', maturityDate: { [Op.lte]: in30 } }, include: investmentInclude, order: [['maturityDate', 'ASC'], ['id', 'ASC']], limit: 5 });
+  const paidThisMonth = await InvestmentPayment.findAll({ where: { status: 'PAID', paidDate: { [Op.gte]: monthStart } }, attributes: ['interest', 'wht', 'net'], include: [{ model: Investment, as: 'investment', attributes: ['id'], where: scope }] });
+  // Six months: new money in (not rollovers) and money paid out to investors.
+  const months = Array.from({ length: 6 }, (_, k) => addMonths(monthStart, k - 5).slice(0, 7));
+  const from = `${months[0]}-01`;
+  const inflow = await Investment.findAll({ where: { ...scope, receivedDate: { [Op.gte]: from }, fundedBy: { [Op.ne]: 'ROLLOVER' }, status: { [Op.ne]: 'REJECTED' } }, attributes: ['receivedDate', 'amount'] });
+  const outflow = await InvestmentPayment.findAll({ where: { status: 'PAID', paidDate: { [Op.gte]: from } }, attributes: ['paidDate', 'net'], include: [{ model: Investment, as: 'investment', attributes: ['id'], where: scope }] });
+  const trend = months.map((m) => ({ month: m, invested: inflow.filter((i) => i.receivedDate.startsWith(m)).reduce((t, i) => t + i.amount, 0), paidOut: outflow.filter((p) => p.paidDate.startsWith(m)).reduce((t, p) => t + p.net, 0) }));
+  const overdue = due.filter((p) => p.dueDate < asOf);
+  ok(res, {
+    asOf,
+    fundsHeld: running.reduce((t, i) => t + i.amount, 0),
+    running: active.length,
+    investors: new Set(running.map((i) => i.investorId)).size,
+    pendingApproval: await Investment.count({ where: { ...scope, status: 'PENDING' } }),
+    earlyClosePending: await Investment.count({ where: { ...scope, status: 'ACTIVE', earlyCloseRequest: { [Op.ne]: null } } }),
+    changePending: await Investment.count({ where: { ...scope, status: 'ACTIVE', ...pendingChangeWhere } }),
+    payouts: { count: due.length, amount: due.reduce((t, p) => t + p.net, 0), overdue: overdue.length, overdueAmount: overdue.reduce((t, p) => t + p.net, 0) },
+    maturing30: { count: maturing.length, principal: maturing.reduce((t, i) => t + i.amount, 0), cash },
+    thisMonth: { interest: paidThisMonth.reduce((t, p) => t + p.interest, 0), wht: paidThisMonth.reduce((t, p) => t + p.wht, 0), paid: paidThisMonth.reduce((t, p) => t + p.net, 0) },
+    trend,
+    nextMaturities: nextMaturities.map((i) => ({ id: i.id, investmentNo: i.investmentNo, investor: i.investor?.name, amount: i.amount, maturityDate: i.maturityDate, instruction: i.maturityInstruction })),
+    duePayouts: due.slice(0, 5).map((p) => ({ id: p.id, investmentId: p.investment.id, investmentNo: p.investment.investmentNo, investor: p.investment.investor?.name, kind: p.kind, dueDate: p.dueDate, net: p.net })),
+  });
 }));
 
 /** Payments due to investors, oldest first (everything due up to today is brought in first). */
