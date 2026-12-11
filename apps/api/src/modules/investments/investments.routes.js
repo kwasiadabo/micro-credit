@@ -17,6 +17,7 @@ import { RECEIPT_PAGE, sendPdf } from '../reports/export.js';
 import {
   MATURITY_INSTRUCTIONS, MONEY_METHODS, PAYOUT_FREQUENCIES, approveInvestment, assertInvestmentScope, buildSchedule, captureInvestment, decideEarlyClose, earlyQuote, earnedTo,
   investmentDetail, investmentInclude, investmentScope, payPayment, processDue, rateForTerm, rejectInvestment, requestEarlyClose, saveInvestor, saveProduct,
+  decideInstructionChange, pendingChangeWhere, requestInstructionChange,
 } from './investments.service.js';
 import { certificatePdf, investmentReceiptPdf, paymentAdvicePdf } from './documents.js';
 
@@ -116,13 +117,14 @@ router.get('/investors/:id', validate({ params: idParam }), asyncHandler(async (
 
 // --- Investments ---------------------------------------------------------------------------------------
 const STATUSES = ['PENDING', 'ACTIVE', 'PAYOUT_DUE', 'CLOSED', 'REJECTED'];
-router.get('/', validate({ query: z.object({ ...pageQuery, status: z.enum(STATUSES).optional(), productId: id.optional(), investorId: id.optional(), branchId: id.optional(), maturingWithin: z.coerce.number().int().min(0).max(366).optional(), earlyClosePending: z.enum(['true']).optional() }) }), asyncHandler(async (req, res) => {
+router.get('/', validate({ query: z.object({ ...pageQuery, status: z.enum(STATUSES).optional(), productId: id.optional(), investorId: id.optional(), branchId: id.optional(), maturingWithin: z.coerce.number().int().min(0).max(366).optional(), earlyClosePending: z.enum(['true']).optional(), changePending: z.enum(['true']).optional() }) }), asyncHandler(async (req, res) => {
   const q = req.validatedQuery;
   const where = { ...investmentScope(req.user) };
   if (q.branchId && where.branchId === undefined) where.branchId = q.branchId;
   for (const k of ['status', 'productId', 'investorId']) if (q[k]) where[k] = q[k];
   if (q.maturingWithin != null) { where.status = 'ACTIVE'; where.maturityDate = { [Op.lte]: new Date(Date.now() + q.maturingWithin * 86_400_000).toISOString().slice(0, 10) }; }
   if (q.earlyClosePending) { where.status = 'ACTIVE'; where.earlyCloseRequest = { [Op.ne]: null }; }
+  if (q.changePending) { where.status = 'ACTIVE'; Object.assign(where, pendingChangeWhere); }
   const words = wordsWhere(q.q, ['investmentNo', 'receiptNo', '$investor.name$', '$investor.investorNo$', '$investor.phone$']);
   if (words) Object.assign(where, words);
   const { rows, count } = await Investment.findAndCountAll({ where, include: investmentInclude, order: [['id', 'DESC']], ...pageOpts(q), subQuery: false });
@@ -155,7 +157,8 @@ router.get('/summary', asyncHandler(async (req, res) => {
   const pending = await Investment.count({ where: { ...scope, status: 'PENDING' } });
   const earlyPending = await Investment.count({ where: { ...scope, status: 'ACTIVE', earlyCloseRequest: { [Op.ne]: null } } });
   const funds = await Investment.sum('amount', { where: { ...scope, status: ['ACTIVE', 'PAYOUT_DUE'] } });
-  ok(res, { payoutsDue: due.length, payoutsOverdue: due.filter((d) => d.dueDate < today()).length, payoutsAmount: due.reduce((t, d) => t + d.net, 0), pendingApproval: pending, earlyClosePending: earlyPending, fundsHeld: funds ?? 0 });
+  const changePending = await Investment.count({ where: { ...scope, status: 'ACTIVE', ...pendingChangeWhere } });
+  ok(res, { payoutsDue: due.length, payoutsOverdue: due.filter((d) => d.dueDate < today()).length, payoutsAmount: due.reduce((t, d) => t + d.net, 0), pendingApproval: pending, earlyClosePending: earlyPending, changePending, fundsHeld: funds ?? 0 });
 }));
 
 /** Payments due to investors, oldest first (everything due up to today is brought in first). */
@@ -208,6 +211,14 @@ router.post('/:id/early-close', requirePermission('investments.capture'), valida
 }));
 router.post('/:id/early-close/decide', requirePermission('investments.approve'), validate({ params: idParam, body: z.object({ approve: z.boolean(), notes: optionalString(255) }) }), asyncHandler(async (req, res) => {
   await decideEarlyClose(req, req.params.id, req.body);
+  ok(res, await investmentDetail(req, req.params.id));
+}));
+router.post('/:id/instruction', requirePermission('investments.capture'), validate({ params: idParam, body: z.object({ instruction: z.enum(MATURITY_INSTRUCTIONS), reason: z.string().trim().min(5).max(255) }) }), asyncHandler(async (req, res) => {
+  await requestInstructionChange(req, req.params.id, req.body);
+  ok(res, await investmentDetail(req, req.params.id));
+}));
+router.post('/:id/instruction/decide', requirePermission('investments.approve'), validate({ params: idParam, body: z.object({ approve: z.boolean(), notes: optionalString(255) }) }), asyncHandler(async (req, res) => {
+  await decideInstructionChange(req, req.params.id, req.body);
   ok(res, await investmentDetail(req, req.params.id));
 }));
 router.get('/:id/certificate', validate({ params: idParam }), asyncHandler(async (req, res) => {

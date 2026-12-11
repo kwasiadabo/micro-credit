@@ -13,6 +13,7 @@ const TABS = [
   { value: 'ACTIVE', label: 'Running' },
   { value: 'PENDING', label: 'Awaiting approval' },
   { value: 'EARLY', label: 'Early closing asked' },
+  { value: 'CHANGE', label: 'Instruction changes' },
   { value: 'PAYOUT_DUE', label: 'Awaiting payout' },
   { value: 'CLOSED', label: 'Closed' },
   { value: 'ALL', label: 'All' },
@@ -24,7 +25,7 @@ export default function InvestmentsPage() {
   const [tab, setTab] = useState('ACTIVE');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  const params = { q: q || undefined, page, ...(tab === 'EARLY' ? { earlyClosePending: 'true' } : tab !== 'ALL' ? { status: tab } : {}) };
+  const params = { q: q || undefined, page, ...(tab === 'EARLY' ? { earlyClosePending: 'true' } : tab === 'CHANGE' ? { changePending: 'true' } : tab !== 'ALL' ? { status: tab } : {}) };
   const { data, isLoading } = useList('investments', '/investments', params);
   const summary = useApi('investment-summary', '/investments/summary');
   const [open, setOpen] = useState(false);
@@ -36,7 +37,7 @@ export default function InvestmentsPage() {
         <div className="mb-4 grid gap-3 sm:grid-cols-4">
           <Tile label="Funds held" value={money(s.fundsHeld)} />
           <Tile label="Awaiting approval" value={s.pendingApproval} onClick={() => setTab('PENDING')} warn={s.pendingApproval > 0} />
-          <Tile label="Early closings asked" value={s.earlyClosePending} onClick={() => setTab('EARLY')} warn={s.earlyClosePending > 0} />
+          <Tile label="Early closings / changes asked" value={`${s.earlyClosePending} / ${s.changePending}`} onClick={() => setTab(s.changePending && !s.earlyClosePending ? 'CHANGE' : 'EARLY')} warn={s.earlyClosePending + s.changePending > 0} />
           <Tile label="Payouts due" value={`${s.payoutsDue}${s.payoutsOverdue ? ` (${s.payoutsOverdue} overdue)` : ''}`} sub={money(s.payoutsAmount)} onClick={() => nav('/investments/payouts')} warn={s.payoutsOverdue > 0} />
         </div>
       )}

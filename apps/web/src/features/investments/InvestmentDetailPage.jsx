@@ -5,7 +5,7 @@ import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { date, dateTime, money, todayIso } from '../../lib/format.js';
-import { Button, Card, DescList, Field, Input, Loading, Modal, PageHeader, Table, Textarea } from '../../components/ui.jsx';
+import { Button, Card, DescList, Field, Input, Loading, Modal, PageHeader, Select, Table, Textarea } from '../../components/ui.jsx';
 import { FREQ, INSTRUCTION, InvestmentStatus, KIND, METHOD, PaymentStatus, payoutDetails } from './common.jsx';
 import { PayModal } from './PayoutsPage.jsx';
 
@@ -21,6 +21,8 @@ export default function InvestmentDetailPage() {
   const today = todayIso();
   const mine = i.capturedBy === user.id;
   const ecr = i.earlyCloseRequest;
+  const ic = i.instructionChange;
+  const changing = ic?.status === 'PENDING';
   return (
     <>
       <PageHeader
@@ -30,7 +32,8 @@ export default function InvestmentDetailPage() {
         actions={
           <div className="flex flex-wrap gap-2">
             {i.status === 'PENDING' && can('investments.approve') && !mine && <><Button icon={Check} loading={approve.isPending} onClick={() => approve.mutate()}>Approve</Button><Button variant="secondary" icon={X} onClick={() => setModal('reject')}>Reject</Button></>}
-            {i.status === 'ACTIVE' && !ecr && can('investments.capture') && <Button variant="secondary" onClick={() => setModal('early')}>Close early</Button>}
+            {i.status === 'ACTIVE' && !ecr && !changing && today < i.maturityDate && can('investments.capture') && <Button variant="secondary" onClick={() => setModal('instruction')}>Change at maturity</Button>}
+            {i.status === 'ACTIVE' && !ecr && !changing && can('investments.capture') && <Button variant="secondary" onClick={() => setModal('early')}>Close early</Button>}
             {!['PENDING', 'REJECTED'].includes(i.status) && <Button variant="secondary" icon={Award} onClick={() => api.file(`/investments/${i.id}/certificate`)}>Certificate</Button>}
             {i.receiptNo && <Button variant="secondary" icon={Receipt} onClick={() => api.file(`/investments/${i.id}/receipt`)}>Receipt</Button>}
           </div>
@@ -48,6 +51,13 @@ export default function InvestmentDetailPage() {
           {can('investments.approve') && <span className="flex shrink-0 gap-2"><Button size="sm" onClick={() => setModal('decide')}>Decide</Button></span>}
         </div>
       )}
+      {changing && i.status === 'ACTIVE' && (
+        <div className="mb-4 flex flex-col gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 sm:flex-row sm:items-center sm:justify-between">
+          <p>Change at maturity asked by {ic.requestedByName} on {dateTime(ic.requestedAt)}: from <b>{INSTRUCTION[ic.from].toLowerCase()}</b> to <b>{INSTRUCTION[ic.to].toLowerCase()}</b> (<i>{ic.reason}</i>). It must be approved before {date(i.maturityDate)}.</p>
+          {can('investments.approve') && <span className="flex shrink-0 gap-2"><Button size="sm" onClick={() => setModal('decideInstruction')}>Decide</Button></span>}
+        </div>
+      )}
+      {ic && !changing && <p className="mb-4 text-sm text-slate-600">{ic.status === 'APPROVED' ? `At maturity changed from “${INSTRUCTION[ic.from].toLowerCase()}” on ${dateTime(ic.decidedAt)}: asked by ${ic.requestedByName}, approved by ${ic.decidedByName}.` : ic.status === 'DECLINED' ? `A change to “${INSTRUCTION[ic.to].toLowerCase()}” was declined by ${ic.decidedByName} on ${dateTime(ic.decidedAt)}.` : `A change to “${INSTRUCTION[ic.to].toLowerCase()}” was not approved before maturity and lapsed.`}</p>}
       {i.rolledInto && <p className="mb-4 text-sm text-slate-600">Rolled over into <Link to={`/investments/${i.rolledInto.id}`} className="font-mono text-brand-700">{i.rolledInto.investmentNo}</Link>.</p>}
       {i.rolloverOf && <p className="mb-4 text-sm text-slate-600">Rolled over from <Link to={`/investments/${i.rolloverOf.id}`} className="font-mono text-brand-700">{i.rolloverOf.investmentNo}</Link>.</p>}
       <div className="grid gap-4 lg:grid-cols-3">
@@ -101,6 +111,8 @@ export default function InvestmentDetailPage() {
       {modal === 'reject' && <RejectModal i={i} onClose={() => setModal(null)} />}
       {modal === 'early' && <EarlyModal i={i} onClose={() => setModal(null)} />}
       {modal === 'decide' && <DecideModal i={i} onClose={() => setModal(null)} />}
+      {modal === 'instruction' && <InstructionModal i={i} onClose={() => setModal(null)} />}
+      {modal === 'decideInstruction' && <DecideInstructionModal i={i} onClose={() => setModal(null)} />}
       {modal?.pay && <PayModal payment={modal.pay} investor={i.investor} investmentNo={i.investmentNo} onClose={() => setModal(null)} />}
     </>
   );
@@ -161,6 +173,42 @@ function DecideModal({ i, onClose }) {
       <p className="mb-3 text-sm text-slate-600">Asked by {r.requestedByName}: <i>{r.reason}</i>. Closing date {date(r.date)}. The figures are worked out again on approval.</p>
       <QuoteTable q={r.quote} />
       {own && <p className="mb-3 text-sm text-amber-700">You asked for this closing, so someone else must approve it (you can still decline it).</p>}
+      <Field label="Notes"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+    </Modal>
+  );
+}
+
+function InstructionModal({ i, onClose }) {
+  const [f, setF] = useState({ instruction: Object.keys(INSTRUCTION).find((k) => k !== i.maturityInstruction), reason: '' });
+  const act = useAction(() => api.post(`/investments/${i.id}/instruction`, f), { success: 'Change sent for approval', invalidate: inv, onSuccess: onClose });
+  return (
+    <Modal open onClose={onClose} title={`Change what happens at maturity — ${i.investmentNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={f.reason.trim().length < 5} onClick={() => act.mutate()}>Ask for approval</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">Now: <b>{INSTRUCTION[i.maturityInstruction]}</b>. It matures on {date(i.maturityDate)}; the change must be approved before then, by a branch manager or administrator other than you. The investor gets a text when it is approved.</p>
+      <div className="grid gap-3">
+        <Field label="At maturity *"><Select value={f.instruction} onChange={(e) => setF({ ...f, instruction: e.target.value })} options={Object.entries(INSTRUCTION).filter(([k]) => k !== i.maturityInstruction).map(([value, label]) => ({ value, label }))} /></Field>
+        <Field label="Reason *" hint="e.g. how the investor asked: phone call, letter, visit"><Textarea rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+function DecideInstructionModal({ i, onClose }) {
+  const { user } = useAuth();
+  const c = i.instructionChange;
+  const [notes, setNotes] = useState('');
+  const decide = (approve) => api.post(`/investments/${i.id}/instruction/decide`, { approve, notes: notes || null });
+  const yes = useAction(() => decide(true), { success: 'Change approved: the investor has been told', invalidate: inv, onSuccess: onClose });
+  const no = useAction(() => decide(false), { success: 'Change declined: the instruction stays as it was', invalidate: inv, onSuccess: onClose });
+  const own = c.requestedBy === user.id;
+  return (
+    <Modal open onClose={onClose} title={`Change at maturity — ${i.investmentNo}`} footer={<><Button variant="secondary" loading={no.isPending} onClick={() => no.mutate()}>Decline</Button><Button loading={yes.isPending} disabled={own} onClick={() => yes.mutate()}>Approve</Button></>}>
+      <dl className="mb-3 divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
+        <div className="flex justify-between gap-4 px-3 py-2"><dt className="text-slate-600">Now</dt><dd>{INSTRUCTION[c.from]}</dd></div>
+        <div className="flex justify-between gap-4 px-3 py-2"><dt className="text-slate-600">Change to</dt><dd className="font-semibold">{INSTRUCTION[c.to]}</dd></div>
+        <div className="flex justify-between gap-4 px-3 py-2"><dt className="text-slate-600">Matures</dt><dd>{date(i.maturityDate)}</dd></div>
+        <div className="flex justify-between gap-4 px-3 py-2"><dt className="text-slate-600">Asked by</dt><dd>{c.requestedByName}: <i>{c.reason}</i></dd></div>
+      </dl>
+      {own && <p className="mb-3 text-sm text-amber-700">You asked for this change, so someone else must approve it (you can still decline it).</p>}
       <Field label="Notes"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
     </Modal>
   );

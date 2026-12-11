@@ -100,3 +100,39 @@ test('investments: set up, capture, approve, pay, report', async ({ page, reques
   await expect(page.getByText(`Akosua Investor ${stamp}`).first()).toBeVisible();
   await shot(page, 'iv5-register');
 });
+
+test('change what happens at maturity: asked by a cashier, approved by a manager', async ({ page, request }) => {
+  const admin = await auth(request, 'admin@microcredit.local', 'Admin@12345');
+  const cashier = await auth(request, 'cashier.accra@microcredit.local');
+  const manager = await auth(request, 'manager.accra@microcredit.local');
+  let product = (await (await request.get('/api/v1/investments/products', { headers: admin })).json()).data.find((p) => p.active);
+  if (!product) product = (await (await request.post('/api/v1/investments/products', { headers: admin, data: { name: `Change Note ${stamp}`, terms: [{ months: 6, ratePct: 24 }], payoutOptions: ['MATURITY'], minAmount: '100', earlyRatePct: 10 } })).json()).data;
+  const me = (await (await request.get('/api/v1/auth/me', { headers: cashier })).json()).data;
+  const iv = (await (await request.post('/api/v1/investments/investors', { headers: cashier, data: { name: `Yaw Change ${stamp}`, phone: `020${stamp}22`, branchId: me.branchId } })).json()).data;
+  const cap = await request.post('/api/v1/investments', { headers: cashier, data: { investorId: iv.id, productId: product.id, amount: '2000', termMonths: product.terms[0].months, payoutFrequency: product.payoutOptions.split(',')[0], fundedBy: 'CASH', maturityInstruction: 'PAYOUT' } });
+  expect(cap.status(), await cap.text()).toBe(201);
+  const inv = (await cap.json()).data;
+  expect((await request.post(`/api/v1/investments/${inv.id}/approve`, { headers: manager })).status()).toBe(200);
+
+  await login(page, 'cashier.accra@microcredit.local');
+  await page.goto(`/investments/${inv.id}`);
+  await page.getByRole('button', { name: 'Change at maturity' }).click();
+  let dlg = page.getByRole('dialog');
+  await dlg.getByLabel('At maturity *').selectOption('ROLLOVER_ALL');
+  await dlg.getByLabel('Reason *').fill('Investor phoned to reinvest everything');
+  await dlg.getByRole('button', { name: 'Ask for approval' }).click();
+  await expect(page.getByText('Change sent for approval')).toBeVisible();
+  await expect(page.getByText('Change asked').first()).toBeVisible();
+  await shot(page, 'iv6-change-asked');
+
+  await login(page, 'manager.accra@microcredit.local');
+  await page.goto(`/investments/${inv.id}`);
+  await page.getByRole('button', { name: 'Decide' }).click();
+  dlg = page.getByRole('dialog');
+  await expect(dlg.getByText('Roll over principal and interest')).toBeVisible();
+  await dlg.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText(/Change approved/)).toBeVisible();
+  await expect(page.getByText('Roll over principal and interest').first()).toBeVisible();
+  await expect(page.getByText(/At maturity changed from “pay out principal and interest”/)).toBeVisible();
+  await shot(page, 'iv7-change-approved');
+});

@@ -262,7 +262,7 @@ async function runDue(asOf, userId) {
   for (const inv of soon) {
     await sequelize.transaction(async (transaction) => {
       const what = { PAYOUT: 'It will be paid out', ROLLOVER_PRINCIPAL: 'The principal will be rolled over and the interest paid', ROLLOVER_ALL: 'It will be rolled over with its interest' }[inv.maturityInstruction];
-      await notify(inv.investor, `Dear ${inv.investor.name}, your investment ${inv.investmentNo} of ${ghs(inv.amount)} matures on ${dmy(inv.maturityDate)}. ${what}. Call us to change this.`, `inv-remind-${inv.id}`, userId, transaction);
+      await notify(inv.investor, `Dear ${inv.investor.name}, your investment ${inv.investmentNo} of ${ghs(inv.amount)} matures on ${dmy(inv.maturityDate)}. ${what}. To change this, call us before ${dmy(inv.maturityDate)}.`, `inv-remind-${inv.id}`, userId, transaction);
       await inv.update({ maturityReminderSent: true }, { transaction });
     });
   }
@@ -272,6 +272,8 @@ async function runDue(asOf, userId) {
 /** The maturity payment fell due: pay out, or roll over as the investor asked. */
 async function mature(inv, row, userId, transaction) {
   const investor = await Investor.findByPk(inv.investorId, { transaction });
+  // A change not approved by the maturity date lapses: the instruction in force is carried out.
+  if (instructionChangePending(inv)) await inv.update({ instructionChange: { ...inv.instructionChange, status: 'LAPSED', decidedAt: new Date().toISOString() } }, { transaction });
   let next = null;
   if (inv.maturityInstruction !== 'PAYOUT') {
     const p = await InvestmentProduct.findByPk(inv.productId, { transaction });
@@ -341,6 +343,7 @@ export async function requestEarlyClose(req, id, { reason, date }) {
     const inv = await loadForAction(req, id, transaction);
     if (inv.status !== 'ACTIVE') throw conflict('Only a running investment can be closed early', 'INVALID_STATUS');
     if (inv.earlyCloseRequest) throw conflict('An early closing is already waiting for approval', 'PENDING_REQUEST');
+    if (instructionChangePending(inv)) throw conflict('A change of the maturity instruction is waiting for approval: decide it first', 'PENDING_REQUEST');
     const d = date ?? today();
     if (d > today()) throw badRequest('The closing date cannot be in the future');
     assertBackdateAllowed(req.user, d, today(), 'An early closing dated');
@@ -373,6 +376,46 @@ export async function decideEarlyClose(req, id, { approve, notes }) {
     const investor = await Investor.findByPk(inv.investorId, { transaction });
     await notify(investor, `Dear ${investor.name}, your investment ${inv.investmentNo} has been closed early. ${ghs(quote.totalToInvestor)} is ready for payment.`, `inv-early-${inv.id}`, req.user.id, transaction);
     await audit(req, 'investment.early_close', 'Investment', inv.id, { investmentNo: inv.investmentNo, quote, notes }, transaction);
+    return inv;
+  });
+}
+
+// --- Changing the maturity instruction ------------------------------------------------------------------
+const INSTRUCTION_TEXT = { PAYOUT: 'paid out', ROLLOVER_PRINCIPAL: 'the principal rolled over and the interest paid', ROLLOVER_ALL: 'rolled over with its interest' };
+export const instructionChangePending = (inv) => inv.instructionChange?.status === 'PENDING';
+/** SQL condition for "a change is waiting for approval" (the request is stored as JSON text). */
+export const pendingChangeWhere = { instructionChange: { [Op.like]: '%"status":"PENDING"%' } };
+
+/** Ask to change what happens at maturity; someone else approves it, before the maturity date. */
+export async function requestInstructionChange(req, id, { instruction, reason }) {
+  return sequelize.transaction(async (transaction) => {
+    const inv = await loadForAction(req, id, transaction);
+    if (inv.status !== 'ACTIVE') throw conflict('Only a running investment can have its maturity instruction changed', 'INVALID_STATUS');
+    if (today() >= inv.maturityDate) throw conflict('The investment matures today: it is too late to change what happens at maturity', 'TOO_LATE');
+    if (instructionChangePending(inv)) throw conflict('A change is already waiting for approval', 'PENDING_REQUEST');
+    if (inv.earlyCloseRequest) throw conflict('An early closing is waiting for approval', 'PENDING_REQUEST');
+    if (instruction === inv.maturityInstruction) throw badRequest('That is already the instruction');
+    const change = { status: 'PENDING', from: inv.maturityInstruction, to: instruction, reason, requestedBy: req.user.id, requestedByName: req.user.name, requestedAt: new Date().toISOString() };
+    await inv.update({ instructionChange: change }, { transaction });
+    await audit(req, 'investment.instruction_change_request', 'Investment', inv.id, { investmentNo: inv.investmentNo, from: change.from, to: instruction, reason }, transaction);
+    return inv;
+  });
+}
+
+export async function decideInstructionChange(req, id, { approve, notes }) {
+  return sequelize.transaction(async (transaction) => {
+    const inv = await loadForAction(req, id, transaction);
+    const c = inv.instructionChange;
+    if (!instructionChangePending(inv) || inv.status !== 'ACTIVE') throw conflict('No change is waiting for approval', 'NO_REQUEST');
+    if (approve && c.requestedBy === req.user.id) throw forbidden('Someone other than the person who asked must approve the change');
+    if (approve && today() >= inv.maturityDate) throw conflict('The investment has reached maturity: it is too late to change', 'TOO_LATE');
+    const decided = { ...c, status: approve ? 'APPROVED' : 'DECLINED', decidedBy: req.user.id, decidedByName: req.user.name, decidedAt: new Date().toISOString(), notes: notes ?? null };
+    await inv.update({ instructionChange: decided, ...(approve && { maturityInstruction: c.to }) }, { transaction });
+    if (approve) {
+      const investor = await Investor.findByPk(inv.investorId, { transaction });
+      await notify(investor, `Dear ${investor.name}, at maturity on ${dmy(inv.maturityDate)} your investment ${inv.investmentNo} will now be ${INSTRUCTION_TEXT[c.to]}.`, `inv-instruction-${inv.id}-${Date.now()}`, req.user.id, transaction);
+    }
+    await audit(req, approve ? 'investment.instruction_change' : 'investment.instruction_change_decline', 'Investment', inv.id, { investmentNo: inv.investmentNo, from: c.from, to: c.to, notes }, transaction);
     return inv;
   });
 }

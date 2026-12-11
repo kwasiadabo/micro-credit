@@ -12,6 +12,7 @@ const STATUS = {
 };
 export function InvestmentStatus({ inv }) {
   if (inv.status === 'ACTIVE' && inv.earlyCloseRequest) return <Badge tone="amber">Early closing asked</Badge>;
+  if (inv.status === 'ACTIVE' && inv.instructionChange?.status === 'PENDING') return <Badge tone="amber">Change asked</Badge>;
   const [tone, label] = STATUS[inv.status] ?? ['slate', inv.status];
   return <Badge tone={tone}>{label}</Badge>;
 }
