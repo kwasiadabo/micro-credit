@@ -82,6 +82,34 @@ function CustomerPicker({ value, onChange }) {
   );
 }
 
+function InvestorPicker({ value, onChange }) {
+  const [q, setQ] = useState('');
+  const { data } = useQuery({ queryKey: ['investor-search', q], queryFn: () => api.list('/investments/investors', { q, pageSize: 8 }), enabled: q.length >= 2 });
+  const selected = useApi('investor', `/investments/investors/${value}`, undefined, { enabled: !!value });
+  if (value && selected.data) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm">
+        <span className="font-mono text-xs">{selected.data.investorNo}</span> {selected.data.name}
+        <button className="ml-auto text-xs text-brand-600" onClick={() => onChange('')}>Change</button>
+      </div>
+    );
+  }
+  return (
+    <div className="relative">
+      <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
+      <Input className="pl-9" placeholder="Search investor name, phone or no." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Investor" />
+      {q.length >= 2 && data && (
+        <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+          {data.data.map((c) => (
+            <li key={c.id}><button className="w-full px-3 py-2 text-left text-sm hover:bg-brand-50" onClick={() => onChange(String(c.id))}><span className="font-mono text-xs">{c.investorNo}</span> {c.name} <span className="text-xs text-slate-400">{c.phone}</span></button></li>
+          ))}
+          {data.data.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No investors found</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function ReportViewPage() {
   const { key } = useParams();
   const [sp, setSp] = useSearchParams();
@@ -100,12 +128,14 @@ export default function ReportViewPage() {
   const needsCustomer = meta?.filters.includes('customerId');
   const needsAccount = meta?.filters.includes('glAccountId');
   const needsRun = meta?.filters.includes('payrollRunId');
+  const needsInvestor = meta?.filters.includes('investorId');
+  const investmentProducts = useApi('investment-products', '/investments/products', undefined, { enabled: !!meta?.filters.includes('investmentProductId'), staleTime: 60_000 });
   const payrollRuns = useApi('payroll', '/finance/payroll', undefined, { enabled: !!needsRun });
   const glAccounts = useApi('gl-accounts', '/accounting/accounts', undefined, { enabled: !!needsAccount, staleTime: 60_000 });
   const report = useQuery({
     queryKey: ['report', key, applied],
     queryFn: () => api.get(`/reports/${key}`, applied),
-    enabled: !!meta && (!needsLoan || !!applied.loanId) && (!needsCustomer || !!applied.customerId) && (!needsAccount || !!applied.glAccountId) && (!needsRun || !!applied.payrollRunId),
+    enabled: !!meta && (!needsLoan || !!applied.loanId) && (!needsCustomer || !!applied.customerId) && (!needsAccount || !!applied.glAccountId) && (!needsRun || !!applied.payrollRunId) && (!needsInvestor || !!applied.investorId),
     retry: false,
   });
 
@@ -113,6 +143,7 @@ export default function ReportViewPage() {
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
   const has = (f) => meta.filters.includes(f);
   const isAdmin = companyWide(user);
+  const financial = !!meta.category && !['Lending', 'Investments'].includes(meta.category);
   const r = report.data;
 
   const run = () => setApplied(Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '' && v != null)));
@@ -120,7 +151,7 @@ export default function ReportViewPage() {
   return (
     <>
       <PageHeader
-        back={<Link to={meta.category && meta.category !== 'Lending' ? '/accounting/reports' : '/reports'} className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> {meta.category && meta.category !== 'Lending' ? 'Financial reports' : 'Reports'}</Link>}
+        back={<Link to={financial ? '/accounting/reports' : '/reports'} className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> {financial ? 'Financial reports' : 'Reports'}</Link>}
         title={r?.title ?? meta.title}
         subtitle={meta.description}
         actions={
@@ -133,6 +164,9 @@ export default function ReportViewPage() {
       <Card className="mb-4">
         <div className="filter-bar flex flex-wrap items-end gap-3">
           {has('customerId') && <Field label="Customer" className="w-80"><CustomerPicker value={filters.customerId} onChange={(v) => { set('customerId')(v); setApplied((a) => ({ ...a, customerId: v })); }} /></Field>}
+          {has('investorId') && <Field label="Investor" className="w-80"><InvestorPicker value={filters.investorId} onChange={(v) => { set('investorId')(v); setApplied((a) => ({ ...a, investorId: v })); }} /></Field>}
+          {has('investmentProductId') && <Field label="Product"><Select className="w-44" value={filters.investmentProductId ?? ''} onChange={set('investmentProductId')} placeholder="All products" options={toOptions(investmentProducts.data, (p) => p.name)} /></Field>}
+          {has('investmentStatus') && <Field label="Status"><Select className="w-40" value={filters.investmentStatus ?? ''} onChange={set('investmentStatus')} placeholder="Any status" options={[{ value: 'ACTIVE', label: 'Running' }, { value: 'PENDING', label: 'Awaiting approval' }, { value: 'PAYOUT_DUE', label: 'Awaiting payout' }, { value: 'CLOSED', label: 'Closed' }, { value: 'REJECTED', label: 'Rejected' }]} /></Field>}
           {has('loanId') && <Field label="Loan" className="w-80"><LoanPicker value={filters.loanId} onChange={(v) => { set('loanId')(v); setApplied((a) => ({ ...a, loanId: v })); }} /></Field>}
           {has('payrollRunId') && (
             <Field label="Payroll month" className="w-56">
@@ -197,6 +231,7 @@ export default function ReportViewPage() {
 
       {report.error && <ErrorBox error={report.error} />}
       {needsCustomer && !applied.customerId && <Card><p className="text-sm text-slate-500">Choose a customer to view their statement. Leave the dates blank for every entry, or set From and To for a period.</p></Card>}
+      {needsInvestor && !applied.investorId && <Card><p className="text-sm text-slate-500">Choose an investor to view their statement.</p></Card>}
       {needsLoan && !applied.loanId && <Card><p className="text-sm text-slate-500">Choose a loan to view this report.</p></Card>}
       {needsAccount && !applied.glAccountId && <Card><p className="text-sm text-slate-500">Choose a ledger account to view its statement.</p></Card>}
       {r && (

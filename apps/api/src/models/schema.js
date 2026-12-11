@@ -99,6 +99,8 @@ export function defineSchema(DataTypes) {
         // v17: permissions the built-in roles have already been given, so permissions added in later versions
         // reach them automatically without restoring ones an administrator took away
         knownPermissions: { ...json('knownPermissions'), addedIn: 17 },
+        // v28: withholding tax deducted from interest paid to investors (% of the interest; investors can be exempt)
+        investmentWhtPct: { ...rate(), defaultValue: 8, addedIn: 28 },
       },
     },
     {
@@ -1344,6 +1346,140 @@ export function defineSchema(DataTypes) {
         createdBy: fk('Users', true),
       },
       indexes: [{ unique: true, fields: ['paymentNo'], name: 'ux_supplier_payments_no' }, { fields: ['supplierId'], name: 'ix_supplier_payments_supplier' }],
+    },
+    // --- v28: investments (money placed with the company by investors, for a fixed term at a fixed rate) -------
+    {
+      model: 'InvestmentProduct',
+      table: 'InvestmentProducts',
+      addedIn: 28,
+      attributes: {
+        id,
+        code: str(20, false),
+        name: str(120, false),
+        description: text(),
+        terms: json('terms'), // [{ months, ratePct }]: each term offered with its yearly rate
+        payoutOptions: str(40, false, { defaultValue: 'MATURITY' }), // allowed of MATURITY,MONTHLY,QUARTERLY
+        minAmount: money('minAmount'),
+        maxAmount: money('maxAmount', { allowNull: true }),
+        earlyRatePct: { ...rate(false), defaultValue: 0 }, // yearly rate for the days held when closed before maturity
+        active: bool(true),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ unique: true, fields: ['code'], name: 'ux_investment_products_code' }],
+    },
+    {
+      model: 'Investor',
+      table: 'Investors',
+      addedIn: 28,
+      attributes: {
+        id,
+        investorNo: str(20, false),
+        type: str(12, false, { defaultValue: 'INDIVIDUAL' }), // INDIVIDUAL | COMPANY
+        name: str(200, false), // full name, or the company's registered name
+        branchId: fk('Branches'),
+        customerId: fk('Customers', true), // when the investor is also a customer
+        idType: str(30), // GHANA_CARD | PASSPORT | VOTER_ID | DRIVERS_LICENCE | COMPANY_REG
+        idNumber: str(40),
+        tin: str(30),
+        dateOfBirth: date(),
+        phone: str(30, false),
+        email: str(150),
+        address: str(255),
+        occupation: str(120),
+        contactPerson: str(150), // company: who speaks for it
+        nextOfKinName: str(150),
+        nextOfKinPhone: str(30),
+        nextOfKinRelation: str(60),
+        payoutMethod: str(20, false, { defaultValue: 'CASH' }), // CASH | BANK_TRANSFER | MOBILE_MONEY | CHEQUE
+        bankName: str(120),
+        bankBranch: str(120),
+        bankAccountName: str(150),
+        bankAccountNumber: str(40),
+        momoNumber: str(30),
+        momoName: str(150),
+        whtExempt: bool(false),
+        whtExemptReason: str(255),
+        smsOptOut: bool(false),
+        status: str(12, false, { defaultValue: 'ACTIVE' }), // ACTIVE | INACTIVE
+        notes: text(),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ unique: true, fields: ['investorNo'], name: 'ux_investors_no' }, { fields: ['branchId'], name: 'ix_investors_branch' }, { fields: ['customerId'], name: 'ix_investors_customer' }],
+    },
+    {
+      model: 'Investment',
+      table: 'Investments',
+      addedIn: 28,
+      attributes: {
+        id,
+        investmentNo: str(20, false),
+        investorId: fk('Investors'),
+        branchId: fk('Branches'),
+        productId: fk('InvestmentProducts'),
+        amount: money('amount'),
+        ratePct: rate(false), // yearly, from the product's term (frozen)
+        earlyRatePct: rate(false), // frozen at capture
+        termMonths: int(1),
+        payoutFrequency: str(12, false), // MATURITY | MONTHLY | QUARTERLY
+        maturityInstruction: str(20, false, { defaultValue: 'PAYOUT' }), // PAYOUT | ROLLOVER_PRINCIPAL | ROLLOVER_ALL
+        whtPct: rate(false), // frozen at capture: 0 when the investor is exempt
+        receivedDate: date(false), // money received; interest runs from here
+        startDate: date(false),
+        maturityDate: date(false),
+        expectedInterest: money('expectedInterest'), // gross, whole term
+        fundedBy: str(20, false), // CASH | BANK_TRANSFER | CHEQUE | MOBILE_MONEY | ROLLOVER
+        bankAccountId: fk('CompanyBankAccounts', true),
+        reference: str(100),
+        receiptNo: str(20), // the money received (IR...)
+        // PENDING (captured, awaiting approval) | ACTIVE | PAYOUT_DUE (matured or closed early, being paid) | CLOSED | REJECTED
+        status: str(12, false, { defaultValue: 'PENDING' }),
+        closeType: str(12), // MATURITY | EARLY | ROLLOVER | REJECTED
+        closedDate: date(),
+        earlyCloseRequest: json('earlyCloseRequest'), // { date, reason, requestedBy, requestedAt, quote }
+        rolloverOfId: fk('Investments', true),
+        rolledIntoId: fk('Investments', true),
+        capturedBy: fk('Users', true),
+        approvedBy: fk('Users', true),
+        approvedAt: ts(),
+        rejectedBy: fk('Users', true),
+        rejectedReason: str(255),
+        maturityReminderSent: bool(false),
+        notes: str(500),
+      },
+      indexes: [
+        { unique: true, fields: ['investmentNo'], name: 'ux_investments_no' },
+        { fields: ['investorId'], name: 'ix_investments_investor' },
+        { fields: ['status', 'maturityDate'], name: 'ix_investments_status' },
+      ],
+    },
+    {
+      // Each payment the investment makes: interest each period, the final payout, an early closing; paid by staff from the due list.
+      model: 'InvestmentPayment',
+      table: 'InvestmentPayments',
+      addedIn: 28,
+      attributes: {
+        id,
+        investmentId: fk('Investments'),
+        seq: int(1),
+        kind: str(12, false), // INTEREST | MATURITY | EARLY_CLOSE
+        dueDate: date(false),
+        periodFrom: date(),
+        periodTo: date(),
+        days: int(0),
+        interest: money('interest'), // gross interest for the period (an early closing may be negative: interest overpaid recovered)
+        wht: money('wht'),
+        principal: money('principal'), // principal returned with this payment
+        net: money('net'), // what the investor receives
+        status: str(12, false, { defaultValue: 'SCHEDULED' }), // SCHEDULED | DUE | PAID | ROLLED | CANCELLED
+        paidDate: date(),
+        method: str(20), // CASH | BANK_TRANSFER | CHEQUE | MOBILE_MONEY
+        bankAccountId: fk('CompanyBankAccounts', true),
+        reference: str(100),
+        adviceNo: str(20), // payment advice (IP...)
+        paidBy: fk('Users', true),
+        paidAt: ts(),
+      },
+      indexes: [{ fields: ['investmentId', 'seq'], name: 'ix_investment_payments_inv' }, { fields: ['status', 'dueDate'], name: 'ix_investment_payments_due' }],
     },
   ];
 }

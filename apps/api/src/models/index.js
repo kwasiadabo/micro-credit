@@ -27,6 +27,7 @@ const {
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
+  InvestmentProduct, Investor, Investment, InvestmentPayment,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -75,6 +76,18 @@ Repayment.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
 Loan.hasMany(PriorPayment, { as: 'priorPayments', foreignKey: 'loanId' });
 PriorPayment.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 Backup.belongsTo(User, { as: 'requester', foreignKey: 'requestedBy' });
+Investor.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Investor.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+Investor.hasMany(Investment, { as: 'investments', foreignKey: 'investorId' });
+Investment.belongsTo(Investor, { as: 'investor', foreignKey: 'investorId' });
+Investment.belongsTo(InvestmentProduct, { as: 'product', foreignKey: 'productId' });
+Investment.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Investment.belongsTo(CompanyBankAccount, { as: 'bankAccount', foreignKey: 'bankAccountId' });
+Investment.belongsTo(User, { as: 'capturer', foreignKey: 'capturedBy' });
+Investment.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
+Investment.hasMany(InvestmentPayment, { as: 'payments', foreignKey: 'investmentId' });
+InvestmentPayment.belongsTo(Investment, { as: 'investment', foreignKey: 'investmentId' });
+InvestmentPayment.belongsTo(User, { as: 'payer', foreignKey: 'paidBy' });
 PriorPayment.belongsTo(User, { as: 'reverser', foreignKey: 'reversedBy' });
 Repayment.belongsTo(User, { as: 'receiver', foreignKey: 'receivedBy' });
 Repayment.hasMany(RepaymentAllocation, { as: 'allocations', foreignKey: 'repaymentId' });
@@ -205,4 +218,5 @@ export {
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
+  InvestmentProduct, Investor, Investment, InvestmentPayment,
 };

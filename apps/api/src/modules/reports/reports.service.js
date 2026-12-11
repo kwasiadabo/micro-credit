@@ -1,6 +1,7 @@
 import { Op } from 'sequelize';
 import { ACCOUNTING_REPORTS } from '../accounting/reports.js';
 import { FINANCE_REPORTS } from '../finance/reports.js';
+import { INVESTMENT_REPORTS } from '../investments/reports.js';
 import { addDays, can, displayDate, formatMoney, PAR_BUCKETS, sum, displayTime } from '@mc/shared';
 import { badRequest, forbidden } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
@@ -1300,7 +1301,7 @@ export const REPORTS = {
   },
 };
 
-Object.assign(REPORTS, ACCOUNTING_REPORTS, FINANCE_REPORTS);
+Object.assign(REPORTS, ACCOUNTING_REPORTS, FINANCE_REPORTS, INVESTMENT_REPORTS);
 
 /** Reports the user may run (accounting statements need `accounting.view`). */
 export function listReports(user) {

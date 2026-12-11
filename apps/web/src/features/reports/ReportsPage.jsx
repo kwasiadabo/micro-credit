@@ -38,7 +38,7 @@ function ReportCard({ r }) {
 export default function ReportsPage({ category }) {
   const { data, isLoading } = useApi('reports', '/reports');
   if (isLoading) return <Loading />;
-  const CATS = category === 'Accounting' ? ['Accounting', 'Tax & payroll', 'Bank of Ghana'] : ['Lending', 'Accounting', 'Tax & payroll', 'Bank of Ghana'];
+  const CATS = category === 'Accounting' ? ['Accounting', 'Tax & payroll', 'Bank of Ghana'] : ['Lending', 'Investments', 'Accounting', 'Tax & payroll', 'Bank of Ghana'];
   const groups = CATS.map((g) => [g, data.filter((r) => (r.category ?? 'Lending') === g)]).filter(([, rs]) => rs.length);
   return (
     <>

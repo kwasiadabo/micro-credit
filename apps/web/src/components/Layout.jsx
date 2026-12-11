@@ -4,7 +4,7 @@ import {
   AlertTriangle, ArrowLeftRight, Banknote, DatabaseBackup, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
-  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound,
+  MessageSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound, TrendingUp, Contact, CircleDollarSign, Layers,
 } from 'lucide-react';
 import { BRAND, portfolioOnly } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -36,6 +36,11 @@ const NAV = [
   { to: '/performance', label: 'Staff performance', icon: Trophy, perm: 'performance.view' },
   { to: '/savings', label: 'Savings & deposits', icon: PiggyBank, anyPerm: ['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products'] },
   { to: '/compliance', label: 'Compliance', icon: ShieldAlert, anyPerm: ['compliance.view', 'bureau.report', 'collateral.release'] },
+  { section: 'Investments', anyPerm: ['investments.view'] },
+  { to: '/investments', label: 'Investments', icon: TrendingUp, perm: 'investments.view', end: true, badge: 'investApprovals' },
+  { to: '/investments/investors', label: 'Investors', icon: Contact, perm: 'investments.view' },
+  { to: '/investments/payouts', label: 'Payouts due', icon: CircleDollarSign, perm: 'investments.view', badge: 'investPayouts' },
+  { to: '/investments/products', label: 'Investment products', icon: Layers, perm: 'investments.view' },
   { section: 'Accounting', anyPerm: ['accounting.view', 'accounting.cashcount'] },
   { to: '/accounting', label: 'Overview', icon: Calculator, perm: 'accounting.view', end: true },
   { to: '/accounting/journals', label: 'Vouchers & journals', icon: NotebookTabs, perm: 'accounting.view' },
@@ -148,11 +153,14 @@ export default function Layout() {
   // Administrators: a red banner (and menu dot) while backups are not working.
   const backupHealth = useApi('backup-health', '/backups/health', undefined, { refetchInterval: 5 * 60_000, enabled: can('backups.manage') });
   const backupProblems = backupHealth.data && !backupHealth.data.healthy ? backupHealth.data.problems : [];
+  const invest = useApi('investment-summary', '/investments/summary', undefined, { ...live, enabled: can('investments.view') });
   const BADGES = {
     smsReview: { count: smsReview.data?.meta?.total ?? 0, label: (n) => `${n} waiting to be sent`, title: (n) => `${n} message${n === 1 ? '' : 's'} waiting for review`, attention: true },
     customers: { count: customers.data?.meta?.total ?? 0, label: (n) => `${n} active customers`, title: (n) => `${n} active customer${n === 1 ? '' : 's'}` },
     activeLoans: { count: activeLoans.data?.meta?.total ?? 0, label: (n) => `${n} active loans`, title: (n) => `${n} running loan${n === 1 ? '' : 's'}` },
     arrears: { count: arrears.data?.count ?? 0, label: (n) => `${n} loans in arrears`, title: (n) => `${n} loan${n === 1 ? '' : 's'} in arrears`, announce: true },
+    investApprovals: { count: (invest.data?.pendingApproval ?? 0) + (invest.data?.earlyClosePending ?? 0), label: (n) => `${n} waiting for approval`, title: (n) => `${n} investment${n === 1 ? '' : 's'} or early closing${n === 1 ? '' : 's'} waiting for approval`, attention: true },
+    investPayouts: { count: invest.data?.payoutsDue ?? 0, label: (n) => `${n} payouts due`, title: (n) => `${n} payment${n === 1 ? '' : 's'} due to investors`, attention: true },
     backups: { count: backupProblems.length, label: () => 'Backups need attention', title: () => 'Backups need attention', attention: true },
   };
   const badgeOf = (n) => (n.badge ? BADGES[n.badge]?.count ?? 0 : 0);
