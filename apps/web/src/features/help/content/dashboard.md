@@ -52,6 +52,14 @@ Every figure covers only what your role reaches. Point at any card (or tap its �
 - **Disbursements vs collections (6 months)**: principal paid out (blue) and repayments received (orange) each month. Collections steadily below disbursements means the book is growing; a sudden drop in collections is an early warning.
 - **Portfolio quality**: principal outstanding by days late (Current, 1–30, 31–60, 61–90, over 90) with each share. A healthy book has nearly everything in Current. **PAR report** opens the full report.
 
+## Defaulters
+
+Everyone who can view reports sees the **Defaulters** card (loan officers see **My defaulters**: their own customers). It is the [Defaulters list](help:reports-catalogue) report on the dashboard: running loans past their product's default threshold (for example 30 days late), **longest overdue first**, within your reach.
+
+- At the top: how many **Defaulters**, the **Arrears on them** and the **Balance at risk** (everything still owed on those loans).
+- The ten longest overdue: loan, customer and phone, officer and branch (not shown to loan officers), **Days late**, arrears, outstanding, when they **last paid**, and the **guarantor** with their phone. Click a row to open the loan and follow up.
+- **PDF** and **Excel** download the whole list; **Full report** (or *See them all* when there are more than ten) opens the report, where you can filter by branch, officer, product or a range of days late.
+
 ## Investments section
 
 Shown to those who can see investments (not loan officers) once the company has taken any. See [Investments](help:investments).

@@ -10,6 +10,7 @@ import { VendorBillBanner } from '../vendor/VendorPage.jsx';
 import { PayrollBanner } from '../finance/PayrollPage.jsx';
 import ManagementOverview from './ManagementOverview.jsx';
 import InvestmentsOverview from './InvestmentsOverview.jsx';
+import DefaultersCard from './DefaultersCard.jsx';
 
 const short = (minor) => {
   const v = minor / 100;
@@ -99,6 +100,7 @@ export default function DashboardPage() {
           </div>
         </Card>
       </div>
+      {can('reports.view') && <DefaultersCard />}
       {can('investments.view') && <InvestmentsOverview />}
       {can('performance.view') && <ManagementOverview />}
     </>

@@ -322,6 +322,7 @@ describe('loan lifecycle', () => {
     expect(r.status).toBe(200);
     expect(r.body.data.rows.map((x) => x.loanNo)).toContain((await officer.get(`/loans/${loanId}`)).body.data.loanNo);
     expect(r.body.data.rows[0].guarantor).toContain('Kwame Mensah');
+    expect(r.body.data.rows.find((x) => x.loanId === loanId)).toBeTruthy(); // so a screen (the dashboard) can open the loan
   });
 
   it('arrears list shows missed instalments with a principal/interest/charges/penalty breakdown', async () => {

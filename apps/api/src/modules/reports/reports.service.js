@@ -65,6 +65,7 @@ const loanInclude = [
 ];
 
 const loanBase = (l) => ({
+  loanId: l.id, // not a column: lets a screen open the loan
   loanNo: l.loanNo,
   customerNo: l.customer?.customerNo,
   customer: customerName(l.customer),
