@@ -3,6 +3,9 @@ import ExcelJS from 'exceljs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addDays } from '@mc/shared';
 import { today } from '../src/lib/time.js';
+import { Loan, LoanSchedule } from '../src/models/index.js';
+import { postJournal, systemAccount } from '../src/modules/accounting/gl.service.js';
+import { recalcFlatLoans } from '../src/modules/loans/recalc.service.js';
 import { api, as, login } from './helpers.js';
 
 const PASS = 'Import-pass-2026';
@@ -10,6 +13,12 @@ let admin, manager;
 const T = today();
 const upload = (kind, mode, body, name) => api().post(`/api/v1/migration/${kind}?mode=${mode}`).set('Authorization', admin.token).attach('file', Buffer.from(body), name);
 const csv = (rows) => rows.map((r) => r.join(',')).join('\n');
+
+/** The ledger agrees with the loan and savings records (once the books are open). */
+const expectBooksAgree = async () => {
+  const c = (await admin.get('/accounting/control')).body.data;
+  if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
+};
 
 beforeAll(async () => {
   admin = as(await login('admin@microcredit.local', 'Admin@12345'));
@@ -219,6 +228,8 @@ describe('imported rates entered as fractions (0.2 instead of 20)', () => {
     const after = (await admin.get('/migration/rate-fix')).body.data.rows.map((x) => x.id);
     expect(after).not.toContain(a.id);
     expect((await admin.post('/migration/rate-fix', { loanIds: [a.id], basis: 'PAID', reason: 'Trying a second time' })).body.data).toMatchObject({ fixed: 0, failed: 1 });
+    // What was repaid before the import splits differently at the right rate: the ledger follows.
+    await expectBooksAgree();
   });
 });
 
@@ -230,6 +241,7 @@ describe('a rate fixed with the balance kept when the upload gave the amount rep
     const id = (await admin.get('/migration/rate-fix')).body.data.rows.find((x) => x.externalRef === 'L-300').id;
     // The wrong choice: balance owed kept, so the 198 of extra interest counts as already repaid.
     expect((await admin.post('/migration/rate-fix', { loanIds: [id], basis: 'OWED', reason: 'Achimota upload: rates as fractions' })).body.data).toMatchObject({ fixed: 1 });
+    await expectBooksAgree();
     expect((await admin.get(`/loans/${id}`)).body.data.terms.migration.amountPaid).toBe(49_800);
 
     expect((await admin.post(`/loans/${id}/correct/preview`, { paidBeforeImport: '300', migrationBasis: 'OWED' })).status).toBe(400);
@@ -243,8 +255,26 @@ describe('a rate fixed with the balance kept when the upload gave the amount rep
     expect((await admin.get(`/loans/${id}/ledger`)).body.data.at(-1).balanceAfter).toBe(90_000);
     const sched = (await admin.get(`/loans/${id}/schedule`)).body.data;
     expect(sched.reduce((a, s) => a + s.principalPaid + s.interestPaid, 0)).toBe(30_000);
+    await expectBooksAgree();
     // Only for loans brought over from the old system.
     const native = (await admin.get('/loans?status=ACTIVE')).body.data.find((x) => !x.migratedAt);
     if (native) expect((await admin.post(`/loans/${native.id}/correct/preview`, { paidBeforeImport: '10' })).status).toBe(400);
+  });
+
+  it('equal instalments on a loan brought over: the ledger follows what was repaid before the import', async () => {
+    const l = (await admin.get('/loans?status=ACTIVE')).body.data.find((x) => x.externalRef === 'L-300');
+    // As an old uneven split had it: 50 pesewas of the first instalment were interest rather than principal.
+    const [first] = await LoanSchedule.findAll({ where: { loanId: l.id }, order: [['instalmentNo', 'ASC']] });
+    await first.update({ principalDue: first.principalDue - 50, interestDue: first.interestDue + 50, principalPaid: first.principalPaid - 50, interestPaid: first.interestPaid + 50 });
+    await LoanSchedule.increment({ principalDue: 50, interestDue: -50 }, { where: { loanId: l.id, instalmentNo: 12 } });
+    await Loan.increment({ principalOutstanding: 50, interestOutstanding: -50 }, { where: { id: l.id } });
+    await postJournal({ date: T, branchId: l.branchId, sourceType: 'LOAN_CORRECTION', sourceId: l.id, narration: 'Uneven split', lines: [{ account: await systemAccount('LOAN_PORTFOLIO'), debit: 50 }, { account: await systemAccount('OPENING_BALANCE'), credit: 50 }] });
+    await expectBooksAgree();
+
+    const done = await recalcFlatLoans({ apply: true, log: () => {} });
+    expect(done.changed.map((x) => x.loanNo)).toContain(l.loanNo);
+    const now = await LoanSchedule.findOne({ where: { loanId: l.id, instalmentNo: 1 } });
+    expect(now.principalPaid).toBe(first.principalPaid + 50);
+    await expectBooksAgree();
   });
 });
