@@ -12,6 +12,8 @@ perms: collections.account
 
 All the money received from customers so far today, before the loan officers come to account for it. Branch managers see their branch; accountants and administrators see every branch, or one they choose. It refreshes every minute. Choose another **Day** to look back.
 
+Choose a **Loan officer** to see only theirs, on the whole page: what the officer entered, plus what their customers paid to anyone else, such as the cashier. So **Collected** can be more than the officer hands over; their **Total** under *By loan officer* is what they entered.
+
 Reversed receipts are left out. So are repayments from savings, collateral or a top-up, because no money changes hands.
 
 ## At the top

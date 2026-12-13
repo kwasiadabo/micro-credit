@@ -12,12 +12,15 @@ import { Account, AccountTransaction, Branch, Customer, Loan, Repayment, User } 
 import { ACCOUNT_METHODS, branchOf, byMethod, dayAccounts, depositItem, repaymentItem, total } from './accounts.service.js';
 import { collectionSheet } from './collections.service.js';
 
-const customer = { model: Customer, as: 'customer', attributes: ['id', 'firstName', 'lastName'] };
+const customer = { model: Customer, as: 'customer', attributes: ['id', 'firstName', 'lastName', 'officerId'] };
 const branchModel = { model: Branch, as: 'branch', attributes: ['id', 'name'] };
 const STILL_SHOWN = 10;
 
-/** Every payment dated `date` in the branch (null = all), newest first, whoever entered it. */
-async function paymentsOf(date, branch) {
+/**
+ * Every payment dated `date` in the branch (null = all), newest first, whoever entered it. With an officer: what
+ * they entered, and what their own customers paid (at the office, say).
+ */
+async function paymentsOf(date, branch, officerId) {
   const inBranch = branch ? { where: { branchId: branch } } : {};
   const repayments = await Repayment.findAll({
     where: { paymentDate: date, reversed: false, method: ACCOUNT_METHODS },
@@ -29,9 +32,10 @@ async function paymentsOf(date, branch) {
   });
   const officerRoles = await portfolioRoleCodes();
   const who = (u, b) => ({ recordedById: u?.id ?? null, byOfficer: officerRoles.includes(u?.role), branchId: b?.id ?? null, branch: b?.name ?? null });
+  const theirs = (enteredBy, customersOfficer) => !officerId || enteredBy === officerId || customersOfficer === officerId;
   return [
-    ...repayments.map((r) => ({ ...repaymentItem(r), customerId: r.loan.customer?.id, ...who(r.receiver, r.loan.branch) })),
-    ...deposits.map((d) => ({ ...depositItem(d), customerId: d.account.customer?.id, ...who(d.poster, d.account.branch) })),
+    ...repayments.filter((r) => theirs(r.receivedBy, r.loan.officerId)).map((r) => ({ ...repaymentItem(r), customerId: r.loan.customer?.id, ...who(r.receiver, r.loan.branch) })),
+    ...deposits.filter((d) => theirs(d.postedBy, d.account.customer?.officerId)).map((d) => ({ ...depositItem(d), customerId: d.account.customer?.id, ...who(d.poster, d.account.branch) })),
   ].sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
@@ -62,11 +66,11 @@ function against(rows) {
   return { due, dueToday: sum(rows.map((r) => r.dueToday)), arrears: sum(rows.map((r) => r.arrears)), paidOfDue: paid, remaining: due - paid, rate: due ? Math.round((paid / due) * 10000) / 100 : null, customersDue: people(owing), customersPaid: people(owing.filter((r) => r.collected > 0)) };
 }
 
-export async function todaysCollections(user, { date = today(), branchId } = {}) {
+export async function todaysCollections(user, { date = today(), branchId, officerId } = {}) {
   const branch = branchOf(user) ?? branchId ?? null;
-  const payments = await paymentsOf(date, branch);
-  const accounts = await dayAccounts(user, { date, branchId });
-  const sheet = await collectionSheet(user, { date, branchId });
+  const payments = await paymentsOf(date, branch, officerId);
+  const accounts = await dayAccounts(user, { date, branchId, officerId });
+  const sheet = await collectionSheet(user, { date, branchId, officerId });
 
   const officers = accounts.rows
     .map((o) => ({ ...o, ...against(sheet.rows.filter((r) => r.officerId === o.officerId)), lastAt: payments.find((p) => p.recordedById === o.officerId)?.recordedAt ?? null }))

@@ -30,7 +30,7 @@ const officerParam = z.object({ officerId: z.coerce.number().int().positive() })
 const pastDate = isoDate.refine((d) => d <= today(), 'Choose today or an earlier date');
 const canTake = requirePermission('collections.account');
 
-router.get('/today', canTake, validate({ query: z.object({ date: pastDate.optional(), branchId: id }) }), asyncHandler(async (req, res) => ok(res, await todaysCollections(req.user, req.validatedQuery))));
+router.get('/today', canTake, validate({ query: z.object({ date: pastDate.optional(), branchId: id, officerId: id }) }), asyncHandler(async (req, res) => ok(res, await todaysCollections(req.user, req.validatedQuery))));
 
 router.get('/accounts', canTake, validate({ query: z.object({ date: pastDate.optional(), branchId: id, officerId: id }) }), asyncHandler(async (req, res) => ok(res, await dayAccounts(req.user, req.validatedQuery))));
 
