@@ -71,6 +71,7 @@ export const PERMISSIONS = {
   'repayments.post': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
   'repayments.reverse': ['ADMIN', 'BRANCH_MANAGER'],
   'reports.view': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR'],
+  'collections.account': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'], // take each loan officer's account of the day's collections
   'audit.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR'],
   // Accounting (general ledger). Branch managers see their branch's books and approve its vouchers.
   'accounting.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'BRANCH_MANAGER'],
@@ -158,6 +159,7 @@ export const PERMISSION_GROUPS = [
   ['Cash and collections', [
     ['repayments.post', 'Post repayments', 'Also the offline field app'],
     ['repayments.reverse', 'Reverse repayments', 'With a reason'],
+    ['collections.account', 'Take officers\' daily accounts', 'Check the money a loan officer hands over against what was recorded'],
     ['cheques.clear', 'Clear cheques', ''],
     ['cheques.cancel', 'Cancel cheques', ''],
     ['transactions.backdate', 'Backdate transactions', 'Record anything more than 3 days in the past'],

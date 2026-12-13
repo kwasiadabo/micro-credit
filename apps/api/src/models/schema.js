@@ -861,6 +861,29 @@ export function defineSchema(DataTypes) {
       indexes: [{ fields: ['accountId', 'date'], name: 'ix_cash_counts_account_date' }],
     },
     {
+      // v33: a loan officer's account of a day's collections: the money handed over by method, against what was
+      // recorded. One per officer and day; the figures recorded are kept as they stood when it was taken.
+      model: 'CollectionAccount',
+      table: 'CollectionAccounts',
+      addedIn: 33,
+      attributes: {
+        id,
+        officerId: fk('Users'),
+        branchId: fk('Branches', true),
+        date: date(false),
+        lines: json('lines'), // [{ method, recorded, declared }]
+        includedIds: json('includedIds'), // repayments recorded by office staff that the officer collected
+        receiptCount: int(0),
+        recorded: money('recorded'),
+        declared: money('declared'),
+        difference: money('difference'), // declared - recorded
+        status: str(12, false), // AGREED | SHORT | OVER | METHOD (the total agrees, the methods don't)
+        notes: str(500),
+        takenBy: fk('Users'),
+      },
+      indexes: [{ unique: true, fields: ['officerId', 'date'], name: 'ux_collection_accounts_officer_date' }, { fields: ['date'], name: 'ix_collection_accounts_date' }],
+    },
+    {
       model: 'BankStatementLine',
       table: 'BankStatementLines',
       addedIn: 10,
