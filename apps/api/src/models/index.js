@@ -27,7 +27,7 @@ const {
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
-  InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage,
+  InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -130,6 +130,9 @@ Journal.belongsTo(Journal, { as: 'reversalOf', foreignKey: 'reversalOfId' });
 JournalLine.belongsTo(Journal, { as: 'journal', foreignKey: 'journalId' });
 JournalLine.belongsTo(GlAccount, { as: 'account', foreignKey: 'accountId' });
 JournalLine.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+CollectionAccount.belongsTo(User, { as: 'officer', foreignKey: 'officerId' });
+CollectionAccount.belongsTo(User, { as: 'taker', foreignKey: 'takenBy' });
+CollectionAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
 CashCount.belongsTo(GlAccount, { as: 'account', foreignKey: 'accountId' });
 CashCount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
 CashCount.belongsTo(User, { as: 'counter', foreignKey: 'countedBy' });
@@ -219,5 +222,5 @@ export {
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
-  InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage,
+  InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount,
 };

@@ -27,6 +27,10 @@ You find and serve customers: register them, take loan applications, collect rep
 - **MoMo request**: on a loan, send a payment prompt to the customer's MTN phone ([Loan actions](help:loan-actions#momo-request)).
 - **Log follow-up**: every call, visit and promise ([Follow-up](help:follow-up)).
 
+## End of the day
+
+Hand over the day's collections to your branch manager or the accountant, who checks them against the receipts you recorded ([Daily accounts](help:daily-accounts)). Enter every payment, with the right method, **before** you account.
+
 ## New customers and loans
 
 1. **[Register the customer](help:customer-form)**: names, phone, Ghana Card (GHA-123456789-0), income and expenses, guarantors; take the photo; upload the ID copy.

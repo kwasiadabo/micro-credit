@@ -220,6 +220,10 @@ Everyone signed in can click **Sikaba** in the top bar and ask, in their own wor
 
 The **Collections** page (loan officers see **My collections**) lists everyone to collect from on a date: instalments due that day plus arrears brought forward, the amount collected so far, and what is still outstanding. Payments can be taken straight from the list, and the sheet prints for field visits. Past dates are rebuilt as they stood at the start of that day, so later payments don't hide what was due. The dashboard shows today's total.
 
+### Daily accounts
+
+**Daily accounts** (branch managers, the accountant, administrators: `collections.account`) is where each loan officer accounts for the day's collections. The money handed over is entered by method (cash, MoMo, transfer, cheque) and checked against the repayments, recoveries and susu/savings deposits the officer recorded that day. Payments entered by office staff for the officer's customers can be ticked in when the officer collected them. A difference needs a note; nobody takes their own account; receipts changed afterwards flag the account to be checked again. Nothing is posted to the ledger.
+
 ### End of day
 
 `POST /api/v1/eod/run` (admin), `npm run eod [-- YYYY-MM-DD]`, or the BullMQ worker on `EOD_CRON` (default 23:30, Africa/Accra). Each run:

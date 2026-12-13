@@ -17,6 +17,7 @@ You keep the company's books for every branch. Loans, repayments, fees, savings,
 
 ## Daily and weekly
 
+- **[Daily accounts](help:daily-accounts)**: check the money loan officers hand over against what was recorded.
 - **[Vouchers & journals](help:vouchers-journals)**: payment, receipt, transfer vouchers and journals. Above the limit they wait for someone else; journals always do.
 - **[Bank reconciliation](help:bank-reconciliation)**: load the statement, match it, record bank charges and interest.
 - **[Suppliers & bills](help:suppliers-bills)**: bills with VAT, NHIL and GETFund; payments with withholding tax.
