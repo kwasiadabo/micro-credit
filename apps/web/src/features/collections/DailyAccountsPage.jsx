@@ -44,15 +44,17 @@ export default function DailyAccountsPage() {
 function Day({ onOpen }) {
   const { user } = useAuth();
   const branches = useBranches();
-  const [f, setF] = useState({ date: todayIso(), branchId: '' });
-  const { data, isLoading, error } = useApi('collection-accounts', '/collections/accounts', { date: f.date || undefined, branchId: f.branchId || undefined });
+  const [f, setF] = useState({ date: todayIso(), branchId: '', officerId: '' });
+  const officers = useOfficers(f.branchId || undefined);
+  const { data, isLoading, error } = useApi('collection-accounts', '/collections/accounts', { date: f.date || undefined, branchId: f.branchId || undefined, officerId: f.officerId || undefined });
   const t = data?.totals;
   return (
     <>
       <Card className="mb-4">
         <div className="filter-bar flex flex-wrap items-end gap-3">
           <Field label="Day"><Input type="date" max={todayIso()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
-          {companyWide(user) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+          {companyWide(user) && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value, officerId: '' })} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+          <Field label="Loan officer"><Select className="w-48" value={f.officerId} onChange={(e) => setF({ ...f, officerId: e.target.value })} placeholder="All officers" options={toOptions(officers.data)} /></Field>
         </div>
       </Card>
       {error ? <ErrorBox error={error} /> : isLoading || !data ? <Loading /> : (
@@ -78,7 +80,7 @@ function Day({ onOpen }) {
                 { key: 'taken', label: 'Taken by', hideOnMobile: true, render: (r) => (r.takenBy ? <span className="text-xs">{r.takenBy}<span className="block text-slate-500">{dateTime(r.takenAt)}</span></span> : '—') },
                 { key: 'a', label: '', align: 'right', render: (r) => <Button size="sm" variant={r.status === 'WAITING' || r.status === 'CHANGED' ? 'primary' : 'secondary'} icon={ClipboardCheck} onClick={() => onOpen({ officerId: r.officerId, officer: r.officer, date: data.date })}>{r.declared == null ? 'Take account' : 'Open'}</Button> },
               ].filter(Boolean)}
-              empty={<p className="py-10 text-center text-sm text-slate-500">No loan officers in this branch.</p>}
+              empty={<p className="py-10 text-center text-sm text-slate-500">No loan officers to show.</p>}
             />
           </Card>
         </>
