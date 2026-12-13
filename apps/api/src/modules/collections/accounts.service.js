@@ -21,16 +21,16 @@ import { sequelize, Account, AccountTransaction, Branch, CollectionAccount, Cust
 export const ACCOUNT_METHODS = ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE'];
 
 const customerName = (c) => [c?.firstName, c?.lastName].filter(Boolean).join(' ');
-const total = (items) => sum(items.map((i) => i.amount));
-const byMethod = (items) => Object.fromEntries(ACCOUNT_METHODS.map((m) => [m, total(items.filter((i) => i.method === m))]));
+export const total = (items) => sum(items.map((i) => i.amount));
+export const byMethod = (items) => Object.fromEntries(ACCOUNT_METHODS.map((m) => [m, total(items.filter((i) => i.method === m))]));
 
 /** Branch a user is held to (null = every branch). Someone who only sees their own customers can't check others. */
-function branchOf(user) {
+export function branchOf(user) {
   if (portfolioOnly(user)) throw forbidden('Daily accounts are taken by a manager or the accountant');
   return companyWide(user) ? null : user.branchId ?? -1;
 }
 
-const repaymentItem = (r) => ({
+export const repaymentItem = (r) => ({
   key: `R${r.id}`,
   repaymentId: r.id,
   kind: r.isRecovery ? 'RECOVERY' : 'REPAYMENT',
@@ -43,6 +43,19 @@ const repaymentItem = (r) => ({
   amount: r.amount,
   recordedBy: r.receiver?.name ?? null,
   recordedAt: r.createdAt,
+});
+
+/** A susu contribution or savings deposit: always taken in cash. */
+export const depositItem = (d) => ({
+  key: `D${d.id}`,
+  kind: d.account.type === 'SUSU' ? 'SUSU' : 'SAVINGS',
+  receiptNo: d.account.accountNo,
+  customer: customerName(d.account.customer),
+  method: 'CASH',
+  reference: null,
+  amount: d.amount,
+  recordedBy: d.poster?.name ?? null,
+  recordedAt: d.createdAt,
 });
 
 /** What the records say for these officers on `date`: Map officerId -> { own, others }. */
@@ -60,19 +73,13 @@ async function recordedFor(officerIds, date, transaction) {
   // Entered by office staff; what another officer entered is in that officer's own account.
   const others = await Repayment.findAll({ where: { ...base, receivedBy: { [Op.notIn]: [...new Set([...fieldStaff, ...officerIds])] } }, include: include({ officerId: officerIds }), order: [['id', 'ASC']], transaction });
   for (const r of others) out.get(r.loan.officerId).others.push(repaymentItem(r));
-  // Susu contributions and savings deposits are taken in cash.
   const deposits = await AccountTransaction.findAll({
     where: { txnDate: date, type: 'DEPOSIT', postedBy: officerIds },
     include: [{ model: Account, as: 'account', attributes: ['id', 'accountNo', 'type'], required: true, include: [{ model: Customer, as: 'customer', attributes: ['id', 'firstName', 'lastName'] }] }, { model: User, as: 'poster', attributes: ['id', 'name'] }],
     order: [['id', 'ASC']],
     transaction,
   });
-  for (const d of deposits) {
-    out.get(d.postedBy).own.push({
-      key: `D${d.id}`, kind: d.account.type === 'SUSU' ? 'SUSU' : 'SAVINGS', receiptNo: d.account.accountNo, customer: customerName(d.account.customer),
-      method: 'CASH', reference: null, amount: d.amount, recordedBy: d.poster?.name ?? null, recordedAt: d.createdAt,
-    });
-  }
+  for (const d of deposits) out.get(d.postedBy).own.push(depositItem(d));
   return out;
 }
 
@@ -108,6 +115,9 @@ export async function dayAccounts(user, { date = today(), branchId, officerId } 
       branch: o.branch?.name ?? null,
       receipts: items.length,
       recorded: total(items),
+      methods: byMethod(items),
+      loans: total(items.filter((i) => i.repaymentId)),
+      savings: total(items.filter((i) => !i.repaymentId)), // susu and savings deposits
       byOthers: total(rec.others) - total(included(rec, account)),
       declared: account?.declared ?? null,
       difference: account ? account.declared - total(items) : null,
@@ -123,6 +133,7 @@ export async function dayAccounts(user, { date = today(), branchId, officerId } 
     rows,
     totals: {
       recorded: sum(rows.map((r) => r.recorded)),
+      methods: Object.fromEntries(ACCOUNT_METHODS.map((m) => [m, sum(rows.map((r) => r.methods[m]))])),
       declared: sum(taken.map((r) => r.declared)),
       difference: sum(taken.map((r) => r.difference)),
       waiting: rows.filter((r) => r.status === 'WAITING').length,

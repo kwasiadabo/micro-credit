@@ -28,6 +28,7 @@ You set up the company and its rules, create staff accounts and roles, approve l
 
 - **Dashboard**: banners (software support bill, payroll), backups banner, the management overview.
 - **[Approvals & disbursement](help:approvals)**: loans above branch limits; credit-committee loans need a second approver.
+- **[Today's collections](help:todays-collections)**: the day's money so far, by branch and officer.
 - **[Daily accounts](help:daily-accounts)**: which officers have yet to account for the day, and any shortages.
 - **[Compliance](help:compliance)**: name matches to decide, suspicious reports to file or close.
 - **[Investments](help:investments)**: approvals, early closings, maturity changes.

@@ -47,6 +47,9 @@ Every figure covers only what your role reaches. Point at any card (or tap its â
 | In arrears Â· defaulters | Everything overdue now, and how many loans passed their product's default threshold. Opens [Arrears](help:arrears). |
 | Customers | Customers within your reach. Opens [Customers](help:customers). |
 
+> [!tip]
+> Branch managers, accountants and administrators can follow the day's money officer by officer on [Today's collections](help:todays-collections).
+
 ## Charts
 
 - **Disbursements vs collections (6 months)**: principal paid out (blue) and repayments received (orange) each month. Collections steadily below disbursements means the book is growing; a sudden drop in collections is an early warning.

@@ -23,8 +23,23 @@ test('an administrator takes an officer\'s account; officers have no such page',
 
   await login(page, 'kofi@microcredit.local');
   await expect(page.getByRole('link', { name: 'Daily accounts' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: "Today's collections" })).toHaveCount(0);
 
   await login(page, 'admin@microcredit.local', 'Admin@12345');
+  // Today's collections shows the officer's money before they account; the row opens them in Daily accounts.
+  await page.getByRole('link', { name: "Today's collections" }).first().click();
+  await expect(page.getByRole('heading', { name: "Today's collections" })).toBeVisible();
+  const card = (title) => page.locator('section', { has: page.getByRole('heading', { name: title }) });
+  await expect(card('By loan officer').getByRole('row').filter({ hasText: name })).toContainText('GH₵');
+  await expect(card('Payments').getByRole('link', { name: loan.loanNo }).first()).toBeVisible();
+  await card('Payments').getByLabel('Method').selectOption('CHEQUE');
+  await expect(card('Payments').getByRole('link', { name: loan.loanNo })).toHaveCount(0);
+  await card('Payments').getByLabel('Method').selectOption('');
+  if (SHOTS) { await page.waitForTimeout(1800); await page.screenshot({ path: `${SHOTS}/tc1.png`, fullPage: true }); }
+  await card('By loan officer').getByRole('row').filter({ hasText: name }).click();
+  await expect(page).toHaveURL(/\/collections\/accounts\?officer=\d+&date=/);
+  await expect(page.getByRole('button', { name: /Take account|^Open$/ })).toHaveCount(1);
+  await page.getByRole('link', { name: 'Dashboard' }).first().click();
   await page.getByRole('link', { name: 'Daily accounts' }).first().click();
   await expect(page.getByRole('heading', { name: 'Daily accounts' })).toBeVisible();
   const row = page.getByRole('row').filter({ hasText: name });
