@@ -196,6 +196,9 @@ async function correct(req, loanId, input, transaction) {
   // 2. New instalments; replay payments and penalties day by day.
   const allocated = repayments.filter((r) => !r.isRecovery);
   const oldSplits = allocated.map(repaymentSplit);
+  // Principal repaid before the import (the instalments' principal paid, less what this app's repayments paid).
+  const priorPrincipal = (list) => sum(list.map((r) => r.principalPaid)) - sum(allocated.map((r) => repaymentSplit(r).PRINCIPAL));
+  const oldPriorPrincipal = priorPrincipal(oldRows);
   await RepaymentAllocation.destroy({ where: { repaymentId: allocated.length ? allocated.map((r) => r.id) : [0] }, transaction });
   // A loan brought over from the old system had no back-penalties for the time before the import, and the penalties
   // owed then were brought in as a figure: keep its penalties exactly as they are rather than working them out again.
@@ -306,15 +309,18 @@ async function correct(req, loanId, input, transaction) {
   }
   // General ledger: portfolio against where the money came from.
   let correctionJournal = null;
-  if (dPrincipal || deducted.now !== deducted.old || paidFees.now !== paidFees.old) {
+  // A new rate or term splits what was repaid before the import differently between principal and interest, so the
+  // principal brought over changes too, even when the loan's own principal doesn't.
+  const dBroughtOver = migrated ? dPrincipal - (priorPrincipal(rows) - oldPriorPrincipal) : 0;
+  if (dPrincipal || dBroughtOver || deducted.now !== deducted.old || paidFees.now !== paidFees.old) {
     const portfolio = await systemAccount('LOAN_PORTFOLIO', transaction);
     const lines = [];
     const side = (account2, amount, memo) => amount && lines.push(amount > 0 ? { account: account2, debit: amount, memo } : { account: account2, credit: -amount, memo });
     if (migrated) {
       // Brought over from the old system: the difference is in the opening balances, not in cash.
       if (books.booksOpenedDate) {
-        side(portfolio, dPrincipal, 'Principal corrected');
-        side(await systemAccount('OPENING_BALANCE', transaction), -dPrincipal, 'Loan brought over: opening balance corrected');
+        side(portfolio, dBroughtOver, 'Principal brought over corrected');
+        side(await systemAccount('OPENING_BALANCE', transaction), -dBroughtOver, 'Loan brought over: opening balance corrected');
       }
     } else {
       side(portfolio, dPrincipal, 'Principal corrected');

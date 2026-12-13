@@ -4,7 +4,8 @@
  * For each loan the total principal and total interest stay exactly as they are, so the amount owed and the
  * ledger totals don't change; only pesewas move between instalments. Due dates, charges and penalties are
  * kept. The repayments already made are then applied again from the start, as after a reversal, and any
- * pesewa that moves between principal and interest is posted as a re-allocation journal.
+ * pesewa that moves between principal and interest is posted as a re-allocation journal. On a loan brought over
+ * from the old system, the same goes for what was repaid before the import (against the opening balances).
  *
  * Loans with an approved interest or charges waiver are skipped (spreading the waiver evenly would move it).
  */
@@ -12,6 +13,7 @@ import { allocatePayment, flatParts, instalmentOutstanding } from '@mc/shared';
 import { findForUpdate } from '../../lib/locking.js';
 import { today } from '../../lib/time.js';
 import { sequelize, Loan, LoanSchedule, Repayment, RepaymentAllocation, Waiver } from '../../models/index.js';
+import { postJournal, systemAccount } from '../accounting/gl.service.js';
 import { repaymentSplit, postReallocation } from '../accounting/postings.js';
 import { refreshLoan, toEngine } from './loans.service.js';
 
@@ -58,12 +60,15 @@ export async function recalcFlatLoans({ apply = false, log = console.log, userId
       if (!p) return null;
       const summary = describe(rows, p);
 
+      const oldPrincipalPaid = rows.reduce((a, r) => a + r.principalPaid, 0);
       // New dues; then re-apply what has been paid, exactly as a reversal does.
       for (const c of p.changes) Object.assign(c.row, { principalDue: c.principalDue, interestDue: c.interestDue });
       for (const row of rows) {
         FIELDS.forEach((f) => (row[f] = 0));
         row.paidDate = null;
       }
+      const repayments = await Repayment.findAll({ where: { loanId: id, reversed: false, isRecovery: false }, order: [['paymentDate', 'ASC'], ['id', 'ASC']], transaction });
+      const oldSplits = repayments.map(repaymentSplit);
       const migratedPaid = loan.terms?.migration?.amountPaid ?? 0;
       if (migratedPaid > 0) {
         const base = allocatePayment(migratedPaid, rows.map((r) => ({ ...toEngine(r), penaltyDue: 0 })), loan.terms.allocationOrder);
@@ -73,9 +78,7 @@ export async function recalcFlatLoans({ apply = false, log = console.log, userId
           if (instalmentOutstanding(toEngine(row)) === 0) row.paidDate = loan.terms.migration.importedOn;
         }
       }
-      const repayments = await Repayment.findAll({ where: { loanId: id, reversed: false, isRecovery: false }, order: [['paymentDate', 'ASC'], ['id', 'ASC']], transaction });
       await RepaymentAllocation.destroy({ where: { repaymentId: repayments.map((r) => r.id).length ? repayments.map((r) => r.id) : [0] }, transaction });
-      const oldSplits = repayments.map(repaymentSplit);
       const byNo = new Map(rows.map((r) => [r.instalmentNo, r]));
       for (const r of repayments) {
         const res = allocatePayment(r.amount, rows.map(toEngine), loan.terms.allocationOrder);
@@ -94,6 +97,15 @@ export async function recalcFlatLoans({ apply = false, log = console.log, userId
       const diff = { PRINCIPAL: 0, INTEREST: 0, CHARGES: 0, PENALTY: 0 };
       repayments.forEach((r, i) => Object.entries(repaymentSplit(r)).forEach(([k, v]) => (diff[k] += v - oldSplits[i][k])));
       await postReallocation(loan, diff, { date: today(), userId }, transaction);
+      // Principal still owed on the amount brought over: what's left of the change after this app's repayments.
+      const dBroughtOver = oldPrincipalPaid - rows.reduce((a, r) => a + r.principalPaid, 0) + diff.PRINCIPAL;
+      if (migratedPaid > 0 && dBroughtOver) {
+        const side = (account, amount) => (amount > 0 ? { account, debit: amount } : { account, credit: -amount });
+        await postJournal({
+          date: today(), branchId: loan.branchId, sourceType: 'LOAN_CORRECTION', sourceId: loan.id, narration: `Loan ${loan.loanNo}: equal instalments, principal brought over corrected`,
+          lines: [side(await systemAccount('LOAN_PORTFOLIO', transaction), dBroughtOver), side(await systemAccount('OPENING_BALANCE', transaction), -dBroughtOver)], userId, approvedBy: userId,
+        }, transaction);
+      }
       await refreshLoan(loan, today(), transaction, rows);
       return summary;
     });
