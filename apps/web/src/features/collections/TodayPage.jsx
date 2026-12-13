@@ -9,7 +9,7 @@ import { ClipboardCheck, Search } from 'lucide-react';
 import { companyWide } from '@mc/shared';
 import { useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { useBranches, toOptions } from '../../lib/lookups.js';
+import { useBranches, useOfficers, toOptions } from '../../lib/lookups.js';
 import { date, humanize, money, pct, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, PageHeader, Select, Stat, Table } from '../../components/ui.jsx';
 import { AccountBadge } from './DailyAccountsPage.jsx';
@@ -27,9 +27,10 @@ export default function TodayPage() {
   const wide = companyWide(user);
   const nav = useNavigate();
   const branches = useBranches();
-  const [f, setF] = useState({ date: todayIso(), branchId: '' });
+  const [f, setF] = useState({ date: todayIso(), branchId: '', officerId: '' });
+  const officers = useOfficers(f.branchId || undefined);
   const isToday = f.date === todayIso();
-  const { data, isLoading, error } = useApi('collection-accounts', '/collections/today', { date: f.date || undefined, branchId: f.branchId || undefined }, { refetchInterval: isToday ? 60_000 : false });
+  const { data, isLoading, error } = useApi('collection-accounts', '/collections/today', { date: f.date || undefined, branchId: f.branchId || undefined, officerId: f.officerId || undefined }, { refetchInterval: isToday ? 60_000 : false });
   const t = data?.totals;
   return (
     <>
@@ -41,7 +42,9 @@ export default function TodayPage() {
       <Card className="mb-4">
         <div className="filter-bar flex flex-wrap items-end gap-3">
           <Field label="Day"><Input type="date" max={todayIso()} value={f.date} onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} /></Field>
-          {wide && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+          {wide && <Field label="Branch"><Select className="w-44" value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value, officerId: '' })} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+          <Field label="Loan officer"><Select className="w-48" value={f.officerId} onChange={(e) => setF({ ...f, officerId: e.target.value })} placeholder="All officers" options={toOptions(officers.data)} /></Field>
+          {f.officerId && <p className="pb-2 text-sm text-slate-500">What this officer entered, and what their customers paid to anyone else.</p>}
         </div>
       </Card>
       {error ? <ErrorBox error={error} /> : isLoading || !data ? <Loading /> : (
@@ -116,7 +119,7 @@ export default function TodayPage() {
             </Card>
           )}
 
-          <Payments key={`${data.date}-${f.branchId}`} rows={data.payments} />
+          <Payments key={`${data.date}-${f.branchId}-${f.officerId}`} rows={data.payments} />
 
           <Card title="Still to collect" bodyClassName="p-0" actions={<Link to="/collections" className="text-xs font-medium text-brand-600 hover:underline">Full list</Link>}>
             <Table

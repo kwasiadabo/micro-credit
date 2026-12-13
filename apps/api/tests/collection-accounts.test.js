@@ -85,6 +85,13 @@ describe('daily accounts', () => {
     expect((await otherManager.get(`/collections/today?date=${T}`)).body.data.totals).toMatchObject({ collected: 0, payments: 0 });
     expect((await officer.get('/collections/today')).status).toBe(403);
     expect(d.totals.due).toBe(d.totals.paidOfDue + d.totals.remaining);
+
+    // One officer: what they entered and what their customers paid at the office.
+    const one = (await manager.get(`/collections/today?date=${T}&officerId=${officerId}`)).body.data;
+    expect(one.totals).toMatchObject({ collected: 18_000, payments: 3, customers: 1, byOfficers: 15_000, byOffice: 3_000, waiting: 1, waitingAmount: 15_000 });
+    expect(one.officers.map((o) => o.officerId)).toEqual([officerId]);
+    expect(new Set(one.payments.map((p) => p.loanNo))).toEqual(new Set([loan.loanNo]));
+    expect((await otherManager.get(`/collections/today?date=${T}&officerId=${officerId}`)).body.data).toMatchObject({ totals: { collected: 0, due: 0 }, officers: [], payments: [] });
   });
 
   it('only a manager of the branch, the accountant or an administrator takes accounts', async () => {

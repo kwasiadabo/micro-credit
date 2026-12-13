@@ -35,6 +35,9 @@ test('an administrator takes an officer\'s account; officers have no such page',
   await card('Payments').getByLabel('Method').selectOption('CHEQUE');
   await expect(card('Payments').getByRole('link', { name: loan.loanNo })).toHaveCount(0);
   await card('Payments').getByLabel('Method').selectOption('');
+  await page.getByLabel('Loan officer').selectOption({ label: name });
+  await expect(card('By loan officer').locator('tbody tr')).toHaveCount(1);
+  await expect(card('Payments').getByRole('link', { name: loan.loanNo }).first()).toBeVisible();
   if (SHOTS) { await page.waitForTimeout(1800); await page.screenshot({ path: `${SHOTS}/tc1.png`, fullPage: true }); }
   await card('By loan officer').getByRole('row').filter({ hasText: name }).click();
   await expect(page).toHaveURL(/\/collections\/accounts\?officer=\d+&date=/);
