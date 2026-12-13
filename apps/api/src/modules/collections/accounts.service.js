@@ -85,12 +85,12 @@ const changedSince = (rec, account) => {
 };
 
 /** Every loan officer in reach for a day: recorded, accounted for, and who has yet to account. */
-export async function dayAccounts(user, { date = today(), branchId } = {}) {
+export async function dayAccounts(user, { date = today(), branchId, officerId } = {}) {
   const branch = branchOf(user) ?? branchId ?? null;
-  const accounts = await CollectionAccount.findAll({ where: { date, ...(branch && { branchId: branch }) }, include: [takerInclude] });
+  const accounts = await CollectionAccount.findAll({ where: { date, ...(branch && { branchId: branch }), ...(officerId && { officerId }) }, include: [takerInclude] });
   const byOfficer = new Map(accounts.map((a) => [a.officerId, a]));
   const officers = await User.findAll({
-    where: { [Op.or]: [{ role: await portfolioRoleCodes(), ...(branch && { branchId: branch }) }, { id: [...byOfficer.keys()] }] },
+    where: { [Op.or]: [{ role: await portfolioRoleCodes(), ...(branch && { branchId: branch }), ...(officerId && { id: officerId }) }, { id: [...byOfficer.keys()] }] },
     attributes: ['id', 'name', 'active', 'branchId'],
     include: [{ model: Branch, as: 'branch', attributes: ['id', 'name'] }],
     order: [['name', 'ASC']],

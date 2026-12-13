@@ -28,6 +28,9 @@ test('an administrator takes an officer\'s account; officers have no such page',
   await page.getByRole('link', { name: 'Daily accounts' }).first().click();
   await expect(page.getByRole('heading', { name: 'Daily accounts' })).toBeVisible();
   const row = page.getByRole('row').filter({ hasText: name });
+  await expect(row).toBeVisible();
+  await page.getByLabel('Loan officer').selectOption({ label: name });
+  await expect(page.getByRole('button', { name: /Take account|^Open$/ })).toHaveCount(1);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/da1-day.png`, fullPage: true });
   await row.getByRole('button', { name: /Take account|Open/ }).click();
   const dialog = page.getByRole('dialog');

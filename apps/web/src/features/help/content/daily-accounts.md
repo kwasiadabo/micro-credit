@@ -14,7 +14,7 @@ At the end of the day each loan officer brings the money they collected. You ent
 
 ## Taking an account
 
-1. Open **Daily accounts** and choose the **Day** (today by default).
+1. Open **Daily accounts** and choose the **Day** (today by default). To see one person only, choose the **Loan officer**.
 2. On the officer's row, choose **Take account**.
 3. Count the money and enter it under **Handed over**: **Cash**, **Mobile money**, **Bank transfer**, **Cheque**. For mobile money and transfers, check the company's statement or the transaction IDs.
 4. The **Difference** shows at once for each method.

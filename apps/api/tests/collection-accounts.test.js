@@ -64,6 +64,10 @@ describe('daily accounts', () => {
     await pay(officer2, loan2, '70');
     expect(await row()).toMatchObject({ status: 'WAITING', recorded: 15_000, receipts: 2, byOthers: 3_000, declared: null });
     expect(await row(officer2Id)).toMatchObject({ status: 'WAITING', recorded: 7_000, byOthers: 0 });
+    const one = (await manager.get(`/collections/accounts?date=${T}&officerId=${officerId}`)).body.data;
+    expect(one.rows.map((r) => r.officerId)).toEqual([officerId]);
+    expect(one.totals).toMatchObject({ recorded: 15_000, waiting: 1 });
+    expect((await otherManager.get(`/collections/accounts?date=${T}&officerId=${officerId}`)).body.data.rows).toEqual([]);
     const d = await detail();
     expect(d.receipts.map((r) => r.amount)).toEqual([10_000, 5_000]);
     expect(d.others).toEqual([expect.objectContaining({ repaymentId: officeReceipt.id, recordedBy: 'Dan Cashier' })]);
