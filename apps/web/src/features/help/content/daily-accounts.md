@@ -12,6 +12,8 @@ perms: collections.account
 
 At the end of the day each loan officer brings the money they collected. You enter what they hand over, and SikaDesk compares it with what was recorded. Branch managers see their branch's officers; accountants and administrators see every branch.
 
+[Today's collections](help:todays-collections) shows through the day what each officer has collected so far, before they account.
+
 ## Taking an account
 
 1. Open **Daily accounts** and choose the **Day** (today by default). To see one person only, choose the **Loan officer**.

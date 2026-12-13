@@ -224,6 +224,8 @@ The **Collections** page (loan officers see **My collections**) lists everyone t
 
 **Daily accounts** (branch managers, the accountant, administrators: `collections.account`) is where each loan officer accounts for the day's collections. The money handed over is entered by method (cash, MoMo, transfer, cheque) and checked against the repayments, recoveries and susu/savings deposits the officer recorded that day. Payments entered by office staff for the officer's customers can be ticked in when the officer collected them. A difference needs a note; nobody takes their own account; receipts changed afterwards flag the account to be checked again. Nothing is posted to the ledger.
 
+**Today's collections** (the same people) is a dashboard of the day before the officers account: money received so far against what was due, by method, hour, loan officer and branch, every payment, and who has yet to pay. It refreshes every minute and can show an earlier day.
+
 ### End of day
 
 `POST /api/v1/eod/run` (admin), `npm run eod [-- YYYY-MM-DD]`, or the BullMQ worker on `EOD_CRON` (default 23:30, Africa/Accra). Each run:

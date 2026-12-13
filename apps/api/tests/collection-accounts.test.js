@@ -62,15 +62,29 @@ describe('daily accounts', () => {
     await pay(officer, loan, '50', 'MOBILE_MONEY');
     officeReceipt = await pay(cashier, loan, '30');
     await pay(officer2, loan2, '70');
-    expect(await row()).toMatchObject({ status: 'WAITING', recorded: 15_000, receipts: 2, byOthers: 3_000, declared: null });
+    expect(await row()).toMatchObject({ status: 'WAITING', recorded: 15_000, receipts: 2, byOthers: 3_000, declared: null, loans: 15_000, savings: 0, methods: { CASH: 10_000, MOBILE_MONEY: 5_000, BANK_TRANSFER: 0, CHEQUE: 0 } });
     expect(await row(officer2Id)).toMatchObject({ status: 'WAITING', recorded: 7_000, byOthers: 0 });
     const one = (await manager.get(`/collections/accounts?date=${T}&officerId=${officerId}`)).body.data;
     expect(one.rows.map((r) => r.officerId)).toEqual([officerId]);
-    expect(one.totals).toMatchObject({ recorded: 15_000, waiting: 1 });
+    expect(one.totals).toMatchObject({ recorded: 15_000, waiting: 1, methods: { CASH: 10_000, MOBILE_MONEY: 5_000 } });
     expect((await otherManager.get(`/collections/accounts?date=${T}&officerId=${officerId}`)).body.data.rows).toEqual([]);
     const d = await detail();
     expect(d.receipts.map((r) => r.amount)).toEqual([10_000, 5_000]);
     expect(d.others).toEqual([expect.objectContaining({ repaymentId: officeReceipt.id, recordedBy: 'Dan Cashier' })]);
+  });
+
+  it("Today's collections adds up everything received, against what was due", async () => {
+    const r = await manager.get(`/collections/today?date=${T}`);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const d = r.body.data;
+    expect(d.totals).toMatchObject({ collected: 25_000, payments: 4, customers: 2, loans: 25_000, susu: 0, savings: 0, byOfficers: 22_000, byOffice: 3_000, waiting: 2, waitingAmount: 22_000, methods: { CASH: 20_000, MOBILE_MONEY: 5_000 } });
+    expect(d.hours.reduce((a, h) => a + h.amount, 0) + d.otherDay).toBe(25_000);
+    expect(d.officers.slice(0, 2).map((o) => [o.officerId, o.recorded])).toEqual([[officerId, 15_000], [officer2Id, 7_000]]);
+    expect(d.branches).toEqual([expect.objectContaining({ branch: 'DA1 Branch', collected: 25_000, payments: 4 })]);
+    expect(d.payments[0]).toMatchObject({ customer: 'Yaa Daily', loanNo: loan2.loanNo, byOfficer: true, amount: 7_000 });
+    expect((await otherManager.get(`/collections/today?date=${T}`)).body.data.totals).toMatchObject({ collected: 0, payments: 0 });
+    expect((await officer.get('/collections/today')).status).toBe(403);
+    expect(d.totals.due).toBe(d.totals.paidOfDue + d.totals.remaining);
   });
 
   it('only a manager of the branch, the accountant or an administrator takes accounts', async () => {
@@ -117,6 +131,11 @@ describe('daily accounts', () => {
     expect((await manager.post(`/repayments/${cashReceipt.id}/reverse`, { reason: 'Entered twice by mistake' })).status).toBe(200);
     expect(await row()).toMatchObject({ status: 'CHANGED', recorded: 8_000, declared: 18_000, difference: 10_000 });
     expect((await detail()).changed).toBe(true);
+    // Accounted for 180.00; now 250.00 more comes in: only what is above the account is yet to be handed over.
+    const before = (await manager.get(`/collections/today?date=${T}`)).body.data.totals;
+    expect(before).toMatchObject({ waiting: 1, waitingAmount: 7_000 }); // the other officer
+    await pay(officer, loan, '250');
+    expect((await manager.get(`/collections/today?date=${T}`)).body.data.totals).toMatchObject({ waiting: 2, waitingAmount: 7_000 + (8_000 + 25_000 - 18_000) });
   });
 
   it('counts susu contributions as cash', async () => {
@@ -124,7 +143,7 @@ describe('daily accounts', () => {
     expect(s.status, JSON.stringify(s.body)).toBe(201);
     const c = await officer2.post('/savings/susu/collect', { date: T, items: [{ accountId: s.body.data.id, amount: '10' }] });
     expect(c.status, JSON.stringify(c.body)).toBeLessThan(300);
-    expect(await row(officer2Id)).toMatchObject({ recorded: 8_000, receipts: 2 });
+    expect(await row(officer2Id)).toMatchObject({ recorded: 8_000, receipts: 2, loans: 7_000, savings: 1_000, methods: { CASH: 8_000 } });
     expect((await detail(manager, officer2Id)).receipts[1]).toMatchObject({ kind: 'SUSU', method: 'CASH', amount: 1_000 });
   });
 });

@@ -19,6 +19,7 @@ import { articleForPath } from '../features/help/articles.js';
 const NAV = [
   { section: 'Operations' },
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/collections/today', keys: 'collection dashboard officers cash momo received so far branch hour', label: "Today's collections", icon: CircleDollarSign, perm: 'collections.account', notPortfolio: true },
   { to: '/ask', keys: 'ai assistant question insights', label: 'Ask SikaDesk', icon: Sparkles, perm: 'insights.ask' },
   { to: '/collections', keys: 'collect today due', label: 'Collections', icon: Wallet, end: true, perm: 'reports.view' },
   { to: '/collections/accounts', keys: 'officer cash handover remittance reconcile shortage account for collections', label: 'Daily accounts', icon: BookOpenCheck, perm: 'collections.account', notPortfolio: true },

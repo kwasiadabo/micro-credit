@@ -8,6 +8,7 @@ import { isoDate, moneyInput, optionalString } from '../../lib/schemas.js';
 import { today } from '../../lib/time.js';
 import { pageMeta, pageQuery } from '../../lib/pagination.js';
 import { ACCOUNT_METHODS, accountDetail, accountHistory, dayAccounts, takeAccount } from './accounts.service.js';
+import { todaysCollections } from './today.service.js';
 import { collectionSheet } from './collections.service.js';
 
 const router = Router();
@@ -28,6 +29,8 @@ router.get(
 const officerParam = z.object({ officerId: z.coerce.number().int().positive() });
 const pastDate = isoDate.refine((d) => d <= today(), 'Choose today or an earlier date');
 const canTake = requirePermission('collections.account');
+
+router.get('/today', canTake, validate({ query: z.object({ date: pastDate.optional(), branchId: id }) }), asyncHandler(async (req, res) => ok(res, await todaysCollections(req.user, req.validatedQuery))));
 
 router.get('/accounts', canTake, validate({ query: z.object({ date: pastDate.optional(), branchId: id, officerId: id }) }), asyncHandler(async (req, res) => ok(res, await dayAccounts(req.user, req.validatedQuery))));
 

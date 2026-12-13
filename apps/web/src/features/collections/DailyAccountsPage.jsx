@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ClipboardCheck } from 'lucide-react';
 import { companyWide } from '@mc/shared';
 import { api } from '../../lib/api.js';
@@ -22,7 +22,7 @@ const STATUS = {
   WAITING: ['blue', 'Yet to account'],
   NONE: ['slate', 'Nothing recorded'],
 };
-const AccountBadge = ({ status }) => <Badge tone={STATUS[status]?.[0]}>{STATUS[status]?.[1] ?? status}</Badge>;
+export const AccountBadge = ({ status }) => <Badge tone={STATUS[status]?.[0]}>{STATUS[status]?.[1] ?? status}</Badge>;
 const Difference = ({ v }) => (v == null ? '—' : v === 0 ? <span className="text-emerald-700">Nil</span> : <span className="font-semibold text-rose-600">{v < 0 ? 'Short' : 'Over'} {money(Math.abs(v))}</span>);
 
 /** Each loan officer accounts for the day's collections; the money is checked against what was recorded. */
@@ -44,7 +44,8 @@ export default function DailyAccountsPage() {
 function Day({ onOpen }) {
   const { user } = useAuth();
   const branches = useBranches();
-  const [f, setF] = useState({ date: todayIso(), branchId: '', officerId: '' });
+  const [query] = useSearchParams(); // ?officer=ID&date=…: opened from Today's collections
+  const [f, setF] = useState({ date: query.get('date') ?? todayIso(), branchId: '', officerId: query.get('officer') ?? '' });
   const officers = useOfficers(f.branchId || undefined);
   const { data, isLoading, error } = useApi('collection-accounts', '/collections/accounts', { date: f.date || undefined, branchId: f.branchId || undefined, officerId: f.officerId || undefined });
   const t = data?.totals;

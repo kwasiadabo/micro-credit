@@ -20,6 +20,7 @@ You run your branch: approve loans within your limit, verify customers' identiti
 
 ## During the day
 
+- **[Today's collections](help:todays-collections)**: what each officer has brought in so far against what was due, and who has yet to pay.
 - **Verify customers** your officers registered ([customer page](help:customer-page) → Identity & screening → **Verify ID**). You can't verify one you registered.
 - **Waivers** asked for by staff: approve or reject on the Approvals page.
 - **Reverse** a wrong repayment (loan → Repayments → **Reverse**, with a reason), a wrong collateral payment (Security tab), or a wrong previous-system payment.

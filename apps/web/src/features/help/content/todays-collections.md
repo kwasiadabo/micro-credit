@@ -1,0 +1,45 @@
+---
+title: Today's collections
+section: Cash & collections
+order: 1
+routes: /collections/today
+who: Branch managers, accountants, administrators (Take officers' daily accounts)
+summary: The day's money as it comes in, by loan officer, method, hour and branch, against what was due, before the officers account.
+perms: collections.account
+---
+
+## What it shows
+
+All the money received from customers so far today, before the loan officers come to account for it. Branch managers see their branch; accountants and administrators see every branch, or one they choose. It refreshes every minute. Choose another **Day** to look back.
+
+Reversed receipts are left out. So are repayments from savings, collateral or a top-up, because no money changes hands.
+
+## At the top
+
+| Figure | Means |
+|---|---|
+| Collected | Everything received: loan repayments, recoveries, susu and savings deposits, whoever entered it. |
+| Paid of what was due | The share of the day's dues (instalments due plus arrears brought forward) paid so far. Money paid ahead is not counted here. |
+| Customers paid | Of the customers with something due, how many have paid anything. |
+| Yet to account | What officers have recorded and not yet accounted for, including money that came in after their account was taken. |
+
+**How it was paid** splits the total into cash, mobile money, bank transfer and cheque. **What it was for** splits it into loans, susu and savings. **Who took it** separates loan officers from office staff such as cashiers.
+
+## Through the day
+
+The money received in each hour, by the time it was entered. Payments dated this day but entered on another day are noted under the chart.
+
+## By loan officer
+
+One row per officer, highest first: what was **Due** from their customers, how much of it is **Paid**, customers paid out of those due, and what the officer **collected** in cash, mobile money, and bank or cheque. **Total** is everything they entered and should hand over, with the number of payments and the time of the latest. Click an officer to open them in [Daily accounts](help:daily-accounts) and take their account.
+
+> [!note]
+> *Paid* counts every payment by the officer's customers, including at the office. *Total* counts only what the officer entered, and includes susu, savings and money paid ahead. The two can differ.
+
+## Payments
+
+Every payment of the day, newest first: time, customer, loan or account, method, who entered it and the amount. Filter by who entered it or by method, or search.
+
+## Still to collect
+
+The ten customers with the most left to pay, with their phone numbers. [Collections](help:collections) has the full list.
