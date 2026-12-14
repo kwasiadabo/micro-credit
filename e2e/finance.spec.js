@@ -134,6 +134,8 @@ test('budget, tax settings, Bank of Ghana return and export pages', async ({ pag
   await shot(page, 'f7-settings');
   await page.goto('/finance/bog-profile');
   const card = (title) => page.locator('section', { has: page.getByRole('heading', { name: title }) });
+  await expect(card('The company').getByText('Company name')).toBeVisible();
+  await expect(card('The company').locator('dd').first()).not.toHaveText('Missing');
   for (const [title, who] of [['Key management staff', `Boss ${stamp}`], ['Advisory committee', `Chair ${stamp}`]]) {
     await card(title).getByRole('button', { name: 'Add' }).click();
     const dialog = page.getByRole('dialog');

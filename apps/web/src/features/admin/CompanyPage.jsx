@@ -62,7 +62,7 @@ export default function CompanyPage() {
 
   const save = useAction(() => api.put('/branding', { ...f, address: f.address || null, phone: f.phone || null, email: f.email || null }), {
     success: 'Company details saved',
-    invalidate: ['settings', 'branding'],
+    invalidate: ['settings', 'branding', 'bog-profile'],
   });
   const upload = useAction(
     (file) => {

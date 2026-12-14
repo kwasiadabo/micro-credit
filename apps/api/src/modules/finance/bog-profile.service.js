@@ -5,6 +5,7 @@
  */
 import { can } from '@mc/shared';
 import { Employee } from '../../models/index.js';
+import { bookSettings } from '../accounting/gl.service.js';
 import { financeSettings } from './settings.js';
 
 const MANAGEMENT = /manager|director|chief|head|proprietor|managing|\b(ceo|coo|cfo)\b/i;
@@ -45,8 +46,9 @@ export async function staffForReturn(entered, asOf, branchId) {
   return staffList(entered, await allEmployees(), asOf).filter((p) => !p.left && !(p.appointed && p.appointed > asOf) && (p.entry != null || !branchId || p.branchId === branchId));
 }
 
-/** For the page: the company's details, the committee, and staff for those who may see them. */
+/** For the page: the company (name and contacts from the company settings), the committee, and staff for those who may see them. */
 export async function bogProfile(user, asOf) {
   const { staff, ...company } = (await financeSettings()).bog;
-  return { ...company, staff: seesStaff(user) ? staffList(staff, await allEmployees(), asOf) : null };
+  const { companyName: name, address, phone, email } = await bookSettings();
+  return { ...company, company: { name, address: address ?? '', phone: localPhone(phone), email: email ?? '' }, staff: seesStaff(user) ? staffList(staff, await allEmployees(), asOf) : null };
 }

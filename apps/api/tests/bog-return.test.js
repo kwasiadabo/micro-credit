@@ -105,6 +105,9 @@ describe('the workbook', () => {
     const d = await profile();
     expect(d.committee.map((m) => m.name)).toEqual(['Efua Chair']); // saving one list leaves the others
     expect(d.proprietor).toBe('Ama Owner');
+    const { companyName } = (await admin.get('/branding')).body.data;
+    expect(companyName).toBeTruthy();
+    expect(d.company.name).toBe(companyName);
     expect(find(d, 'Rita Returnhead')).toBeUndefined(); // matched by card, not listed twice
     expect(find(d, 'Gone Returnleft').left).toBe(true);
     expect(find(d, 'Teller Returnson')).toMatchObject({ entry: null, management: false });
@@ -112,6 +115,7 @@ describe('the workbook', () => {
     expect((await manager.get('/finance/settings')).body.data.bog.staff).toBeUndefined();
 
     const { wb, at } = await download(admin);
+    expect(at('Institutional Profile Data', 'B2')).toBe(companyName);
     const sheet = wb.getWorksheet('MANAGEMENT STAFF PROFILE');
     expect([at('MANAGEMENT STAFF PROFILE', 'B3'), at('MANAGEMENT STAFF PROFILE', 'D3'), at('MANAGEMENT STAFF PROFILE', 'B4'), at('MANAGEMENT STAFF PROFILE', 'B5')]).toEqual(['Rita R. Returnhead', 'MBA', 'Olu Owner', null]);
     const names = sheet.getColumn(2).values;

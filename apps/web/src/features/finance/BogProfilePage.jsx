@@ -58,6 +58,7 @@ export default function BogProfilePage() {
         actions={<Link to="/reports/bog-return"><Button variant="secondary" icon={FileSpreadsheet}>Open the return</Button></Link>}
       />
       <div className="space-y-4">
+        <Company data={data} manage={manage} editable={can('company.manage')} save={save} />
         {data.staff ? (
           <>
             <Card title="Key management staff" bodyClassName="p-0" actions={add('staff', { management: true })} hint="Until you add someone here, employees whose position is a manager, director, head or chief are listed.">
@@ -71,7 +72,6 @@ export default function BogProfilePage() {
         <Card title="Advisory committee" bodyClassName="p-0" actions={add('committee', { meetings: '0' })}>
           {people('committee', data.committee.map((p, entry) => ({ ...p, entry })), 'No committee members yet.')}
         </Card>
-        <Company data={data} manage={manage} save={save} />
       </div>
       {open && <PersonModal {...open} saving={busy} onClose={() => setOpen(null)} onSave={open.kind === 'staff' ? saveStaff : saveMember} />}
     </>
@@ -100,7 +100,7 @@ function PersonModal({ kind, person, saving, onClose, onSave }) {
 }
 
 const COMPANY = ['proprietor', 'membershipNo', 'town', 'region', 'digitalAddress', 'boardMeetings'];
-function Company({ data, manage, save }) {
+function Company({ data, manage, editable, save }) {
   const saved = JSON.stringify(COMPANY.map((k) => String(data[k] ?? '')));
   const [f, setF] = useState(null);
   useEffect(() => setF(Object.fromEntries(COMPANY.map((k, i) => [k, JSON.parse(saved)[i]]))), [saved]);
@@ -108,6 +108,15 @@ function Company({ data, manage, save }) {
   const inp = (k, props) => <Input disabled={!manage} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...props} />;
   return (
     <Card title="The company" actions={manage && <Button size="sm" loading={save.isPending} onClick={() => save.mutate({ ...f, boardMeetings: Number(f.boardMeetings) || 0 })}>Save company</Button>}>
+      <dl className="mb-4 grid gap-3 border-b border-slate-100 pb-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        {[['Company name', 'name'], ['Office location', 'address'], ['Contact number', 'phone'], ['Email', 'email']].map(([label, k]) => (
+          <div key={k}>
+            <dt className="text-xs font-medium text-slate-500">{label}</dt>
+            <dd className="mt-0.5 font-medium break-words text-slate-900">{data.company[k] || <span className="font-normal text-amber-700">Missing</span>}</dd>
+          </div>
+        ))}
+        <p className="text-xs text-slate-500 sm:col-span-2 lg:col-span-4">From the company settings.{editable && <> <Link to="/admin/company" className="font-medium text-brand-600 hover:underline">Change them there</Link></>}</p>
+      </dl>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Proprietor">{inp('proprietor')}</Field>
         <Field label="Membership number" hint="MCAG membership or licence number">{inp('membershipNo')}</Field>
@@ -116,7 +125,6 @@ function Company({ data, manage, save }) {
         <Field label="Digital address">{inp('digitalAddress')}</Field>
         <Field label="Board meetings held in the period">{inp('boardMeetings', { type: 'number', min: 0, max: 366 })}</Field>
       </div>
-      <p className="mt-3 text-xs text-slate-500">The company name, address, phone and email come from the company settings.</p>
     </Card>
   );
 }

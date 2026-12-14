@@ -26,4 +26,4 @@ Each member's name, designation, qualification, appointment date, phone, Ghana C
 
 ## The company
 
-**Proprietor**, **Membership number**, **Town**, **Region**, **Digital address** and **Board meetings held in the period**. The company name, address, phone and email come from the company settings.
+**Proprietor**, **Membership number**, **Town**, **Region**, **Digital address** and **Board meetings held in the period**. The company name, address, phone and email are shown as they are in [Company settings](help:company-settings); change them there.
