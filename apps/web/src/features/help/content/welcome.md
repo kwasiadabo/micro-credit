@@ -24,7 +24,8 @@ Everything you can see and do depends on your **role** (administrator, branch ma
 
 - Click **Help** at the top right of any screen. It opens the chapter about that screen.
 - Search the whole manual with the box at the top of this page: type what you want to do, e.g. *reverse a repayment* or *close the month*. Press [[Enter]] to open the best match.
-- Every chapter can be printed with **Print** under its title.
+- **Download manual (PDF)**, beside the search box, saves the whole manual to read offline or print. It has a contents page with links.
+- Under a chapter's title, **Print** prints it and **Download chapter** saves it as a PDF.
 - **Open this screen** under a chapter's title takes you to the screen it describes.
 
 ## Words used in this manual

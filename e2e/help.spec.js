@@ -25,6 +25,7 @@ test('help opens the chapter for the screen in view', async ({ page }) => {
   await page.goto('/loans');
   await page.locator('tbody tr').filter({ hasText: /LN\d/ }).first().click(); // a loaded loan row, not the loading one
   await expect(page).toHaveURL(/\/loans\/\d+/);
+  await expect(page.getByRole('heading', { name: /LN\d/ }).first()).toBeVisible(); // the loan page itself, not the list still showing
   await page.getByRole('link', { name: 'Help', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'The loan page' })).toBeVisible();
   // Open this screen goes back.
@@ -40,6 +41,14 @@ test('search the manual and follow links', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'SikaDesk manual' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Cashier/ }).first()).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/help2-home.png`, fullPage: true });
+
+  // The whole manual, and one chapter, as PDF files.
+  for (const [path, button, file] of [['/help', 'Download manual (PDF)', 'sikadesk-manual.pdf'], ['/help/loans', 'Download chapter', 'sikadesk-manual-loans.pdf']]) {
+    await page.goto(path);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: button }).click()]);
+    expect(download.suggestedFilename()).toBe(file);
+  }
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/help2b-download.png` });
 
   const box = page.getByLabel('Search the manual');
   await box.fill('reverse repayment');

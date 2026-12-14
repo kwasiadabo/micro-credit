@@ -207,6 +207,10 @@ How it works (`apps/api/src/modules/insights/`):
 
 To switch it on, set `ANTHROPIC_API_KEY` (see [DEPLOYMENT.md](DEPLOYMENT.md)). Without a key the page explains how to switch it on. **Data protection:** report figures, and customer names in lists, are sent to Anthropic to produce answers. Record Anthropic as a data processor.
 
+### The manual as a PDF
+
+**Help & manual** has a **Download manual (PDF)** button, and each chapter a **Download chapter** link. The API draws the PDF from the same chapter files the screen shows (`apps/api/src/modules/help/`), so it is always up to date with the app.
+
 ### Sikaba (the guide to using the app)
 
 Everyone signed in can click **Sikaba** in the top bar and ask, in their own words, how to do something, what a screen or term means, or who does what. Sikaba answers from the built-in manual only (`apps/api/src/modules/sikaba/`):
