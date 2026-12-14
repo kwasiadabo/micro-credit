@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BookOpen, ExternalLink, Printer, Search, X } from 'lucide-react';
-import { Input, cx } from '../../components/ui.jsx';
+import { ArrowLeft, ArrowRight, BookOpen, Download, ExternalLink, Printer, Search, X } from 'lucide-react';
+import { Button, Input, cx } from '../../components/ui.jsx';
+import { api } from '../../lib/api.js';
+import { useAction } from '../../lib/hooks.js';
 import { ARTICLES, bySlug, grouped, searchArticles } from './articles.js';
 import { Markdown } from './markdown.jsx';
 
@@ -32,6 +34,9 @@ function Contents({ current, onPick }) {
   );
 }
 
+/** Download the manual as a PDF: every chapter, or the one given. */
+const useDownload = (chapter) => useAction(() => api.file('/help/manual.pdf', { chapter }, { download: true }));
+
 /** A screen of the app a chapter explains, without ":id" parts (those need a record). */
 const screenOf = (a) => a.routes.find((r) => !r.includes(':') && r !== '/help');
 
@@ -41,6 +46,7 @@ function Article({ a }) {
   const prev = ARTICLES[i - 1];
   const next = ARTICLES[i + 1];
   const screen = screenOf(a);
+  const download = useDownload(a.slug);
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);
@@ -54,6 +60,7 @@ function Article({ a }) {
         {a.who && <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">Who: {a.who}</span>}
         {screen && <Link to={screen} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-brand-700 hover:bg-brand-50"><ExternalLink className="size-3.5" />Open this screen</Link>}
         <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-slate-600 hover:bg-slate-100"><Printer className="size-3.5" />Print</button>
+        <button type="button" disabled={download.isPending} onClick={() => download.mutate()} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50"><Download className="size-3.5" />Download chapter</button>
       </div>
       {a.headings.length > 2 && (
         <nav aria-label="On this page" className="no-print mt-5 rounded-lg bg-slate-50 px-4 py-3 text-sm ring-1 ring-slate-200">
@@ -132,6 +139,7 @@ export default function HelpPage() {
   const [sp, setSp] = useSearchParams();
   const [q, setQ] = useState(sp.get('q') ?? '');
   const [showToc, setShowToc] = useState(false);
+  const download = useDownload();
   useEffect(() => { setSp(q ? { q } : {}, { replace: true }); }, [q, setSp]);
   const a = slug ? bySlug[slug] : null;
   const clear = () => { setQ(''); setShowToc(false); };
@@ -152,6 +160,7 @@ export default function HelpPage() {
           {q && <button type="button" onClick={() => setQ('')} aria-label="Clear search" className="absolute top-2 right-2 rounded p-1 text-slate-400 hover:text-slate-600"><X className="size-4" /></button>}
         </div>
         <button type="button" className="rounded-lg px-3 py-2 text-sm font-medium text-brand-700 ring-1 ring-slate-200 hover:bg-slate-50 lg:hidden" onClick={() => setShowToc((v) => !v)} aria-expanded={showToc}>Contents</button>
+        <Button variant="secondary" icon={Download} loading={download.isPending} onClick={() => download.mutate()}>Download manual (PDF)</Button>
       </div>
       <div className="grid gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <aside className={cx('no-print lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pr-2', showToc ? 'block' : 'hidden')}>
