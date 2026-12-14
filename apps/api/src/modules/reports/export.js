@@ -161,7 +161,16 @@ export function reportPdf(res, report, { companyName, filtersText, logo }) {
   );
 }
 
+async function sendXlsx(res, wb, name) {
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}.xlsx"`);
+  await wb.xlsx.write(res);
+  res.end();
+}
+
+/** A report as a one-sheet workbook, or in its own layout when it builds its `workbook` itself. */
 export async function reportXlsx(res, report, { companyName, filtersText }) {
+  if (report.workbook) return sendXlsx(res, report.workbook(), report.filename ?? report.key);
   const wb = new ExcelJS.Workbook();
   wb.creator = companyName;
   const ws = wb.addWorksheet(report.title.slice(0, 31));
@@ -191,10 +200,7 @@ export async function reportXlsx(res, report, { companyName, filtersText }) {
     }
   });
   ws.views = [{ state: 'frozen', ySplit: head.number }];
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="${report.key}.xlsx"`);
-  await wb.xlsx.write(res);
-  res.end();
+  return sendXlsx(res, wb, report.key);
 }
 
 /**

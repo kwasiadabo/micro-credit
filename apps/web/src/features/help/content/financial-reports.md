@@ -29,4 +29,15 @@ Filter by **Branch** for one branch's figures.
 
 **Loan classification and provisioning**, **Prudential summary**, **Large exposures and top borrowers**. The minimums they compare against are set in [Tax & payroll settings](help:tax-payroll-settings).
 
+### Full return
+
+**BoG: full return (Excel workbook)** fills in the whole micro-credit return for a period. Choose **From** and **To**, check the figures on screen (each line names the ledger accounts behind it), then press **Excel**. The file has the return's own sheets: profile, income statement, balance sheet, cash and bank, investments, receivables, fixed assets, borrowings, payables, loans disbursed, loans outstanding, loan classification, staff and advisory committee.
+
+- **Google Sheets**: upload the same file to Google Drive and open it with Google Sheets.
+- Balances are as at **To**, also for a past date. Leave **Branch** blank for the company's return.
+- **Balanced** must say **Yes**. If it says **NO**, the loan records and the ledger differ; see the control check in Accounting.
+- Accounts you added are placed by their name ("Audit fees" goes to Audit Fees); anything not recognised goes to **Others**. Rename the account to move it.
+- Proprietor, membership number, region and the advisory committee are set in [Tax & payroll settings](help:tax-payroll-settings).
+- Fill in by hand, in the file: staff qualifications, the dates and rates of the company's own investments, and the terms of bank borrowings. They are not kept in SikaDesk.
+
 See [Report catalogue](help:reports-catalogue) for what each contains.

@@ -81,6 +81,7 @@ All reports export to PDF and Excel. Reports marked 🔍 have a Search box (cust
 
 | Report | Contains |
 |---|---|
+| BoG: full return (Excel workbook) | The complete return for a period: income statement, balance sheet and every supporting sheet. See [Full return](help:financial-reports#full-return). |
 | BoG: loan classification and provisioning | The portfolio in BoG classes (current, OLEM, substandard, doubtful, loss) with provision required and held. |
 | BoG: prudential summary | Capital adequacy, liquidity, portfolio quality and deposits on a date, against the minimums in [Tax & payroll settings](help:tax-payroll-settings). |
 | BoG: large exposures and top borrowers | The 20 largest borrowers, flagging any above the single-obligor limit. |

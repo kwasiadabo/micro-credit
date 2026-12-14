@@ -47,7 +47,20 @@ export const DEFAULT_FINANCE_SETTINGS = Object.freeze({
     minLiquidityPct: 10,
     largeExposurePct: 10, // a single borrower above this % of equity is a large exposure
   },
+  // What the Bank of Ghana return asks about the company and is not recorded anywhere else.
+  bog: {
+    proprietor: '',
+    membershipNo: '', // MCAG membership / licence number
+    town: '',
+    region: '',
+    digitalAddress: '',
+    boardMeetings: 0, // held in the period
+    committee: [], // advisory committee: [{ name, designation, qualification, appointed, phone, card, meetings }]
+  },
 });
+
+/** The regions of Ghana, spelt as in the Bank of Ghana return. */
+export const REGIONS = ['Ahafo', 'Ashanti', 'Bono', 'Bono East', 'Central', 'Eastern', 'Greater Accra', 'North-East', 'Northern', 'Oti', 'Savannah', 'Upper East', 'Upper West', 'Volta', 'Western', 'Western North'];
 
 export const WHT_CATEGORIES = ['NONE', 'GOODS', 'WORKS', 'SERVICES', 'RENT_RESIDENTIAL', 'RENT_COMMERCIAL'];
 export const ASSET_CATEGORIES = { FURNITURE: '1500', EQUIPMENT: '1500', VEHICLE: '1510', COMPUTER: '1520', BUILDING: '1530', OTHER: '1500' };
