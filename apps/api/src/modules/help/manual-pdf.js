@@ -80,8 +80,11 @@ export function blocks(md) {
 }
 
 // --- Drawing -------------------------------------------------------------------------------------------
+/** The company named on the cover: an example, never the real company using the app. */
+const EXAMPLE_COMPANY = 'Variable-X';
+
 /** Draws the manual on a PDFKit document whose first page is open. `whole` adds the cover, contents and bookmarks. */
-export function drawManual(doc, chapters, { companyName, whole = true } = {}) {
+export function drawManual(doc, chapters, { whole = true } = {}) {
   for (const [name, file] of [['regular', 'Regular'], ['bold', 'Bold'], ['italic', 'Italic']]) doc.registerFont(name, path.join(FONTS, `LiberationSans-${file}.ttf`));
   const left = doc.page.margins.left + 14;
   const width = doc.page.width - 2 * left;
@@ -219,7 +222,7 @@ export function drawManual(doc, chapters, { companyName, whole = true } = {}) {
   doc.font('bold').fontSize(38).fillColor('#fff').text(PRODUCT.name, left, 120, { lineBreak: false });
   doc.font('regular').fontSize(20).text('User manual', left, 170, { lineBreak: false });
   y = 300;
-  if (companyName) para([{ text: companyName, font: 'bold' }], { size: 15, after: 4 });
+  para([{ text: EXAMPLE_COMPANY, font: 'bold' }], { size: 15, after: 4 });
   para([{ text: `As at ${displayDate(today())}` }], { size: 11, color: MUTED, after: 16 });
   para([{ text: 'How every screen works, field by field, and how each role does its daily work. The same manual is in the app: press Help at the top of any screen to open the chapter about it.' }], { size: 11 });
 

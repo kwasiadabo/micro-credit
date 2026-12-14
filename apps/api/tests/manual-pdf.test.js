@@ -29,10 +29,13 @@ describe('the manual as a PDF', () => {
     const doc = new PDFDocument({ size: 'A4', margin: 36, bufferPages: true });
     doc.resume();
     const missing = new Set();
+    const words = [];
     const text = doc.text.bind(doc);
-    doc.text = (s, ...rest) => { for (const c of String(s)) if (!doc._font.font.hasGlyphForCodePoint(c.codePointAt(0))) missing.add(c); return text(s, ...rest); };
-    drawManual(doc, chapters(), { companyName: 'Test Company' });
+    doc.text = (s, ...rest) => { words.push(s); for (const c of String(s)) if (!doc._font.font.hasGlyphForCodePoint(c.codePointAt(0))) missing.add(c); return text(s, ...rest); };
+    drawManual(doc, chapters());
     expect([...missing]).toEqual([]);
+    expect(words.join(' ')).toContain('Variable-X');
+    expect(words.join(' ')).not.toMatch(/\bFTG\b|First Time Grade/i); // never a real customer
     expect(doc.bufferedPageRange().count).toBeGreaterThan(chapters().length);
     doc.end();
   });
