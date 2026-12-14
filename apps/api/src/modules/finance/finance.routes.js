@@ -18,6 +18,7 @@ import { payslipsPdf } from '../reports/documents.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { pdfLogo } from '../branding/branding.service.js';
 import { financeSettings, updateFinanceSettings } from './settings.js';
+import { bogProfile, seesStaff } from './bog-profile.service.js';
 import { createAsset, disposeAsset, runDepreciation } from './assets.service.js';
 import { actualsAsLines, approveBudget, budgetVsActual, saveBudget } from './budgets.service.js';
 import { approveRun, createRun, deleteRun, payRun, payrollStatus } from './payroll.service.js';
@@ -31,7 +32,18 @@ const view = requirePermission('accounting.view');
 
 // --- Settings ----------------------------------------------------------------------------------------
 const pct = z.coerce.number().min(0).max(100);
-router.get('/settings', view, asyncHandler(async (_req, res) => ok(res, await financeSettings())));
+/** The settings without the staff typed in for the Bank of Ghana return: they are shown only on that page. */
+const withoutStaff = ({ bog: { staff: _staff, ...bog }, ...rest }) => ({ ...rest, bog });
+const person = {
+  name: z.string().trim().min(2).max(150),
+  designation: z.string().trim().max(120).default(''),
+  qualification: z.string().trim().max(150).default(''),
+  appointed: isoDate.nullish(),
+  phone: z.string().trim().max(40).default(''),
+  card: z.string().trim().max(40).default(''),
+};
+router.get('/settings', view, asyncHandler(async (_req, res) => ok(res, withoutStaff(await financeSettings()))));
+router.get('/bog-profile', view, asyncHandler(async (req, res) => ok(res, await bogProfile(req.user, today()))));
 router.put(
   '/settings',
   requirePermission('accounting.manage'),
@@ -63,19 +75,15 @@ router.put(
         region: z.enum(['', ...REGIONS]).optional(),
         digitalAddress: z.string().trim().max(20).optional(),
         boardMeetings: z.coerce.number().int().min(0).max(366).optional(),
-        committee: z.array(z.object({
-          name: z.string().trim().min(2).max(150),
-          designation: z.string().trim().max(120).default(''),
-          qualification: z.string().trim().max(150).default(''),
-          appointed: isoDate.nullish(),
-          phone: z.string().trim().max(40).default(''),
-          card: z.string().trim().max(40).default(''),
-          meetings: z.coerce.number().int().min(0).max(366).default(0),
-        })).max(30).optional(),
+        staff: z.array(z.object({ ...person, management: z.boolean().default(false) })).max(500).optional(),
+        committee: z.array(z.object({ ...person, meetings: z.coerce.number().int().min(0).max(366).default(0) })).max(30).optional(),
       }).optional(),
     }),
   }),
-  asyncHandler(async (req, res) => ok(res, await updateFinanceSettings(req, req.body))),
+  asyncHandler(async (req, res) => {
+    if (req.body.bog?.staff && !seesStaff(req.user)) throw forbidden('The staff list needs payroll access');
+    ok(res, withoutStaff(await updateFinanceSettings(req, req.body)));
+  }),
 );
 
 // --- Fixed assets ------------------------------------------------------------------------------------

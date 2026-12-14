@@ -38,9 +38,7 @@ The width of each band in GH₵ a month, then its rate. GRA 2026 table: 588 at 0
 
 **Capital adequacy %**, **Liquidity %**, **Single borrower % of equity** — set to your licence tier's requirements. Used by the BoG prudential summary and large exposures reports.
 
-## Bank of Ghana return: the company
-
-**Proprietor**, **Membership number**, **Town**, **Region**, **Digital address**, **Board meetings held in the period** and the **Advisory committee**: printed on the [full return](help:financial-reports#full-return).
+The people and company details named in the return are in [BoG return profiles](help:bog-return-profiles).
 
 ## Export to QuickBooks or Xero
 

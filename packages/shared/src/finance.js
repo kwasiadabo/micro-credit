@@ -55,6 +55,7 @@ export const DEFAULT_FINANCE_SETTINGS = Object.freeze({
     region: '',
     digitalAddress: '',
     boardMeetings: 0, // held in the period
+    staff: [], // management and staff, for the staff sheet: [{ name, designation, qualification, appointed, phone, card, management }]; payroll fills in the rest
     committee: [], // advisory committee: [{ name, designation, qualification, appointed, phone, card, meetings }]
   },
 });

@@ -11,10 +11,11 @@ import { Op } from 'sequelize';
 import { can, companyWide, loanPosition, periodYearFraction, sum } from '@mc/shared';
 import { badRequest } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
-import { Branch, CompanyBankAccount, Customer, Employee, FixedAsset, GlAccount, Investment, Investor, Journal, JournalLine, Loan, LoanSchedule, Repayment, RepaymentAllocation } from '../../models/index.js';
+import { Branch, CompanyBankAccount, Customer, FixedAsset, GlAccount, Investment, Investor, Journal, JournalLine, Loan, LoanSchedule, Repayment, RepaymentAllocation } from '../../models/index.js';
 import { accountTotals, bookSettings, signedBalance } from '../accounting/gl.service.js';
 import { financialYearStart } from '../accounting/reports.js';
 import { toEngine } from '../loans/loans.service.js';
+import { seesStaff, staffForReturn } from './bog-profile.service.js';
 import { financeSettings } from './settings.js';
 
 /** The numbered lines of the income statement's annexures, in the order of the return. */
@@ -180,8 +181,6 @@ async function investorLenders(asOf, branchId) {
   return rows.map((i) => ({ name: i.investor.name, borrowed: i.amount, balance: i.amount, agreed: i.startDate, expires: i.maturityDate, rate: Number(i.ratePct) / 100, long: i.termMonths > 12 }));
 }
 
-const MANAGEMENT = /manager|director|chief|head|proprietor|managing|\b(ceo|coo|cfo)\b/i;
-
 /** Everything the return needs for `from`–`to`. Staff and investors are named only for users who may see them. */
 export async function bogReturn(user, filters) {
   const to = filters.to ?? today();
@@ -238,9 +237,8 @@ export async function bogReturn(user, filters) {
   if (untraced) lenders.push({ name: 'Investor funds (not itemised)', balance: untraced, long: false });
   const borrowed = (key, long) => of(key).map((x) => ({ name: x.account.name, balance: x.amount, long }));
   const borrowings = [...borrowed('shortBorrowing', false), ...borrowed('longBorrowing', true), ...lenders];
-  const seesStaff = can(user, 'payroll.view');
-  const staff = !seesStaff ? [] : (await Employee.findAll({ where: { ...(branchId && { branchId }), [Op.and]: [{ [Op.or]: [{ startDate: null }, { startDate: { [Op.lte]: to } }] }, { [Op.or]: [{ active: true, endDate: null }, { endDate: { [Op.gt]: to } }] }] }, order: [['staffNo', 'ASC']] }))
-    .map((e) => ({ name: personName(e), designation: e.position ?? '', appointed: e.startDate, phone: localPhone(e.phone), card: e.ghanaCard ?? '', management: MANAGEMENT.test(e.position ?? '') }));
+  const staffVisible = seesStaff(user);
+  const staff = staffVisible ? await staffForReturn(bog.staff, to, branchId) : [];
 
   const capital = at('capital');
   const drawings = at('drawings');
@@ -268,7 +266,7 @@ export async function bogReturn(user, filters) {
   return {
     from, to, branch: branch?.name ?? null, booksOpenedDate: settings.booksOpenedDate,
     profile: { ...bog, name: settings.companyName, location: branch?.address || settings.address || '', phone: localPhone(branch?.phone || settings.phone), email: settings.email ?? '' },
-    lines, annex, income, sheet, owed, disbursed, gross, classes, assets, borrowings, staff, seesStaff,
+    lines, annex, income, sheet, owed, disbursed, gross, classes, assets, borrowings, staff, seesStaff: staffVisible,
     ledgerLoans: at('loans'),
   };
 }

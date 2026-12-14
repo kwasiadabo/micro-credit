@@ -84,6 +84,41 @@ describe('the workbook', () => {
     expect(at('LOAN CLASSIFICATION', 'C12')).toBeCloseTo(at('SUMMARY BALANCE SHEET', 'C7'), 2);
   });
 
+  it('names the management and staff typed in, completed from payroll', async () => {
+    const emp = async (b) => { const r = await admin.post('/finance/employees', { basicSalary: '1000', ...b }); expect(r.status, JSON.stringify(r.body)).toBe(201); return r.body.data; };
+    await emp({ firstName: 'Rita', lastName: 'Returnhead', position: 'Branch Manager', ghanaCard: 'GHA-1', startDate: '2024-01-05' });
+    await emp({ firstName: 'Teller', lastName: 'Returnson', position: 'Teller', startDate: '2024-01-05' });
+    await emp({ firstName: 'Gone', lastName: 'Returnleft', position: 'Clerk', active: false, endDate: '2025-01-31' });
+    const profile = async (who = admin) => (await who.get('/finance/bog-profile')).body.data;
+    const find = (d, name) => d.staff.find((p) => p.name === name);
+    expect(find(await profile(), 'Rita Returnhead')).toMatchObject({ entry: null, management: true });
+
+    const staff = [
+      { name: 'Rita R. Returnhead', card: 'gha 1', designation: 'General Manager', qualification: 'MBA', management: true },
+      { name: 'Gone Returnleft', qualification: 'HND' },
+      { name: 'Olu Owner', designation: 'Proprietor', appointed: '2020-01-01', management: true },
+    ];
+    expect((await manager.put('/finance/settings', { bog: { staff } })).status).toBe(403);
+    const r = await admin.put('/finance/settings', { bog: { staff } });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.data.bog.staff).toBeUndefined();
+    const d = await profile();
+    expect(d.committee.map((m) => m.name)).toEqual(['Efua Chair']); // saving one list leaves the others
+    expect(d.proprietor).toBe('Ama Owner');
+    expect(find(d, 'Rita Returnhead')).toBeUndefined(); // matched by card, not listed twice
+    expect(find(d, 'Gone Returnleft').left).toBe(true);
+    expect(find(d, 'Teller Returnson')).toMatchObject({ entry: null, management: false });
+    expect((await profile(manager)).staff).toBeNull();
+    expect((await manager.get('/finance/settings')).body.data.bog.staff).toBeUndefined();
+
+    const { wb, at } = await download(admin);
+    const sheet = wb.getWorksheet('MANAGEMENT STAFF PROFILE');
+    expect([at('MANAGEMENT STAFF PROFILE', 'B3'), at('MANAGEMENT STAFF PROFILE', 'D3'), at('MANAGEMENT STAFF PROFILE', 'B4'), at('MANAGEMENT STAFF PROFILE', 'B5')]).toEqual(['Rita R. Returnhead', 'MBA', 'Olu Owner', null]);
+    const names = sheet.getColumn(2).values;
+    expect(names).toContain('Teller Returnson');
+    expect(names).not.toContain('Gone Returnleft');
+  });
+
   it("carries the return's own error checks", async () => {
     // A branch with nothing recorded: the figures the return insists on are flagged.
     const { wb, at } = await download(manager);
