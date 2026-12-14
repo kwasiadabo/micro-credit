@@ -4,7 +4,8 @@
  *
  * The prudential figures are computed from the ledger and the loan records in the layout of the main
  * returns (portfolio classification, capital adequacy, liquidity, large exposures). They support, but do
- * not replace, the official templates submitted to the Bank of Ghana.
+ * not replace, the official templates submitted to the Bank of Ghana. `bog-return` is the full return of a
+ * micro-credit enterprise: its Excel download has the same sheets as the MCAG workbook.
  */
 import { Op, fn, col } from 'sequelize';
 import { displayDate, percentOf, companyWide } from '@mc/shared';
@@ -15,6 +16,8 @@ import { accountTotals, signedBalance } from '../accounting/gl.service.js';
 import { financeSettings } from './settings.js';
 import { provisionRates } from '../accounting/close.service.js';
 import { bookSettings } from '../accounting/gl.service.js';
+import { ANNEXURES, bogReturn } from './bog-return.service.js';
+import { bogWorkbook } from './bog-return.workbook.js';
 
 const scoped = (user, f) => ({ ...f, branchId: companyWide(user) ? f.branchId : user.branchId });
 const sumBy = (rows, k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
@@ -225,6 +228,87 @@ export const FINANCE_REPORTS = {
       const totals = { ssnitNo: 'Total' };
       for (const c of columns.filter((c) => c.type === 'money')) totals[c.key] = sumBy(rows, c.key);
       return { title: `SSNIT contributions — ${run.period}`, columns, rows, totals };
+    },
+  },
+
+  'bog-return': {
+    title: 'BoG: full return (Excel workbook)',
+    description: 'The complete return of a micro-credit enterprise for a period. The Excel download has every sheet of the MCAG workbook, with its formulas, and opens in Google Sheets too.',
+    filters: ['from', 'to', 'branchId'],
+    permission: 'accounting.view',
+    category: 'Bank of Ghana',
+    numbered: false,
+    async run(user, f) {
+      const d = await bogReturn(user, f);
+      const { income: i, sheet: b } = d;
+      const head = (item) => ({ item, _bold: true });
+      const from = (...keys) => keys.flatMap((k) => d.lines[k]?.accounts ?? []).map((x) => `${x.account.code} ${x.account.name}`).join(', ');
+      const annexure = (k) => ANNEXURES[k].map((label, n) => ({ code: `${k}${n + 1}`, item: label, amount: d.annex[k][n], source: from(k === 'A' ? 'interest' : `${k}${n + 1}`) })).filter((r) => r.amount);
+      const listed = (code, rows) => rows.map((r) => ({ code, item: r.name, amount: r.amount ?? r.balance }));
+      const rows = [
+        head('Income statement'),
+        ...annexure('A'), ...annexure('B'), ...annexure('D'),
+        { code: '1.6.0', item: 'Total operating revenue', amount: i.revenue, _bold: true },
+        ...annexure('C'),
+        { code: '1.12.0', item: 'Total financial expense', amount: i.financial, _bold: true },
+        { code: '1.14.0', item: 'Provision for loan impairment', amount: i.provision, source: from('provision') },
+        { code: '1.15.0', item: 'Value of loans recovered', amount: i.recovered, source: from('recovered') },
+        ...annexure('F'),
+        { code: '1.16.0', item: 'Personnel expense', amount: i.personnel, _bold: true },
+        { code: '1.17.0', item: 'Depreciation and amortization', amount: i.depreciation, source: from('depreciation') },
+        ...annexure('E'),
+        { code: '1.18.0', item: 'Other administrative expense', amount: i.administrative, _bold: true },
+        { code: '1.21.0', item: 'Non-operating revenue', amount: i.nonOperatingIncome, source: from('nonOperatingIncome') },
+        { code: '1.22.0', item: 'Non-operating expense', amount: i.nonOperatingExpense, source: from('nonOperatingExpense') },
+        { code: '1.24.0', item: 'Tax', amount: i.tax, source: from('tax') },
+        { code: '1.25.0', item: 'Net income after tax', amount: i.profit, _bold: true },
+        head('Balance sheet'),
+        { code: '1.1.0', item: 'Cash on hand and due from bank', amount: b.cash, source: from('vault', 'petty', 'cashOther', 'mtn', 'telecel', 'electronicOther', 'bank') },
+        ...listed('1.2.0', b.shortInvestments), ...listed('1.4.0', b.longInvestments),
+        { code: '1.5.1', item: `Gross loan portfolio (${d.owed.length} loans)`, amount: d.gross, source: from('loans') },
+        { code: '1.5.2', item: 'Impairment loss allowance', amount: -b.allowance, source: from('allowance') },
+        ...listed('1.6.0', b.receivables),
+        { code: '1.8.0', item: 'Net fixed assets', amount: b.assetCost - b.accumulatedDepreciation, source: from('fixedAssets', 'accumulatedDepreciation') },
+        { item: 'Total assets', amount: b.totalAssets, _bold: true },
+        { code: '2.1.0', item: 'Security deposit', amount: b.securityDeposit, source: from('securityDeposit') },
+        { code: '2.2.0', item: 'Short term borrowing', amount: b.shortBorrowings, source: from('shortBorrowing', 'investorFunds') },
+        { code: '2.3.0', item: 'Long term borrowing', amount: b.longBorrowings, source: from('longBorrowing', 'investorFunds') },
+        { code: '2.4.0', item: 'Interest payable on funding liabilities', amount: b.interestPayable, source: from('interestPayable') },
+        ...listed('2.5.0', b.payables),
+        { code: '2.7.0', item: 'Total liabilities', amount: b.liabilities, _bold: true },
+        { code: '2.8.0', item: 'Paid-up capital', amount: b.capital, source: from('capital') },
+        { code: '2.8.1', item: 'Drawings', amount: b.drawings, source: from('drawings') },
+        { code: '2.11.1', item: 'Income surplus', amount: b.surplus, source: from('surplus') },
+        { code: '2.11.2', item: 'Current period profit or loss', amount: i.profit },
+        { code: '2.12.0', item: 'Other reserves', amount: b.reserves, source: from('reserves') },
+        { code: '2.14.0', item: 'Total liabilities and equity', amount: b.liabilities + b.equity, _bold: true },
+      ];
+      const p = d.profile;
+      const missing = [['location', 'office location'], ['town', 'town'], ['region', 'region'], ['digitalAddress', 'digital address'], ['membershipNo', 'membership number'], ['phone', 'contact number'], ['email', 'email'], ['proprietor', 'proprietor']].filter(([k]) => !p[k]).map(([, label]) => label);
+      if (!p.committee.length) missing.push('advisory committee');
+      const gap = d.ledgerLoans - d.gross;
+      const columns = [
+        { key: 'code', label: 'Item', type: 'text', width: 0.7 },
+        { key: 'item', label: 'Description', type: 'text', width: 3 },
+        { key: 'amount', label: 'Amount', type: 'money' },
+        { key: 'source', label: 'From the ledger accounts', type: 'text', width: 3 },
+      ];
+      return {
+        title: ['Bank of Ghana return', d.branch, `${displayDate(d.from)} to ${displayDate(d.to)}`].filter(Boolean).join(' — '),
+        columns,
+        rows,
+        filtersApplied: { from: d.from, to: d.to },
+        summary: [
+          { label: 'Balanced', value: b.totalAssets === b.liabilities + b.equity ? 'Yes' : 'NO', type: 'text' },
+          ...(gap ? [{ label: 'Loan portfolio in the ledger less the loans listed', value: gap, type: 'money' }] : []),
+          ...(d.booksOpenedDate ? [] : [{ label: 'Books', value: 'Not open yet, so only the loans are filled in', type: 'text' }]),
+          { label: 'Loans paid out', value: d.disbursed.length, type: 'int' },
+          ...(missing.length ? [{ label: 'Not set (Tax & payroll settings, Company)', value: missing.join(', '), type: 'text' }] : []),
+          ...(d.seesStaff ? [] : [{ label: 'Staff list', value: 'Left blank: needs payroll access', type: 'text' }]),
+        ],
+        filename: `bog-return-${d.from}-to-${d.to}`,
+        workbook: () => bogWorkbook(d), // used by the Excel download instead of the plain table
+      };
     },
   },
 

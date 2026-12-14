@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { ASSET_CATEGORIES, WHT_CATEGORIES, companyWide } from '@mc/shared';
+import { ASSET_CATEGORIES, REGIONS, WHT_CATEGORIES, companyWide } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -56,6 +56,23 @@ router.put(
         remindStatutoryDay: z.coerce.number().int().min(1).max(14).optional(),
       }).optional(),
       prudential: z.object({ minCapitalAdequacyPct: pct.optional(), minLiquidityPct: pct.optional(), largeExposurePct: pct.optional() }).optional(),
+      bog: z.object({
+        proprietor: z.string().trim().max(150).optional(),
+        membershipNo: z.string().trim().max(40).optional(),
+        town: z.string().trim().max(80).optional(),
+        region: z.enum(['', ...REGIONS]).optional(),
+        digitalAddress: z.string().trim().max(20).optional(),
+        boardMeetings: z.coerce.number().int().min(0).max(366).optional(),
+        committee: z.array(z.object({
+          name: z.string().trim().min(2).max(150),
+          designation: z.string().trim().max(120).default(''),
+          qualification: z.string().trim().max(150).default(''),
+          appointed: isoDate.nullish(),
+          phone: z.string().trim().max(40).default(''),
+          card: z.string().trim().max(40).default(''),
+          meetings: z.coerce.number().int().min(0).max(366).default(0),
+        })).max(30).optional(),
+      }).optional(),
     }),
   }),
   asyncHandler(async (req, res) => ok(res, await updateFinanceSettings(req, req.body))),
