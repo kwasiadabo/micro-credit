@@ -84,6 +84,21 @@ describe('the workbook', () => {
     expect(at('LOAN CLASSIFICATION', 'C12')).toBeCloseTo(at('SUMMARY BALANCE SHEET', 'C7'), 2);
   });
 
+  it("carries the return's own error checks", async () => {
+    // A branch with nothing recorded: the figures the return insists on are flagged.
+    const { wb, at } = await download(manager);
+    const flags = (sheet, refs) => refs.map((ref) => at(sheet, ref));
+    expect(flags('SUMMARY INCOME STATEMENT', ['C12', 'D12', 'C16', 'D16', 'D1', 'E1'])).toEqual([null, 'Error!', null, 'Error!', 2, 'Error!']);
+    expect(flags('SUMMARY BALANCE SHEET', ['D5', 'D8', 'D12', 'D13', 'D27'])).toEqual(Array(5).fill('Error!'));
+    expect(flags('SUMMARY BALANCE SHEET', ['D1', 'E1'])).toEqual([7, 'Errors']); // no loans and no total either; it does balance
+    expect(flags('CASH AND BANK', ['E1', 'F1'])).toEqual([1, 'Error!']);
+    expect(wb.getWorksheet('SUMMARY BALANCE SHEET').getCell('E7').value.formula).toContain('MUST be equal to the Loan Classification');
+    // The company has cash and loans: no flags there.
+    const company = await download(admin);
+    expect(company.at('SUMMARY BALANCE SHEET', 'D5') || null).toBeNull();
+    expect(company.at('CASH AND BANK', 'E1')).toBe(0);
+  });
+
   it('shows the same figures on screen, with the accounts behind them', async () => {
     const r = (await admin.get('/reports/bog-return')).body.data;
     expect(r.workbook).toBeUndefined();

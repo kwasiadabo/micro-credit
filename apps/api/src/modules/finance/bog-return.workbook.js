@@ -56,7 +56,9 @@ function list(ws, start, min, rows, columns, cells) {
   }
   return last;
 }
+/** The return's own checks: red "Error!" beside a figure that is missing or wrong, and how many there are at the top. */
 const flag = (ws, ref, f, bad, message = 'Error!') => put(ws, ref, formula(f, bad ? message : ''), { border: false, color: 'FFFF0000' });
+const countErrors = (ws, ref, f, checks) => put(ws, ref, formula(f, checks.filter(Boolean).length), { border: false, color: 'FFFF0000' });
 
 export function bogWorkbook(d) {
   const wb = new ExcelJS.Workbook();
@@ -99,6 +101,9 @@ export function bogWorkbook(d) {
   title(ws, 'A1:C1', 'SUMMARY INCOME STATEMENT');
   title(ws, 'A2:C2', period);
   heads(ws, 4, ['Item Code', 'Item Description', 'Management Account (GH¢)']);
+  // Left blank when nothing was booked, so the return's checks ask for a figure (0 if there really is none).
+  const provision = d.lines.provision ? i.provision : null;
+  const depreciation = d.lines.depreciation ? i.depreciation : null;
   // Recoveries and non-operating expense are entered as negatives: the return's own formulas subtract the one and add the other.
   const items = [
     ['1.1', 'Interest on Loan Portfolio', money('C31', i.interest)],
@@ -108,11 +113,11 @@ export function bogWorkbook(d) {
     [null, 'Financial Expense', null, true],
     ['1.12.0', 'Total Financial Expense', money('C46', i.financial)],
     ['1.13.0', 'Net Interest Income', money('(C5+C6)-(C10)', i.interest + i.investments - i.financial), true],
-    ['1.14.0', 'Provision for Loan Impairment', cedis(i.provision)],
+    ['1.14.0', 'Provision for Loan Impairment', cedis(provision)],
     ['1.15.0', 'Value of Loans Recovered', cedis(-i.recovered || 0)],
     [null, 'Operating Expense', null, true],
     ['1.16.0', 'Personnel Expense', money('C94', i.personnel)],
-    ['1.17.0', 'Depreciation and Amortization Expense', cedis(i.depreciation)],
+    ['1.17.0', 'Depreciation and Amortization Expense', cedis(depreciation)],
     ['1.18.0', 'Other Administrative Expense', money('C84', i.administrative)],
     ['1.19.0', 'Total Operating Expense', money('SUM(C15:C17)', i.operatingExpense), true],
     ['1.20.0', 'Net Operating Income', money('C8-C10-C12-C13-C18', i.operating), true],
@@ -129,7 +134,11 @@ export function bogWorkbook(d) {
     put(ws, `C${r}`, value, { bold, fmt: MONEY, fill: value?.formula ? CALC : undefined });
   });
   statement(5, items);
-  flag(ws, 'D16', 'IF(C16<0,"Error!","")', i.depreciation < 0);
+  const incomeChecks = [provision == null, depreciation == null, i.depreciation < 0];
+  countErrors(ws, 'D1', 'IF(C12="",1,0)+IF(C16="",1,0)+IF(C16<0,1,0)', incomeChecks);
+  flag(ws, 'E1', 'IF(D1>0,"Error!","")', incomeChecks.some(Boolean)); // the MCAG file also flags any income here, which is a slip
+  flag(ws, 'D12', 'IF(C12="","Error!","")', incomeChecks[0]);
+  flag(ws, 'D16', 'IF(C16="","Error!",IF(C16<0,"Error!",""))', incomeChecks[1] || incomeChecks[2]);
   const ANNEX = {
     A: [26, 'ANNEXURE A - INTEREST INCOME ON LOANS, ADVANCES AND OVERDRAFTS'], B: [34, 'ANNEXURE B - INTEREST REVENUE ON INVESTMENTS (DEPOSIT/PLACEMENTS)'], C: [42, 'ANNEXURE C - INTEREST EXPENSE'],
     D: [49, 'ANNEXURE D - OTHER OPERATING INCOME'], E: [58, 'ANNEXURE E - ADMINISTRATIVE EXPENSES'], F: [87, 'ANNEXURE F - PERSONNEL EXPENSE'],
@@ -170,6 +179,9 @@ export function bogWorkbook(d) {
     put(ws, `B${3 + n}`, label, { bold: n === 3 });
     put(ws, `C${3 + n}`, money(f, v), { bold: n === 3, fmt: MONEY, fill: CALC });
   });
+
+  countErrors(ws, 'E1', 'IF(C6=0,1,0)', [!b.cash]);
+  flag(ws, 'F1', 'IF(C6=0,"Error!","")', !b.cash);
 
   // --- Investments -------------------------------------------------------------------------------------
   ws = sheets.investments;
@@ -335,7 +347,12 @@ export function bogWorkbook(d) {
     ['2.14.0', 'Total Liabilities & Equity', money('ROUND((C24+C32),2)', b.liabilities + b.equity), true],
   ]);
   flag(ws, 'D7', `IF(ROUND(C7-${LC}!C12,2)=0,"","Error!")`, false);
-  flag(ws, 'D33', 'IF(C15=C33,"","Error!")', b.totalAssets !== b.liabilities + b.equity);
+  flag(ws, 'E7', `IF(ROUND(C7-${LC}!C12,2)=0,"","Gross Loan Portfolio MUST be equal to the Loan Classification (Gross Loan)!")`, false);
+  const unbalanced = b.totalAssets !== b.liabilities + b.equity;
+  flag(ws, 'D33', 'IF(C15=C33,"","Error!")', unbalanced);
+  for (const [ref, v] of [['5', b.cash], ['8', b.allowance], ['12', b.assetCost], ['13', b.accumulatedDepreciation], ['27', b.capital]]) flag(ws, `D${ref}`, `IF(C${ref}=0,"Error!","")`, !v);
+  countErrors(ws, 'D1', 'IF(C33=C15,0,1)+IF(C5=0,1,0)+IF(C7=0,1,0)+IF(C8=0,1,0)+IF(C12=0,1,0)+IF(C13=0,1,0)+IF(C27=0,1,0)+IF(C33=0,1,0)', [unbalanced, !b.cash, !d.gross, !b.allowance, !b.assetCost, !b.accumulatedDepreciation, !b.capital, !(b.liabilities + b.equity)]);
+  put(ws, 'E1', 'Errors', { border: false, color: 'FFFF0000' });
 
   // --- Ratios (hidden in the original too) -------------------------------------------------------------
   ws = sheets.ratio;

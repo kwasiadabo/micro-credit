@@ -36,6 +36,7 @@ Filter by **Branch** for one branch's figures.
 - **Google Sheets**: upload the same file to Google Drive and open it with Google Sheets.
 - Balances are as at **To**, also for a past date. Leave **Branch** blank for the company's return.
 - **Balanced** must say **Yes**. If it says **NO**, the loan records and the ledger differ; see the control check in Accounting.
+- **Error!** in red, beside a figure in the file, is the return's own check: cash, loans, loan loss allowance, fixed assets, depreciation or capital is missing, or the totals don't agree. The number of errors is at the top of the sheet. If nothing was booked for provision or depreciation, the cell is blank; type 0 if that is right.
 - Accounts you added are placed by their name ("Audit fees" goes to Audit Fees); anything not recognised goes to **Others**. Rename the account to move it.
 - Proprietor, membership number, region and the advisory committee are set in [Tax & payroll settings](help:tax-payroll-settings).
 - Fill in by hand, in the file: staff qualifications, the dates and rates of the company's own investments, and the terms of bank borrowings. They are not kept in SikaDesk.
