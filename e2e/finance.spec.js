@@ -132,6 +132,23 @@ test('budget, tax settings, Bank of Ghana return and export pages', async ({ pag
   await page.goto('/finance/settings');
   await expect(page.getByText('PAYE monthly bands (resident individuals)')).toBeVisible();
   await shot(page, 'f7-settings');
+  await page.goto('/finance/bog-profile');
+  const card = (title) => page.locator('section', { has: page.getByRole('heading', { name: title }) });
+  for (const [title, who] of [['Key management staff', `Boss ${stamp}`], ['Advisory committee', `Chair ${stamp}`]]) {
+    await card(title).getByRole('button', { name: 'Add' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Full name').fill(who);
+    await dialog.getByLabel('Educational qualification').fill('BSc Accounting');
+    await dialog.getByLabel('Appointment date').fill('2024-02-01');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(card(title).getByRole('row').filter({ hasText: who })).toContainText('BSc Accounting');
+  }
+  await shot(page, 'f7b-bog-profile');
+  page.on('dialog', (d) => d.accept());
+  for (const who of [`Boss ${stamp}`, `Chair ${stamp}`]) {
+    await page.getByRole('button', { name: `Remove ${who}` }).click();
+    await expect(page.getByRole('row').filter({ hasText: who })).toHaveCount(0);
+  }
   await page.goto('/reports/bog-prudential');
   await expect(page.getByText('Capital adequacy ratio')).toBeVisible();
   await shot(page, 'f8-prudential');

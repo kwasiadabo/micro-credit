@@ -59,6 +59,7 @@ const NAV = [
   { to: '/finance/payroll', label: 'Payroll', icon: FileText, perm: 'payroll.view' },
   { to: '/finance/budgets', label: 'Budgets', icon: PiggyBank, perm: 'accounting.view' },
   { to: '/finance/settings', keys: 'tax paye ssnit vat', label: 'Tax & payroll settings', icon: SlidersHorizontal, perm: 'accounting.view' },
+  { to: '/finance/bog-profile', keys: 'bank of ghana management staff advisory committee proprietor mcag', label: 'BoG return profiles', icon: Contact, perm: 'accounting.view' },
   { to: '/finance/export', label: 'Export (QuickBooks / Xero)', icon: Download, perm: 'accounting.manage' },
   { section: 'Administration', anyPerm: ['products.manage', 'users.manage', 'roles.manage', 'audit.view', 'vendor.billing'] },
   { to: '/products', keys: 'loan products interest rates charges', label: 'Credit products', icon: Package, perm: 'products.manage' },

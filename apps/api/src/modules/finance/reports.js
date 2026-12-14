@@ -285,6 +285,7 @@ export const FINANCE_REPORTS = {
       ];
       const p = d.profile;
       const missing = [['location', 'office location'], ['town', 'town'], ['region', 'region'], ['digitalAddress', 'digital address'], ['membershipNo', 'membership number'], ['phone', 'contact number'], ['email', 'email'], ['proprietor', 'proprietor']].filter(([k]) => !p[k]).map(([, label]) => label);
+      if (d.seesStaff && !d.staff.some((s) => s.management)) missing.push('key management staff');
       if (!p.committee.length) missing.push('advisory committee');
       const gap = d.ledgerLoans - d.gross;
       const columns = [
@@ -303,7 +304,7 @@ export const FINANCE_REPORTS = {
           ...(gap ? [{ label: 'Loan portfolio in the ledger less the loans listed', value: gap, type: 'money' }] : []),
           ...(d.booksOpenedDate ? [] : [{ label: 'Books', value: 'Not open yet, so only the loans are filled in', type: 'text' }]),
           { label: 'Loans paid out', value: d.disbursed.length, type: 'int' },
-          ...(missing.length ? [{ label: 'Not set (Tax & payroll settings, Company)', value: missing.join(', '), type: 'text' }] : []),
+          ...(missing.length ? [{ label: 'Not set (BoG return profiles, Company)', value: missing.join(', '), type: 'text' }] : []),
           ...(d.seesStaff ? [] : [{ label: 'Staff list', value: 'Left blank: needs payroll access', type: 'text' }]),
         ],
         filename: `bog-return-${d.from}-to-${d.to}`,

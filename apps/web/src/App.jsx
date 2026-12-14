@@ -57,6 +57,7 @@ import PayablesPage, { BillDetailPage, NewBillPage } from './features/finance/Pa
 import AssetsPage from './features/finance/AssetsPage.jsx';
 import PayrollPage, { PayrollRunPage } from './features/finance/PayrollPage.jsx';
 import BudgetsPage, { BudgetEditPage } from './features/finance/BudgetsPage.jsx';
+import BogProfilePage from './features/finance/BogProfilePage.jsx';
 import FinanceSettingsPage, { ExportPage } from './features/finance/FinanceSettingsPage.jsx';
 import ImportPage from './features/admin/ImportPage.jsx';
 import FollowUpPage from './features/ops/FollowUpPage.jsx';
@@ -163,6 +164,7 @@ export default function App() {
         <Route path="finance/budgets" element={<Guard perm="accounting.view"><BudgetsPage /></Guard>} />
         <Route path="finance/budgets/:id" element={<Guard perm="accounting.view"><BudgetEditPage /></Guard>} />
         <Route path="finance/settings" element={<Guard perm="accounting.view"><FinanceSettingsPage /></Guard>} />
+        <Route path="finance/bog-profile" element={<Guard perm="accounting.view"><BogProfilePage /></Guard>} />
         <Route path="finance/export" element={<Guard perm="accounting.manage"><ExportPage /></Guard>} />
         <Route path="admin/import" element={<Guard perm="data.import"><ImportPage /></Guard>} />
         <Route path="followup" element={<Guard perm="followup.log"><FollowUpPage /></Guard>} />
