@@ -8,11 +8,52 @@ import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { idParam, optionalString } from '../../lib/schemas.js';
+import { today } from '../../lib/time.js';
 import { loadRoles, portfolioRoleCodes, roleOf } from '../../lib/roles.js';
-import { Branch, User } from '../../models/index.js';
+import { sequelize, Branch, Employee, User } from '../../models/index.js';
+import { employedWhere, needsEmployment } from '../../lib/employment.js';
 
 const router = Router();
-const include = [{ model: Branch, as: 'branch', attributes: ['id', 'code', 'name'] }];
+const include = [
+  { model: Branch, as: 'branch', attributes: ['id', 'code', 'name'] },
+  { model: Employee, as: 'employee', attributes: ['id', 'staffNo', 'firstName', 'lastName', 'position', 'active', 'endDate'] },
+];
+
+/** Whether the account may be used now: administrators always; anyone else only as an active employee. */
+function withStatus(u) {
+  const plain = u.get({ plain: true });
+  const e = plain.employee;
+  plain.employed = !!e && e.active && (!e.endDate || e.endDate >= today());
+  plain.canSignIn = plain.active && (!needsEmployment(plain.role) || plain.employed);
+  return plain;
+}
+
+/**
+ * Tie the account to its employee record. Everyone but administrators must be an active employee; an employee
+ * has at most one account. Choosing another employee releases the previous one.
+ */
+async function linkEmployee(user, employeeId, transaction) {
+  if (employeeId === undefined) return;
+  const current = await Employee.findOne({ where: { userId: user.id }, transaction });
+  if (employeeId === null) {
+    if (needsEmployment(user.role)) throw badRequest('Choose the employee this account is for: only administrators may be without one');
+    if (current) await current.update({ userId: null }, { transaction });
+    return;
+  }
+  const e = await Employee.findOne({ where: { id: employeeId, ...employedWhere() }, transaction });
+  if (!e) throw badRequest('Choose an active employee of the company');
+  if (e.userId && e.userId !== user.id) throw badRequest(`${e.firstName} ${e.lastName} already has an account`);
+  if (current && current.id !== e.id) await current.update({ userId: null }, { transaction });
+  await e.update({ userId: user.id }, { transaction });
+}
+
+/** Refuse an account that would need an employee and has none (or whose employee has left). */
+async function assertEmployed(user, transaction) {
+  if (!user.active || !needsEmployment(user.role)) return;
+  if (!(await Employee.findOne({ where: { userId: user.id, ...employedWhere() }, transaction }))) {
+    throw badRequest('Choose the employee this account is for: apart from administrators, only active employees of the company can use the app');
+  }
+}
 
 const body = z.object({
   name: z.string().trim().min(2).max(120),
@@ -24,6 +65,8 @@ const body = z.object({
   password: z.string().min(1).max(128).optional(),
   // A password given by an administrator must be replaced by the user's own at the next sign-in (default yes).
   mustChangePassword: z.boolean().optional(),
+  // The employee the account is for (required for every role but Administrator).
+  employeeId: z.coerce.number().int().positive().nullable().optional(),
 });
 
 async function checkRole(data) {
@@ -46,7 +89,21 @@ router.get(
     if (branchId) where.branchId = branchId;
     if (active) where.active = active === 'true';
     if (!companyWide(req.user)) where.branchId = req.user.branchId;
-    ok(res, await User.findAll({ where, include, order: [['name', 'ASC']] }));
+    ok(res, (await User.findAll({ where, include, order: [['name', 'ASC']] })).map(withStatus));
+  }),
+);
+
+// Active employees an account can be made for (those already holding one say whose it is).
+router.get(
+  '/employees',
+  requirePermission('users.manage'),
+  asyncHandler(async (_req, res) => {
+    const rows = await Employee.findAll({
+      where: employedWhere(),
+      attributes: ['id', 'staffNo', 'firstName', 'lastName', 'position', 'email', 'phone', 'branchId', 'userId'],
+      order: [['firstName', 'ASC'], ['lastName', 'ASC']],
+    });
+    ok(res, rows);
   }),
 );
 
@@ -56,12 +113,17 @@ router.post(
   validate({ body: body.required({ password: true }) }),
   asyncHandler(async (req, res) => {
     await checkRole(req.body);
-    const { password, ...data } = req.body;
+    const { password, employeeId, ...data } = req.body;
     const problem = passwordProblem(password, { email: data.email });
     if (problem) throw badRequest(problem);
-    const user = await User.create({ ...data, mustChangePassword: data.mustChangePassword ?? true, passwordHash: await argon2.hash(password), passwordChangedAt: new Date() });
-    await audit(req, 'user.create', 'User', user.id, { email: user.email, role: user.role });
-    created(res, await User.findByPk(user.id, { include }));
+    if (needsEmployment(data.role) && !employeeId) throw badRequest('Choose the employee this account is for: apart from administrators, only active employees of the company can use the app');
+    const user = await sequelize.transaction(async (transaction) => {
+      const u = await User.create({ ...data, mustChangePassword: data.mustChangePassword ?? true, passwordHash: await argon2.hash(password), passwordChangedAt: new Date() }, { transaction });
+      await linkEmployee(u, employeeId ?? undefined, transaction);
+      await audit(req, 'user.create', 'User', u.id, { email: u.email, role: u.role, employeeId }, transaction);
+      return u;
+    });
+    created(res, withStatus(await User.findByPk(user.id, { include })));
   }),
 );
 
@@ -72,7 +134,7 @@ router.put(
   asyncHandler(async (req, res) => {
     const user = await User.findByPk(req.params.id);
     if (!user) throw notFound('User');
-    const { password, ...data } = req.body;
+    const { password, employeeId, ...data } = req.body;
     await checkRole({ role: data.role ?? user.role, branchId: data.branchId === undefined ? user.branchId : data.branchId });
     if (user.id === req.user.id && (data.active === false || (data.role && !roleOf(data.role).permissions?.includes('users.manage')))) {
       throw badRequest('You cannot disable your own account or give yourself a role that cannot manage users');
@@ -84,11 +146,15 @@ router.put(
     }
     // Anything that changes who the person is or what they may do signs them out everywhere.
     const revoke = !!password || (data.role && data.role !== user.role) || (data.active === false && user.active) || (data.branchId !== undefined && data.branchId !== user.branchId) || (data.email && data.email !== user.email);
-    await user.update(data);
-    if (revoke) await User.increment('sessionVersion', { where: { id: user.id } });
-    const { passwordHash, ...logged } = data;
-    await audit(req, 'user.update', 'User', user.id, { ...logged, passwordChanged: !!password, sessionsRevoked: revoke });
-    ok(res, await User.findByPk(user.id, { include }));
+    await sequelize.transaction(async (transaction) => {
+      await user.update(data, { transaction });
+      await linkEmployee(user, employeeId, transaction);
+      await assertEmployed(user, transaction);
+      if (revoke) await User.increment('sessionVersion', { where: { id: user.id }, transaction });
+      const { passwordHash, ...logged } = data;
+      await audit(req, 'user.update', 'User', user.id, { ...logged, ...(employeeId !== undefined && { employeeId }), passwordChanged: !!password, sessionsRevoked: revoke }, transaction);
+    });
+    ok(res, withStatus(await User.findByPk(user.id, { include })));
   }),
 );
 
@@ -101,7 +167,7 @@ router.post(
     if (!user) throw notFound('User');
     await user.update({ failedLoginCount: 0, lockedUntil: null });
     await audit(req, 'user.unlock', 'User', user.id);
-    ok(res, await User.findByPk(user.id, { include }));
+    ok(res, withStatus(await User.findByPk(user.id, { include })));
   }),
 );
 
@@ -116,7 +182,7 @@ router.post(
     if (user.id === req.user.id) throw badRequest('Ask another administrator to reset your own two-step sign-in');
     await user.update({ totpEnabled: false, totpSecret: null, totpRecoveryCodes: null, totpEnabledAt: null, totpLastStep: 0, sessionVersion: user.sessionVersion + 1 });
     await audit(req, 'user.reset_two_step', 'User', user.id);
-    ok(res, await User.findByPk(user.id, { include }));
+    ok(res, withStatus(await User.findByPk(user.id, { include })));
   }),
 );
 

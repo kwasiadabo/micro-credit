@@ -148,6 +148,7 @@ Budget.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 Budget.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
 Employee.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
 Employee.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+User.hasOne(Employee, { as: 'employee', foreignKey: 'userId' }); // the staff member behind the account (all but administrators)
 PayrollRun.hasMany(Payslip, { as: 'payslips', foreignKey: 'runId' });
 PayrollRun.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 PayrollRun.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });

@@ -13,6 +13,7 @@ import { asyncHandler, ok } from '../../lib/response.js';
 import { AppError, badRequest, forbidden, unauthorized } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { Branch, User } from '../../models/index.js';
+import { NOT_EMPLOYED, mayUseApp } from '../../lib/employment.js';
 
 const router = Router();
 
@@ -77,6 +78,13 @@ router.post(
       throw unauthorized('Username or password is incorrect'); // same message for disabled accounts: no enumeration
     }
 
+    // The right password, but not (or no longer) an employee of the company: no way in, whatever else.
+    if (!(await mayUseApp(user))) {
+      await user.update({ failedLoginCount: 0 });
+      await audit(req, 'auth.login_blocked', 'User', user.id, { reason: 'not_employed' });
+      throw new AppError(403, 'NOT_EMPLOYED', NOT_EMPLOYED);
+    }
+
     // Transparently upgrade hashes created with weaker parameters.
     const patch = { failedLoginCount: 0, lockedUntil: null };
     if (argon2.needsRehash(user.passwordHash)) patch.passwordHash = await argon2.hash(req.body.password);
@@ -103,6 +111,7 @@ async function mfaSubject(req) {
     const t = readMfaTicket(req.body.mfaToken);
     const user = t && (await User.scope('withPassword').findByPk(t.sub));
     if (!user || !user.active || user.sessionVersion !== t.sv) throw unauthorized('The sign-in has expired. Enter your password again.');
+    if (!(await mayUseApp(user))) throw new AppError(403, 'NOT_EMPLOYED', NOT_EMPLOYED);
     return { user, viaTicket: true };
   }
   await new Promise((resolve, reject) => authenticate(req, null, (e) => (e ? reject(e) : resolve())));

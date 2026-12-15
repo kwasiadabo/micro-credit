@@ -212,8 +212,16 @@ router.get(
     const loan = await loadLoanDetail(req, req.params.id);
     const rows = await LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']] });
     if (req.validatedQuery.format === 'pdf') {
+      if (loan.status === 'REJECTED') throw badRequest('This application was rejected: there is no schedule to print');
       const settings = { companyName: (await getSettings()).companyName, logo: await pdfLogo('full') };
-      return sendPdf(res, `schedule-${loan.loanNo}.pdf`, (doc) => schedulePdf(doc, loan, rows, settings));
+      // Not paid out yet: a proposed schedule, as if paid out today. Either way the plan gives the upfront fees.
+      const proposed = rows.length === 0;
+      const asOf = today();
+      const plan = await previewForLoan(req, loan.id, { disbursementDate: loan.disbursementDate ?? asOf }).catch((e) => {
+        if (proposed) throw e;
+        return null; // a booked loan prints from its own instalments; only the fee lines are lost
+      });
+      return sendPdf(res, `schedule-${loan.loanNo}.pdf`, (doc) => schedulePdf(doc, loan, proposed ? plan.rows : rows, settings, { plan, proposed, asOf }));
     }
     ok(res, rows);
   }),
@@ -348,6 +356,21 @@ router.post(
           date: isoDate.optional(),
           payeeName: optionalString(150),
         })
+        .optional()
+        .nullable(),
+      // Paid out with several cheques: each its own number, date, amount and (optionally) bank account.
+      cheques: z
+        .array(
+          z.object({
+            number: z.string().trim().min(1, 'Cheque number is required').max(30),
+            date: isoDate.optional(),
+            amount: positiveMoney.optional(),
+            bankAccountId: z.coerce.number().int().positive().optional().nullable(),
+            payeeName: optionalString(150),
+          }),
+        )
+        .min(1)
+        .max(20)
         .optional()
         .nullable(),
     }),

@@ -94,7 +94,7 @@ export function ReissueChequeModal({ loan, last, onClose }) {
   const bank = useBankAccounts();
   const [rep, setRep] = useState(null);
   const r = rep ?? (last && { bankAccountId: last.bankAccountId, number: '', date: todayIso(), payeeName: last.payeeName });
-  const act = useAction(() => api.post(`/loans/${loan.id}/cheques`, { ...r, bankAccountId: Number(r.bankAccountId) }), {
+  const act = useAction(() => api.post(`/loans/${loan.id}/cheques`, { ...r, bankAccountId: Number(r.bankAccountId), replacesChequeId: last.id }), {
     success: 'Replacement cheque issued',
     invalidate,
     onSuccess: () => {

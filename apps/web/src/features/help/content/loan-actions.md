@@ -15,7 +15,9 @@ Actions appear as buttons at the top of the [loan page](help:loan-page), only wh
 
 ## Disburse
 
-*Cashiers, branch managers, administrators.* Choose the **Method** (cheque, cash, mobile money, bank transfer, or into the customer's savings), the **Disbursement date** (today unless backdated), optionally **Override first payment**. For a cheque or transfer: **Paid from (company bank account)**, **Cheque number**, **Cheque date**, **Payee name**. Confirm: the schedule is generated, the books are posted, and the customer is texted. Product charges set as *upfront deducted* are taken from the amount paid out.
+*Cashiers, branch managers, administrators.* Choose the **Method** (cheque, cash, mobile money, bank transfer, or into the customer's savings), the **Disbursement date** (today unless backdated), optionally **Override first payment**. For a cheque or transfer: **Paid from (company bank account)**, **Cheque number**, **Cheque date**, **Payee name**. Confirm: the schedule is generated, the books are posted, and the customer is texted. Product charges set as *upfront deducted* (such as a processing fee) are taken from the amount paid out.
+
+**Paying with more than one cheque.** Click **Add another cheque** for each extra cheque. Every cheque then has its own **Number**, **Date** (it can be post-dated), **Amount** and **Drawn on** account (leave it as *Same as Paid from*, or pick another company account). A line under the cheques shows the total against the amount to pay and how much is short or too much; **Disburse** is greyed out until they match exactly. Each cheque goes into the [Cheque register](help:cheques) on its own and is booked against its own bank account.
 
 ## Post repayment
 

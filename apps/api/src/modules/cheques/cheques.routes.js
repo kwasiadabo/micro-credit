@@ -17,6 +17,8 @@ export const replacementBody = z.object({
   number: z.string().trim().min(1, 'Cheque number is required').max(30),
   date: isoDate.optional(),
   payeeName: optionalString(150),
+  // Which cancelled cheque this replaces, when a loan was paid with several (default: the last one not yet replaced).
+  replacesChequeId: z.coerce.number().int().positive().optional().nullable(),
 });
 
 router.get(

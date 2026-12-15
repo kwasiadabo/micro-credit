@@ -47,7 +47,10 @@ test('Users → Move customers opens the officer\'s customers, all ticked, ready
   const branches = (await (await request.get('/api/v1/branches', { headers: admin })).json()).data;
   const branchId = branches[0].id;
   const mk = async (name) => {
-    const r = await request.post('/api/v1/users', { headers: admin, data: { mustChangePassword: false, name, email: `${name.toLowerCase().replace(/\s/g, '.')}@test.local`, role: 'LOAN_OFFICER', branchId, password: 'Leaving-pass-2026!' } });
+    // Apart from administrators, every account belongs to an active employee.
+    const [firstName, lastName] = name.split(' ');
+    const employeeId = (await (await request.post('/api/v1/finance/employees', { headers: admin, data: { firstName, lastName, branchId, basicSalary: '1000' } })).json()).data.id;
+    const r = await request.post('/api/v1/users', { headers: admin, data: { mustChangePassword: false, name, email: `${name.toLowerCase().replace(/\s/g, '.')}@test.local`, role: 'LOAN_OFFICER', branchId, password: 'Leaving-pass-2026!', employeeId } });
     expect(r.status(), await r.text()).toBe(201);
     return (await r.json()).data;
   };

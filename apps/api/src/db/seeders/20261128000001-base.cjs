@@ -91,13 +91,6 @@ module.exports = {
         defaultDpdThreshold: 14, requireGuarantor: false,
         charges: [{ code: 'ADMIN', name: 'Admin fee', calcType: 'FIXED', amount: 2000, timing: 'CAPITALISED' }],
       },
-      {
-        code: 'SUSU-D', name: 'Daily Susu Loan', description: 'Short daily-repayment loan for petty traders (business days only).',
-        minPrincipal: 20000, maxPrincipal: 300000, minInstalments: 10, maxInstalments: 60, frequencies: 'DAILY',
-        ratePct: 15, rateBasis: 'PER_LOAN', graceDays: 0, penaltyMode: 'PERCENT_DAILY', penaltyRatePct: 0.5, penaltyGraceDays: 2, penaltyCapPct: 10,
-        defaultDpdThreshold: 7, requireGuarantor: false,
-        charges: [{ code: 'COLL', name: 'Collection fee', calcType: 'FIXED', amount: 50, timing: 'PER_INSTALMENT' }],
-      },
     ];
     for (const { charges, ...p } of products) {
       if (await exists(qi, 'CreditProducts', { code: p.code })) continue;

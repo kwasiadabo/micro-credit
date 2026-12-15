@@ -90,8 +90,13 @@ export async function reissueCheque(req, loanId, input) {
     assertInScope(req.user, loan);
     if (loan.disbursementMethod !== 'CHEQUE') throw badRequest('This loan was not disbursed by cheque');
     const cheques = await DisbursementCheque.findAll({ where: { loanId }, order: [['id', 'DESC']], transaction });
-    if (cheques.some((c) => c.status !== 'CANCELLED')) throw conflict('This loan already has a live cheque; cancel it first', 'LIVE_CHEQUE');
-    return replace(req, loan, cheques[0], input, transaction);
+    // A cancelled cheque still needs replacing until another cheque names it as the one it replaces.
+    const replaced = new Set(cheques.map((c) => c.replacesChequeId).filter(Boolean));
+    const open = cheques.filter((c) => c.status === 'CANCELLED' && !replaced.has(c.id));
+    if (!open.length) throw conflict('Every cancelled cheque on this loan has been replaced; cancel a cheque first', 'LIVE_CHEQUE');
+    const old = input.replacesChequeId ? open.find((c) => c.id === input.replacesChequeId) : open[0];
+    if (!old) throw badRequest('That cheque is not a cancelled cheque of this loan waiting to be replaced');
+    return replace(req, loan, old, input, transaction);
   });
 }
 
@@ -101,7 +106,10 @@ async function replace(req, loan, old, input, transaction) {
     { loan, bankAccount, cheque: input, amount: old.amount, userId: req.user.id, replacesChequeId: old.id, minDate: loan.applicationDate },
     transaction,
   );
-  await loan.update({ disbursementReference: next.chequeNumber, disbursementBankAccountId: bankAccount.id }, { transaction });
+  // The loan's reference lists the cheques that now pay it.
+  const live = await DisbursementCheque.findAll({ where: { loanId: loan.id }, order: [['id', 'ASC']], transaction });
+  const numbers = live.filter((c) => c.status !== 'CANCELLED').map((c) => c.chequeNumber);
+  await loan.update({ disbursementReference: numbers.join(', ').slice(0, 100), disbursementBankAccountId: bankAccount.id }, { transaction });
   await postChequeReplacement(loan, next, { date: next.chequeDate, userId: req.user.id }, transaction);
   await audit(req, 'cheque.reissue', 'Loan', loan.id, { chequeId: next.id, chequeNumber: next.chequeNumber, replaces: old.chequeNumber }, transaction);
   return next;

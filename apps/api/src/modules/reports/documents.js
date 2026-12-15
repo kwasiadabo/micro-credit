@@ -8,18 +8,25 @@ function kv(doc, pairs, x, y, width) {
   for (const [k, v] of pairs) {
     doc.font('Helvetica').fontSize(8).fillColor('#555').text(k, x, cy, { width: width * 0.45 });
     doc.font('Helvetica-Bold').fillColor('#111').text(v ?? '—', x + width * 0.45, cy, { width: width * 0.55 });
-    cy += 13;
+    // A value that wraps pushes the next row down.
+    cy += Math.max(13, doc.heightOfString(String(v ?? '—'), { width: width * 0.55 }) + 3, doc.font('Helvetica').heightOfString(String(k), { width: width * 0.45 }) + 3);
   }
   return cy;
 }
 
-/** Printable repayment schedule for one loan. */
-export function schedulePdf(doc, loan, rows, settings) {
+/**
+ * Printable repayment schedule for one loan, to give the customer. Before the loan is paid out it is a
+ * proposed schedule (`plan`, worked out as if paid out today); afterwards the booked instalments with what
+ * has been paid. Upfront fees, such as a processing fee, are listed with the cash the customer receives.
+ */
+export function schedulePdf(doc, loan, rows, settings, { plan, proposed = false, asOf } = {}) {
   letterhead(doc, { companyName: settings?.companyName, logo: settings?.logo });
-  doc.font('Helvetica-Bold').fontSize(15).fillColor(BRAND_BLUE).text('Loan Repayment Schedule');
+  doc.font('Helvetica-Bold').fontSize(15).fillColor(BRAND_BLUE).text(proposed ? 'Proposed Repayment Schedule' : 'Loan Repayment Schedule');
   doc.moveDown(0.5);
   const top = doc.y;
   const half = (doc.page.width - 72) / 2;
+  const upfront = (plan?.charges?.lines ?? []).filter((l) => l.timing?.startsWith('UPFRONT') && l.total > 0);
+  const net = proposed ? plan?.netDisbursement : loan.netDisbursement;
   const leftEnd = kv(doc, [
     ['Customer', `${name(loan.customer)} (${loan.customer.customerNo})`],
     ['Phone', loan.customer.phone],
@@ -27,53 +34,67 @@ export function schedulePdf(doc, loan, rows, settings) {
     ['Product', `${loan.product.name} (${loan.product.code})`],
     ['Branch', loan.branch?.name],
     ['Loan officer', loan.officer?.name],
+    ...upfront.map((l) => [l.name, `${money(l.total)} (${l.timing === 'UPFRONT_DEDUCTED' ? 'deducted from the payout' : 'paid at disbursement'})`]),
+    ...(net != null ? [['Cash to customer', money(net)]] : []),
   ], 36, top, half - 10);
+  const totalInterest = proposed ? plan?.totals?.interest : loan.totalInterest;
   const rightEnd = kv(doc, [
     ['Principal', money(loan.principal)],
-    [`Interest (${loan.interestMethod === 'FLAT' ? 'flat' : 'reducing balance'})`, `${Number(loan.ratePct)}% ${loan.rateBasis.replace('_', ' ').toLowerCase()} — ${money(loan.totalInterest)}`],
+    [`Interest (${loan.interestMethod === 'FLAT' ? 'flat' : 'reducing balance'})`, `${Number(loan.ratePct)}% ${loan.rateBasis.replace('_', ' ').toLowerCase()} — ${money(totalInterest)}`],
     ['Instalments', `${loan.instalments} × ${loan.frequency.toLowerCase()}`],
     ['Applied (booked)', displayDate(loan.applicationDate)],
-    ['Disbursed', loan.disbursementDate ? `${displayDate(loan.disbursementDate)} (net ${money(loan.netDisbursement)})` : 'Not yet disbursed'],
+    ['Disbursed', loan.disbursementDate ? displayDate(loan.disbursementDate) : 'Not yet disbursed'],
     ['Grace period', loan.graceDays ? `${loan.graceDays} ${String(loan.graceUnit ?? 'DAYS').toLowerCase().replace(/s$/, loan.graceDays === 1 ? '' : 's')}${loan.graceEndDate ? ` (to ${displayDate(loan.graceEndDate)})` : ''}` : 'None'],
-    ['First payment due', displayDate(loan.firstRepaymentDate)],
-    ['Last payment due', displayDate(loan.maturityDate)],
-    ['Total repayable', money(loan.totalRepayable)],
+    ['First payment due', displayDate(proposed ? plan?.firstDueDate : loan.firstRepaymentDate)],
+    ['Last payment due', displayDate(proposed ? plan?.maturityDate : loan.maturityDate)],
+    ['Total repayable', money(proposed ? plan?.totals?.repayable : loan.totalRepayable)],
   ], 36 + half + 10, top, half - 10);
   doc.y = Math.max(leftEnd, rightEnd) + 10;
   doc.x = 36;
 
-  const columns = [
+  const data = rows.map((r) => {
+    const x = typeof r.get === 'function' ? r.get({ plain: true }) : r;
+    const penaltyDue = x.penaltyDue ?? 0;
+    const totalDue = x.principalDue + x.interestDue + x.chargesDue + penaltyDue;
+    const paid = (x.principalPaid ?? 0) + (x.interestPaid ?? 0) + (x.chargesPaid ?? 0) + (x.penaltyPaid ?? 0);
+    return { ...x, penaltyDue, totalDue, paid, balance: totalDue - paid };
+  });
+  const sumOf = (k) => data.reduce((t, r) => t + r[k], 0);
+  const base = [
     { key: 'instalmentNo', label: '#', type: 'int', width: 0.5 },
     { key: 'dueDate', label: 'Due date', type: 'date', width: 1.3 },
     { key: 'principalDue', label: 'Principal', type: 'money' },
     { key: 'interestDue', label: 'Interest', type: 'money' },
     { key: 'chargesDue', label: 'Charges', type: 'money' },
-    { key: 'penaltyDue', label: 'Penalty', type: 'money' },
-    { key: 'totalDue', label: 'Total due', type: 'money' },
-    { key: 'paid', label: 'Paid', type: 'money' },
-    { key: 'balance', label: 'Balance', type: 'money' },
-    { key: 'status', label: 'Status', type: 'text', width: 1 },
   ];
-  const data = rows.map((r) => {
-    const totalDue = r.principalDue + r.interestDue + r.chargesDue + r.penaltyDue;
-    const paid = r.principalPaid + r.interestPaid + r.chargesPaid + r.penaltyPaid;
-    return { ...r.get({ plain: true }), totalDue, paid, balance: totalDue - paid };
-  });
-  const sumOf = (k) => data.reduce((t, r) => t + r[k], 0);
-  drawTable(doc, columns, data, {
-    dueDate: 'Total',
-    principalDue: sumOf('principalDue'),
-    interestDue: sumOf('interestDue'),
-    chargesDue: sumOf('chargesDue'),
-    penaltyDue: sumOf('penaltyDue'),
-    totalDue: sumOf('totalDue'),
-    paid: sumOf('paid'),
-    balance: sumOf('balance'),
-  });
-  doc.moveDown(1).font('Helvetica').fontSize(7.5).fillColor('#555').text(
+  if (proposed) {
+    drawTable(doc, [...base, { key: 'totalDue', label: 'Amount to pay', type: 'money' }], data, {
+      dueDate: 'Total', principalDue: sumOf('principalDue'), interestDue: sumOf('interestDue'), chargesDue: sumOf('chargesDue'), totalDue: sumOf('totalDue'),
+    });
+  } else {
+    drawTable(doc, [
+      ...base,
+      { key: 'penaltyDue', label: 'Penalty', type: 'money' },
+      { key: 'totalDue', label: 'Total due', type: 'money' },
+      { key: 'paid', label: 'Paid', type: 'money' },
+      { key: 'balance', label: 'Balance', type: 'money' },
+      { key: 'status', label: 'Status', type: 'text', width: 1 },
+    ], data, {
+      dueDate: 'Total', principalDue: sumOf('principalDue'), interestDue: sumOf('interestDue'), chargesDue: sumOf('chargesDue'), penaltyDue: sumOf('penaltyDue'),
+      totalDue: sumOf('totalDue'), paid: sumOf('paid'), balance: sumOf('balance'),
+    });
+  }
+  const notes = [
+    proposed
+      ? `Proposed schedule, worked out as if the loan were paid out on ${displayDate(asOf)}. The due dates are fixed on the day it is paid out and move with it.`
+      : `Payments as at ${displayDate(asOf)}.`,
     'Due dates falling on weekends or public holidays have been moved to the next business day. Late payments attract penalties as stated in the loan agreement.',
-    36,
-  );
+  ];
+  doc.moveDown(1).font('Helvetica').fontSize(7.5).fillColor('#555').text(notes.join(' '), 36);
+  if (doc.y > doc.page.height - 110) doc.addPage();
+  const y = doc.y + 30;
+  doc.moveTo(36, y).lineTo(230, y).moveTo(300, y).lineTo(450, y).strokeColor('#999').lineWidth(0.5).stroke();
+  doc.font('Helvetica').fontSize(8).fillColor('#555').text("Customer's signature", 36, y + 4).text('Date', 300, y + 4);
 }
 
 /** Repayment receipt. */

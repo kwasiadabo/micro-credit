@@ -262,8 +262,12 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
     assertBackdateAllowed(req.user, disbursementDate, today(), 'A disbursement dated'); 
 
     // Bank-paid disbursements must name the company account the money leaves from; cheques need their details.
-    const bankAccount = BANK_DISBURSEMENT_METHODS.includes(input.method) ? await resolveBankAccount(input.bankAccountId, transaction, loan) : null;
-    if (input.method === 'CHEQUE' && !input.cheque?.number) throw badRequest('Cheque number is required');
+    // A cheque payout may be split over several cheques (from one or more accounts); one cheque is the usual case.
+    const chequeInput = input.method === 'CHEQUE' ? (input.cheques?.length ? input.cheques : input.cheque ? [input.cheque] : []) : [];
+    if (input.method === 'CHEQUE' && (!chequeInput.length || chequeInput.some((c) => !String(c.number ?? '').trim()))) throw badRequest('Cheque number is required');
+    const bankAccount = BANK_DISBURSEMENT_METHODS.includes(input.method)
+      ? await resolveBankAccount(input.bankAccountId ?? chequeInput[0]?.bankAccountId, transaction, loan)
+      : null;
 
     const calendar = await loadCalendar(transaction);
     const schedule = buildSchedule(
@@ -280,12 +284,21 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
       if (settlement >= schedule.netDisbursement) throw badRequest(`The new loan pays out ${(schedule.netDisbursement / 100).toFixed(2)}, which does not cover the ${(settlement / 100).toFixed(2)} needed to settle the old loan`);
     }
     const netPaid = schedule.netDisbursement - settlement;
+    const issued = [];
     if (input.method === 'CHEQUE') {
-      await issueCheque(
-        { loan, bankAccount, cheque: { ...input.cheque, date: input.cheque.date ?? disbursementDate }, amount: netPaid, userId: req.user.id, minDate: loan.applicationDate },
-        transaction,
-      );
+      if (chequeInput.length > 1 && chequeInput.some((c) => !c.amount)) throw badRequest('Enter the amount of each cheque');
+      const amounts = chequeInput.length === 1 ? [chequeInput[0].amount ?? netPaid] : chequeInput.map((c) => c.amount);
+      const total = amounts.reduce((a, x) => a + x, 0);
+      if (total !== netPaid) {
+        throw badRequest(`The cheques add up to ${(total / 100).toFixed(2)}, but the customer is to receive ${(netPaid / 100).toFixed(2)}`);
+      }
+      for (const [i, c] of chequeInput.entries()) {
+        const from = c.bankAccountId && c.bankAccountId !== bankAccount.id ? await resolveBankAccount(c.bankAccountId, transaction, loan) : bankAccount;
+        const cheque = await issueCheque({ loan, bankAccount: from, cheque: { ...c, date: c.date ?? disbursementDate }, amount: amounts[i], userId: req.user.id, minDate: loan.applicationDate }, transaction);
+        issued.push({ cheque, bankAccount: from });
+      }
     }
+    const chequeNos = issued.map((x) => x.cheque.chequeNumber);
     // The loan account may already exist: it is opened when the registration fee is paid.
     const account = loan.accountId
       ? await findForUpdate(Account, { id: loan.accountId }, { transaction })
@@ -306,7 +319,11 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
 
     // Loan account ledger: what the customer owes, booked up front (flat method).
     const base = { loanId: loan.id, txnDate: disbursementDate, userId: req.user.id, reference: loan.loanNo };
-    const via = input.method === 'CHEQUE' ? ` by cheque ${input.cheque.number} (${bankAccount.bankName})` : bankAccount ? ` by transfer from ${bankAccount.bankName}` : '';
+    const via = input.method === 'CHEQUE'
+      ? issued.length === 1
+        ? ` by cheque ${chequeNos[0]} (${bankAccount.bankName})`
+        : ` by ${issued.length} cheques (${issued.map((x) => `${x.cheque.chequeNumber} ${x.bankAccount.bankName}`).join(', ')})`
+      : bankAccount ? ` by transfer from ${bankAccount.bankName}` : '';
     await post(account, { ...base, type: 'DISBURSEMENT', direction: 'DEBIT', amount: loan.principal, narration: `Loan principal disbursed${via}` }, transaction);
     if (schedule.totals.interest > 0) {
       await post(account, { ...base, type: 'INTEREST', direction: 'DEBIT', amount: schedule.totals.interest, narration: loan.interestMethod === 'FLAT' ? 'Flat interest for the loan term' : 'Interest for the loan term (reducing balance)' }, transaction);
@@ -335,7 +352,7 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
         disbursementDate,
         disbursedBy: req.user.id,
         disbursementMethod: input.method,
-        disbursementReference: input.method === 'CHEQUE' ? input.cheque.number : input.reference ?? null,
+        disbursementReference: input.method === 'CHEQUE' ? chequeNos.join(', ').slice(0, 100) : input.reference ?? null,
         disbursementBankAccountId: bankAccount?.id ?? null,
         netDisbursement: schedule.netDisbursement,
         graceEndDate: schedule.graceEndDate,
@@ -348,10 +365,15 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
       },
       { transaction },
     );
-    await postDisbursement(loan, schedule, { method: input.method, bankAccountId: bankAccount?.id, date: disbursementDate, userId: req.user.id, chequeNumber: input.cheque?.number, settlement }, transaction);
+    await postDisbursement(
+      loan,
+      schedule,
+      { method: input.method, bankAccountId: bankAccount?.id, date: disbursementDate, userId: req.user.id, cheques: issued.map((x) => ({ number: x.cheque.chequeNumber, amount: x.cheque.amount, bankAccountId: x.bankAccount.id })), settlement },
+      transaction,
+    );
     await refreshLoan(loan, today(), transaction);
     await queueSms({ customer, loan, event: 'DISBURSEMENT', values: loanValues(loan, { amount: ghs(loan.principal), instalment: ghs(schedule.rows[0].totalDue), dueDate: dmy(schedule.firstDueDate) }), createdBy: req.user.id }, transaction);
-    await audit(req, 'loan.disburse', 'Loan', loan.id, { disbursementDate, net: schedule.netDisbursement, method: input.method, bankAccountId: bankAccount?.id, cheque: input.cheque?.number }, transaction);
+    await audit(req, 'loan.disburse', 'Loan', loan.id, { disbursementDate, net: schedule.netDisbursement, method: input.method, bankAccountId: bankAccount?.id, cheques: chequeNos.length ? chequeNos : undefined }, transaction);
     return loan;
   });
 }

@@ -13,6 +13,14 @@ import { percentOf, splitEvenly, sum } from '../money.js';
 export const CHARGE_TIMINGS = ['UPFRONT_DEDUCTED', 'UPFRONT_PAID', 'CAPITALISED', 'PER_INSTALMENT'];
 export const CHARGE_CALC_TYPES = ['FIXED', 'PERCENT'];
 
+/**
+ * A product's optional processing fee: a % of the principal or a fixed sum, always taken out of the amount
+ * disbursed. Kept as an ordinary product charge with this code, so loans, the ledger and reports treat it
+ * like any other deducted charge.
+ */
+export const PROCESSING_FEE = Object.freeze({ code: 'PROC', name: 'Processing fee', timing: 'UPFRONT_DEDUCTED' });
+export const isProcessingFee = (c) => String(c?.code ?? '').toUpperCase() === PROCESSING_FEE.code;
+
 function chargeAmount(charge, base) {
   if (charge.calcType === 'FIXED') return Number(charge.amount ?? 0);
   if (charge.calcType === 'PERCENT') return percentOf(base, charge.ratePct ?? 0);

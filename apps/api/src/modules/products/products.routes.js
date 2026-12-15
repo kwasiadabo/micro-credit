@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
-  GRACE_LIMITS, GRACE_UNITS, CHARGE_CALC_TYPES, CHARGE_TIMINGS, COMPONENTS, FREQUENCIES, INTEREST_METHODS, PENALTY_MODES, RATE_BASES, companyFeeChargeProblem } from '@mc/shared';
+  GRACE_LIMITS, GRACE_UNITS, CHARGE_CALC_TYPES, CHARGE_TIMINGS, COMPONENTS, FREQUENCIES, INTEREST_METHODS, PENALTY_MODES, RATE_BASES, PROCESSING_FEE, companyFeeChargeProblem, isProcessingFee } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -30,6 +30,7 @@ const chargeBody = z
   .superRefine((c, ctx) => {
     const problem = companyFeeChargeProblem(c.name);
     if (problem) ctx.addIssue({ code: 'custom', path: ['name'], message: problem });
+    if (isProcessingFee(c) && c.timing !== PROCESSING_FEE.timing) ctx.addIssue({ code: 'custom', path: ['timing'], message: 'The processing fee is deducted from the amount disbursed' });
   });
 
 const productBody = z.object({
@@ -57,8 +58,23 @@ const productBody = z.object({
   requireGuarantor: z.boolean().default(false),
   active: z.boolean().default(true),
   collateralPct: z.coerce.number().min(0).max(100).default(0), // cash collateral, % of the principal paid before approval; 0 = none
-  charges: z.array(chargeBody).max(20).default([]),
+  charges: z
+    .array(chargeBody)
+    .max(20)
+    .default([])
+    .refine((cs) => cs.filter(isProcessingFee).length <= 1, 'A product has one processing fee at most'),
 });
+
+/** Fees taken out of the disbursement must leave the customer something, even on the smallest loan allowed. */
+function checkDeductions(p) {
+  const deducted = (p.charges ?? []).filter((c) => c.timing === 'UPFRONT_DEDUCTED');
+  const pct = deducted.filter((c) => c.calcType === 'PERCENT').reduce((a, c) => a + Number(c.ratePct ?? 0), 0);
+  const fixed = deducted.filter((c) => c.calcType === 'FIXED').reduce((a, c) => a + Number(c.amount ?? 0), 0);
+  if (pct >= 100) throw badRequest('Fees deducted from the disbursement add up to 100% or more of the principal');
+  if (p.minPrincipal != null && fixed + Math.round((Number(p.minPrincipal) * pct) / 100) >= Number(p.minPrincipal)) {
+    throw badRequest('Fees deducted from the disbursement would take the whole of the smallest loan allowed: lower the fees or raise the minimum principal');
+  }
+}
 
 function toRow(body) {
   const { charges, frequencies, allocationOrder, ...rest } = body;
@@ -109,6 +125,7 @@ router.post(
   validate({ body: productBody }),
   asyncHandler(async (req, res) => {
     checkLimits(req.body);
+    checkDeductions(req.body);
     const product = await sequelize.transaction(async (transaction) => {
       const code = await codeFor(CreditProduct, req.body, { max: 12, transaction });
       if (await CreditProduct.findOne({ where: { code }, transaction })) throw conflict(`Product code ${code} is already used`, 'DUPLICATE_CODE');
@@ -131,6 +148,7 @@ router.put(
     // Product changes only affect new loans: each loan stores a snapshot of its terms at application.
     if (!req.body.code) delete req.body.code; // blank keeps the current code
     checkLimits({ ...p.get({ plain: true }), ...req.body });
+    if (req.body.charges) checkDeductions({ minPrincipal: req.body.minPrincipal ?? p.minPrincipal, charges: req.body.charges });
     await sequelize.transaction(async (transaction) => {
       await p.update(toRow(req.body), { transaction });
       if (req.body.charges) await replaceCharges(p.id, req.body.charges, transaction);
