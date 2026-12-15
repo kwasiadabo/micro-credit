@@ -3,7 +3,7 @@ title: Cashier
 section: Role guides
 order: 4
 who: Cashiers
-summary: The branch counter: fees and collateral, payouts, repayments, savings, susu, fixed deposits, investors, cheques and the cash count.
+summary: The branch counter: fees and collateral, payouts, repayments, savings, fixed deposits, investors, cheques and the cash count.
 roles: CASHIER
 ---
 
@@ -20,7 +20,7 @@ You handle the money at the branch counter. You see everything in your branch. Y
 | Repay a loan | **Loan repayment** → find → **Take payment** | [Loan repayment](help:loan-repayment) |
 | Pay collateral on a running loan | Loan → Security → **Add cash collateral** | [Fees and collateral](help:fees-and-collateral#collateral-on-an-approved-or-running-loan) |
 | Deposit or withdraw savings | Customer → Accounts → **Deposit** / **Withdraw** | [Savings](help:savings#deposits-and-withdrawals) |
-| Open a savings or susu account | Customer → **Open account** | [Savings](help:savings) |
+| Open a savings account | Customer → **Open account** | [Savings](help:savings) |
 | Place a fixed deposit | Savings & deposits → **New fixed deposit** | [Savings](help:savings#fixed-deposits) |
 | Invest money | Investor → **New investment** | [Investments](help:investments) |
 | Receive investment interest | Investments → **Payouts due** → **Pay** | [Investment payouts](help:investment-payouts) |

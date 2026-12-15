@@ -1,4 +1,4 @@
-import { portfolioOnly, companyWide } from '@mc/shared';
+import { FEATURES, portfolioOnly, companyWide } from '@mc/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
@@ -72,6 +72,7 @@ router.post(
   }),
   asyncHandler(async (req, res) => {
     const { type } = req.body;
+    if (type === 'SUSU' && !FEATURES.susu) throw badRequest('Susu accounts are not offered at the moment');
     const customer = await Customer.findByPk(req.body.customerId);
     if (!customer) throw notFound('Customer');
     assertInScope(req.user, customer);

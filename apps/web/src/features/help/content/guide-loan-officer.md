@@ -3,13 +3,13 @@ title: Loan officer
 section: Role guides
 order: 3
 who: Loan officers
-summary: Finding and serving customers: registering, applying, collecting, susu and following up arrears — also offline in the field.
+summary: Finding and serving customers: registering, applying, collecting and following up arrears — also offline in the field.
 roles: LOAN_OFFICER
 ---
 
 ## Your job in SikaDesk
 
-You find and serve customers: register them, take loan applications, collect repayments and susu, and follow up arrears. You see **only the customers assigned to you** and their loans. Customers you register are assigned to you automatically.
+You find and serve customers: register them, take loan applications, collect repayments and follow up arrears. You see **only the customers assigned to you** and their loans. Customers you register are assigned to you automatically.
 
 > [!warning]
 > Your phone must share its location. Until it does, SikaDesk shows **Turn on location to continue**, and payments and changes are refused. See [Signing in → Location](help:signing-in#location).
@@ -23,7 +23,6 @@ You find and serve customers: register them, take loan applications, collect rep
 ## In the field
 
 - **Collect**: in the Field app, record each payment (cash or MoMo) and visit; it works without signal and sends everything once you're back online. Or use **[Loan repayment](help:loan-repayment)** when online.
-- **Susu**: [Savings & deposits → Susu collection](help:savings#susu-collection): record each customer's daily contribution.
 - **MoMo request**: on a loan, send a payment prompt to the customer's MTN phone ([Loan actions](help:loan-actions#momo-request)).
 - **Log follow-up**: every call, visit and promise ([Follow-up](help:follow-up)).
 

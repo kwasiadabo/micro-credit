@@ -3,7 +3,11 @@
  * locked as collateral, last activity), and every deposit, withdrawal and other entry in a period.
  */
 import { Op } from 'sequelize';
-import { sum } from '@mc/shared';
+import { FEATURES, sum } from '@mc/shared';
+
+/** The account types these reports cover: savings, and susu while it is switched on. */
+const TYPES = FEATURES.susu ? ['SAVINGS', 'SUSU'] : ['SAVINGS'];
+const FILTERS = ['from', 'to', 'branchId', 'officerId', ...(FEATURES.susu ? ['accountType'] : []), 'q'];
 import { today } from '../../lib/time.js';
 import { scopeWhere } from '../../middleware/auth.js';
 import { wordsWhere } from '../../lib/search.js';
@@ -39,7 +43,7 @@ function accountQuery(user, f, { under = null } = {}) {
   const words = wordsWhere(f.q, fields);
   return {
     words,
-    where: { type: f.accountType ? f.accountType : ['SAVINGS', 'SUSU'], ...(!under && words ? words : {}) },
+    where: { type: f.accountType && TYPES.includes(f.accountType) ? f.accountType : TYPES, ...(!under && words ? words : {}) },
     customer: { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'otherNames', 'lastName', 'phone', 'officerId', 'branchId'], where: cust, include: [{ model: User, as: 'officer', attributes: ['name'] }] },
   };
 }
@@ -47,9 +51,9 @@ function accountQuery(user, f, { under = null } = {}) {
 export const SAVINGS_REPORTS = {
   'savings-accounts': {
     title: 'Savings accounts',
-    description: 'Each savings and susu account for a period: opening balance, money in, money out, closing balance, cash collateral locked in it, what the customer can withdraw, and the last activity (to spot dormant accounts).',
+    description: `Each ${FEATURES.susu ? 'savings and susu' : 'savings'} account for a period: opening balance, money in, money out, closing balance, cash collateral locked in it, what the customer can withdraw, and the last activity (to spot dormant accounts).`,
     category: 'Savings',
-    filters: ['from', 'to', 'branchId', 'officerId', 'accountType', 'q'],
+    filters: FILTERS,
     async run(user, f) {
       const from = f.from ?? monthStart();
       const to = f.to ?? today();
@@ -125,9 +129,9 @@ export const SAVINGS_REPORTS = {
 
   'savings-transactions': {
     title: 'Savings deposits and withdrawals',
-    description: 'Every entry on savings and susu accounts in a period — deposits, withdrawals, interest, collateral, fees and loan repayments from savings, reversals — with the balance after it and who posted it.',
+    description: `Every entry on ${FEATURES.susu ? 'savings and susu accounts' : 'savings accounts'} in a period — deposits, withdrawals, interest, collateral, fees and loan repayments from savings, reversals — with the balance after it and who posted it.`,
     category: 'Savings',
-    filters: ['from', 'to', 'branchId', 'officerId', 'accountType', 'q'],
+    filters: FILTERS,
     async run(user, f) {
       const from = f.from ?? monthStart();
       const to = f.to ?? today();

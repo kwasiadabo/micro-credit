@@ -27,7 +27,7 @@ You can't take your own account.
 
 ## What counts as recorded
 
-Loan repayments, recoveries on written-off loans, and susu and savings deposits that the officer entered, dated that day. Reversed receipts are left out. So are repayments from savings, collateral or a top-up, because no money changes hands.
+Loan repayments, recoveries on written-off loans, and savings deposits that the officer entered, dated that day. Reversed receipts are left out. So are repayments from savings, collateral or a top-up, because no money changes hands.
 
 **Entered by office staff** lists payments on the officer's customers that a cashier or manager entered. Tick the ones the officer collected, and they are added to what the officer must account for. Leave the ones customers paid at the office.
 

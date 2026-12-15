@@ -7,6 +7,7 @@ import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { date, dateTime, fullName, humanize, money } from '../../lib/format.js';
 import { Badge, Button, Card, DescList, Field, Input, Loading, Modal, PageHeader, Select, StatusBadge, Table, ErrorBox } from '../../components/ui.jsx';
+import { FEATURES } from '@mc/shared';
 import PhotoCapture from '../../components/PhotoCapture.jsx';
 import { CollateralCard, CreditChecksCard, IdentityCard } from '../compliance/CustomerRisk.jsx';
 import CustomerAvatar from './CustomerAvatar.jsx';
@@ -79,7 +80,8 @@ export default function CustomerDetailPage() {
   if (isLoading) return <Loading />;
   if (error) return <ErrorBox error={error} />;
   const hasSavings = c.accounts.some((a) => a.type === 'SAVINGS' && a.status === 'ACTIVE');
-  const hasSusu = c.accounts.some((a) => a.type === 'SUSU' && a.status === 'ACTIVE');
+  // While susu is switched off it is never offered: as if the customer already had one.
+  const hasSusu = !FEATURES.susu || c.accounts.some((a) => a.type === 'SUSU' && a.status === 'ACTIVE');
   const repaying = c.loans.filter((l) => l.status === 'ACTIVE').map((l) => l.loanNo); // savings stay put while a loan runs
 
   return (

@@ -1,4 +1,4 @@
-import { accruePenalty, sum } from '@mc/shared';
+import { accruePenalty, FEATURES, sum } from '@mc/shared';
 import logger from '../../lib/logger.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { today } from '../../lib/time.js';
@@ -64,8 +64,10 @@ export async function runEod({ asOf = today(), userId = null } = {}) {
     const { checkPromises } = await import('../followup/followup.service.js');
     await checkPromises(asOf);
     // Susu cycles that ended: the company's commission.
-    const { susuCommission } = await import('../savings/savings.service.js');
-    await susuCommission(asOf);
+    if (FEATURES.susu) {
+      const { susuCommission } = await import('../savings/savings.service.js');
+      await susuCommission(asOf);
+    }
     // Investments: interest and maturities falling due, rollovers, maturity reminders.
     const { processDue } = await import('../investments/investments.service.js');
     await processDue({ asOf, userId });

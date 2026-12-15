@@ -29,10 +29,10 @@ Every loan: **Loan**, **Product · dates** (applied, paid out, first and last pa
 
 ### Accounts
 
-Savings, susu and loan accounts: **Account**, **Type**, **Balance**, **Opened**, **Status**. A savings account shows the collateral locked in it and what is available.
+Savings and loan accounts: **Account**, **Type**, **Balance**, **Opened**, **Status**. A savings account shows the collateral locked in it and what is available.
 
-- **Open account** → **Savings** (optionally on an interest-paying **Product**) or **Susu (daily contributions)**, choosing the **Susu product** (required; it sets the cycle and the commission) and the **Agreed daily contribution (GH₵)**. With no susu product set up yet, the box says so and links to where one is set up.
-- **Deposit** / **Withdraw** on a savings or susu account: **Amount**, **Method**, **Reference**, **Date**. See [Savings](help:savings#deposits-and-withdrawals).
+- **Open account** → **Savings** (optionally on an interest-paying **Product**), when the customer has none.
+- **Deposit** / **Withdraw** on a savings account: **Amount**, **Method**, **Reference**, **Date**. See [Savings](help:savings#deposits-and-withdrawals).
 - **Statement** on an account: every entry with **Date**, **Details**, **Debit**, **Credit**, balance and who **Posted** it.
 
 A loan account opens automatically when the registration fee is paid or the loan is disbursed.

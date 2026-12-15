@@ -1,7 +1,10 @@
 /** Susu is a product the company sets up: a susu account can only be opened on one. */
 import { expect, test } from '@playwright/test';
+import { FEATURES } from '@mc/shared';
 
 const SHOTS = process.env.E2E_SHOTS;
+
+test.skip(!FEATURES.susu, 'susu is switched off');
 
 test('a susu account is opened on a susu product, and says so when none is set up', async ({ page, request }) => {
   // A customer without a susu account (found through the API).

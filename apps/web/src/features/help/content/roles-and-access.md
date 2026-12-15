@@ -26,8 +26,8 @@ Duties are split so that no single person can create, approve and pay out the sa
 |---|---|---|
 | Administrator | Whole company | Everything: settings, products, users and roles, approvals at any size, compliance decisions, data import, backups, software vendor. |
 | Branch manager | Their branch | Register and verify customers, approve loans up to their limit, disburse, reverse repayments, waivers, write-offs, restructures, follow-up assignment, cash counts and branch vouchers, investments approval, text messages and broadcasts, backdating. |
-| Loan officer | Their own customers | Register customers, apply for loans, collect repayments (also offline), log follow-up, record collateral items and credit bureau checks, susu collection, MoMo requests. Location required. |
-| Cashier | Their branch | Fees and collateral, disbursements, repayments, savings deposits and withdrawals, fixed deposits, susu, cheque clearing, cash count, investors and investment payouts. |
+| Loan officer | Their own customers | Register customers, apply for loans, collect repayments (also offline), log follow-up, record collateral items and credit bureau checks, MoMo requests. Location required. |
+| Cashier | Their branch | Fees and collateral, disbursements, repayments, savings deposits and withdrawals, fixed deposits, cheque clearing, cash count, investors and investment payouts. |
 | Accountant | Whole company | Books, vouchers and journals, bank reconciliation, month-end, payroll, suppliers, tax returns, Bank of Ghana returns, savings interest runs, credit bureau file. |
 | Auditor | Whole company, read only | Reports, books, payroll, compliance records, audit log. Cannot create, change, approve or delete anything. |
 

@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { SAVINGS_KINDS } from '@mc/shared';
+import { FEATURES, OFFERED_SAVINGS_KINDS } from '@mc/shared';
 import { requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
-import { notFound } from '../../lib/errors.js';
+import { badRequest, notFound } from '../../lib/errors.js';
 import { idParam, isoDate, moneyInput, optionalString, positiveMoney } from '../../lib/schemas.js';
 import { today } from '../../lib/time.js';
 import { assertInScope } from '../../middleware/auth.js';
@@ -17,11 +17,11 @@ const id = z.coerce.number().int().positive();
 const period = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
 
 // --- Products ----------------------------------------------------------------------------------------
-router.get('/products', asyncHandler(async (_req, res) => ok(res, await SavingsProduct.findAll({ order: [['kind', 'ASC'], ['name', 'ASC']] }))));
+router.get('/products', asyncHandler(async (_req, res) => ok(res, await SavingsProduct.findAll({ where: { kind: OFFERED_SAVINGS_KINDS }, order: [['kind', 'ASC'], ['name', 'ASC']] }))));
 const productBody = z.object({
   code: z.string().trim().toUpperCase().max(20).optional().nullable(), // blank = made from the name
   name: z.string().trim().min(2).max(120),
-  kind: z.enum(SAVINGS_KINDS),
+  kind: z.enum(OFFERED_SAVINGS_KINDS),
   ratePct: z.coerce.number().min(0).max(100).default(0),
   minBalance: moneyInput.default(0),
   terms: optionalString(60),
@@ -77,6 +77,8 @@ router.post(
 );
 
 // --- Susu --------------------------------------------------------------------------------------------
+// Refused while susu is switched off (FEATURES.susu).
+router.use('/susu', (_req, _res, next) => next(FEATURES.susu ? undefined : badRequest('Susu is not offered at the moment')));
 router.get('/susu/sheet', requirePermission('susu.collect'), validate({ query: z.object({ agentId: id.optional() }) }), asyncHandler(async (req, res) => ok(res, await susuSheet(req, req.validatedQuery))));
 router.post(
   '/susu/collect',

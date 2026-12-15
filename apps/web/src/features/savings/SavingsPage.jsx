@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Save } from 'lucide-react';
-import { SAVINGS_KINDS, codeFromName } from '@mc/shared';
+import { FEATURES, OFFERED_SAVINGS_KINDS, codeFromName } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -161,9 +161,11 @@ function Runs() {
         )}
       </Card>
       <div className="space-y-5">
-        <Card title="Susu commission" actions={<Button size="sm" variant="secondary" loading={susu.isPending} onClick={() => susu.mutate()}>Run now</Button>}>
-          <p className="text-sm text-slate-600">Taken automatically at end of day when a susu account finishes its cycle: one day&apos;s contribution (as set on the product).</p>
-        </Card>
+        {FEATURES.susu && (
+          <Card title="Susu commission" actions={<Button size="sm" variant="secondary" loading={susu.isPending} onClick={() => susu.mutate()}>Run now</Button>}>
+            <p className="text-sm text-slate-600">Taken automatically at end of day when a susu account finishes its cycle: one day&apos;s contribution (as set on the product).</p>
+          </Card>
+        )}
         <Card title="History" bodyClassName="p-0">
           <ul className="divide-y divide-slate-100 text-sm">
             {(runs.data ?? []).slice(0, 12).map((r) => <li key={r.id} className="flex justify-between px-4 py-2"><span>{r.kind === 'INTEREST' ? `Interest ${r.period}` : `Susu commission ${date(r.period)}`}<span className="block text-xs text-slate-500">{r.accounts} accounts · {dateTime(r.createdAt)}</span></span><span className="tabular-nums">{money(r.total)}</span></li>)}
@@ -193,7 +195,7 @@ function Products() {
           { key: 'd', label: 'Terms', render: (p) => (p.kind === 'FIXED_DEPOSIT' ? `${p.terms} months · break penalty ${Number(p.breakPenaltyPct)}%` : p.kind === 'SUSU' ? `${p.susuCommissionDays} day(s) commission per ${p.susuCycleDays} days` : p.minBalance ? `Minimum ${money(p.minBalance)}` : '') },
           { key: 's', label: 'Status', render: (p) => <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} /> },
         ]}
-        empty={<p className="py-10 text-center text-sm text-slate-500">No products yet. Savings accounts earn no interest until one is set up, and susu accounts can only be opened on a susu product.</p>}
+        empty={<p className="py-10 text-center text-sm text-slate-500">No products yet. Savings accounts earn no interest until one is set up.{FEATURES.susu && ' Susu accounts can only be opened on a susu product.'}</p>}
       />
       {edit && <ProductModal product={edit} onClose={() => setEdit(null)} />}
     </Card>
@@ -213,7 +215,7 @@ function ProductModal({ product: p, onClose }) {
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Code" hint={p.id ? undefined : 'Blank: made from the name'}><Input value={f.code} onChange={set('code')} readOnly={!!p.id} placeholder={codeFromName(f.name) || 'Automatic'} className="uppercase read-only:bg-slate-50" /></Field>
         <Field label="Name" className="sm:col-span-2"><Input value={f.name} onChange={set('name')} /></Field>
-        <Field label="Kind"><Select value={f.kind} onChange={set('kind')} disabled={!!p.id} options={SAVINGS_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} /></Field>
+        <Field label="Kind"><Select value={f.kind} onChange={set('kind')} disabled={!!p.id} options={(p.id ? [p.kind] : OFFERED_SAVINGS_KINDS).map((k) => ({ value: k, label: KIND_LABEL[k] }))} /></Field>
         {f.kind !== 'SUSU' && <Field label="Interest (% a year)"><Input inputMode="decimal" value={f.ratePct} onChange={set('ratePct')} /></Field>}
         {f.kind !== 'SUSU' && <Field label={f.kind === 'FIXED_DEPOSIT' ? 'Smallest deposit (GH₵)' : 'Minimum balance (GH₵)'}><Input inputMode="decimal" value={f.minBalance} onChange={set('minBalance')} /></Field>}
         {f.kind === 'FIXED_DEPOSIT' && <Field label="Terms (months)" hint="e.g. 3,6,12"><Input value={f.terms} onChange={set('terms')} /></Field>}
@@ -231,18 +233,18 @@ export default function SavingsPage() {
   const { can } = useAuth();
   const tabs = [
     { value: 'fd', label: 'Fixed deposits' },
-    can('susu.collect') && { value: 'susu', label: 'Susu collection' },
-    can('savings.runs') && { value: 'runs', label: 'Interest & commission' },
+    FEATURES.susu && can('susu.collect') && { value: 'susu', label: 'Susu collection' },
+    can('savings.runs') && { value: 'runs', label: FEATURES.susu ? 'Interest & commission' : 'Interest' },
     { value: 'products', label: 'Products' },
   ].filter(Boolean);
   const [sp] = useSearchParams(); // ?tab=products opens a tab directly (e.g. from "set up a susu product")
   const [tab, setTab] = useState(tabs.some((t) => t.value === sp.get('tab')) ? sp.get('tab') : tabs[0].value);
   return (
     <>
-      <PageHeader title="Savings & deposits" subtitle="Fixed deposits, daily susu collection, interest on savings and the savings products." />
+      <PageHeader title="Savings & deposits" subtitle={FEATURES.susu ? 'Fixed deposits, daily susu collection, interest on savings and the savings products.' : 'Fixed deposits, interest on savings and the savings products.'} />
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
       {tab === 'fd' && <FixedDeposits />}
-      {tab === 'susu' && <SusuSheet />}
+      {tab === 'susu' && FEATURES.susu && <SusuSheet />}
       {tab === 'runs' && <Runs />}
       {tab === 'products' && <Products />}
     </>

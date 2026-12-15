@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ClipboardCheck, Search } from 'lucide-react';
-import { companyWide } from '@mc/shared';
+import { FEATURES, companyWide } from '@mc/shared';
 import { useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useBranches, useOfficers, toOptions } from '../../lib/lookups.js';
@@ -74,7 +74,7 @@ export default function TodayPage() {
             <Card title="Where it came from">
               <div className="space-y-4">
                 <Split title="How it was paid" total={t.collected} parts={METHODS.map(([m, label]) => [label, t.methods[m]])} />
-                <Split title="What it was for" total={t.collected} parts={[['Loans', t.loans], ['Susu', t.susu], ['Savings', t.savings]]} />
+                <Split title="What it was for" total={t.collected} parts={[['Loans', t.loans], FEATURES.susu && ['Susu', t.susu], ['Savings', t.savings]].filter(Boolean)} />
                 <Split title="Who took it" total={t.collected} parts={[['Loan officers', t.byOfficers], ['Office staff', t.byOffice]]} />
               </div>
             </Card>
