@@ -2,6 +2,7 @@ import { Router } from 'express';
 import argon2 from 'argon2';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import { QueryTypes } from 'sequelize';
 import { passwordProblem } from '@mc/shared';
 import env from '../../config/env.js';
 import { authenticate, readMfaTicket, signMfaTicket, signToken } from '../../middleware/auth.js';
@@ -31,6 +32,23 @@ const unknownFailures = new Map(); // username -> { count, until }
 
 // A real Argon2id hash to verify against when the user doesn't exist, so timing matches a real check.
 const DUMMY_HASH = await argon2.hash('timing-equaliser-not-a-real-password');
+
+/**
+ * One failed password, counted in a single statement: sign-ins sent at the same moment can't each read the old count
+ * and slip past the limit. Returns the attempt number and whether this one locked the account.
+ */
+async function recordFailure(userId) {
+  const [row] = await User.sequelize.query(
+    `UPDATE ${User.sequelize.getQueryInterface().queryGenerator.quoteTable(User.getTableName())}
+        SET failedLoginCount = CASE WHEN ISNULL(failedLoginCount, 0) + 1 >= :max THEN 0 ELSE ISNULL(failedLoginCount, 0) + 1 END,
+            lockedUntil = CASE WHEN ISNULL(failedLoginCount, 0) + 1 >= :max THEN DATEADD(MINUTE, :minutes, SYSDATETIMEOFFSET()) ELSE lockedUntil END
+     OUTPUT ISNULL(deleted.failedLoginCount, 0) + 1 AS failed
+      WHERE id = :id`,
+    { replacements: { id: userId, max: MAX_FAILED_LOGINS, minutes: LOCK_MINUTES }, type: QueryTypes.SELECT },
+  );
+  const failed = row?.failed ?? MAX_FAILED_LOGINS;
+  return { failed, lockNow: failed >= MAX_FAILED_LOGINS };
+}
 
 const profile = async (id) => {
   const u = await User.findByPk(id, { include: [{ model: Branch, as: 'branch', attributes: ['id', 'code', 'name'] }] });
@@ -70,19 +88,17 @@ router.post(
     }
     const valid = await argon2.verify(user.passwordHash, req.body.password).catch(() => false);
     if (!valid || !user.active) {
-      const failed = (user.failedLoginCount ?? 0) + 1;
-      const lockNow = failed >= MAX_FAILED_LOGINS;
-      await user.update({ failedLoginCount: lockNow ? 0 : failed, lockedUntil: lockNow ? new Date(now.getTime() + LOCK_MINUTES * 60_000) : user.lockedUntil });
+      const { failed, lockNow } = await recordFailure(user.id);
       await audit(req, lockNow ? 'auth.account_locked' : 'auth.login_failed', 'User', user.id, { attempts: failed, reason: user.active ? 'bad_password' : 'disabled' });
       if (lockNow) throw locked();
       throw unauthorized('Username or password is incorrect'); // same message for disabled accounts: no enumeration
     }
 
-    // The right password, but not (or no longer) an employee of the company: no way in, whatever else.
+    // The right password, but not (or no longer) an employee of the company: no way in, whatever else. The answer is
+    // the same as for a wrong password, so a former employee can't use sign-in to test whether a password is right.
     if (!(await mayUseApp(user))) {
-      await user.update({ failedLoginCount: 0 });
       await audit(req, 'auth.login_blocked', 'User', user.id, { reason: 'not_employed' });
-      throw new AppError(403, 'NOT_EMPLOYED', NOT_EMPLOYED);
+      throw unauthorized('Username or password is incorrect');
     }
 
     // Transparently upgrade hashes created with weaker parameters.

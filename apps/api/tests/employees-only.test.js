@@ -56,8 +56,9 @@ describe('only employees use the app', () => {
     await admin.put(`/finance/employees/${e.id}`, { active: false });
     expect((await me()).status).toBe(401);
     const refused = await signIn('emp.leaving@test.local');
-    expect(refused.status).toBe(403);
-    expect(refused.body.error.code).toBe('NOT_EMPLOYED');
+    // Same answer as a wrong password: sign-in doesn't confirm a former employee's password.
+    expect(refused.status).toBe(401);
+    expect(refused.body.error.message).toBe('Username or password is incorrect');
     expect((await admin.get('/users')).body.data.find((x) => x.id === u.id)).toMatchObject({ employed: false, canSignIn: false });
 
     // Back at work: in again.
@@ -65,7 +66,7 @@ describe('only employees use the app', () => {
     expect((await signIn('emp.leaving@test.local')).status).toBe(200);
     // An end date that has passed counts as having left.
     await admin.put(`/finance/employees/${e.id}`, { endDate: addDays(today(), -1) });
-    expect((await signIn('emp.leaving@test.local')).status).toBe(403);
+    expect((await signIn('emp.leaving@test.local')).status).toBe(401);
   });
 
   it('an administrator made into another role must be given an employee', async () => {
