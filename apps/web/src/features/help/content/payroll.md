@@ -20,7 +20,7 @@ Tab **Employees** → add or open one:
 | Staff no. | Given automatically. |
 | First name * / Last name * | |
 | Branch, Position, Start date | |
-| App user (for commission) | Link a loan officer's employee record to their user so approved commission is added to their pay. *Not a user of the app* otherwise. |
+| App account | The account they sign in with (one each; usually chosen on the [Users](help:users) screen). Apart from administrators, only active employees can use the app, so deactivating an employee or giving them an end date that has passed stops their account at once. Approved commission is added to the pay of the linked account. *Does not use the app* otherwise. |
 | Ghana Card (TIN), SSNIT number | For the PAYE and SSNIT returns. |
 | Phone, Bank, Account number, Mobile money | How they're paid. |
 | Basic salary (GH₵ a month) * | |

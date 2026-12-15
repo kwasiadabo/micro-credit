@@ -27,11 +27,14 @@ async function componentLines(parts, side, t) {
   return lines;
 }
 
-export async function postDisbursement(loan, schedule, { method, bankAccountId, date, userId, chequeNumber, settlement = 0 }, t) {
-  const lines = [
-    { account: await systemAccount('LOAN_PORTFOLIO', t), debit: loan.principal },
-    { account: await paymentAccount(method, { branchId: loan.branchId, bankAccountId }, t), credit: schedule.netDisbursement - settlement, memo: chequeNumber ? `Cheque ${chequeNumber}` : undefined },
-  ];
+export async function postDisbursement(loan, schedule, { method, bankAccountId, date, userId, cheques = [], settlement = 0 }, t) {
+  const lines = [{ account: await systemAccount('LOAN_PORTFOLIO', t), debit: loan.principal }];
+  // Paid by cheque: one credit per cheque, against the bank account it is drawn on.
+  if (cheques.length) {
+    for (const c of cheques) lines.push({ account: await paymentAccount(method, { branchId: loan.branchId, bankAccountId: c.bankAccountId }, t), credit: c.amount, memo: `Cheque ${c.number}` });
+  } else {
+    lines.push({ account: await paymentAccount(method, { branchId: loan.branchId, bankAccountId }, t), credit: schedule.netDisbursement - settlement });
+  }
   // Top-up: part of the proceeds settled the old loan (its repayment journal debited the clearing account).
   if (settlement) lines.push({ account: await systemAccount('TOPUP_CLEARING', t), credit: settlement, memo: 'Old loan settled' });
   const charges = await systemAccount('CHARGES_INCOME', t);

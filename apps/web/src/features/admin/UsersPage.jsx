@@ -20,12 +20,26 @@ export default function UsersPage() {
   return (
     <>
       <PageHeader title="Users" subtitle="Staff accounts and roles" actions={<Button icon={Plus} onClick={() => setEdit({ name: '', email: '', phone: '', role: 'LOAN_OFFICER', branchId: '', active: true })}>New user</Button>} />
+      {data?.some((u) => u.active && !u.canSignIn) && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Apart from administrators, only active employees of the company can use the app. Accounts marked <b>Can't sign in</b> are not linked to an active employee: open each one and choose the employee it is for.
+        </div>
+      )}
       <Card bodyClassName="p-0">
         <Table
           onRowClick={setEdit}
           rows={data}
           columns={[
-            { key: 'name', label: 'Name', render: (u) => <span className="font-medium">{u.name}</span> },
+            {
+              key: 'name',
+              label: 'Name',
+              render: (u) => (
+                <span className="flex flex-col">
+                  <span className="font-medium">{u.name}</span>
+                  {u.employee ? <span className="text-xs text-slate-500">{[u.employee.staffNo, u.employee.position].filter(Boolean).join(' · ') || 'Employee'}</span> : u.role === 'ADMIN' && <span className="text-xs text-slate-500">Administrator — no employee needed</span>}
+                </span>
+              ),
+            },
             { key: 'email', label: 'Email' },
             {
               key: 'role',
@@ -49,6 +63,7 @@ export default function UsersPage() {
               render: (u) => (
                 <span className="flex gap-1">
                   <Badge tone={u.active ? 'green' : 'slate'}>{u.active ? 'Active' : 'Disabled'}</Badge>
+                  {u.active && !u.canSignIn && <Badge tone="red">{u.employee ? 'Employee has left' : 'Not an employee'} — can't sign in</Badge>}
                   {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <Badge tone="red">Locked</Badge>}
                   {u.totpEnabled && <Badge tone="blue">Two-step</Badge>}
                   {u.mustChangePassword && <Badge tone="amber">New password due</Badge>}
@@ -98,11 +113,26 @@ function UnlockButton({ user }) {
 
 function UserModal({ user, onClose }) {
   const branches = useBranches();
-  const [f, setF] = useState({ name: user.name, email: user.email, phone: user.phone ?? '', role: user.role, branchId: user.branchId ?? '', active: user.active, password: '', mustChangePassword: true });
-  const save = useAction((b) => (user.id ? api.put(`/users/${user.id}`, b) : api.post('/users', b)), { success: 'User saved', invalidate: ['users'], onSuccess: onClose });
+  const [f, setF] = useState({ name: user.name, email: user.email, phone: user.phone ?? '', role: user.role, branchId: user.branchId ?? '', active: user.active, password: '', mustChangePassword: true, employeeId: user.employee?.id ?? '' });
+  const employees = useApi('user-employees', '/users/employees');
+  // Employees free for an account, plus the one this account already has.
+  const choices = (employees.data ?? []).filter((e) => !e.userId || e.userId === user.id);
+  const pickEmployee = (e) => {
+    const id = e.target.value;
+    const emp = choices.find((x) => String(x.id) === id);
+    if (!emp) return setF({ ...f, employeeId: '' });
+    // A new account takes its details from the employee record; an existing one keeps what it has.
+    setF({
+      ...f,
+      employeeId: id,
+      ...(!user.id && { name: `${emp.firstName} ${emp.lastName}`, email: emp.email ?? f.email, phone: emp.phone ?? f.phone, branchId: emp.branchId ?? f.branchId }),
+    });
+  };
+  const save = useAction((b) => (user.id ? api.put(`/users/${user.id}`, b) : api.post('/users', b)), { success: 'User saved', invalidate: ['users', 'user-employees'], onSuccess: onClose });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const submit = () => {
-    const body = { ...f, branchId: f.branchId ? Number(f.branchId) : null, phone: f.phone || null };
+    const body = { ...f, branchId: f.branchId ? Number(f.branchId) : null, phone: f.phone || null, employeeId: f.employeeId ? Number(f.employeeId) : null };
+    if (!user.id && !body.employeeId) delete body.employeeId;
     if (!body.password) {
       delete body.password;
       delete body.mustChangePassword; // only applies to a password being set now
@@ -112,9 +142,17 @@ function UserModal({ user, onClose }) {
   const roles = useRoles();
   const role = roles.data?.find((r) => r.code === f.role);
   const branchless = role?.scope === 'COMPANY';
+  const needsEmployee = f.role !== 'ADMIN';
   return (
-    <Modal open onClose={onClose} title={user.id ? `Edit ${user.name}` : 'New user'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={submit}>Save</Button></>}>
+    <Modal open onClose={onClose} title={user.id ? `Edit ${user.name}` : 'New user'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={needsEmployee && !f.employeeId} onClick={submit}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
+        <Field
+          label={needsEmployee ? 'Employee *' : 'Employee (optional)'}
+          className="sm:col-span-2"
+          hint={needsEmployee ? 'Apart from administrators, only active employees of the company can use the app. Add new staff under Payroll → Employees first.' : 'Administrators may have an account without being on the payroll.'}
+        >
+          <Select value={f.employeeId} onChange={pickEmployee} placeholder={needsEmployee ? 'Choose the employee…' : 'Not an employee'} options={choices.map((e) => ({ value: e.id, label: `${e.firstName} ${e.lastName}${e.staffNo ? ` (${e.staffNo})` : ''}${e.position ? ` — ${e.position}` : ''}` }))} />
+        </Field>
         <Field label="Full name *"><Input value={f.name} onChange={set('name')} /></Field>
         <Field label="Email *"><Input type="email" value={f.email} onChange={set('email')} /></Field>
         <Field label="Phone"><Input value={f.phone} onChange={set('phone')} /></Field>

@@ -21,7 +21,9 @@ perms: reports.view
 
 ### Schedule
 
-Every instalment: **Due date**, **Principal**, **Interest**, **Charges**, **Penalty**, **Total due**, **Paid**, **Balance** and **Status** (Pending, Due, Partial, Paid, Overdue). **Schedule PDF** prints it. Before payout it says the schedule is generated at disbursement and shows what was expected at application. *Instalments edited by hand on …* appears after [Edit instalments](help:loan-corrections#edit-instalments).
+Every instalment: **Due date**, **Principal**, **Interest**, **Charges**, **Penalty**, **Total due**, **Paid**, **Balance** and **Status** (Pending, Due, Partial, Paid, Overdue). Before payout it says the schedule is generated at disbursement and shows what was expected at application.
+
+**Repayment schedule** (top of the page) opens the schedule to give the customer, with **Print** and **Download**. It lists the customer and loan details, any processing fee or other upfront fee, the cash the customer receives, and every instalment with its amount. Before the loan is paid out it is a *proposed* schedule, worked out as if paid out today — the dates are fixed on the day it is paid out. Afterwards it also shows what has been paid and what is left. There is a line for the customer's signature. *Instalments edited by hand on …* appears after [Edit instalments](help:loan-corrections#edit-instalments).
 
 ### Repayments
 
@@ -37,7 +39,7 @@ Every call, visit and promise logged, with outcomes; the recovery officer; waive
 
 ### Details
 
-The application: purpose, guarantor, the terms frozen at application (rate, method, frequency, instalments, charges, penalty, collateral %), who captured and approved it and when, notes. **Disbursement cheques** shows any cheques, their status, and **Issue replacement** / **Clear**.
+The application: purpose, guarantor, the terms frozen at application (rate, method, frequency, instalments, charges, penalty, collateral %), who captured and approved it and when, notes. **Disbursement cheques** shows each cheque (with the number and total when there are several), its status, and **Clear** / **Cancel**, or **Issue replacement** on a cancelled one.
 
 ### Assessment
 

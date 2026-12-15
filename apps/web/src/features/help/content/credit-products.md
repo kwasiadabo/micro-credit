@@ -4,13 +4,13 @@ section: Administration
 order: 1
 routes: /products, /products/new, /products/:id
 who: Administrators (Credit products)
-summary: Every setting of a loan product: amounts and terms, interest method and rate basis, grace period, collateral, penalties, default threshold, allocation order and charges.
+summary: Every setting of a loan product: amounts and terms, interest method and rate basis, grace period, collateral, penalties, default threshold, allocation order, processing fee and other charges.
 perms: products.manage
 ---
 
 ## The list
 
-**Code**, **Name**, **Interest**, **Principal** range, **Instalments** range, **Grace**, **Frequencies**, **Charges**, **Penalty**, **Status**. Changes apply to **new loans only**; existing loans keep the terms they were applied for.
+**Code**, **Name**, **Interest**, **Principal** range, **Instalments** range, **Grace**, **Frequencies**, **Processing fee**, **Other charges**, **Penalty**, **Status**. Changes apply to **new loans only**; existing loans keep the terms they were applied for.
 
 ## Product
 
@@ -51,7 +51,17 @@ perms: products.manage
 
 The order a payment pays an instalment's parts: penalty, charges, interest, principal by default. Each component must appear exactly once.
 
-## Charges
+## Processing fee
+
+Choose whether the product has one: tick **Charge a processing fee on this product**, or leave it unticked for none.
+
+| Field | Options |
+|---|---|
+| Charged as | **% of principal** (enter the **Fee rate**) or **Fixed amount** (enter the **Fee amount** in GH₵, the same on every loan). |
+
+The fee is **deducted from the amount disbursed**: on a GH₵ 1,000 loan with a 2.5% fee the customer receives GH₵ 975 and still repays the full GH₵ 1,000 plus interest. The disbursement screen shows the amount to pay out. The fee can't take the whole of the smallest loan the product allows.
+
+## Other charges
 
 Insurance, admin or collection fees (the registration and software support fees are set in Company settings and don't go here):
 

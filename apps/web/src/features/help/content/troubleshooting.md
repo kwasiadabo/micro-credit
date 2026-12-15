@@ -10,6 +10,7 @@ summary: What a message or a greyed-out button means, and what to do.
 
 | You see | Do this |
 |---|---|
+| "Only active employees of the company can use the app" | Your account isn't linked to an active employee record (or your employment has ended). An administrator links it under [Users](help:users). |
 | "Username or password is incorrect" | Check the email address (it's your username). After five tries the account locks for 15 minutes; an administrator can unlock it. |
 | "Choose your own password" | Your password was set by an administrator. Enter it, then choose your own (at least 10 characters with letters and numbers). |
 | Two-step code refused | Set the phone's clock to automatic; type the code before it changes. Lost phone: sign in with a recovery code, or ask an administrator to **Reset two-step**. |

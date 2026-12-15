@@ -4,18 +4,25 @@ section: Administration
 order: 3
 routes: /admin/users
 who: Administrators (Users)
-summary: Staff accounts: creating them, roles and branches, passwords, unlocking, two-step resets, and moving an officer's customers.
+summary: Staff accounts: only for active employees (administrators excepted); creating them, roles and branches, passwords, unlocking, two-step resets, and moving an officer's customers.
 perms: users.manage
 ---
 
+> Apart from administrators, **only active employees of the company can use the app**. Every other account belongs to an employee in [Payroll](help:payroll) → **Employees**. When the employee is deactivated or their end date passes, their account stops working at once — they are signed out and can't sign in again.
+
 ## The list
 
-**Name**, **Email** (their username), **Role**, **Branch**, **Last sign-in**, **Status**. *New password due* shows beside someone who hasn't yet chosen their own password.
+**Name** (with the employee's staff number and position under it), **Email** (their username), **Role**, **Branch**, **Last sign-in**, **Status**. *New password due* shows beside someone who hasn't yet chosen their own password.
+
+*Not an employee — can't sign in* (or *Employee has left — can't sign in*) shows beside an account with no active employee. A note above the list says when there are any: open each one and choose the employee it is for, or untick **Active**.
 
 ## Add or edit a user
 
+Add the person under [Payroll](help:payroll) → **Employees** first if they aren't there yet.
+
 | Field | Notes |
 |---|---|
+| Employee * | The active employee this account is for. Only employees without an account are offered — one account each. For a new user, choosing one fills in the name, email, phone and branch from the employee record. Optional only for the **Administrator** role. |
 | Full name * | |
 | Email * | Their username for signing in. |
 | Phone | Needed for staff text messages and broadcasts. |
@@ -24,7 +31,7 @@ perms: users.manage
 | Password | A first password. **Must choose their own password at first sign-in** is ticked by default. |
 | Active | Untick to stop someone signing in (keep the account for the record). |
 
-**Save**.
+**Save** (it stays greyed out until an employee is chosen).
 
 ## Helping someone
 
@@ -34,7 +41,7 @@ perms: users.manage
 
 ## When someone leaves
 
-1. Untick **Active** (they can no longer sign in; their history stays).
+1. In [Payroll](help:payroll) → **Employees**, give them an end date or untick **Active**: their account stops working straight away. You can also untick **Active** here (their history stays either way).
 2. Loan officer: under their role, the **Move customers** link opens [Customers](help:customers) filtered to them with all their customers ticked → **Assign officer**; or use [Transfer customers](help:transfer-customers).
 
 ## Location

@@ -180,6 +180,12 @@ const employeeBody = z.object({
   endDate: isoDate.optional().nullable(),
   active: z.boolean().default(true),
 });
+/** An account belongs to one employee at most. */
+async function oneAccountEach(userId, employeeId) {
+  if (!userId) return;
+  const other = await Employee.findOne({ where: { userId, ...(employeeId && { id: { [Op.ne]: employeeId } }) } });
+  if (other) throw conflict(`That account already belongs to ${other.firstName} ${other.lastName} (${other.staffNo})`, 'DUPLICATE');
+}
 router.get('/employees', pview, asyncHandler(async (_req, res) => ok(res, await Employee.findAll({ include: [{ model: Branch, as: 'branch', attributes: ['id', 'name'] }], order: [['active', 'DESC'], ['staffNo', 'ASC']] }))));
 router.post('/employees', pmanage, validate({ body: employeeBody }), asyncHandler(async (req, res) => {
   if (!req.body.staffNo) {
@@ -188,6 +194,7 @@ router.post('/employees', pmanage, validate({ body: employeeBody }), asyncHandle
     while (await Employee.findOne({ where: { staffNo: req.body.staffNo } }));
   }
   if (await Employee.findOne({ where: { staffNo: req.body.staffNo } })) throw conflict(`Staff number ${req.body.staffNo} is already used`, 'DUPLICATE');
+  await oneAccountEach(req.body.userId, null);
   const e = await Employee.create(req.body);
   await audit(req, 'employee.create', 'Employee', e.id, { staffNo: e.staffNo });
   created(res, e);
@@ -196,7 +203,14 @@ router.put('/employees/:id', pmanage, validate({ params: idParam, body: employee
   const e = await Employee.findByPk(req.params.id);
   if (!e) throw notFound('Employee');
   if (!req.body.staffNo) delete req.body.staffNo;
+  await oneAccountEach(req.body.userId, e.id);
+  const before = { userId: e.userId, active: e.active, endDate: e.endDate };
   await e.update(req.body);
+  // Leaving, being switched off or moved to another account ends the old account's sessions at once:
+  // apart from administrators, only active employees may use the app.
+  if (before.userId && (before.userId !== e.userId || (before.active && !e.active) || (e.endDate && e.endDate !== before.endDate && e.endDate < today()))) {
+    await User.increment('sessionVersion', { where: { id: before.userId } });
+  }
   await audit(req, 'employee.update', 'Employee', e.id, { fields: Object.keys(req.body) });
   ok(res, e);
 }));

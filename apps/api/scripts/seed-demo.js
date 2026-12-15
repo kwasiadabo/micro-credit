@@ -8,7 +8,7 @@
 import argon2 from 'argon2';
 import { addDays, addMonths } from '@mc/shared';
 import { today } from '../src/lib/time.js';
-import { sequelize, Branch, CompanyBankAccount, CreditProduct, Customer, Guarantor, Loan, LoanSchedule, User } from '../src/models/index.js';
+import { sequelize, Branch, CompanyBankAccount, CreditProduct, Customer, Employee, Guarantor, Loan, LoanSchedule, User } from '../src/models/index.js';
 import { applyForLoan, decide, disburse } from '../src/modules/loans/loans.service.js';
 import { payUpfront, requirementFor } from '../src/modules/loans/upfront.service.js';
 import { getSettings } from '../src/modules/calendar/calendar.service.js';
@@ -39,8 +39,13 @@ const [accra] = await Branch.findOrCreate({ where: { code: 'ACC' }, defaults: { 
 const [kumasi] = await Branch.findOrCreate({ where: { code: 'KSI' }, defaults: { code: 'KSI', name: 'Kumasi Adum', address: 'Adum, Kumasi', phone: '0322000222' } });
 const hash = await argon2.hash(PASSWORD);
 
+/** A staff member: an employee record and the account linked to it (only administrators may be without one). */
 async function staff(name, email, role, branch) {
   const [u] = await User.findOrCreate({ where: { email }, defaults: { name, email, role, branchId: branch?.id ?? null, passwordHash: hash, active: true } });
+  if (!(await Employee.findOne({ where: { userId: u.id } }))) {
+    const [firstName, ...rest] = name.split(' ');
+    await Employee.create({ staffNo: await nextNumber('employee', { prefix: 'EMP', width: 4 }), firstName, lastName: rest.join(' ') || firstName, branchId: branch?.id ?? null, userId: u.id, position: role.replace('_', ' ').toLowerCase(), email, basicSalary: 300000, startDate: addMonths(today(), -24) });
+  }
   return u.get({ plain: true });
 }
 const people = {
@@ -147,11 +152,11 @@ const plan = [
   { b: accra, o: people.accOfficer1, m: people.accManager, c: people.accCashier, product: 'SME-M', principal: 1200000, instalments: 12, frequency: 'MONTHLY', monthsAgo: 5, behaviour: 'late' },
   { b: accra, o: people.accOfficer1, m: people.accManager, c: people.accCashier, product: 'MKT-W', principal: 200000, instalments: 12, frequency: 'WEEKLY', daysAgo: 60, behaviour: 'good' },
   { b: accra, o: people.accOfficer1, m: people.accManager, c: people.accCashier, product: 'MKT-W', principal: 150000, instalments: 16, frequency: 'WEEKLY', daysAgo: 90, behaviour: 'bad' },
-  { b: accra, o: people.accOfficer1, m: people.accManager, c: people.accCashier, product: 'SUSU-D', principal: 60000, instalments: 30, frequency: 'DAILY', daysAgo: 25, behaviour: 'good' },
+  { b: accra, o: people.accOfficer1, m: people.accManager, c: people.accCashier, product: 'MKT-W', principal: 60000, instalments: 6, frequency: 'WEEKLY', daysAgo: 25, behaviour: 'good' },
   { b: accra, o: people.accOfficer1, m: people.accManager, c: people.accCashier, product: 'SME-M', principal: 800000, instalments: 6, frequency: 'MONTHLY', stage: 'PENDING' },
   // Accra — Efua's portfolio
-  { b: accra, o: people.accOfficer2, m: people.accManager, c: people.accCashier, product: 'SUSU-D', principal: 100000, instalments: 40, frequency: 'DAILY', daysAgo: 45, behaviour: 'late' },
-  { b: accra, o: people.accOfficer2, m: people.accManager, c: people.accCashier, product: 'SUSU-D', principal: 50000, instalments: 20, frequency: 'DAILY', daysAgo: 40, behaviour: 'bad' },
+  { b: accra, o: people.accOfficer2, m: people.accManager, c: people.accCashier, product: 'MKT-W', principal: 100000, instalments: 8, frequency: 'WEEKLY', daysAgo: 45, behaviour: 'late' },
+  { b: accra, o: people.accOfficer2, m: people.accManager, c: people.accCashier, product: 'MKT-W', principal: 50000, instalments: 4, frequency: 'WEEKLY', daysAgo: 40, behaviour: 'bad' },
   { b: accra, o: people.accOfficer2, m: people.accManager, c: people.accCashier, product: 'MKT-W', principal: 400000, instalments: 10, frequency: 'BIWEEKLY', daysAgo: 100, behaviour: 'good' },
   { b: accra, o: people.accOfficer2, m: people.accManager, c: people.accCashier, product: 'SME-M', principal: 250000, instalments: 3, frequency: 'MONTHLY', monthsAgo: 7, behaviour: 'none' },
   { b: accra, o: people.accOfficer2, m: people.accManager, c: people.accCashier, product: 'MKT-W', principal: 300000, instalments: 12, frequency: 'WEEKLY', stage: 'APPROVED' },
@@ -160,7 +165,7 @@ const plan = [
   { b: kumasi, o: people.ksiOfficer, m: people.ksiManager, c: people.ksiCashier, product: 'SME-M', principal: 600000, instalments: 6, frequency: 'MONTHLY', monthsAgo: 3, behaviour: 'good' },
   { b: kumasi, o: people.ksiOfficer, m: people.ksiManager, c: people.ksiCashier, product: 'SME-M', principal: 450000, instalments: 9, frequency: 'MONTHLY', monthsAgo: 6, behaviour: 'late' },
   { b: kumasi, o: people.ksiOfficer, m: people.ksiManager, c: people.ksiCashier, product: 'MKT-W', principal: 250000, instalments: 20, frequency: 'WEEKLY', daysAgo: 120, behaviour: 'bad' },
-  { b: kumasi, o: people.ksiOfficer, m: people.ksiManager, c: people.ksiCashier, product: 'SUSU-D', principal: 80000, instalments: 25, frequency: 'DAILY', daysAgo: 10, behaviour: 'good' },
+  { b: kumasi, o: people.ksiOfficer, m: people.ksiManager, c: people.ksiCashier, product: 'MKT-W', principal: 80000, instalments: 6, frequency: 'WEEKLY', daysAgo: 10, behaviour: 'good' },
   { b: kumasi, o: people.ksiOfficer, m: people.ksiManager, c: people.ksiCashier, product: 'MKT-W', principal: 180000, instalments: 8, frequency: 'WEEKLY', daysAgo: 20, behaviour: 'good' },
   { b: kumasi, o: people.ksiOfficer, m: people.ksiManager, c: people.ksiCashier, product: 'SME-M', principal: 350000, instalments: 6, frequency: 'MONTHLY', stage: 'PENDING' },
 ];

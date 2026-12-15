@@ -5,6 +5,7 @@ import { hasFreshLocation } from '../lib/device.js';
 import env from '../config/env.js';
 import { AppError, forbidden, unauthorized } from '../lib/errors.js';
 import { User } from '../models/index.js';
+import { NOT_EMPLOYED, employeeOf, needsEmployment } from '../lib/employment.js';
 
 /*
  * Stateless JWT sessions with server-side revocation:
@@ -45,6 +46,8 @@ export async function authenticate(req, _res, next) {
     }
     const user = await User.scope('withSession').findByPk(Number(payload.sub));
     if (!user || !user.active) throw unauthorized('Account is disabled');
+    // Everyone but administrators must still be an active employee: leaving the company ends access at once.
+    if (needsEmployment(user.role) && !(await employeeOf(user.id))) throw unauthorized(NOT_EMPLOYED);
     if ((payload.sv ?? -1) !== user.sessionVersion) throw unauthorized('You have been signed out. Please sign in again.');
     const plain = user.get({ plain: true });
     delete plain.sessionVersion;

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
-import { CHARGE_TIMINGS, COMPONENTS, DEFAULT_CALENDAR, FREQUENCIES, GRACE_LIMITS, GRACE_UNITS, INTEREST_METHODS, INTEREST_METHOD_LABELS, PENALTY_MODES, RATE_BASES, firstPaymentDate, graceEndDate, codeFromName, companyFeeChargeProblem } from '@mc/shared';
+import { CHARGE_TIMINGS, PROCESSING_FEE, isProcessingFee, COMPONENTS, DEFAULT_CALENDAR, FREQUENCIES, GRACE_LIMITS, GRACE_UNITS, INTEREST_METHODS, INTEREST_METHOD_LABELS, PENALTY_MODES, RATE_BASES, firstPaymentDate, graceEndDate, codeFromName, companyFeeChargeProblem } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { date, graceText, humanize, moneyPlain, todayIso } from '../../lib/format.js';
@@ -22,6 +22,12 @@ const METHOD_HELP = {
   REDUCING_PRINCIPAL: 'Interest only on what is still owed; the same principal each time, so instalments fall',
 };
 
+/** Form fields for a product's processing fee, from its PROC charge (if any). */
+const procFrom = (c) =>
+  c
+    ? { procFee: true, procCalc: c.calcType, procRate: c.ratePct == null ? '' : String(Number(c.ratePct)), procAmount: c.amount ? moneyPlain(c.amount) : '' }
+    : { procFee: false, procCalc: 'PERCENT', procRate: '', procAmount: '' };
+
 export default function ProductFormPage() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -31,6 +37,7 @@ export default function ProductFormPage() {
       code: '', name: '', description: '', minPrincipal: '', maxPrincipal: '', minInstalments: 1, maxInstalments: 12,
       frequencies: ['MONTHLY'], interestMethod: 'FLAT', ratePct: '', rateBasis: 'PER_MONTH', graceDays: 0, graceUnit: 'DAYS', penaltyMode: 'NONE', penaltyAmount: '', penaltyRatePct: '',
       penaltyGraceDays: 0, penaltyCapPct: '', collateralPct: '0', defaultDpdThreshold: 30, allocationOrder: ['PENALTY', 'CHARGES', 'INTEREST', 'PRINCIPAL'], requireGuarantor: false, active: true, charges: [],
+      procFee: false, procCalc: 'PERCENT', procRate: '', procAmount: '',
     },
   });
   const charges = useFieldArray({ control, name: 'charges' });
@@ -50,7 +57,8 @@ export default function ProductFormPage() {
       collateralPct: String(Number(p.collateralPct ?? 0)),
       frequencies: p.frequencies.split(','),
       allocationOrder: p.allocationOrder.split(','),
-      charges: (p.charges ?? []).map((c) => ({ ...c, amount: c.amount ? moneyPlain(c.amount) : '', ratePct: c.ratePct == null ? '' : String(Number(c.ratePct)) })),
+      charges: (p.charges ?? []).filter((c) => !isProcessingFee(c)).map((c) => ({ ...c, amount: c.amount ? moneyPlain(c.amount) : '', ratePct: c.ratePct == null ? '' : String(Number(c.ratePct)) })),
+      ...procFrom((p.charges ?? []).find(isProcessingFee)),
     });
   }, [existing.data, reset]);
 
@@ -67,7 +75,10 @@ export default function ProductFormPage() {
       minInstalments: Number(v.minInstalments), maxInstalments: Number(v.maxInstalments), frequencies: v.frequencies, interestMethod: v.interestMethod, ratePct: String(v.ratePct), rateBasis: v.rateBasis,
       graceDays: Number(v.graceDays || 0), graceUnit: v.graceUnit, penaltyMode: v.penaltyMode, penaltyAmount: v.penaltyAmount || '0', penaltyRatePct: nul(v.penaltyRatePct), penaltyGraceDays: Number(v.penaltyGraceDays),
       penaltyCapPct: nul(v.penaltyCapPct), collateralPct: Number(v.collateralPct || 0), defaultDpdThreshold: Number(v.defaultDpdThreshold), allocationOrder: v.allocationOrder, requireGuarantor: !!v.requireGuarantor, active: !!v.active,
-      charges: v.charges.map((c) => ({ code: c.code, name: c.name, calcType: c.calcType, timing: c.timing, amount: c.calcType === 'FIXED' ? c.amount : '0', ratePct: c.calcType === 'PERCENT' ? String(c.ratePct) : null })),
+      charges: [
+        ...(v.procFee ? [{ ...PROCESSING_FEE, calcType: v.procCalc, amount: v.procCalc === 'FIXED' ? v.procAmount : '0', ratePct: v.procCalc === 'PERCENT' ? String(v.procRate) : null }] : []),
+        ...v.charges.map((c) => ({ code: c.code, name: c.name, calcType: c.calcType, timing: c.timing, amount: c.calcType === 'FIXED' ? c.amount : '0', ratePct: c.calcType === 'PERCENT' ? String(c.ratePct) : null })),
+      ],
     });
   };
 
@@ -77,6 +88,8 @@ export default function ProductFormPage() {
   const method = watch('interestMethod');
   const feeCharge = (watch('charges') ?? []).some((c) => companyFeeChargeProblem(c.name));
   const order = watch('allocationOrder');
+  const procFee = watch('procFee');
+  const procCalc = watch('procCalc');
 
   return (
     <form onSubmit={handleSubmit(submit)}>
@@ -146,12 +159,35 @@ export default function ProductFormPage() {
           </Card>
         </div>
 
+        <Card title="Processing fee" className="lg:col-span-2">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" {...register('procFee')} className="size-4 rounded border-slate-300" /> Charge a processing fee on this product
+          </label>
+          {procFee && (
+            <div className="mt-3 grid items-start gap-3 sm:grid-cols-[12rem_10rem]">
+              <Field label="Charged as">
+                <Select {...register('procCalc')} options={[{ value: 'PERCENT', label: '% of principal' }, { value: 'FIXED', label: 'Fixed amount' }]} />
+              </Field>
+              {procCalc === 'FIXED' ? (
+                <Field label="Fee amount (GH₵) *"><Input inputMode="decimal" {...register('procAmount', { required: procFee })} /></Field>
+              ) : (
+                <Field label="Fee rate (% of principal) *"><Input inputMode="decimal" {...register('procRate', { required: procFee })} /></Field>
+              )}
+            </div>
+          )}
+          <p className="mt-3 text-xs text-slate-500">
+            {procFee
+              ? 'Deducted from the amount disbursed: the customer receives the principal less this fee, and still repays the full principal.'
+              : 'No processing fee. Tick the box to take a percentage of the principal, or a fixed sum, out of the amount disbursed.'}
+          </p>
+        </Card>
+
         <Card
-          title="Charges"
+          title="Other charges"
           className="lg:col-span-2"
           actions={<Button size="sm" variant="secondary" icon={Plus} onClick={() => charges.append({ code: '', name: '', calcType: 'PERCENT', ratePct: '', amount: '', timing: 'UPFRONT_DEDUCTED' })}>Add charge</Button>}
         >
-          {charges.fields.length === 0 && <p className="text-sm text-slate-500">No charges. Add insurance, admin or collection fees here. The registration and software support fees are set in Company settings and apply to every loan, so they don't go here.</p>}
+          {charges.fields.length === 0 && <p className="text-sm text-slate-500">No other charges. Add insurance, admin or collection fees here. The registration and software support fees are set in Company settings and apply to every loan, so they don't go here.</p>}
           <div className="space-y-2">
             {charges.fields.map((f, i) => {
               const calc = watch(`charges.${i}.calcType`);

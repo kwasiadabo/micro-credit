@@ -9,7 +9,7 @@ import { date, money, moneyPlain, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs } from '../../components/ui.jsx';
 import { AccountSelect, useGlAccounts } from '../accounting/common.jsx';
 
-const inv = ['payroll', 'payroll-status', 'payroll-run', 'employees', 'accounting-dashboard', 'gl-accounts', 'journals'];
+const inv = ['payroll', 'payroll-status', 'payroll-run', 'employees', 'users', 'user-employees', 'accounting-dashboard', 'gl-accounts', 'journals'];
 const empty = { userId: '', staffNo: '', firstName: '', lastName: '', branchId: '', position: '', phone: '', email: '', ghanaCard: '', ssnitNo: '', bankName: '', bankAccount: '', momoNumber: '', basicSalary: '', allowances: [], deductions: [], ssnitExempt: false, startDate: '', active: true };
 
 function EmployeeModal({ employee, onClose }) {
@@ -47,7 +47,7 @@ function EmployeeModal({ employee, onClose }) {
         <Field label="Branch"><Select value={f.branchId} onChange={set('branchId')} placeholder="Head office" options={toOptions(branches.data)} /></Field>
         <Field label="Position"><Input value={f.position} onChange={set('position')} /></Field>
         <Field label="Start date"><Input type="date" value={f.startDate} onChange={set('startDate')} /></Field>
-        <Field label="App user (for commission)" className="sm:col-span-3" hint="Link a loan officer's employee record to their user so approved commission is added to their pay"><Select value={f.userId} onChange={set('userId')} placeholder="Not a user of the app" options={(users.data ?? []).map((u) => ({ value: u.id, label: `${u.name} (${u.email})` }))} /></Field>
+        <Field label="App account" className="sm:col-span-3" hint="The account this employee signs in with. Apart from administrators, only active employees can use the app, so ending or deactivating an employee also stops their account. Approved commission is added to the pay of the linked account."><Select value={f.userId} onChange={set('userId')} placeholder="Does not use the app" options={(users.data ?? []).filter((u) => !u.employee || u.employee.id === employee?.id).map((u) => ({ value: u.id, label: `${u.name} (${u.email})` }))} /></Field>
         <Field label="Ghana Card (TIN)"><Input value={f.ghanaCard} onChange={set('ghanaCard')} /></Field>
         <Field label="SSNIT number"><Input value={f.ssnitNo} onChange={set('ssnitNo')} /></Field>
         <Field label="Phone"><Input value={f.phone} onChange={set('phone')} /></Field>

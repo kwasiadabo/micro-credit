@@ -69,7 +69,16 @@ export default function LoanDetailPage() {
             {l.status === 'ACTIVE' && can('repayments.post') && <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>}
             <LoanOpsActions loan={l} />
             <CorrectLoanButton loan={l} />
-            {l.disbursementDate && <Button variant="secondary" icon={Printer} onClick={() => api.file(`/loans/${id}/schedule`, { format: 'pdf' })}>Schedule PDF</Button>}
+            {l.status !== 'REJECTED' && (
+              <Button
+                variant="secondary"
+                icon={Printer}
+                title={l.disbursementDate ? 'Print or download the schedule for the customer' : 'Proposed schedule, as if paid out today: print or download it for the customer'}
+                onClick={() => api.file(`/loans/${id}/schedule`, { format: 'pdf' }, { title: `Repayment schedule ${l.loanNo}` })}
+              >
+                Repayment schedule
+              </Button>
+            )}
           </>
         }
       />
@@ -416,16 +425,23 @@ function ChequesCard({ loan }) {
   const [cancelling, setCancelling] = useState(null);
   const [reissueFrom, setReissueFrom] = useState(null);
   const cheques = loan.cheques ?? [];
-  const live = cheques.find((c) => c.status !== 'CANCELLED');
-  const needsReplacement = loan.disbursementMethod === 'CHEQUE' && cheques.length > 0 && !live;
+  // A cancelled cheque needs a replacement until another cheque names it as the one it replaces.
+  const replaced = new Set(cheques.map((c) => c.replacesChequeId).filter(Boolean));
+  const unreplaced = loan.disbursementMethod === 'CHEQUE' ? cheques.filter((c) => c.status === 'CANCELLED' && !replaced.has(c.id)) : [];
+  const needsReplacement = unreplaced.length > 0;
+  const live = cheques.filter((c) => c.status !== 'CANCELLED');
+  const liveTotal = live.reduce((a, c) => a + c.amount, 0);
   return (
     <Card
-      title="Disbursement cheques"
+      title={live.length > 1 ? `Disbursement cheques — ${live.length} cheques, ${money(liveTotal)}` : 'Disbursement cheques'}
       className="lg:col-span-2"
       bodyClassName="p-0"
-      actions={needsReplacement && can('loans.disburse') && <Button size="sm" onClick={() => setReissueFrom(cheques.at(-1))}>Issue replacement</Button>}
     >
-      {needsReplacement && <p className="border-b border-rose-100 bg-rose-50 px-4 py-2 text-sm text-rose-700">The cheque for this loan was cancelled and no replacement has been issued — the customer has not been paid.</p>}
+      {needsReplacement && (
+        <p className="border-b border-rose-100 bg-rose-50 px-4 py-2 text-sm text-rose-700">
+          {unreplaced.length === 1 ? `Cheque ${unreplaced[0].chequeNumber} (${money(unreplaced[0].amount)}) was cancelled` : `${unreplaced.length} cheques were cancelled`} and no replacement has been issued — the customer has not been paid {money(unreplaced.reduce((a, c) => a + c.amount, 0))}.
+        </p>
+      )}
       <Table
         dense
         rows={cheques}
@@ -447,11 +463,13 @@ function ChequesCard({ loan }) {
             label: '',
             align: 'right',
             render: (c) =>
-              c.status === 'ISSUED' && (
+              c.status === 'ISSUED' ? (
                 <span className="inline-flex gap-1">
                   {can('cheques.clear') && <Button size="sm" variant="secondary" onClick={() => setClearing([c])}>Clear</Button>}
                   {can('cheques.cancel') && <Button size="sm" variant="ghost" onClick={() => setCancelling({ ...c, loan })}>Cancel</Button>}
                 </span>
+              ) : (
+                unreplaced.includes(c) && can('loans.disburse') && <Button size="sm" onClick={() => setReissueFrom(c)}>Issue replacement</Button>
               ),
           },
         ]}
@@ -563,7 +581,14 @@ function FirstPaymentPreview({ loan, disbursementDate, firstRepaymentDate }) {
 function DisburseModal({ open, loan, onClose }) {
   const bankAccounts = useBankAccounts();
   const payee = fullName(loan.customer);
-  const [f, setF] = useState({ disbursementDate: todayIso(), firstRepaymentDate: loan.requestedFirstRepaymentDate ?? '', method: 'CHEQUE', reference: '', bankAccountId: '', chequeNumber: '', chequeDate: '', payeeName: payee });
+  const [f, setF] = useState({ disbursementDate: todayIso(), firstRepaymentDate: loan.requestedFirstRepaymentDate ?? '', method: 'CHEQUE', reference: '', bankAccountId: '', payeeName: payee });
+  // One cheque usually; sometimes the payout is split over several (each with its own amount, date and account).
+  const blankCheque = () => ({ number: '', date: '', amount: '', bankAccountId: '' });
+  const [cheques, setCheques] = useState([blankCheque()]);
+  const several = cheques.length > 1;
+  const setCheque = (i, k) => (e) => setCheques(cheques.map((c, j) => (j === i ? { ...c, [k]: e.target.value } : c)));
+  const chequeTotal = cheques.reduce((a, c) => a + Math.round(Number(c.amount || 0) * 100), 0);
+  const toPay = loan.netDisbursement;
   const isCheque = f.method === 'CHEQUE';
   const needsBank = BANK_DISBURSEMENT_METHODS.includes(f.method);
   // Branch-restricted accounts are offered only to that branch's loans.
@@ -576,12 +601,25 @@ function DisburseModal({ open, loan, onClose }) {
         method: f.method,
         reference: isCheque ? null : f.reference || null,
         bankAccountId: needsBank && f.bankAccountId ? Number(f.bankAccountId) : null,
-        cheque: isCheque ? { number: f.chequeNumber.trim(), date: f.chequeDate || f.disbursementDate, payeeName: f.payeeName || payee } : null,
+        cheques: isCheque
+          ? cheques.map((c) => ({
+              number: c.number.trim(),
+              date: c.date || f.disbursementDate,
+              payeeName: f.payeeName || payee,
+              ...(several && { amount: c.amount, bankAccountId: c.bankAccountId ? Number(c.bankAccountId) : null }),
+            }))
+          : null,
       }),
-    { success: isCheque ? `Cheque ${f.chequeNumber} recorded — loan disbursed` : 'Loan disbursed — schedule generated', invalidate: inv, onSuccess: onClose },
+    {
+      success: isCheque ? (several ? `${cheques.length} cheques recorded — loan disbursed` : `Cheque ${cheques[0].number} recorded — loan disbursed`) : 'Loan disbursed — schedule generated',
+      invalidate: inv,
+      onSuccess: onClose,
+    },
   );
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const missing = (needsBank && !f.bankAccountId) || (isCheque && !f.chequeNumber.trim());
+  // Several cheques must add up to the payout (shown below; top-ups settle the old loan first, so the server has the final say).
+  const unbalanced = isCheque && several && !loan.topUpOfLoanId && chequeTotal !== toPay;
+  const missing = (needsBank && !f.bankAccountId) || (isCheque && cheques.some((c) => !c.number.trim() || (several && !c.amount))) || unbalanced;
   return (
     <Modal open={open} onClose={onClose} title={`Disburse ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={missing} onClick={() => act.mutate()}>Disburse {money(loan.netDisbursement)}</Button></>}>
       <p className="mb-3 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">
@@ -602,9 +640,42 @@ function DisburseModal({ open, loan, onClose }) {
         )}
         {isCheque && (
           <>
-            <Field label="Cheque number *"><Input value={f.chequeNumber} onChange={set('chequeNumber')} inputMode="numeric" autoFocus /></Field>
-            <Field label="Cheque date" hint="Defaults to the disbursement date"><Input type="date" value={f.chequeDate} onChange={set('chequeDate')} /></Field>
             <Field label="Payee name" className="sm:col-span-2"><Input value={f.payeeName} onChange={set('payeeName')} /></Field>
+            <div className="space-y-2 sm:col-span-2">
+              {cheques.map((c, i) =>
+                several ? (
+                  <div key={i} className="rounded-lg bg-slate-50 p-2 ring-1 ring-slate-200">
+                    <div className="mb-1 flex items-center justify-between">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cheque {i + 1}</span>
+                      <Button size="sm" variant="ghost" icon={X} aria-label={`Remove cheque ${i + 1}`} onClick={() => setCheques(cheques.filter((_, j) => j !== i))} />
+                    </div>
+                    <div className="grid items-start gap-2 sm:grid-cols-3">
+                      <Field label="Number *"><Input aria-label={`Cheque ${i + 1} number *`} value={c.number} onChange={setCheque(i, 'number')} inputMode="numeric" /></Field>
+                      <Field label="Date"><Input aria-label={`Cheque ${i + 1} date`} type="date" value={c.date} onChange={setCheque(i, 'date')} /></Field>
+                      <Field label="Amount (GH₵) *"><Input aria-label={`Cheque ${i + 1} amount (GH₵) *`} inputMode="decimal" value={c.amount} onChange={setCheque(i, 'amount')} /></Field>
+                      <Field label="Drawn on" className="sm:col-span-3">
+                        <Select aria-label={`Cheque ${i + 1} drawn on`} value={c.bankAccountId} onChange={setCheque(i, 'bankAccountId')} placeholder="Same as Paid from" options={accounts.map((a) => ({ value: a.id, label: bankLabel(a) }))} />
+                      </Field>
+                    </div>
+                  </div>
+                ) : (
+                  <div key={i} className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Cheque number *"><Input value={c.number} onChange={setCheque(i, 'number')} inputMode="numeric" autoFocus /></Field>
+                    <Field label="Cheque date" hint="Defaults to the disbursement date"><Input type="date" value={c.date} onChange={setCheque(i, 'date')} /></Field>
+                  </div>
+                ),
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button size="sm" variant="secondary" onClick={() => setCheques([...cheques, blankCheque()])}>Add another cheque</Button>
+                {several && (
+                  <span className={`text-sm ${unbalanced ? 'text-rose-700' : 'text-emerald-700'}`}>
+                    Cheques total {money(chequeTotal)} of {money(toPay)}
+                    {unbalanced && ` — ${chequeTotal < toPay ? `${money(toPay - chequeTotal)} short` : `${money(chequeTotal - toPay)} too much`}`}
+                  </span>
+                )}
+              </div>
+              {several && <p className="text-xs text-slate-500">Each cheque is recorded in the cheque register on its own, and is cleared or cancelled on its own.</p>}
+            </div>
           </>
         )}
       </div>
