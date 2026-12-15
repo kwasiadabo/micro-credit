@@ -7,8 +7,9 @@
  *                     Simple interest for the term, paid at maturity: Dr Fixed deposits, Dr Interest  Cr Savings/Cash.
  *                     Broken early: interest for the days held, less the product's break penalty (share of it forfeited).
  *                     Rolled over: principal + interest become a new deposit.
- *   Susu              an agreed daily contribution collected by an agent; at the end of each cycle (31 days) the
- *                     company keeps one day's contribution as commission: Dr Susu deposits  Cr Susu commission.
+ *   Susu              a product the company sets up: the cycle (days) and the commission (days' contribution kept
+ *                     each cycle). Every susu account is on one. An agreed daily contribution is collected by an
+ *                     agent; at the end of each cycle the company keeps the commission: Dr Susu deposits  Cr Susu commission.
  */
 import { Op } from 'sequelize';
 import { addDays, addMonths, daysBetween, percentOf, companyWide, portfolioOnly } from '@mc/shared';
@@ -255,11 +256,12 @@ export async function susuSheet(req, { agentId }) {
   const asOf = today();
   const out = [];
   for (const a of rows) {
-    const cycleDays = a.savingsProduct?.susuCycleDays ?? 31;
+    const cycleDays = a.savingsProduct?.susuCycleDays;
+    if (!cycleDays) continue; // every susu account is on a susu product
     const start = a.susuCycleStart ?? a.openedDate;
     const contributed = await AccountTransaction.sum('amount', { where: { accountId: a.id, type: 'DEPOSIT', txnDate: { [Op.gte]: start } } });
     const todayPaid = await AccountTransaction.sum('amount', { where: { accountId: a.id, type: 'DEPOSIT', txnDate: asOf } });
-    out.push({ id: a.id, accountNo: a.accountNo, customer: a.customer, dailyAmount: a.susuDailyAmount, balance: a.balance, cycleStart: start, cycleDay: Math.min(cycleDays, daysBetween(start, asOf) + 1), cycleDays, contributedThisCycle: Number(contributed ?? 0), paidToday: Number(todayPaid ?? 0) });
+    out.push({ id: a.id, accountNo: a.accountNo, customer: a.customer, product: a.savingsProduct.name, dailyAmount: a.susuDailyAmount, balance: a.balance, cycleStart: start, cycleDay: Math.min(cycleDays, daysBetween(start, asOf) + 1), cycleDays, contributedThisCycle: Number(contributed ?? 0), paidToday: Number(todayPaid ?? 0) });
   }
   return out;
 }
@@ -275,8 +277,9 @@ export async function susuCommission(asOf = today(), userId = null) {
     const lines = [];
     const byBranch = new Map();
     for (const a of accounts) {
-      const cycleDays = a.savingsProduct?.susuCycleDays ?? 31;
-      const days = a.savingsProduct?.susuCommissionDays ?? 1;
+      if (!a.savingsProduct) continue; // every susu account is on a susu product, which sets the cycle and commission
+      const cycleDays = a.savingsProduct.susuCycleDays;
+      const days = a.savingsProduct.susuCommissionDays;
       let start = a.susuCycleStart ?? a.openedDate;
       while (addDays(start, cycleDays) <= asOf) {
         const end = addDays(start, cycleDays - 1);

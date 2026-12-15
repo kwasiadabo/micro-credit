@@ -77,6 +77,10 @@ router.post(
     assertInScope(req.user, customer);
     const existing = await Account.findOne({ where: { customerId: customer.id, type, status: 'ACTIVE' } });
     if (existing) throw badRequest(`Customer already has an active ${type === 'SUSU' ? 'susu' : 'savings'} account`);
+    if (type === 'SUSU' && !req.body.savingsProductId) {
+      const any = await SavingsProduct.count({ where: { kind: 'SUSU', active: true } });
+      throw badRequest(any ? 'Choose a susu product' : 'No susu product is set up yet. Set one up under Savings & deposits → Products first');
+    }
     const product = await assertProduct(req.body.savingsProductId, type, undefined);
     if (type === 'SUSU' && !req.body.susuDailyAmount) throw badRequest('Enter the agreed daily contribution');
     if (req.body.agentId) {
@@ -102,6 +106,7 @@ router.put(
     const account = await loadAccount(req, req.params.id);
     if (account.type === 'LOAN') throw badRequest('Loan accounts have no savings product');
     const patch = {};
+    if (account.type === 'SUSU' && req.body.savingsProductId === null) throw badRequest('A susu account must stay on a susu product');
     if (req.body.savingsProductId !== undefined) patch.savingsProductId = (await assertProduct(req.body.savingsProductId, account.type))?.id ?? null;
     if (account.type === 'SUSU' && req.body.susuDailyAmount) patch.susuDailyAmount = req.body.susuDailyAmount;
     if (account.type === 'SUSU' && req.body.agentId !== undefined) patch.agentId = req.body.agentId;

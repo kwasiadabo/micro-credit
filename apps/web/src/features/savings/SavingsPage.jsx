@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Save } from 'lucide-react';
 import { SAVINGS_KINDS, codeFromName } from '@mc/shared';
 import { api } from '../../lib/api.js';
@@ -116,7 +116,7 @@ function SusuSheet() {
       <Table
         rows={data}
         columns={[
-          { key: 'c', label: 'Customer', primary: true, render: (a) => <Link to={`/customers/${a.customer.id}`} className="text-brand-700">{fullName(a.customer)}<span className="block text-xs text-slate-500">{a.accountNo} · {a.customer.phone}</span></Link> },
+          { key: 'c', label: 'Customer', primary: true, render: (a) => <Link to={`/customers/${a.customer.id}`} className="text-brand-700">{fullName(a.customer)}<span className="block text-xs text-slate-500">{a.accountNo} · {a.product} · {a.customer.phone}</span></Link> },
           { key: 'day', label: 'Cycle day', render: (a) => `${a.cycleDay} of ${a.cycleDays}` },
           { key: 'daily', label: 'Daily', align: 'right', render: (a) => money(a.dailyAmount) },
           { key: 'cycle', label: 'This cycle', align: 'right', render: (a) => money(a.contributedThisCycle) },
@@ -193,7 +193,7 @@ function Products() {
           { key: 'd', label: 'Terms', render: (p) => (p.kind === 'FIXED_DEPOSIT' ? `${p.terms} months · break penalty ${Number(p.breakPenaltyPct)}%` : p.kind === 'SUSU' ? `${p.susuCommissionDays} day(s) commission per ${p.susuCycleDays} days` : p.minBalance ? `Minimum ${money(p.minBalance)}` : '') },
           { key: 's', label: 'Status', render: (p) => <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} /> },
         ]}
-        empty={<p className="py-10 text-center text-sm text-slate-500">No products yet: savings accounts earn no interest until one is set up.</p>}
+        empty={<p className="py-10 text-center text-sm text-slate-500">No products yet. Savings accounts earn no interest until one is set up, and susu accounts can only be opened on a susu product.</p>}
       />
       {edit && <ProductModal product={edit} onClose={() => setEdit(null)} />}
     </Card>
@@ -235,7 +235,8 @@ export default function SavingsPage() {
     can('savings.runs') && { value: 'runs', label: 'Interest & commission' },
     { value: 'products', label: 'Products' },
   ].filter(Boolean);
-  const [tab, setTab] = useState(tabs[0].value);
+  const [sp] = useSearchParams(); // ?tab=products opens a tab directly (e.g. from "set up a susu product")
+  const [tab, setTab] = useState(tabs.some((t) => t.value === sp.get('tab')) ? sp.get('tab') : tabs[0].value);
   return (
     <>
       <PageHeader title="Savings & deposits" subtitle="Fixed deposits, daily susu collection, interest on savings and the savings products." />

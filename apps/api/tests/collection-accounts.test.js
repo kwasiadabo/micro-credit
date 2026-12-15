@@ -146,7 +146,13 @@ describe('daily accounts', () => {
   });
 
   it('counts susu contributions as cash', async () => {
-    const s = await officer2.post('/accounts', { customerId: loan2.customerId, type: 'SUSU', susuDailyAmount: '10' });
+    // Susu is a product the company sets up: none, or none chosen, and the account can't be opened.
+    const none = await officer2.post('/accounts', { customerId: loan2.customerId, type: 'SUSU', susuDailyAmount: '10' });
+    expect(none.status).toBe(400);
+    const product = (await admin.post('/savings/products', { name: 'Market susu', kind: 'SUSU', susuCycleDays: 31, susuCommissionDays: 1 })).body.data;
+    expect((await officer2.post('/accounts', { customerId: loan2.customerId, type: 'SUSU', susuDailyAmount: '10' })).body.error.message).toBe('Choose a susu product');
+    const s = await officer2.post('/accounts', { customerId: loan2.customerId, type: 'SUSU', savingsProductId: product.id, susuDailyAmount: '10' });
+    expect((await officer2.put(`/accounts/${s.body.data.id}`, { savingsProductId: null })).status).toBe(400); // stays on a product
     expect(s.status, JSON.stringify(s.body)).toBe(201);
     const c = await officer2.post('/savings/susu/collect', { date: T, items: [{ accountId: s.body.data.id, amount: '10' }] });
     expect(c.status, JSON.stringify(c.body)).toBeLessThan(300);
