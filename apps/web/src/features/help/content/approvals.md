@@ -10,15 +10,19 @@ perms: loans.approve, loans.disburse
 
 ## The page
 
-Lists, within your reach:
+One tab per list, within your reach, each with the number waiting:
 
 - **Awaiting approval** — individual applications.
 - **Group loans awaiting approval**.
 - **Approved — awaiting disbursement** — individual loans.
-- **Group loans awaiting disbursement**.
-- **Waivers awaiting approval** — penalties, interest or charges staff asked to waive.
+- **Group loans awaiting disbursement** — shown when there are any.
+- **Waivers** — penalties, interest or charges staff asked to waive; shown when there are any.
+
+The tab you are on is kept when you open a loan and come back.
 
 Each row shows the loan, customer, product, terms, when applied, who captured it, and the **Fee & collateral** status (paid, or the amount still to pay).
+
+The **Awaiting approval** and **Approved — awaiting disbursement** tabs each have a search box: type a loan number, the customer's name, customer number or phone. A line shows how many of the waiting loans match. The count in the heading is always the full number waiting. Long lists go over pages (25 a page).
 
 ## Approving a loan
 

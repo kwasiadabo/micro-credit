@@ -1,4 +1,6 @@
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -6,7 +8,7 @@ import { fullName, humanize } from '../../lib/format.js';
 import { Button } from '../../components/ui.jsx';
 import { useList } from '../../lib/hooks.js';
 import { date, money } from '../../lib/format.js';
-import { Badge, Card, PageHeader, Table } from '../../components/ui.jsx';
+import { Badge, Card, Input, PageHeader, Pagination, Table, Tabs, pageStart } from '../../components/ui.jsx';
 
 /** Registration fee + collateral: paid, unpaid, or not required. */
 export const UpfrontBadge = ({ u }) => (!u || !u.required ? <span className="text-xs text-slate-400">Not required</span> : u.paid ? <Badge tone="green">Paid</Badge> : <Badge tone="amber" title={`${money(u.total)} to pay before approval`}>Unpaid · {money(u.total)}</Badge>);
@@ -14,14 +16,26 @@ import { LoanTable } from './LoanTable.jsx';
 
 export default function ApprovalsPage() {
   const nav = useNavigate();
-  const pending = useList('loans', '/loans', { status: 'PENDING', pageSize: 100 });
-  const approved = useList('loans', '/loans', { status: 'APPROVED', pageSize: 100 });
-  // Members' loans of a group are decided and paid out together, on the group loan.
-  const individual = (q) => q.data?.data.filter((l) => !l.groupLoan);
   const gPending = useList('group-loans', '/group-loans', { status: 'PENDING', pageSize: 100 });
   const gApproved = useList('group-loans', '/group-loans', { status: 'APPROVED', pageSize: 100 });
   const { can } = useAuth();
   const waivers = useApi('waivers', '/loans/waivers', undefined, { enabled: can('waivers.approve') });
+  // How many wait at each step, for the tabs (members' loans of a group are counted on the group loan).
+  const nPending = useList('loans', '/loans', { status: 'PENDING', individual: 'true', pageSize: 1 }).data?.meta?.total;
+  const nApproved = useList('loans', '/loans', { status: 'APPROVED', individual: 'true', pageSize: 1 }).data?.meta?.total;
+  const nGroupPending = gPending.data?.meta?.total;
+  const nGroupApproved = gApproved.data?.meta?.total;
+  const nWaivers = waivers.data?.length;
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get('tab') || 'pending';
+  const tabs = [
+    { value: 'pending', label: 'Awaiting approval', count: nPending },
+    { value: 'group-pending', label: 'Group loans awaiting approval', count: nGroupPending },
+    { value: 'approved', label: 'Approved — awaiting disbursement', count: nApproved },
+    // Shown when there is something in them (or when opened from a link).
+    ...(nGroupApproved > 0 || tab === 'group-approved' ? [{ value: 'group-approved', label: 'Group loans awaiting disbursement', count: nGroupApproved }] : []),
+    ...(nWaivers > 0 || tab === 'waivers' ? [{ value: 'waivers', label: 'Waivers', count: nWaivers }] : []),
+  ];
   const decide = useAction(({ id, ok }) => api.post(`/loans/waivers/${id}/${ok ? 'approve' : 'reject'}`), { success: 'Waiver decided', invalidate: ['waivers', 'loan', 'loans'] });
   const groupTable = (rows) => (
     <Table
@@ -42,15 +56,16 @@ export default function ApprovalsPage() {
   return (
     <>
       <PageHeader title="Approvals & disbursement" subtitle="An application can be approved once its registration fee and collateral are paid, by someone other than the person who captured it." />
+      <Tabs value={tab} onChange={(t) => setSp(t === 'pending' ? {} : { tab: t }, { replace: true })} tabs={tabs} />
       <div className="space-y-5">
-        <Card title={`Awaiting approval (${individual(pending)?.length ?? 0})`} bodyClassName="p-0">
-          <LoanTable appliedOnly rows={individual(pending)} onRowClick={(l) => nav(`/loans/${l.id}`)} extra={[{ key: 'upfront', label: 'Fee & collateral', render: (l) => <UpfrontBadge u={l.upfront} /> }]} />
-        </Card>
-        {gPending.data?.data.length > 0 && <Card title={`Group loans awaiting approval (${gPending.data.meta.total})`} bodyClassName="p-0">{groupTable(gPending.data.data)}</Card>}
-        <Card title={`Approved — awaiting disbursement (${individual(approved)?.length ?? 0})`} bodyClassName="p-0">
-          <LoanTable appliedOnly rows={individual(approved)} onRowClick={(l) => nav(`/loans/${l.id}`)} />
-        </Card>
-        {waivers.data?.length > 0 && (
+        {tab === 'pending' && <LoanQueue status="PENDING" title="Awaiting approval" onOpen={(l) => nav(`/loans/${l.id}`)} extra={[{ key: 'upfront', label: 'Fee & collateral', render: (l) => <UpfrontBadge u={l.upfront} /> }]} />}
+        {tab === 'group-pending' && (
+          <Card title={`Group loans awaiting approval (${nGroupPending ?? 0})`} bodyClassName="p-0">
+            {nGroupPending ? groupTable(gPending.data.data) : <p className="py-10 text-center text-sm text-slate-500">No group loans are waiting for approval.</p>}
+          </Card>
+        )}
+        {tab === 'approved' && <LoanQueue status="APPROVED" title="Approved — awaiting disbursement" onOpen={(l) => nav(`/loans/${l.id}`)} />}
+        {tab === 'waivers' && waivers.data && (
           <Card title={`Waivers awaiting approval (${waivers.data.length})`} bodyClassName="p-0">
             <Table
               rows={waivers.data}
@@ -67,8 +82,52 @@ export default function ApprovalsPage() {
             />
           </Card>
         )}
-        {gApproved.data?.data.length > 0 && <Card title={`Group loans awaiting disbursement (${gApproved.data.meta.total})`} bodyClassName="p-0">{groupTable(gApproved.data.data)}</Card>}
+        {tab === 'group-approved' && (
+          <Card title={`Group loans awaiting disbursement (${nGroupApproved ?? 0})`} bodyClassName="p-0">
+            {nGroupApproved ? groupTable(gApproved.data.data) : <p className="py-10 text-center text-sm text-slate-500">No group loans are waiting to be paid out.</p>}
+          </Card>
+        )}
       </div>
     </>
+  );
+}
+
+/**
+ * Loans waiting at one step (applied, or approved and not yet paid out), searchable by loan number, customer name,
+ * customer number or phone. Members' loans of a group are left out: they are decided and paid out on the group loan.
+ */
+function LoanQueue({ status, title, onOpen, extra }) {
+  const [p, setP] = useState({ page: 1, q: '' });
+  const all = useList('loans', '/loans', { status, individual: 'true', pageSize: 1 }); // the count, whatever is searched
+  const { data, isFetching } = useList('loans', '/loans', { status, individual: 'true', q: p.q || undefined, page: p.page, pageSize: 25 });
+  const total = all.data?.meta?.total;
+  const searching = !!p.q.trim();
+  return (
+    <Card
+      title={`${title} (${total ?? 0})`}
+      bodyClassName="p-0"
+      actions={
+        (total > 0 || searching) && (
+          <div className="relative w-72 max-w-full">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              aria-label={`Search ${title.toLowerCase()}`}
+              className="pl-9"
+              placeholder="Loan no., customer, number or phone"
+              value={p.q}
+              onChange={(e) => setP({ page: 1, q: e.target.value })}
+            />
+          </div>
+        )
+      }
+    >
+      {searching && data?.meta && (
+        <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-500">
+          {isFetching ? 'Searching…' : `${data.meta.total} of ${total} match “${p.q.trim()}”`}
+        </p>
+      )}
+      <LoanTable appliedOnly rows={data?.data} startIndex={pageStart(data?.meta)} onRowClick={onOpen} extra={extra} />
+      {data?.meta?.totalPages > 1 && <Pagination meta={data.meta} onPage={(page) => setP({ ...p, page })} />}
+    </Card>
   );
 }
