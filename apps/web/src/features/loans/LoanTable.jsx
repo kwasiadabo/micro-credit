@@ -2,8 +2,11 @@ import { LoanDatesCell } from '../../components/LoanDates.jsx';
 import { date, fullName, money } from '../../lib/format.js';
 import { Badge, StatusBadge, Table } from '../../components/ui.jsx';
 
-/** `paidOutOnly`: the date column shows only when the loan was paid out (the Loans page); otherwise all key dates. */
-export function LoanTable({ rows, onRowClick, extra = [], startIndex = 0, paidOutOnly = false }) {
+/**
+ * The date column: `paidOutOnly` shows only when the loan was paid out (the Loans page), `appliedOnly` only when it
+ * was applied for (Approvals & disbursement); otherwise all key dates.
+ */
+export function LoanTable({ rows, onRowClick, extra = [], startIndex = 0, paidOutOnly = false, appliedOnly = false }) {
   return (
     <Table
       onRowClick={onRowClick}
@@ -18,7 +21,9 @@ export function LoanTable({ rows, onRowClick, extra = [], startIndex = 0, paidOu
         { key: 'out', label: 'Outstanding', align: 'right', emphasis: true, render: (l) => (['ACTIVE', 'CLOSED'].includes(l.status) ? money(l.totalOutstanding) : '—') },
         { key: 'arr', label: 'Arrears', align: 'right', render: (l) => (l.arrearsAmount ? <span className="text-rose-600">{money(l.arrearsAmount)}</span> : '—') },
         { key: 'dpd', label: 'Days late', align: 'right', render: (l) => (l.daysPastDue ? <span className={l.daysPastDue > 30 ? 'font-semibold text-rose-600' : 'text-amber-700'}>{l.daysPastDue}</span> : '—') },
-        paidOutOnly
+        appliedOnly
+          ? { key: 'applied', label: 'Applied', render: (l) => <span className="tabular-nums">{date(l.applicationDate)}</span> }
+          : paidOutOnly
           ? { key: 'paidOut', label: 'Paid out', render: (l) => (l.disbursementDate ? <span className="tabular-nums">{date(l.disbursementDate)}</span> : <span className="text-slate-400">Not yet</span>) }
           : { key: 'dates', label: 'Dates', render: (l) => <LoanDatesCell loan={l} /> },
         { key: 'next', label: 'Next due', render: (l) => date(l.nextDueDate) },
