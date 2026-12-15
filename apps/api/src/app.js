@@ -49,7 +49,7 @@ export function createApp() {
   // Only trusted proxies may supply the client IP; otherwise X-Forwarded-For could be forged to dodge rate limits.
   app.set('trust proxy', /^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY);
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-  app.use(cors({ origin: env.WEB_ORIGIN.split(','), exposedHeaders: ['Content-Disposition'] }));
+  app.use(cors({ origin: env.WEB_ORIGIN.split(','), exposedHeaders: ['Content-Disposition', 'X-Document-Title'] }));
   app.use(express.json({ limit: '1mb' }));
   if (!env.isTest) app.use(pinoHttp({ logger, genReqId: () => crypto.randomUUID(), autoLogging: { ignore: (req) => req.url === '/api/health' || req.url === '/api/ready' } }));
 

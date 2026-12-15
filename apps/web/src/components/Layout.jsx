@@ -12,6 +12,7 @@ import { useApi, useList } from '../lib/hooks.js';
 import { cx } from './ui.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 import UserMenu from './UserMenu.jsx';
+import { InlineDocument } from './DocumentViewer.jsx';
 import Sikaba from '../features/sikaba/Sikaba.jsx';
 import { useBranding } from '../lib/branding.js';
 import { articleForPath } from '../features/help/articles.js';
@@ -332,6 +333,7 @@ export default function Layout() {
             <Link to="/admin/backups" className="font-medium underline">Open Backups</Link>
           </div>
         )}
+        <InlineDocument />
         <Outlet />
       </main>
       <BottomNav onMore={() => setOpen(true)} tabs={can('insights.ask') ? MANAGER_TABS : TABS} />

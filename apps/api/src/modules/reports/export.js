@@ -68,11 +68,14 @@ export function formatCell(value, type) {
 /** Receipts print on A5 (half an A4 sheet). */
 export const RECEIPT_PAGE = 'A5';
 
-export function sendPdf(res, filename, draw, { landscape = false, size = 'A4' } = {}) {
+export function sendPdf(res, filename, draw, { landscape = false, size = 'A4', title } = {}) {
   const small = size !== 'A4';
-  const doc = new PDFDocument({ size, layout: landscape ? 'landscape' : 'portrait', margin: small ? 28 : 36, bufferPages: true });
+  // The title is what a PDF viewer shows at the top (in the app's report panel too), not a file code.
+  const named = title ?? filename.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  const doc = new PDFDocument({ size, layout: landscape ? 'landscape' : 'portrait', margin: small ? 28 : 36, bufferPages: true, displayTitle: true, info: { Title: named } });
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  res.setHeader('X-Document-Title', encodeURIComponent(named)); // the app shows it above the document
   doc.pipe(res);
   draw(doc);
   const range = doc.bufferedPageRange();
@@ -157,7 +160,7 @@ export function reportPdf(res, report, { companyName, filtersText, logo }) {
       doc.moveDown(0.6);
       drawTable(doc, report.columns, report.rows, report.totals);
     },
-    { landscape: report.columns.length > 7 },
+    { landscape: report.columns.length > 7, title: report.title },
   );
 }
 

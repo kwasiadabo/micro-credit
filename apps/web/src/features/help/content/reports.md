@@ -52,5 +52,6 @@ Reports that list customers or loans have a **Search** box: customer list, custo
 
 ## Exporting
 
-- **PDF**: opens in the viewer to print or download, with the company's letterhead, the filters used and the date.
-- **Excel**: downloads straight away, with the same columns and totals.
+- **PDF**: shows the report as a PDF **in the page**, in place of the table, with the company's letterhead, the filters used and the date. The filters stay above it: change them and press **Run report**, and the PDF follows. **Download** and **Print** are above the PDF; **Table** (or **Close**) brings the table back.
+- **Excel**: saves the workbook straight away, with the same columns and totals.
+- Saving asks where to put the file, in Chrome or Edge on a computer (see [Finding your way](help:finding-your-way)).

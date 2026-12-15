@@ -57,11 +57,15 @@ Most screens show a table. Common features:
 
 ## Documents: receipts, schedules, statements and reports
 
-PDFs (receipts, schedules, statements, certificates, reports) open in a viewer over the page, never in a new tab, so they work on phones too:
+PDFs open inside SikaDesk, never in a new tab, so they work on phones too:
 
+- **Reports** (on a report's page, and the **PDF** buttons on screens such as Arrears, Collections and Customers) open **in the page itself**, below the page's buttons. Nothing is covered: you can change the filters, press **Run report** and the PDF updates. **Close** puts the page back as it was; leaving the screen closes it too. On a computer you can zoom, search and page through it in the browser's own PDF viewer; on a phone its pages show as pictures.
+- **Receipts, schedules, certificates and other single documents** open in a window over the page. Close it with **Close** or [Esc].
 - **Print** prints it. Receipts are sized for A5 (half an A4 sheet).
 - **Download** saves the PDF.
-- Excel files download straight away.
+- **Excel** files are saved straight away.
+
+**Where files are saved.** In Chrome or Edge on a computer, a **Save** box asks where to put the file and what to call it. Other browsers, and phones, save it to your Downloads folder (or ask, if the browser is set to ask where to save each file).
 
 ## Dates, times and money
 

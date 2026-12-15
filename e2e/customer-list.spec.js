@@ -4,6 +4,9 @@ import { expect, test } from '@playwright/test';
 const SHOTS = process.env.E2E_SHOTS;
 const shot = async (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 
+// Downloads here are checked as browser downloads: no Save box (a test cannot answer it).
+test.beforeEach(({ page }) => page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true })));
+
 test('the customer list is a report and downloads from the Customers page', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });

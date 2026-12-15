@@ -2,12 +2,13 @@ import { companyWide, portfolioOnly } from '@mc/shared';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, FileSpreadsheet, FileText, Search } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, FileText, Search, Table2 } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useBankAccounts, useBranches, useOfficers, useProducts, toOptions } from '../../lib/lookups.js';
 import { date, fullName, money, pct, todayIso } from '../../lib/format.js';
+import PdfPanel from '../../components/PdfPanel.jsx';
 import { Button, Card, ErrorBox, Field, Input, Loading, PageHeader, Select, Spinner, Table } from '../../components/ui.jsx';
 
 const fmt = (v, type) => {
@@ -149,6 +150,17 @@ export default function ReportViewPage() {
     enabled: !!meta && (!needsLoan || !!applied.loanId) && (!needsCustomer || !!applied.customerId) && (!needsAccount || !!applied.glAccountId) && (!needsRun || !!applied.payrollRunId) && (!needsInvestor || !!applied.investorId),
     retry: false,
   });
+  // The PDF shows in the page, in place of the table, and follows the filters: run the report again and it updates.
+  const [showPdf, setShowPdf] = useState(false);
+  useEffect(() => setShowPdf(false), [key]);
+  const pdf = useQuery({
+    queryKey: ['report-pdf', key, applied],
+    queryFn: () => api.fileBlob(`/reports/${key}`, { ...applied, format: 'pdf' }),
+    enabled: showPdf && !!report.data,
+    placeholderData: (previous) => previous, // keep showing the last one while the new one is made
+    retry: false,
+    gcTime: 0,
+  });
 
   if (!meta) return list.isLoading ? <Loading /> : <ErrorBox error={{ message: 'Report not found' }} />;
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
@@ -167,7 +179,7 @@ export default function ReportViewPage() {
         subtitle={meta.description}
         actions={
           <>
-            <Button variant="secondary" icon={FileText} disabled={!r} onClick={() => api.file(`/reports/${key}`, { ...applied, format: 'pdf' })}>PDF</Button>
+            <Button variant="secondary" icon={showPdf ? Table2 : FileText} disabled={!r} onClick={() => setShowPdf((v) => !v)}>{showPdf ? 'Table' : 'PDF'}</Button>
             <Button variant="secondary" icon={FileSpreadsheet} disabled={!r} onClick={() => api.file(`/reports/${key}`, { ...applied, format: 'xlsx' }, { download: true })}>Excel</Button>
           </>
         }
@@ -246,7 +258,8 @@ export default function ReportViewPage() {
       {needsInvestor && !applied.investorId && <Card><p className="text-sm text-slate-500">Choose an investor to view their statement.</p></Card>}
       {needsLoan && !applied.loanId && <Card><p className="text-sm text-slate-500">Choose a loan to view this report.</p></Card>}
       {needsAccount && !applied.glAccountId && <Card><p className="text-sm text-slate-500">Choose a ledger account to view its statement.</p></Card>}
-      {r && (
+      {r && showPdf && <PdfPanel doc={pdf.data && { ...pdf.data, title: r.title }} loading={pdf.isFetching} error={pdf.error} onClose={() => setShowPdf(false)} />}
+      {r && !showPdf && (
         <>
           {r.summary?.length > 0 && (
             <div className="mb-3 flex flex-wrap gap-2">

@@ -21,6 +21,9 @@ async function login(page, email, password = 'Passw0rd!') {
 const stamp = Date.now().toString().slice(-6);
 let loanUrl;
 
+// Downloads here are checked as browser downloads: no Save box (a test cannot answer it).
+test.beforeEach(({ page }) => page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true })));
+
 test('sign-in page: wrong password, show password, remember me', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
@@ -169,8 +172,10 @@ test('loan officer sees what to collect today; performance reports are separate'
   await expect(page.getByRole('button', { name: 'Collect' }).first()).toBeVisible(); // arrears customers
   await shot(page, '13-my-collections');
   await page.getByRole('button', { name: 'Print sheet' }).click();
-  await expect(page.getByTestId('document-pages').getByRole('img').first()).toBeVisible({ timeout: 15_000 }); // opens in the in-app viewer
-  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  const sheet = page.getByRole('region', { name: /collection sheet/i });
+  await expect(sheet.getByTestId('document-frame').or(sheet.getByTestId('document-pages').getByRole('img').first())).toBeVisible({ timeout: 15_000 }); // opens in the page
+  await sheet.getByRole('button', { name: 'Close PDF' }).click();
+  await expect(sheet).toHaveCount(0);
 
   await login(page, 'admin@microcredit.local', 'Admin@12345');
   await page.goto('/collections');

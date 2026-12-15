@@ -13,6 +13,9 @@ async function login(page, email, password) {
   await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible();
 }
 
+// Downloads here are checked as browser downloads: no Save box (a test cannot answer it).
+test.beforeEach(({ page }) => page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true })));
+
 test('help opens the chapter for the screen in view', async ({ page }) => {
   await login(page, 'admin@microcredit.local', 'Admin@12345');
   for (const [path, title] of [['/loans', 'Loans'], ['/collections', 'Collections'], ['/investments/payouts', 'Investment payouts'], ['/admin/backups', 'Backups'], ['/', 'Dashboard']]) {

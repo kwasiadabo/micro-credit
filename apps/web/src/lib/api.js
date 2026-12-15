@@ -1,5 +1,6 @@
 import { clientHeaders, requestLocation } from './clientContext.js';
 import { showDocument } from './docViewer.js';
+import { saveBlob } from './files.js';
 
 const TOKEN_KEY = 'mc.token';
 
@@ -68,6 +69,9 @@ async function request(method, path, { body, params, raw, signal } = {}) {
   return params?.withMeta ? json : json.data;
 }
 
+/** Paths whose PDFs are reports, shown in the page rather than in a window. */
+const REPORT = /^\/(reports|compliance)\//;
+
 export const api = {
   get: (path, params) => request('GET', path, { params }),
   list: (path, params) => request('GET', path, { params: { ...params, withMeta: 1 } }),
@@ -100,21 +104,22 @@ export const api = {
       }
     }
   },
-  /** Download a file served by the API; a PDF opens in the in-app viewer (print or download from there). */
-  async file(path, params, { download = false, title } = {}) {
+  /** Fetch a file served by the API: its contents, the file name it is served as, and a title for it. */
+  async fileBlob(path, params, { title } = {}) {
     const res = await request('GET', path, { params, raw: true });
     const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
     const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'download';
-    if (download || !blob.type.includes('pdf')) {
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } else {
-      URL.revokeObjectURL(url);
-      showDocument({ blob, name, title: title ?? name.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ') });
-    }
+    const served = res.headers.get('X-Document-Title');
+    return { blob, name, title: title ?? (served ? decodeURIComponent(served) : name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ')) };
+  },
+  /**
+   * Open a file served by the API. A PDF opens in the app (print or download from there): a report in the
+   * page itself, anything else in the document window. Other files, and `download`, are saved: a Save box asks
+   * where, in browsers that allow it.
+   */
+  async file(path, params, { download = false, title, inline = REPORT.test(path) } = {}) {
+    const doc = await api.fileBlob(path, params, { title });
+    if (download || !doc.blob.type.includes('pdf')) await saveBlob(doc.blob, doc.name);
+    else showDocument({ ...doc, inline });
   },
 };
