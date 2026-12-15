@@ -11,6 +11,7 @@ import { FEATURES } from '@mc/shared';
 import PhotoCapture from '../../components/PhotoCapture.jsx';
 import { CollateralCard, CreditChecksCard, IdentityCard } from '../compliance/CustomerRisk.jsx';
 import CustomerAvatar from './CustomerAvatar.jsx';
+import GuarantorModal from './GuarantorModal.jsx';
 
 /** "One day's contribution kept as commission every 31 days" */
 const susuTerms = (p) => {
@@ -358,26 +359,3 @@ function StatementModal({ account, onClose }) {
   );
 }
 
-function GuarantorModal({ open, customerId, onClose }) {
-  const [g, setG] = useState({ name: '', phone: '', relationship: '', idNumber: '', address: '' });
-  const act = useAction((b) => api.post(`/customers/${customerId}/guarantors`, b), {
-    success: 'Guarantor added',
-    invalidate: ['customer'],
-    onSuccess: () => {
-      setG({ name: '', phone: '', relationship: '', idNumber: '', address: '' });
-      onClose();
-    },
-  });
-  const f = (k) => ({ value: g[k], onChange: (e) => setG({ ...g, [k]: e.target.value }) });
-  return (
-    <Modal open={open} onClose={onClose} title="Add guarantor" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate(g)}>Save</Button></>}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Full name *"><Input {...f('name')} /></Field>
-        <Field label="Phone *"><Input {...f('phone')} /></Field>
-        <Field label="Relationship"><Input {...f('relationship')} /></Field>
-        <Field label="ID number"><Input {...f('idNumber')} /></Field>
-        <Field label="Address" className="sm:col-span-2"><Input {...f('address')} /></Field>
-      </div>
-    </Modal>
-  );
-}

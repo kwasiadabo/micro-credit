@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Lock, Search, Wallet } from 'lucide-react';
+import { ArrowLeft, Lock, Plus, Search, Wallet } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useProducts, toOptions } from '../../lib/lookups.js';
+import { useAuth } from '../../lib/auth.jsx';
+import GuarantorModal from '../customers/GuarantorModal.jsx';
 import { date, fullName, graceText, humanize, money, moneyPlain, todayIso, upfrontFor } from '../../lib/format.js';
 import { affordability, monthlyEquivalent, toMinor } from '@mc/shared';
 import { Button, Card, DescList, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table } from '../../components/ui.jsx';
@@ -104,6 +106,25 @@ export default function NewLoanPage() {
   }, [product]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  // Guarantor: pick one on the customer's record, or add one here (kept on the customer for later loans too).
+  const { can } = useAuth();
+  const canAddGuarantor = can('customers.manage');
+  const guarantors = detail.data?.guarantors;
+  const needsGuarantor = !!product?.requireGuarantor;
+  const [guarantorPopup, setGuarantorPopup] = useState(false);
+  const [askedFor, setAskedFor] = useState(null); // customer + product the popup already opened for by itself
+  useEffect(() => {
+    const key = `${customer?.id}:${product?.id}`;
+    if (needsGuarantor && canAddGuarantor && guarantors && guarantors.length === 0 && askedFor !== key) {
+      setAskedFor(key);
+      setGuarantorPopup(true);
+    }
+  }, [needsGuarantor, guarantors, customer?.id, product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only one guarantor on file and the product needs one: choose them.
+  useEffect(() => {
+    if (needsGuarantor && !f.guarantorId && guarantors?.length === 1) setF((x) => ({ ...x, guarantorId: String(guarantors[0].id) }));
+  }, [needsGuarantor, guarantors]); // eslint-disable-line react-hooks/exhaustive-deps
+  const guarantorMissing = needsGuarantor && !f.guarantorId;
   const terms = useDebounced({ productId: Number(f.productId), principal: f.principal, instalments: Number(f.instalments), frequency: f.frequency, firstRepaymentDate: f.firstRepaymentDate || undefined });
   const ready = terms.productId && Number(terms.principal) > 0 && terms.instalments > 0 && terms.frequency;
   const settings = useApi('settings', '/calendar/settings');
@@ -129,7 +150,7 @@ export default function NewLoanPage() {
         back={<Link to="/loans" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Loans</Link>}
         title={topUpOf ? 'Top-up loan application' : 'New loan application'}
         subtitle={topUpOf && quote.data ? `Settles the current loan (about ${money(quote.data.total)} today, after the ${quote.data.rebatePct}% rebate on interest not yet due) when paid out; the customer receives the rest.` : 'The schedule below is a preview from today; it is recalculated from the actual disbursement date.'}
-        actions={<Button disabled={!customer || noOfficer || !ready || preview.isError} loading={apply.isPending} onClick={() => apply.mutate()}>Submit for approval</Button>}
+        actions={<Button disabled={!customer || noOfficer || !ready || preview.isError || guarantorMissing} title={guarantorMissing ? 'This product needs a guarantor' : undefined} loading={apply.isPending} onClick={() => apply.mutate()}>Submit for approval</Button>}
       />
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="space-y-4 lg:col-span-2">
@@ -142,9 +163,31 @@ export default function NewLoanPage() {
               </p>
             )}
             {customer && (
-              <Field label="Guarantor" className="mt-3" hint={product?.requireGuarantor ? 'Required for this product' : 'Optional'}>
-                <Select value={f.guarantorId} onChange={set('guarantorId')} placeholder="None" options={toOptions(detail.data?.guarantors, (g) => `${g.name} (${g.phone})`)} />
-              </Field>
+              <div className="mt-3 flex items-end gap-2">
+                <Field
+                  label={needsGuarantor ? 'Guarantor *' : 'Guarantor'}
+                  className="flex-1"
+                  error={guarantorMissing && guarantors?.length === 0 ? `This product needs a guarantor and ${customer.firstName} has none on file${canAddGuarantor ? ': add one' : ''}.` : undefined}
+                  hint={needsGuarantor ? 'Required for this product' : 'Optional'}
+                >
+                  <Select value={f.guarantorId} onChange={set('guarantorId')} placeholder={needsGuarantor ? 'Choose the guarantor…' : 'None'} options={toOptions(guarantors, (g) => `${g.name} (${g.phone})${g.relationship ? ` — ${g.relationship}` : ''}`)} />
+                </Field>
+                {canAddGuarantor && (
+                  <Button variant="secondary" icon={Plus} className="mb-5" onClick={() => setGuarantorPopup(true)}>
+                    Add guarantor
+                  </Button>
+                )}
+              </div>
+            )}
+            {customer && (
+              <GuarantorModal
+                open={guarantorPopup}
+                customerId={customer.id}
+                customerName={fullName(customer)}
+                required={needsGuarantor}
+                onClose={() => setGuarantorPopup(false)}
+                onSaved={(g) => setF((x) => ({ ...x, guarantorId: String(g.id) }))}
+              />
             )}
           </Card>
           <Card title="Loan terms">
