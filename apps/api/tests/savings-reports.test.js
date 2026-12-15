@@ -1,5 +1,6 @@
 /** Savings reports: accounts over a period (opening, in, out, closing, collateral, idle days) and every entry. */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { FEATURES } from '@mc/shared';
 import { as, login } from './helpers.js';
 
 const PASS = 'Savings-pass-2026';
@@ -33,7 +34,7 @@ describe('savings reports', () => {
     // A period before the account existed: nothing moved and the balance was nil.
     const before = (await cashier.get(`/reports/savings-accounts?q=${custNo}&from=2020-01-01&to=2020-01-31`)).body.data.rows[0];
     expect(before).toMatchObject({ opening: 0, moneyIn: 0, moneyOut: 0, closing: 0, lastActivity: null });
-    expect((await cashier.get(`/reports/savings-accounts?q=${custNo}&accountType=SUSU`)).body.data.rows).toHaveLength(0);
+    if (FEATURES.susu) expect((await cashier.get(`/reports/savings-accounts?q=${custNo}&accountType=SUSU`)).body.data.rows).toHaveLength(0);
     // Officers see their own customers' accounts.
     expect((await officer.get(`/reports/savings-accounts?q=${custNo}`)).body.data.rows).toHaveLength(1);
   });

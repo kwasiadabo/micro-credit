@@ -38,6 +38,14 @@ export const ROLE_LABELS = {
 
 export const LOAN_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'ACTIVE', 'CLOSED', 'WRITTEN_OFF', 'RESTRUCTURED'];
 export const INSTALMENT_STATUSES = ['PENDING', 'PARTIAL', 'PAID', 'OVERDUE'];
+/**
+ * Parts of the app that can be switched off while they are reworked. Switched off, a part is hidden on every
+ * screen, report and in the manual, and the server refuses it; its code, tables and any records are kept, so
+ * switching it back on brings it back.
+ *   susu  daily susu contributions on susu products (off until it is restructured)
+ */
+export const FEATURES = Object.freeze({ susu: false });
+
 export const ACCOUNT_TYPES = ['LOAN', 'SAVINGS', 'SUSU'];
 export const PAYMENT_METHODS = ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE', 'SAVINGS'];
 /** Disbursement channels; CHEQUE and BANK_TRANSFER must name the company bank account the money leaves from. */
@@ -138,7 +146,7 @@ export const can = (who, permission) => {
 export const defaultPermissions = (role) => Object.keys(PERMISSIONS).filter((p) => PERMISSIONS[p].includes(role));
 
 /** Every permission, grouped and explained for the roles page. Keys must match PERMISSIONS. */
-export const PERMISSION_GROUPS = [
+const ALL_PERMISSION_GROUPS = [
   ['Customers', [
     ['customers.manage', 'Register and edit customers', 'Add customers, guarantors, photos and documents'],
     ['customers.verify', 'Verify customers (KYC)', 'Ghana Card check, KYC status, risk rating, blacklisting'],
@@ -170,11 +178,11 @@ export const PERMISSION_GROUPS = [
     ['sms.broadcast', 'Broadcast text messages', 'One message to many customers and staff at once'],
   ]],
   ['Savings', [
-    ['accounts.manage', 'Open savings and susu accounts', ''],
+    ['accounts.manage', FEATURES.susu ? 'Open savings and susu accounts' : 'Open savings accounts', ''],
     ['savings.transact', 'Savings deposits and withdrawals', ''],
-    ['susu.collect', 'Susu collection', 'Daily collection sheet'],
+    FEATURES.susu && ['susu.collect', 'Susu collection', 'Daily collection sheet'],
     ['deposits.manage', 'Fixed deposits', 'Open, pay out, break early'],
-    ['savings.runs', 'Savings interest and susu commission runs', ''],
+    ['savings.runs', FEATURES.susu ? 'Savings interest and susu commission runs' : 'Savings interest runs', ''],
     ['savings.products', 'Savings products', ''],
   ]],
   ['Investments', [
@@ -224,6 +232,8 @@ export const PERMISSION_GROUPS = [
     ['data.import', 'Data import', 'Bring data over from an old system'],
   ]],
 ];
+/** The permissions the role editor offers, grouped (those of a part that is switched off are left out). */
+export const PERMISSION_GROUPS = ALL_PERMISSION_GROUPS.map(([group, list]) => [group, list.filter(Boolean)]);
 
 /** Permissions a role must keep so nobody can lock the company out of user and role management. */
 export const ADMIN_LOCKED_PERMISSIONS = ['users.manage', 'roles.manage'];

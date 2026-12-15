@@ -13,7 +13,7 @@ You keep the company's books for every branch. Loans, repayments, fees, savings,
 
 ## Once: open the books
 
-[Opening balances](help:opening-balances): the loan portfolio, savings, collateral, susu, fixed deposits and investor funds come from the records; you add cash, bank, fixed assets, borrowings and capital. The difference goes to opening balance equity. This can only be done once.
+[Opening balances](help:opening-balances): the loan portfolio, savings, collateral, fixed deposits and investor funds come from the records; you add cash, bank, fixed assets, borrowings and capital. The difference goes to opening balance equity. This can only be done once.
 
 ## Daily and weekly
 
@@ -29,7 +29,7 @@ You keep the company's books for every branch. Loans, repayments, fees, savings,
 1. Check the **control accounts** on the [Accounting overview](help:accounting-overview): every line should agree with the records.
 2. Run **depreciation** ([Fixed assets](help:fixed-assets)).
 3. Top up the **loan loss provision** ([Month-end & year-end](help:month-end)).
-4. Pay **savings interest** ([Savings → Interest & commission](help:savings#interest-and-commission)).
+4. Pay **savings interest** ([Savings → Interest](help:savings#interest)).
 5. **Payroll**: approve the run prepared on the 25th and record the payment ([Payroll](help:payroll)); pay PAYE (15th) and SSNIT (14th) next month.
 6. Produce **[financial reports](help:financial-reports)** and the **Bank of Ghana returns**; download the **credit bureau file** ([Compliance](help:compliance#credit-bureau-file)).
 7. **Close the month** so nothing more is posted into it.

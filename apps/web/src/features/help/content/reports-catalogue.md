@@ -41,9 +41,9 @@ All reports export to PDF and Excel. Reports marked 🔍 have a Search box (cust
 
 | Report | Contains | Filters |
 |---|---|---|
-| Customer balances 🔍 | One row per customer: savings (available), collateral held (locked in savings, shown apart, never counted twice), susu, total. | Branch, officer, status |
-| Savings accounts 🔍 | Each savings or susu account for a period: opening, money in, money out, closing, collateral locked now, available now, last activity, days idle; the summary counts accounts idle 180+ days. | Dates, branch, officer, account type |
-| Savings deposits and withdrawals 🔍 | Every entry on savings and susu accounts in a period — deposits, withdrawals, susu contributions, interest, collateral, fees and loan repayments from savings, reversals — with the balance after it and who posted it. | Dates, branch, officer, account type |
+| Customer balances 🔍 | One row per customer: savings (available), collateral held (locked in savings, shown apart, never counted twice), total. | Branch, officer, status |
+| Savings accounts 🔍 | Each savings account for a period: opening, money in, money out, closing, collateral locked now, available now, last activity, days idle; the summary counts accounts idle 180+ days. | Dates, branch, officer |
+| Savings deposits and withdrawals 🔍 | Every entry on savings accounts in a period — deposits, withdrawals, interest, collateral, fees and loan repayments from savings, reversals — with the balance after it and who posted it. | Dates, branch, officer |
 
 ## Investments
 

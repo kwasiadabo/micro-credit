@@ -22,7 +22,7 @@ it('credit products and their charges get codes from their names', async () => {
 it('branches, savings products, ledger accounts and staff numbers', async () => {
   expect((await admin.post('/branches', { name: 'Kejetia Market' })).body.data.code).toBe('KM');
   expect((await admin.post('/branches', { name: 'Kumasi Main' })).body.data.code).toBe('KM2');
-  expect((await admin.post('/savings/products', { name: 'Daily Susu Plus', kind: 'SUSU' })).body.data.code).toBe('DSP');
+  expect((await admin.post('/savings/products', { name: 'Daily Saver Plus', kind: 'SAVINGS' })).body.data.code).toBe('DSP');
   const acc = await admin.post('/accounting/accounts', { name: 'Security services', type: 'EXPENSE' });
   expect(acc.status, JSON.stringify(acc.body)).toBe(201);
   expect(acc.body.data.code).toMatch(/^5\d{3}$/);

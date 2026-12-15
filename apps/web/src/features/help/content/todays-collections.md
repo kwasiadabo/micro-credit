@@ -20,12 +20,12 @@ Reversed receipts are left out. So are repayments from savings, collateral or a 
 
 | Figure | Means |
 |---|---|
-| Collected | Everything received: loan repayments, recoveries, susu and savings deposits, whoever entered it. |
+| Collected | Everything received: loan repayments, recoveries and savings deposits, whoever entered it. |
 | Paid of what was due | The share of the day's dues (instalments due plus arrears brought forward) paid so far. Money paid ahead is not counted here. |
 | Customers paid | Of the customers with something due, how many have paid anything. |
 | Yet to account | What officers have recorded and not yet accounted for, including money that came in after their account was taken. |
 
-**How it was paid** splits the total into cash, mobile money, bank transfer and cheque. **What it was for** splits it into loans, susu and savings. **Who took it** separates loan officers from office staff such as cashiers.
+**How it was paid** splits the total into cash, mobile money, bank transfer and cheque. **What it was for** splits it into loans and savings. **Who took it** separates loan officers from office staff such as cashiers.
 
 ## Through the day
 
@@ -36,7 +36,7 @@ The money received in each hour, by the time it was entered. Payments dated this
 One row per officer, highest first: what was **Due** from their customers, how much of it is **Paid**, customers paid out of those due, and what the officer **collected** in cash, mobile money, and bank or cheque. **Total** is everything they entered and should hand over, with the number of payments and the time of the latest. Click an officer to open them in [Daily accounts](help:daily-accounts) and take their account.
 
 > [!note]
-> *Paid* counts every payment by the officer's customers, including at the office. *Total* counts only what the officer entered, and includes susu, savings and money paid ahead. The two can differ.
+> *Paid* counts every payment by the officer's customers, including at the office. *Total* counts only what the officer entered, and includes savings and money paid ahead. The two can differ.
 
 ## Payments
 

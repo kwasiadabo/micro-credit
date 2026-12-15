@@ -17,7 +17,6 @@ Every night at **23:30**, for the business date:
 - updates each loan's outstanding, arrears, days late and PAR bucket;
 - flags loans past their product's default threshold as defaulters;
 - checks promises to pay (kept or broken);
-- takes susu commission for cycles that ended;
 - makes investment interest and maturities fall due, makes rollovers, and sends maturity reminders.
 
 It's safe to run again for the same date: nothing is charged twice.

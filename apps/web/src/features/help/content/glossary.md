@@ -42,7 +42,6 @@ summary: The terms used in SikaDesk and this manual, in plain words.
 | Reducing balance | Interest worked out on what is still owed each period, so it falls as the loan is repaid. |
 | Reversal | Undoing a transaction with a new, opposite entry and a reason; the original stays on record. |
 | Rollover | Reinvesting a matured investment (principal, or principal and interest) for another term. |
-| Susu | Daily savings on a susu product the company sets up: a fixed amount each day over the product's cycle; the product's commission (e.g. one day's contribution per cycle) is the company's. |
 | Top-up | A new, larger loan that first pays off the customer's running loan. |
 | Waiver | Forgiving part of a loan's penalties, interest or charges, approved by a manager. |
 | Withholding tax (WHT) | Tax deducted from a payment (investors' interest, supplier payments) and paid to GRA on their behalf. |

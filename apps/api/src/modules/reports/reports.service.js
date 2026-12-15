@@ -3,7 +3,7 @@ import { ACCOUNTING_REPORTS } from '../accounting/reports.js';
 import { FINANCE_REPORTS } from '../finance/reports.js';
 import { INVESTMENT_REPORTS } from '../investments/reports.js';
 import { SAVINGS_REPORTS } from './savings-reports.js';
-import { addDays, can, displayDate, formatMoney, PAR_BUCKETS, sum, displayTime } from '@mc/shared';
+import { addDays, can, FEATURES, displayDate, formatMoney, PAR_BUCKETS, sum, displayTime } from '@mc/shared';
 import { badRequest, forbidden } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { assertInScope, scopeWhere } from '../../middleware/auth.js';
@@ -163,7 +163,7 @@ export const REPORTS = {
   'customer-balances': {
     title: 'Customer balances',
     category: 'Savings',
-    description: 'Every customer\'s savings, cash collateral held and susu as separate balances. Collateral is locked inside the savings account, so it is shown apart from the savings the customer can withdraw.',
+    description: `Every customer's savings${FEATURES.susu ? ', cash collateral held and susu' : ' and cash collateral held'} as separate balances. Collateral is locked inside the savings account, so it is shown apart from the savings the customer can withdraw.`,
     filters: ['branchId', 'officerId', 'customerStatus', 'q'],
     async run(user, f) {
       const where = addWords({ ...scopeWhere(user) }, wordsWhere(f.q, CUSTOMER_FIELDS));
@@ -182,7 +182,7 @@ export const REPORTS = {
       if (ids.length) {
         const fn = Account.sequelize.fn;
         const col = Account.sequelize.col;
-        for (const r of await Account.findAll({ attributes: ['customerId', 'type', [fn('SUM', col('balance')), 'total']], where: { customerId: ids, type: ['SAVINGS', 'SUSU'] }, group: ['customerId', 'type'], raw: true })) {
+        for (const r of await Account.findAll({ attributes: ['customerId', 'type', [fn('SUM', col('balance')), 'total']], where: { customerId: ids, type: FEATURES.susu ? ['SAVINGS', 'SUSU'] : 'SAVINGS' }, group: ['customerId', 'type'], raw: true })) {
           (r.type === 'SUSU' ? susu : savings).set(r.customerId, Number(r.total ?? 0));
         }
         for (const r of await Loan.findAll({ attributes: ['customerId', [fn('SUM', col('collateralHeld')), 'total']], where: { customerId: ids, collateralHeld: { [Op.gt]: 0 } }, group: ['customerId'], raw: true })) {
@@ -199,7 +199,7 @@ export const REPORTS = {
         { key: 'collateral', label: 'Collateral held', type: 'money' },
         { key: 'susu', label: 'Susu', type: 'money' },
         { key: 'total', label: 'Total balance', type: 'money' },
-      ];
+      ].filter((c) => c.key !== 'susu' || FEATURES.susu);
       const rows = customers.map((c) => {
         // Collateral sits locked in the savings account: split it out so nothing is counted twice.
         const book = savings.get(c.id) ?? 0;
@@ -227,7 +227,7 @@ export const REPORTS = {
           { label: 'Savings (available)', value: sum(rows.map((r) => r.savings)), type: 'money' },
           { label: 'Collateral held', value: sum(rows.map((r) => r.collateral)), type: 'money' },
           { label: 'Susu', value: sum(rows.map((r) => r.susu)), type: 'money' },
-        ],
+        ].filter((s) => s.label !== 'Susu' || FEATURES.susu),
       };
     },
   },

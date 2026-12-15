@@ -1,6 +1,6 @@
 /** Daily accounts: what a loan officer hands over, checked against what was recorded. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { addDays } from '@mc/shared';
+import { addDays, FEATURES } from '@mc/shared';
 import { today } from '../src/lib/time.js';
 import { as, login } from './helpers.js';
 
@@ -145,7 +145,17 @@ describe('daily accounts', () => {
     expect((await manager.get(`/collections/today?date=${T}`)).body.data.totals).toMatchObject({ waiting: 2, waitingAmount: 7_000 + (8_000 + 25_000 - 18_000) });
   });
 
-  it('counts susu contributions as cash', async () => {
+  it.runIf(!FEATURES.susu)('susu is switched off: no susu accounts, collection, commission or products', async () => {
+    expect((await officer2.post('/accounts', { customerId: loan2.customerId, type: 'SUSU', susuDailyAmount: '10' })).body.error.message).toMatch(/not offered/);
+    expect((await officer2.get('/savings/susu/sheet')).status).toBe(400);
+    expect((await admin.post('/savings/susu/commission')).status).toBe(400);
+    expect((await admin.post('/savings/products', { name: 'Market susu', kind: 'SUSU' })).status).toBe(422); // not a kind on offer
+    expect((await admin.get('/savings/products')).body.data.some((p) => p.kind === 'SUSU')).toBe(false);
+    const balances = (await admin.get('/reports/customer-balances')).body.data;
+    expect(balances.columns.map((c) => c.key)).not.toContain('susu');
+  });
+
+  it.skipIf(!FEATURES.susu)('counts susu contributions as cash', async () => {
     // Susu is a product the company sets up: none, or none chosen, and the account can't be opened.
     const none = await officer2.post('/accounts', { customerId: loan2.customerId, type: 'SUSU', susuDailyAmount: '10' });
     expect(none.status).toBe(400);

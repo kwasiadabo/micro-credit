@@ -1,5 +1,6 @@
 /** Reports → Savings: savings accounts and deposits & withdrawals open, filter and show figures. */
 import { expect, test } from '@playwright/test';
+import { FEATURES } from '@mc/shared';
 
 const SHOTS = process.env.E2E_SHOTS;
 
@@ -15,7 +16,8 @@ test('savings reports', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Savings', exact: true })).toBeVisible();
   await page.getByRole('link', { name: /Savings accounts/ }).click();
   await page.getByLabel('From').fill('2026-01-01');
-  await page.getByLabel('Account type').selectOption('SAVINGS');
+  if (FEATURES.susu) await page.getByLabel('Account type').selectOption('SAVINGS');
+  else await expect(page.getByLabel('Account type')).toHaveCount(0); // savings only while susu is switched off
   await page.getByRole('button', { name: 'Run report' }).click();
   await expect(page.getByRole('columnheader', { name: 'Available (now)' })).toBeVisible();
   await expect(page.getByText('Idle 180+ days')).toBeVisible();

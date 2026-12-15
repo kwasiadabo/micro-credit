@@ -6,7 +6,7 @@ import {
   Armchair, Download, FileText, FileUp, PiggyBank, SlidersHorizontal, Truck,
   MessageSquare, MessagesSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound, Search, BookOpen, CircleHelp, TrendingUp, Contact, CircleDollarSign, Layers,
 } from 'lucide-react';
-import { BRAND, portfolioOnly } from '@mc/shared';
+import { BRAND, FEATURES, portfolioOnly } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
 import { useApi, useList } from '../lib/hooks.js';
 import { cx } from './ui.jsx';
@@ -39,7 +39,7 @@ const NAV = [
   { to: '/messages', keys: 'sms text reminders outbox', label: 'Messages', icon: MessageSquare, perm: 'sms.manage', badge: 'smsReview' },
   { to: '/broadcast', keys: 'sms text bulk announcement', label: 'Broadcast SMS', icon: Megaphone, perm: 'sms.broadcast' },
   { to: '/performance', label: 'Staff performance', icon: Trophy, perm: 'performance.view' },
-  { to: '/savings', keys: 'susu fixed deposits savings products', label: 'Savings & deposits', icon: PiggyBank, anyPerm: ['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products'] },
+  { to: '/savings', keys: `${FEATURES.susu ? 'susu ' : ''}fixed deposits savings products`, label: 'Savings & deposits', icon: PiggyBank, anyPerm: ['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products'] },
   { to: '/compliance', keys: 'aml sanctions pep collateral bureau suspicious', label: 'Compliance', icon: ShieldAlert, anyPerm: ['compliance.view', 'bureau.report', 'collateral.release'] },
   { section: 'Investments', anyPerm: ['investments.view'] },
   { to: '/investments/products', keys: 'rates terms withholding tax', label: 'Investment products', icon: Layers, perm: 'investments.view' },

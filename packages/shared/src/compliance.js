@@ -2,6 +2,7 @@
  * Risk and compliance rules shared by the API and the web app: affordability, the credit score,
  * Ghana Card number format and the name matching used for sanctions / PEP screening.
  */
+import { FEATURES } from './constants.js';
 
 export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   maxDtiPct: 50, // all monthly loan repayments may take at most this share of monthly income
@@ -19,6 +20,8 @@ export const BUREAU_LABELS = { XDS: 'XDS Data Ghana', HUDSON_PRICE: 'Hudson Pric
 export const BUREAU_RESULTS = ['CLEAR', 'MINOR_ISSUES', 'ADVERSE', 'NO_RECORD'];
 export const RECOMMENDED_TWO_FACTOR_ROLES = ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER'];
 export const SAVINGS_KINDS = ['SAVINGS', 'FIXED_DEPOSIT', 'SUSU'];
+/** The kinds of savings product that can be set up now (susu only while it is switched on). */
+export const OFFERED_SAVINGS_KINDS = SAVINGS_KINDS.filter((k) => k !== 'SUSU' || FEATURES.susu);
 
 /** Ghana Card PIN: GHA-123456789-0 (nine digits and a check digit). Returns a message, or null when valid. */
 export function ghanaCardProblem(pin) {

@@ -15,7 +15,7 @@ perms: accounting.view
 3. [Bank reconciliation](help:bank-reconciliation) for each bank account.
 4. [Fixed assets](help:fixed-assets) → run depreciation.
 5. **Loan loss provision** (below).
-6. Savings interest ([Savings → Interest & commission](help:savings#interest-and-commission)); [payroll](help:payroll) approved and paid.
+6. Savings interest ([Savings → Interest](help:savings#interest)); [payroll](help:payroll) approved and paid.
 7. Download the [credit bureau file](help:compliance#credit-bureau-file) and produce the Bank of Ghana returns.
 8. **Close the period** (below).
 

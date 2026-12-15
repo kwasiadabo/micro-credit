@@ -2,6 +2,7 @@
  * Accounting services: opening the books (go-live), the control check (ledger vs the loan and savings
  * records), and the figures behind the financial statements.
  */
+import { FEATURES } from '@mc/shared';
 import { Op, fn, col } from 'sequelize';
 import { badRequest, conflict } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
@@ -147,6 +148,8 @@ export async function controlCheck() {
         { key: 'investmentInterest', label: 'Investment interest payable = interest due to investors, unpaid', ledger: await keyBal('INVESTMENT_INTEREST_PAYABLE'), records: total(inv.interest) },
       ];
     })()),
-  ].map((c) => ({ ...c, difference: c.ledger - c.records, ok: c.ledger === c.records }));
+  ]
+    .filter((c) => c.key !== 'susu' || FEATURES.susu || c.ledger || c.records) // susu switched off: only shown if it holds money
+    .map((c) => ({ ...c, difference: c.ledger - c.records, ok: c.ledger === c.records }));
   return { open: true, openedDate: settings.booksOpenedDate, checks, ok: checks.every((c) => c.ok) };
 }

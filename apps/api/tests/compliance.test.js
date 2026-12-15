@@ -4,6 +4,7 @@
  * two-step sign-in, KYC / AML screening, credit bureau checks and reporting, and savings products.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { FEATURES } from '@mc/shared';
 import { api, as, login } from './helpers.js';
 import { codeAt, currentStep } from '../src/lib/totp.js';
 
@@ -356,7 +357,7 @@ describe('savings products, fixed deposits and susu', () => {
     expect((await cashier.post(`/savings/fixed-deposits/${fd.body.data.id}/close`, { paidTo: 'SAVINGS' })).status).toBe(409);
   });
 
-  it('collects susu every day and keeps one day as commission at the end of the cycle', async () => {
+  it.skipIf(!FEATURES.susu)('collects susu every day and keeps one day as commission at the end of the cycle', async () => {
     const p = await admin.post('/savings/products', { code: 'SUSU', name: 'Daily Susu', kind: 'SUSU', susuCycleDays: 31, susuCommissionDays: 1 });
     expect(p.status, JSON.stringify(p.body)).toBe(201);
     const c = await customer('Susu');

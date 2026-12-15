@@ -18,7 +18,7 @@ The system fills in, per branch:
 
 - the **loan portfolio** (principal outstanding on active loans);
 - **customer savings** (free) and **cash collateral held**;
-- **susu deposits** and **fixed deposits** not yet paid out;
+- **fixed deposits** not yet paid out;
 - **investor funds** and **investment interest payable**;
 - **disbursements payable** (cancelled cheques not yet replaced).
 
