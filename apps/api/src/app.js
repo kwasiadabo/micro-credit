@@ -31,6 +31,7 @@ import brandingRoutes from './modules/branding/branding.routes.js';
 import insightRoutes from './modules/insights/insights.routes.js';
 import { groupLoansRouter, groupsRouter } from './modules/groups/groups.routes.js';
 import accountingRoutes from './modules/accounting/accounting.routes.js';
+import expenseRoutes from './modules/expenses/expenses.routes.js';
 import financeRoutes from './modules/finance/finance.routes.js';
 import migrationRoutes from './modules/migration/migration.routes.js';
 import opsRoutes, { momoCallbackRouter } from './modules/ops/ops.routes.js';
@@ -97,6 +98,7 @@ export function createApp() {
   v1.use('/groups', groupsRouter);
   v1.use('/group-loans', groupLoansRouter);
   v1.use('/accounting', accountingRoutes);
+  v1.use('/expenses', expenseRoutes); // spending recorded by branch staff and the accountant (payment vouchers)
   v1.use('/finance', financeRoutes);
   v1.use('/migration', migrationRoutes);
   v1.use('/ops', opsRoutes);

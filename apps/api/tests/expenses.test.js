@@ -1,0 +1,140 @@
+/**
+ * Expenses: branch staff record their branch's spending by category; each is a payment voucher (Dr the expense,
+ * Cr the cash it came from), with the voucher approval limit, branch scoping and a receipt.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { api, as, login } from './helpers.js';
+
+const PASS = 'Expense-pass-2026';
+let admin, accountant, cashierA, managerA, managerB, officerA;
+let branchA, branchB, cashA, cashB, bankGl, fuel, rent, salaries, limitBefore;
+
+const opts = async (who) => (await who.get('/expenses/options')).body.data;
+
+beforeAll(async () => {
+  admin = as(await login('admin@microcredit.local', 'Admin@12345'));
+  branchA = (await admin.post('/branches', { code: 'EXA', name: 'Expense A' })).body.data.id;
+  branchB = (await admin.post('/branches', { code: 'EXB', name: 'Expense B' })).body.data.id;
+  const mk = async (name, email, role, b) => {
+    const r = await admin.post('/users', { mustChangePassword: false, name, email, role, ...(b && { branchId: b }), password: PASS });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    return as(await login(email, PASS));
+  };
+  accountant = await mk('Efua Accountant', 'x.accountant@test.local', 'ACCOUNTANT', null);
+  cashierA = await mk('Esi Cashier', 'x.cashier@test.local', 'CASHIER', branchA);
+  managerA = await mk('Edem Manager', 'x.managera@test.local', 'BRANCH_MANAGER', branchA);
+  managerB = await mk('Ebo Manager', 'x.managerb@test.local', 'BRANCH_MANAGER', branchB);
+  officerA = await mk('Eli Officer', 'x.officer@test.local', 'LOAN_OFFICER', branchA);
+  await opts(managerB); // makes branch B's cash account
+
+  // Run on its own the books are not open yet (the accounting tests open them): open them with a little cash.
+  const status = (await admin.get('/accounting/status')).body.data;
+  if (!status.booksOpenedDate) {
+    const preview = (await admin.get('/accounting/opening-balances')).body.data;
+    const share = preview.enterable.find((a) => a.code === '3010');
+    const cash = preview.enterable.find((a) => a.isCash);
+    expect((await admin.post('/accounting/opening-balances', { lines: [{ accountId: cash.id, debit: '100' }, { accountId: share.id, credit: '100' }] })).status).toBe(201);
+  }
+  limitBefore = (await admin.get('/accounting/status')).body.data.voucherApprovalLimit;
+  expect((await admin.put('/accounting/settings', { voucherApprovalLimit: '500' })).status).toBe(200);
+
+  const accounts = (await accountant.get('/accounting/accounts')).body.data;
+  cashA = accounts.find((a) => a.systemKey === 'CASH' && a.branchId === branchA);
+  cashB = accounts.find((a) => a.systemKey === 'CASH' && a.branchId === branchB);
+  bankGl = (await admin.post('/bank-accounts', { bankName: 'Expense Bank', accountName: 'Ops', accountNumber: '7700880099' })).body.data;
+  fuel = accounts.find((a) => a.code === '5040');
+  rent = accounts.find((a) => a.code === '5020');
+  salaries = accounts.find((a) => a.code === '5010');
+});
+
+afterAll(async () => {
+  await admin.put('/accounting/settings', { voucherApprovalLimit: (limitBefore / 100).toFixed(2) });
+});
+
+describe('who records what, and from where', () => {
+  it('offers spending categories by name, and branch staff only their own branch\'s cash', async () => {
+    const o = await opts(cashierA);
+    const names = o.categories.map((c) => c.name);
+    expect(names).toEqual(expect.arrayContaining(['Rent', 'Transport and travel', 'Bank charges', 'Other expenses']));
+    expect(names).not.toContain('Salaries and wages'); // paid through payroll
+    expect(names).not.toContain('Depreciation'); // the app works it out
+    expect(o.payFrom.map((a) => a.id)).toEqual([cashA.id]);
+    expect(o.approvalLimit).toBe(500_00);
+    expect((await opts(accountant)).payFrom.length).toBeGreaterThan(2); // company-wide: every cash, bank and MoMo account
+    expect((await officerA.get('/expenses/options')).status).toBe(403);
+  });
+
+  it('refuses another branch\'s cash, a company bank account for branch staff, and non-expense categories', async () => {
+    const body = (payFromId, categoryId) => ({ payFromId, narration: 'Fuel for motorbike', lines: [{ categoryId, amount: '50' }] });
+    expect((await cashierA.post('/expenses', body(cashB.id, fuel.id))).status).toBe(400);
+    await opts(accountant); // the company bank account's ledger account exists
+    const bank = (await accountant.get('/accounting/accounts')).body.data.find((a) => a.bankAccountId === bankGl.id);
+    expect(bank, 'ledger account for the company bank account').toBeTruthy();
+    expect((await cashierA.post('/expenses', body(bank.id, fuel.id))).status).toBe(400);
+    expect((await accountant.post('/expenses', body(bank.id, fuel.id))).status).toBe(201); // company-wide staff may (company level)
+    expect((await cashierA.post('/expenses', body(cashA.id, salaries.id))).status).toBe(400);
+    expect((await cashierA.post('/expenses', body(cashA.id, cashB.id))).status).toBe(400);
+    expect((await officerA.post('/expenses', body(cashA.id, fuel.id))).status).toBe(403);
+  });
+});
+
+describe('the accounting effect', () => {
+  let small, big;
+
+  it('a small expense posts at once: Dr the category, Cr the cash it came from', async () => {
+    const r = await cashierA.post('/expenses', { payFromId: cashA.id, payee: 'Shell Kasoa', reference: 'R-881', narration: 'Fuel for field visits', lines: [{ categoryId: fuel.id, amount: '120' }] });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    small = r.body.data;
+    expect(small.status).toBe('POSTED');
+    expect(small.branchId).toBe(branchA);
+    expect(small.categories).toEqual(['Transport and travel']);
+    expect(small.lines.map((l) => [l.account.code, l.debit, l.credit])).toEqual([[fuel.code, 120_00, 0], [cashA.code, 0, 120_00]]);
+    // The same entry is in the books as a payment voucher.
+    const j = (await accountant.get(`/accounting/journals/${small.id}`)).body.data;
+    expect([j.sourceType, j.total, j.payee]).toEqual(['PAYMENT', 120_00, 'Shell Kasoa']);
+  });
+
+  it('above the voucher limit it waits for someone else, and only counts once approved', async () => {
+    const r = await cashierA.post('/expenses', { payFromId: cashA.id, narration: 'Office rent for December', lines: [{ categoryId: rent.id, amount: '600' }, { categoryId: fuel.id, amount: '30', memo: 'Taxi to landlord' }] });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    big = r.body.data;
+    expect(big.status).toBe('PENDING');
+    expect(big.total).toBe(630_00);
+    let list = (await managerA.get(`/expenses?branchId=${branchA}`)).body.data;
+    expect(list.summary.pending).toEqual({ count: 1, amount: 630_00 });
+    expect(list.summary.total).toBe(120_00); // only what's posted
+    expect((await managerA.post(`/accounting/journals/${big.id}/approve`)).status).toBe(200);
+    list = (await managerA.get('/expenses')).body.data;
+    expect(list.summary.total).toBe(750_00);
+    expect(list.summary.byCategory).toEqual([
+      { id: rent.id, name: 'Rent', amount: 600_00 },
+      { id: fuel.id, name: 'Transport and travel', amount: 150_00 },
+    ]);
+  });
+
+  it('filters by category and search, and keeps each branch to its own', async () => {
+    const byFuel = (await managerA.get(`/expenses?categoryId=${fuel.id}`)).body.data;
+    expect(byFuel.rows.map((e) => e.id).sort()).toEqual([small.id, big.id].sort());
+    expect(byFuel.summary.total).toBe(150_00);
+    expect((await managerA.get('/expenses?q=Shell')).body.data.rows.map((e) => e.id)).toEqual([small.id]);
+    expect((await managerB.get('/expenses')).body.data.rows).toEqual([]);
+    expect((await managerB.get(`/expenses?branchId=${branchA}`)).body.data.rows).toEqual([]); // can't widen their reach
+    expect((await managerB.get(`/expenses/${small.id}`)).status).toBe(403);
+    expect((await accountant.get(`/expenses?branchId=${branchA}`)).body.data.rows.length).toBe(2);
+  });
+
+  it('a receipt can be attached and read back; only the accountant replaces one', async () => {
+    const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
+    const up = (who) => api().post(`/api/v1/expenses/${small.id}/receipt`).set('Authorization', who.token).attach('file', png, { filename: 'fuel.png', contentType: 'image/png' });
+    const text = await api().post(`/api/v1/expenses/${small.id}/receipt`).set('Authorization', cashierA.token).attach('file', Buffer.from('not a picture'), { filename: 'x.png', contentType: 'image/png' });
+    expect(text.status).toBe(400);
+    const first = await up(cashierA);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.data.hasReceipt).toBe(true);
+    const get = await api().get(`/api/v1/expenses/${small.id}/receipt`).set('Authorization', managerA.token);
+    expect([get.status, get.headers['content-type']]).toEqual([200, 'image/png']);
+    expect((await up(cashierA)).status).toBe(403);
+    expect((await up(accountant)).status).toBe(200);
+    expect((await api().get(`/api/v1/expenses/${small.id}/receipt`).set('Authorization', managerB.token)).status).toBe(403);
+  });
+});
