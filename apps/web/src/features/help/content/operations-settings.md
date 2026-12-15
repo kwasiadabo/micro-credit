@@ -23,6 +23,17 @@ Customer messages, loan approval limits, early settlement and officer commission
 
 **Send holiday greetings**, the **Greeting** for holidays without their own message (e.g. *Happy {holiday}, {name}! Thank you for being with us. {company}*), **Greet staff too**. The panel shows the next holiday and the exact message; **Send today's greeting now** sends it straight away on the day (still only once). Each holiday's own message is set in [Calendar & holidays](help:calendar).
 
+### SMS check
+
+When customers say they get no texts: type a mobile number (your own) under **Send a test text to** → **Send test**. One text goes straight to the SMS provider, and the box shows:
+
+- whether the provider **accepted** it, with its exact reply — or why it was **not sent** (e.g. *insufficient credit*, *sender ID not approved*, *wrong username or password*, or that the server could not reach the provider at all);
+- how the server is set up: provider, sender ID, whether login details are set (never the details themselves), and the number form used;
+- the last message sent, the last 7 days' messages by status, and the latest problems with their reasons;
+- a warning if **Send text messages** is switched off.
+
+If the provider accepted the test but the phone never gets it, the problem is on the provider's side: give them the sender ID, the number and the time.
+
 ## Approval limits
 
 The largest loan (or group loan total) each role may approve alone; blank = no limit. Every role that may approve loans is listed — one without a limit can't approve until one is entered. Branch manager GH₵10,000 by default.

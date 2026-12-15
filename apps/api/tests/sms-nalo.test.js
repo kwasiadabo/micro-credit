@@ -30,3 +30,33 @@ it('the Nalo number format can be switched back to international', async () => {
   expect(naloNumber('233241234567', 'international')).toBe('233241234567');
   expect(naloNumber('0241234567', 'local')).toBe('0241234567');
 });
+
+it('the SMS check sends one text and reports the reply, the set-up and what went wrong', async () => {
+  const { testSms } = await import('../src/modules/sms/sms.service.js');
+  const saved = { SMS_PROVIDER: env.SMS_PROVIDER, NALO_AUTH_KEY: env.NALO_AUTH_KEY, SMS_SENDER_ID: env.SMS_SENDER_ID };
+  Object.assign(env, { SMS_PROVIDER: 'nalo', NALO_AUTH_KEY: 'secret-key', SMS_SENDER_ID: 'FTG' });
+  const replies = [
+    () => new Response(JSON.stringify({ status: '1701', job_id: 'api.1' }), { status: 200 }),
+    () => new Response(JSON.stringify({ status: '1025' }), { status: 200 }),
+    () => { throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }); },
+  ];
+  vi.stubGlobal('fetch', vi.fn(async () => replies.shift()()));
+  try {
+    await SmsMessage.create({ phone: '233241234569', event: 'CUSTOM', body: 'x', status: 'FAILED', attempts: 3, error: 'Nalo 1709: user validation failed' });
+    const ok = await testSms('024 123 4567', 'Test');
+    expect(ok).toMatchObject({ accepted: true, numberSentAs: '0241234567', error: null, setup: { provider: 'nalo', senderId: 'FTG', numberFormat: 'local', credentials: 'auth key' } });
+    expect(ok.reply).toContain('1701');
+    expect(JSON.stringify(ok)).not.toContain('secret-key'); // the key itself is never shown
+    expect(ok.recentProblems[0].error).toBe('Nalo 1709: user validation failed');
+    expect(ok.lastWeek.FAILED).toBeGreaterThan(0);
+
+    expect(await testSms('0241234567', 'Test')).toMatchObject({ accepted: false, error: 'Nalo 1025: insufficient credit' });
+    expect((await testSms('0241234567', 'Test')).error).toBe('fetch failed — ENOTFOUND');
+    expect((await testSms('12', 'Test')).error).toMatch(/valid Ghana mobile number/);
+    env.SMS_PROVIDER = 'log';
+    expect((await testSms('0241234567', 'Test')).error).toMatch(/SMS_PROVIDER is "log"/);
+  } finally {
+    vi.unstubAllGlobals();
+    Object.assign(env, saved);
+  }
+});

@@ -13,7 +13,7 @@ import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { today } from '../../lib/time.js';
 import { CollectionAction, CommissionRun, Customer, Loan, MomoTransaction, SmsMessage, User } from '../../models/index.js';
 import { opsSettings, updateOpsSettings } from './settings.js';
-import { dailyReminders, dispatch, dispatchSoon, queueSms } from '../sms/sms.service.js';
+import { dailyReminders, dispatch, dispatchSoon, queueSms, testSms } from '../sms/sms.service.js';
 import { listBroadcasts, previewBroadcast, sendBroadcast } from '../sms/broadcast.service.js';
 import { holidayGreetings, nextHolidayGreeting } from '../sms/holiday.service.js';
 import { checkTransaction, startCollection, startPayout } from '../momo/momo.service.js';
@@ -119,6 +119,18 @@ router.get('/sms/broadcasts', requirePermission('sms.broadcast'), validate({ que
 router.get('/sms/holiday-greetings/next', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await nextHolidayGreeting())));
 router.post('/sms/holiday-greetings', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await holidayGreetings())));
 
+// SMS check: send one text straight to the provider and show its exact reply (for setting up and fault-finding).
+router.post(
+  '/sms/test',
+  requirePermission('ops.settings'),
+  rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: true, legacyHeaders: false }),
+  validate({ body: z.object({ phone: z.string().trim().min(9).max(20), message: z.string().trim().min(3).max(160).optional() }) }),
+  asyncHandler(async (req, res) => {
+    const r = await testSms(req.body.phone, req.body.message ?? `SMS test from ${req.user.name} via the loan app. If you received this, text messages work.`);
+    await audit(req, 'sms.test', 'SmsMessage', null, { phone: r.numberSentAs, accepted: r.accepted, error: r.error });
+    ok(res, r);
+  }),
+);
 router.post('/sms/dispatch', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await dispatch())));
 router.post('/sms/reminders', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await dailyReminders())));
 
