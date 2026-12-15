@@ -44,11 +44,11 @@ export default function ApprovalsPage() {
       <PageHeader title="Approvals & disbursement" subtitle="An application can be approved once its registration fee and collateral are paid, by someone other than the person who captured it." />
       <div className="space-y-5">
         <Card title={`Awaiting approval (${individual(pending)?.length ?? 0})`} bodyClassName="p-0">
-          <LoanTable rows={individual(pending)} onRowClick={(l) => nav(`/loans/${l.id}`)} extra={[{ key: 'upfront', label: 'Fee & collateral', render: (l) => <UpfrontBadge u={l.upfront} /> }]} />
+          <LoanTable appliedOnly rows={individual(pending)} onRowClick={(l) => nav(`/loans/${l.id}`)} extra={[{ key: 'upfront', label: 'Fee & collateral', render: (l) => <UpfrontBadge u={l.upfront} /> }]} />
         </Card>
         {gPending.data?.data.length > 0 && <Card title={`Group loans awaiting approval (${gPending.data.meta.total})`} bodyClassName="p-0">{groupTable(gPending.data.data)}</Card>}
         <Card title={`Approved — awaiting disbursement (${individual(approved)?.length ?? 0})`} bodyClassName="p-0">
-          <LoanTable rows={individual(approved)} onRowClick={(l) => nav(`/loans/${l.id}`)} />
+          <LoanTable appliedOnly rows={individual(approved)} onRowClick={(l) => nav(`/loans/${l.id}`)} />
         </Card>
         {waivers.data?.length > 0 && (
           <Card title={`Waivers awaiting approval (${waivers.data.length})`} bodyClassName="p-0">
