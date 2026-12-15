@@ -12,7 +12,7 @@ perms: loans.apply
 
 - The customer must be registered and **assigned to a loan officer**. If they are unassigned, a warning shows and **Submit for approval** stays greyed out: choose their officer first (Edit customer → Loan officer, or [Customers](help:customers) → tick → **Assign officer**). This applies to every loan, each member of a group loan and top-ups.
 - A customer with a possible sanctions or PEP name match can't borrow until compliance decides.
-- If the product requires a **guarantor**, add one to the customer first.
+- If the product requires a **guarantor** and the customer has none on file, you can add one right on this page.
 - For amounts from the credit bureau threshold, record a **credit bureau check** on the customer page (with written consent).
 
 ## Borrower
@@ -42,7 +42,11 @@ The box shows what share of income the repayments take. It turns red above the *
 
 ## Guarantor
 
-Choose one of the customer's guarantors (required by some products).
+Choose one of the customer's guarantors (required by some products; the box then shows **Guarantor \***). **Submit for approval** stays greyed out until one is chosen.
+
+- **Add guarantor** opens a small form: **Full name \***, **Phone \***, **Relationship**, **ID number**, **Occupation**, **Address** → **Save guarantor**. The guarantor is added to the customer's record (seen on their [customer page](help:customer-page), and offered for later loans) and chosen for this loan.
+- When the product needs a guarantor and the customer has none, the form opens by itself as soon as the product is chosen.
+- If the customer has exactly one guarantor, they are chosen for you.
 
 ## Schedule preview
 
