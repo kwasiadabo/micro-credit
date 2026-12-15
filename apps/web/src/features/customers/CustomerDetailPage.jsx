@@ -11,18 +11,34 @@ import PhotoCapture from '../../components/PhotoCapture.jsx';
 import { CollateralCard, CreditChecksCard, IdentityCard } from '../compliance/CustomerRisk.jsx';
 import CustomerAvatar from './CustomerAvatar.jsx';
 
-/** Open a savings account (with a product, for interest) or a susu account. */
+/** "One day's contribution kept as commission every 31 days" */
+const susuTerms = (p) => {
+  const n = Number(p.susuCommissionDays);
+  return n ? `${n === 1 ? "One day's" : `${n} days'`} contribution kept as commission every ${p.susuCycleDays} days` : `No commission; ${p.susuCycleDays}-day cycle`;
+};
+
+/** Open a savings account (with a product, for interest) or a susu account (always on a susu product the company has set up). */
 function OpenAccountModal({ open, customer: c, hasSavings, hasSusu, onClose }) {
+  const { can } = useAuth();
   const products = useApi('savings-products', '/savings/products');
   const [f, setF] = useState({ type: hasSavings ? 'SUSU' : 'SAVINGS', savingsProductId: '', susuDailyAmount: '' });
   const act = useAction(() => api.post('/accounts', { customerId: c.id, type: f.type, savingsProductId: f.savingsProductId || null, ...(f.type === 'SUSU' && { susuDailyAmount: f.susuDailyAmount }) }), { success: (a) => `Account ${a.accountNo} opened`, invalidate: ['customer'], onSuccess: onClose });
   const list = (products.data ?? []).filter((p) => p.active && p.kind === f.type);
+  const susu = f.type === 'SUSU';
+  const product = list.find((p) => String(p.id) === String(f.savingsProductId));
+  const noSusuProduct = susu && products.data && !list.length;
   return (
-    <Modal open={open} onClose={onClose} title="Open an account" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={f.type === 'SUSU' && !f.susuDailyAmount} onClick={() => act.mutate()}>Open</Button></>}>
+    <Modal open={open} onClose={onClose} title="Open an account" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={susu && (!f.susuDailyAmount || !f.savingsProductId)} onClick={() => act.mutate()}>Open</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Account"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, savingsProductId: '' })} options={[!hasSavings && { value: 'SAVINGS', label: 'Savings' }, !hasSusu && { value: 'SUSU', label: 'Susu (daily contributions)' }].filter(Boolean)} /></Field>
-        <Field label="Product" hint={f.type === 'SAVINGS' ? 'Pays interest monthly; none = no interest' : undefined}><Select value={f.savingsProductId} onChange={(e) => setF({ ...f, savingsProductId: e.target.value })} placeholder={f.type === 'SAVINGS' ? 'No interest' : 'Standard susu'} options={list.map((p) => ({ value: p.id, label: `${p.name}${Number(p.ratePct) ? ` — ${Number(p.ratePct)}% a year` : ''}` }))} /></Field>
-        {f.type === 'SUSU' && <Field label="Agreed daily contribution (GH₵) *" hint="One day's contribution each cycle is kept as commission"><Input inputMode="decimal" value={f.susuDailyAmount} onChange={(e) => setF({ ...f, susuDailyAmount: e.target.value })} /></Field>}
+        <Field label={susu ? 'Susu product *' : 'Product'} hint={susu ? (product ? susuTerms(product) : 'Sets the cycle and the commission') : 'Pays interest monthly; none = no interest'}><Select value={f.savingsProductId} onChange={(e) => setF({ ...f, savingsProductId: e.target.value })} placeholder={susu ? 'Choose a susu product' : 'No interest'} options={list.map((p) => ({ value: p.id, label: `${p.name}${Number(p.ratePct) ? ` — ${Number(p.ratePct)}% a year` : ''}` }))} /></Field>
+        {susu && <Field label="Agreed daily contribution (GH₵) *"><Input inputMode="decimal" value={f.susuDailyAmount} onChange={(e) => setF({ ...f, susuDailyAmount: e.target.value })} /></Field>}
+        {noSusuProduct && (
+          <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 sm:col-span-2">
+            No susu product is set up yet, so a susu account can't be opened.{' '}
+            {can('savings.products') ? <Link to="/savings?tab=products" className="font-medium underline">Set one up under Savings &amp; deposits → Products</Link> : 'Ask an administrator to set one up under Savings & deposits → Products.'}
+          </p>
+        )}
       </div>
     </Modal>
   );

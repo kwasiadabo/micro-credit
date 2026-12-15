@@ -365,7 +365,7 @@ describe('savings products, fixed deposits and susu', () => {
     expect(a.status, JSON.stringify(a.body)).toBe(201);
     expect(a.body.data.accountNo).toMatch(/^SU/);
     const sheet = (await officer.get('/savings/susu/sheet')).body.data;
-    expect(sheet.find((s) => s.id === a.body.data.id)).toMatchObject({ dailyAmount: 2_000, cycleDay: 1 });
+    expect(sheet.find((s) => s.id === a.body.data.id)).toMatchObject({ dailyAmount: 2_000, cycleDay: 1, cycleDays: 31, product: 'Daily Susu' });
     const col = await officer.post('/savings/susu/collect', { clientRef: 'agent-1-day-1', items: [{ accountId: a.body.data.id, amount: '20' }] });
     expect(col.status, JSON.stringify(col.body)).toBe(201);
     const again = await officer.post('/savings/susu/collect', { clientRef: 'agent-1-day-1', items: [{ accountId: a.body.data.id, amount: '20' }] });
