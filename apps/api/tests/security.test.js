@@ -127,6 +127,28 @@ describe('authentication & tokens', () => {
     expect((await attempt('lock.user@sec.test', PASS)).status).toBe(200);
   });
 
+  it('guesses sent at the same moment still lock the account after 5', async () => {
+    await mkUser('Sec Race User', 'race.user@sec.test', 'CASHIER', branchA);
+    const attempt = (password) => api().post('/api/v1/auth/login').send({ username: 'race.user@sec.test', password });
+    const results = await Promise.all(Array.from({ length: 12 }, () => attempt('nope')));
+    expect(results.every((r) => [401, 429].includes(r.status))).toBe(true);
+    // However the guesses interleaved, the account ends up locked: the right password is refused.
+    expect((await attempt(PASS)).status).toBe(429);
+    const u = (await admin.get('/users')).body.data.find((x) => x.email === 'race.user@sec.test');
+    expect(new Date(u.lockedUntil) > new Date()).toBe(true);
+    expect((await admin.post(`/users/${u.id}/unlock`)).status).toBe(200);
+  });
+
+  it('staff without user management see names only in the staff list', async () => {
+    const list = (await offA.get('/users')).body.data;
+    expect(list.length).toBeGreaterThan(0);
+    for (const u of list) {
+      expect(Object.keys(u).sort()).toEqual(['active', 'branch', 'branchId', 'employee', 'id', 'name', 'role']);
+    }
+    const full = (await admin.get('/users')).body.data.find((u) => u.email === 'off.a@sec.test');
+    expect(full).toHaveProperty('lockedUntil');
+  });
+
   it('disabled or demoted users lose access immediately', async () => {
     const u = await mkUser('Sec Temp', 'temp.user@sec.test', 'BRANCH_MANAGER', branchA);
     const t = await login('temp.user@sec.test', PASS);

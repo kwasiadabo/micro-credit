@@ -11,7 +11,9 @@ x-app-env: &app-env
   NODE_ENV: production
   HOST: 0.0.0.0
   PORT: 4100
-  TRUST_PROXY: "1"
+  # Two proxies in front of the API: Traefik (Dokploy) then Caddy. With "1" every user looks like Traefik's address,
+  # which makes sign-in limits shared by everyone and audit addresses wrong.
+  TRUST_PROXY: "2"
   WEB_ORIGIN: https://${DOMAIN}
   JWT_SECRET: ${JWT_SECRET}
   JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
@@ -191,8 +193,8 @@ services:
     environment:
       SITE_ADDRESS: ":80" # plain HTTP inside Docker; Traefik terminates HTTPS
       API_UPSTREAM: ftg-microcredit-api:4100
-    ports:
-      - 80 # container port only — Traefik routes the domain here; never bind host 80/443
+    expose:
+      - 80 # reachable on the Docker network only — Traefik routes the domain here. ("ports: - 80" would publish it on a random public port, plain HTTP.)
     depends_on:
       api: { condition: service_healthy }
     networks: [frontend]

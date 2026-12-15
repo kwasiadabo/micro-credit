@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import argon2 from 'argon2';
 import { z } from 'zod';
-import { passwordProblem, companyWide } from '@mc/shared';
+import { passwordProblem, companyWide, can } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -89,7 +89,16 @@ router.get(
     if (branchId) where.branchId = branchId;
     if (active) where.active = active === 'true';
     if (!companyWide(req.user)) where.branchId = req.user.branchId;
-    ok(res, (await User.findAll({ where, include, order: [['name', 'ASC']] })).map(withStatus));
+    const rows = (await User.findAll({ where, include, order: [['name', 'ASC']] })).map(withStatus);
+    // Pickers only need who's who. Contact details and sign-in status (locks, two-step) stay with user managers,
+    // so the list can't be used to plan phishing or lockouts. Payroll still sees emails to link pay to accounts.
+    if (can(req.user, 'users.manage')) return ok(res, rows);
+    const withEmail = can(req.user, 'payroll.manage');
+    ok(res, rows.map((u) => ({
+      id: u.id, name: u.name, role: u.role, branchId: u.branchId, branch: u.branch, active: u.active,
+      employee: u.employee ? { id: u.employee.id } : null,
+      ...(withEmail && { email: u.email }),
+    })));
   }),
 );
 
