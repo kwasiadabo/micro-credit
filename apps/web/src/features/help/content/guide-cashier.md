@@ -25,12 +25,14 @@ You handle the money at the branch counter. You see everything in your branch. Y
 | Invest money | Investor → **New investment** | [Investments](help:investments) |
 | Receive investment interest | Investments → **Payouts due** → **Pay** | [Investment payouts](help:investment-payouts) |
 | Get a copy of a receipt | **Receipts** → find → **View** → Print | [Receipts](help:receipts) |
+| Pay for fuel, airtime, stationery or a repair from the till | Finance → **Expenses** → **Record expense**, attach the receipt | [Expenses](help:expenses) |
 
 ## Close of day
 
 1. **[Cheque register](help:cheques)**: mark cheques the bank has paid as **Cleared**.
-2. **[Cash count](help:cash-count)**: count the till and record it; a manager approves it.
-3. **[Reports → Savings deposits and withdrawals](help:reports-catalogue#savings)** and **Collections** to check the day.
+2. **[Expenses](help:expenses)**: make sure everything paid out of the till today is recorded, or the count will show a shortage.
+3. **[Cash count](help:cash-count)**: count the till and record it; a manager approves it.
+4. **[Reports → Savings deposits and withdrawals](help:reports-catalogue#savings)** and **Collections** to check the day.
 
 ## Good habits
 

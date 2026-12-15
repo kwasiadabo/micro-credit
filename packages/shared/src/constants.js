@@ -86,6 +86,8 @@ export const PERMISSIONS = {
   'accounting.post': ['ADMIN', 'ACCOUNTANT'], // vouchers, journals, transfers, bank statements
   'accounting.approve': ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER'], // someone other than the preparer; limits apply
   'accounting.cashcount': ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER', 'CASHIER'],
+  // Day-to-day spending (rent, fuel, airtime ...): branch staff record their branch's; limits and approval as vouchers.
+  'expenses.record': ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER', 'CASHIER'],
   'accounting.manage': ['ADMIN', 'ACCOUNTANT'], // chart of accounts, opening balances, provisioning, period close
   // Payroll is confidential: not visible to branch managers.
   'payroll.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR'],
@@ -197,6 +199,7 @@ const ALL_PERMISSION_GROUPS = [
     ['accounting.post', 'Post vouchers and journals', ''],
     ['accounting.approve', 'Approve vouchers and cash counts', 'Never their own'],
     ['accounting.cashcount', 'Count cash', ''],
+    ['expenses.record', 'Record expenses', 'Branch staff pay from their own branch\'s cash; above the voucher limit, someone else approves'],
     ['accounting.manage', 'Chart of accounts, opening balances, period close', ''],
     ['accounting.reopen', 'Re-open a closed period', ''],
     ['payroll.view', 'View payroll', 'Confidential'],

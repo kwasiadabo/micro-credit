@@ -11,9 +11,9 @@ import { ENTERED, LOAN_SOURCES, SOURCE_LABEL } from './common.jsx';
 
 const inv = ['journal', 'journals', 'accounting-dashboard', 'gl-accounts', 'report'];
 
-function ReasonModal({ title, label, action, onClose, onDone, danger }) {
+export function ReasonModal({ title, label, action, onClose, onDone, danger, invalidate = inv }) {
   const [reason, setReason] = useState('');
-  const act = useAction(() => action(reason), { success: title.replace(/\?$/, '') + ' — done', invalidate: inv, onSuccess: (j) => { onClose(); onDone?.(j); } });
+  const act = useAction(() => action(reason), { success: title.replace(/\?$/, '') + ' — done', invalidate, onSuccess: (j) => { onClose(); onDone?.(j); } });
   return (
     <Modal open onClose={onClose} title={title} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant={danger ? 'danger' : 'primary'} disabled={reason.trim().length < 3} loading={act.isPending} onClick={() => act.mutate()}>{title.replace(/\?$/, '')}</Button></>}>
       <Field label={label}><Textarea value={reason} onChange={(e) => setReason(e.target.value)} autoFocus /></Field>

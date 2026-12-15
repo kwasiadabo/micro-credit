@@ -55,6 +55,7 @@ import BankRecPage from './features/accounting/BankRecPage.jsx';
 import CloseBooksPage from './features/accounting/CloseBooksPage.jsx';
 import PayablesPage, { BillDetailPage, NewBillPage } from './features/finance/PayablesPage.jsx';
 import AssetsPage from './features/finance/AssetsPage.jsx';
+import ExpensesPage, { ExpenseDetailPage, NewExpensePage } from './features/finance/ExpensesPage.jsx';
 import PayrollPage, { PayrollRunPage } from './features/finance/PayrollPage.jsx';
 import BudgetsPage, { BudgetEditPage } from './features/finance/BudgetsPage.jsx';
 import BogProfilePage from './features/finance/BogProfilePage.jsx';
@@ -158,6 +159,9 @@ export default function App() {
         <Route path="finance/bills" element={<Guard perm="accounting.view"><PayablesPage /></Guard>} />
         <Route path="finance/bills/new" element={<Guard perm="accounting.post"><NewBillPage /></Guard>} />
         <Route path="finance/bills/:id" element={<Guard perm="accounting.view"><BillRoute /></Guard>} />
+        <Route path="expenses" element={<AnyGuard perms={['expenses.record', 'accounting.view']}><ExpensesPage /></AnyGuard>} />
+        <Route path="expenses/new" element={<Guard perm="expenses.record"><NewExpensePage /></Guard>} />
+        <Route path="expenses/:id" element={<AnyGuard perms={['expenses.record', 'accounting.view']}><ExpenseDetailPage /></AnyGuard>} />
         <Route path="finance/assets" element={<Guard perm="accounting.view"><AssetsPage /></Guard>} />
         <Route path="finance/payroll" element={<Guard perm="payroll.view"><PayrollPage /></Guard>} />
         <Route path="finance/payroll/:id" element={<Guard perm="payroll.view"><PayrollRunPage /></Guard>} />

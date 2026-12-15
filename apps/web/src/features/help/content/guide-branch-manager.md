@@ -33,6 +33,7 @@ You run your branch: approve loans within your limit, verify customers' identiti
 - **[Daily accounts](help:daily-accounts)**: each loan officer hands over the day's collections; enter what they bring and settle any difference with what was recorded.
 - **[Cash count](help:cash-count)**: approve the cashier's count (a difference is posted once you approve).
 - **[Accounting](help:accounting-overview)**: approve branch vouchers within the limit.
+- **[Expenses](help:expenses)**: approve the branch's expenses waiting above the limit, and check each has a receipt.
 - **[Cheque register](help:cheques)**: cancel a cheque that won't be paid (cashiers can't).
 
 ## Weekly and monthly
