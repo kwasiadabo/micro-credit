@@ -103,6 +103,10 @@ describe('group loan', () => {
     expect((await officer.post(`/groups/${groupId}/loans`, { productId, frequency: 'WEEKLY', instalments: 8, members: [{ customerId: cust[0], principal: '500' }, { customerId: cust[1], principal: '500' }] })).status).toBe(409);
     const loan = (await officer.get(`/loans/${memberLoans[0]}`)).body.data;
     expect(loan.groupLoan).toMatchObject({ id: groupLoanId, group: { name: 'Asafo Market Women' } });
+    // Approvals lists individual loans only: members' loans are decided on the group loan.
+    const ids = async (extra = '') => (await officer.get(`/loans?status=PENDING&pageSize=100${extra}`)).body.data.map((l) => l.id);
+    expect(await ids()).toEqual(expect.arrayContaining(memberLoans));
+    expect((await ids('&individual=true')).filter((x) => memberLoans.includes(x))).toEqual([]);
   });
 
   it('is approved as a whole by someone else; member loans cannot be decided one by one', async () => {

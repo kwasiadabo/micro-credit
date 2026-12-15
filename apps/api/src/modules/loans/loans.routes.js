@@ -106,6 +106,7 @@ router.get(
       customerId: z.coerce.number().int().optional(),
       defaulted: z.enum(['true', 'false']).optional(),
       withDue: z.enum(['true', 'false']).optional(), // add what is due now (Loan repayment page)
+      individual: z.enum(['true']).optional(), // leave out group members' loans (they are decided on the group loan)
     }),
   }),
   asyncHandler(async (req, res) => {
@@ -115,6 +116,7 @@ router.get(
     if (q.branchId && !where.branchId) where.branchId = q.branchId;
     if (q.officerId && !where.officerId) where.officerId = q.officerId;
     if (q.defaulted) where.isDefaulted = q.defaulted === 'true';
+    if (q.individual) where.groupLoanId = null;
     const include = listInclude.map((i) => ({ ...i }));
     const words = wordsWhere(q.q, LOAN_CUSTOMER_FIELDS);
     if (words) Object.assign(where, words);

@@ -75,6 +75,7 @@ test('officer forms a group, adds members and applies for a group loan', async (
 test('manager approves the group loan from the approvals queue', async ({ page }) => {
   await login(page, 'manager.accra@microcredit.local');
   await page.getByRole('link', { name: 'Approvals & disbursement' }).click();
+  await page.getByRole('button', { name: /^Group loans awaiting approval/ }).click();
   await page.getByText(groupName).first().click();
   await page.getByRole('button', { name: 'Approve all' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Approve all' }).click();
