@@ -45,7 +45,7 @@ summary: What a message or a greyed-out button means, and what to do.
 |---|---|
 | **Withdraw** greyed out | The customer is repaying a loan, or the money is locked as collateral. Use savings to pay the loan instead. |
 | "Compliance must review it" | The name is like one on a sanctions or PEP list. An administrator decides it under [Compliance](help:compliance). |
-| A customer didn't get a text | Check [Messages](help:messages): still in review, removed, skipped (opted out, no number) or failed (with the reason). |
+| A customer didn't get a text | Check [Messages](help:messages): still in review, removed, skipped (opted out, no number) or failed (with the reason). If no customer gets texts, run the **SMS check** in [Operations settings](help:operations-settings) → Text messages. |
 
 ## Investments
 

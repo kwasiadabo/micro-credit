@@ -122,6 +122,9 @@ export function OpsSettingsPage() {
           <HolidayGreetings value={f.sms.holidayGreetings} onChange={(v) => set('sms.holidayGreetings', v)} />
         </Card>
       )}
+      {tab === 'sms' && (
+        <SmsCheck />
+      )}
       {tab === 'approvals' && (
         <Card>
           <p className="mb-3 text-sm text-slate-600">The largest loan (or group loan total) each role may approve alone. Blank = no limit. A role that may approve loans but has no limit set cannot approve until one is entered. Loans at or above the committee amount need two different approvers.</p>
@@ -187,5 +190,60 @@ function HolidayGreetings({ value, onChange }) {
       </div>
       <p className="mt-2 text-xs text-slate-500">Save the page to keep changes. Sent greetings are listed under Broadcast SMS.</p>
     </section>
+  );
+}
+
+const STATUS_WORD = { SENT: 'sent', FAILED: 'failed', QUEUED: 'still queued', SKIPPED: 'skipped', REVIEW: 'waiting for review', CANCELLED: 'removed' };
+
+/** SMS check: send one text straight to the provider and show what the server is set up with and what came back. */
+function SmsCheck() {
+  const [phone, setPhone] = useState('');
+  const [result, setResult] = useState(null);
+  const test = useAction((p) => api.post('/ops/sms/test', { phone: p }), { onSuccess: setResult });
+  const r = result;
+  return (
+    <Card title="SMS check" className="mt-4">
+      <p className="mb-3 text-sm text-slate-600">
+        Sends one text straight to the SMS provider and shows its reply, how the server is set up, and the messages of the last 7 days. Use it when customers say they are not getting texts.
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Send a test text to"><Input className="w-56" inputMode="tel" placeholder="024 000 0000" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+        <Button icon={Send} loading={test.isPending} disabled={phone.replace(/\D/g, '').length < 9} onClick={() => test.mutate(phone)}>Send test</Button>
+      </div>
+      {r && (
+        <div className="mt-4 space-y-3 text-sm">
+          <div className={`rounded-lg px-3 py-2 ring-1 ${r.accepted ? 'bg-emerald-50 text-emerald-900 ring-emerald-200' : 'bg-rose-50 text-rose-800 ring-rose-200'}`}>
+            {r.accepted ? (
+              <>Accepted by {r.setup.provider} for <b>{r.numberSentAs}</b> in {(r.ms / 1000).toFixed(1)}s. If the phone does not get it within a few minutes, the provider accepted it but did not deliver it: ask them about the sender ID <b>{r.setup.senderId}</b> and this number.</>
+            ) : (
+              <><b>Not sent:</b> {r.error}</>
+            )}
+            {r.reply && <div className="mt-1 break-all font-mono text-xs opacity-80">{r.reply}</div>}
+          </div>
+          {!r.enabled && <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900 ring-1 ring-amber-200"><b>Send text messages</b> is switched off above, so customers get no texts (they are recorded as skipped).</p>}
+          <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+            {[
+              ['Provider', r.setup.provider === 'log' ? 'none (log): messages are recorded, never sent' : r.setup.provider],
+              ['Sender ID', r.setup.senderId],
+              r.setup.credentials && ['Login details', r.setup.credentials],
+              r.setup.numberFormat && ['Numbers sent as', r.setup.numberFormat === 'local' ? 'local (0XXXXXXXXX)' : 'international (233XXXXXXXXX)'],
+              r.setup.address && ['Provider address', r.setup.address],
+              ['Last message sent', r.lastSent ? `${dateTime(r.lastSent.at)} to ${r.lastSent.phone} (${r.lastSent.provider}${r.lastSent.providerRef && r.lastSent.providerRef !== r.lastSent.provider ? `, ref ${r.lastSent.providerRef}` : ''})` : 'none yet'],
+              ['Last 7 days', Object.keys(r.lastWeek).length ? Object.entries(r.lastWeek).map(([k, n]) => `${n} ${STATUS_WORD[k] ?? k.toLowerCase()}`).join(', ') : 'no messages'],
+            ].filter(Boolean).map(([k, v]) => (
+              <div key={k} className="flex gap-2"><dt className="w-36 shrink-0 text-slate-500">{k}</dt><dd className="font-medium text-slate-800">{v}</dd></div>
+            ))}
+          </dl>
+          {r.recentProblems.length > 0 && (
+            <div>
+              <p className="mb-1 font-medium text-slate-700">Latest problems</p>
+              <ul className="space-y-1 text-xs text-slate-600">
+                {r.recentProblems.map((m) => <li key={m.id}>{dateTime(m.at)} · {m.phone} · {STATUS_WORD[m.status] ?? m.status}{m.attempts ? ` after ${m.attempts} tr${m.attempts === 1 ? 'y' : 'ies'}` : ''}: <span className="text-rose-700">{m.error}</span></li>)}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
   );
 }

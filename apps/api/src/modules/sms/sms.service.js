@@ -8,7 +8,7 @@
  *   mnotify  POST https://api.mnotify.com/api/sms/quick?key=API_KEY   { recipient: [..], sender, message }
  *   arkesel  POST https://sms.arkesel.com/api/v2/sms/send  header api-key   { sender, message, recipients: [..] }
  */
-import { Op } from 'sequelize';
+import { Op, fn, col } from 'sequelize';
 import { addDays, fillTemplate, msisdn } from '@mc/shared';
 import env from '../../config/env.js';
 import logger from '../../lib/logger.js';
@@ -53,6 +53,13 @@ export const naloNumber = (to, format = env.NALO_NUMBER_FORMAT) => (format === '
 
 /** Nalo Solutions JSON API: POST {base}/send-message/ with an auth key, or username and password. */
 export async function sendNalo(to, body) {
+  const { status, ref, text, httpStatus } = await naloRequest(to, body);
+  if (status !== '1701') throw new Error(`Nalo ${status || httpStatus}: ${NALO_ERRORS[status] ?? text.slice(0, 160)}`);
+  return { providerRef: ref ? String(ref).slice(0, 120) : 'nalo' };
+}
+
+/** One request to Nalo, with its reply as received (the SMS check shows it). */
+async function naloRequest(to, body) {
   if (!env.NALO_AUTH_KEY && !(env.NALO_USERNAME && env.NALO_PASSWORD)) throw new Error('Nalo: set NALO_AUTH_KEY, or NALO_USERNAME and NALO_PASSWORD');
   const auth = env.NALO_AUTH_KEY ? { key: env.NALO_AUTH_KEY } : { username: env.NALO_USERNAME, password: env.NALO_PASSWORD };
   const res = await fetch(`${env.NALO_BASE_URL.replace(/\/$/, '')}/send-message/`, {
@@ -71,8 +78,63 @@ export async function sendNalo(to, body) {
   } catch {
     [status, , ref] = text.split('|'); // plain form: 1701|233XXXXXXXXX|job id
   }
-  if (status !== '1701') throw new Error(`Nalo ${status || res.status}: ${NALO_ERRORS[status] ?? text.slice(0, 160)}`);
-  return { providerRef: ref ? String(ref).slice(0, 120) : 'nalo' };
+  return { status, ref, text, httpStatus: res.status };
+}
+
+/** What the server is set up to send with (never the keys themselves). */
+export function smsSetup() {
+  const nalo = env.SMS_PROVIDER === 'nalo';
+  return {
+    provider: env.SMS_PROVIDER,
+    senderId: env.SMS_SENDER_ID,
+    ...(nalo && {
+      numberFormat: env.NALO_NUMBER_FORMAT,
+      address: env.NALO_BASE_URL,
+      credentials: env.NALO_AUTH_KEY ? 'auth key' : env.NALO_USERNAME && env.NALO_PASSWORD ? 'username and password' : 'missing',
+    }),
+    ...(!nalo && env.SMS_PROVIDER !== 'log' && { credentials: env.SMS_API_KEY ? 'API key set' : 'missing' }),
+  };
+}
+
+/**
+ * SMS check: send one text now, straight to the provider (not through the outbox), and report exactly what
+ * happened — the provider's own reply, or why the request failed — along with the outbox's recent record.
+ */
+export async function testSms(to, body) {
+  const number = msisdn(to);
+  const setup = smsSetup();
+  const result = { setup, numberSentAs: null, accepted: false, reply: null, error: null, ms: 0 };
+  const started = Date.now();
+  if (!number) result.error = 'Not a valid Ghana mobile number';
+  else if (env.SMS_PROVIDER === 'log') result.error = 'No SMS provider is set on the server (SMS_PROVIDER is "log"), so nothing is ever sent';
+  else {
+    try {
+      if (env.SMS_PROVIDER === 'nalo') {
+        result.numberSentAs = naloNumber(number);
+        const r = await naloRequest(number, body);
+        result.reply = `HTTP ${r.httpStatus}: ${r.text.slice(0, 300)}`;
+        result.accepted = r.status === '1701';
+        if (!result.accepted) result.error = `Nalo ${r.status || r.httpStatus}: ${NALO_ERRORS[r.status] ?? 'not accepted'}`;
+      } else {
+        result.numberSentAs = number;
+        const r = await send({ phone: number, body, event: 'TEST' });
+        result.accepted = true;
+        result.reply = `Accepted (${r.providerRef})`;
+      }
+    } catch (err) {
+      // e.g. the server cannot reach the provider (no internet, DNS, firewall) or the request timed out.
+      result.error = [err.message, err.cause?.code ?? err.cause?.message].filter(Boolean).join(' — ');
+    }
+  }
+  result.ms = Date.now() - started;
+  const since = addDays(today(), -7);
+  const counts = await SmsMessage.findAll({ attributes: ['status', [fn('COUNT', col('id')), 'n']], where: { createdAt: { [Op.gte]: since } }, group: ['status'], raw: true });
+  result.lastWeek = Object.fromEntries(counts.map((c) => [c.status, Number(c.n)]));
+  result.recentProblems = (await SmsMessage.findAll({ where: { status: { [Op.in]: ['FAILED', 'QUEUED', 'SKIPPED'] }, error: { [Op.ne]: null } }, order: [['id', 'DESC']], limit: 5 })).map((m) => ({ id: m.id, at: m.createdAt, status: m.status, phone: m.phone, error: m.error, attempts: m.attempts }));
+  const lastSent = await SmsMessage.findOne({ where: { status: 'SENT' }, order: [['id', 'DESC']] });
+  result.lastSent = lastSent && { at: lastSent.sentAt, phone: lastSent.phone, provider: lastSent.provider, providerRef: lastSent.providerRef };
+  result.enabled = (await opsSettings()).sms.enabled;
+  return result;
 }
 
 async function send(msg) {
