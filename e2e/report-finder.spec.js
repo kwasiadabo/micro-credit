@@ -57,12 +57,12 @@ test('the search in a report filters customers as you type', async ({ page }) =>
     const rows = page.locator('tbody tr');
     await expect(rows.first()).toBeVisible();
     const before = await rows.count();
-    await page.getByLabel('Search').fill('kofi kukubor'); // no Run report
+    await page.getByLabel('Search', { exact: true }).fill('kofi kukubor'); // no Run report
     await expect(page.getByText(who).first()).toBeVisible();
     await expect.poll(() => rows.count()).toBeLessThan(before);
     await expect(page).toHaveURL(/q=kofi/);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/rf2-${key}.png`, fullPage: true });
-    await page.getByLabel('Search').fill('');
+    await page.getByLabel('Search', { exact: true }).fill('');
     await expect.poll(() => rows.count()).toBe(before);
   }
 });

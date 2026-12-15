@@ -25,7 +25,7 @@ test('a customer\'s account statement opens from their page and prints', async (
   await expect(page.getByText(/^Loan LN\d+ owed:/).first()).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/cs1-statement.png`, fullPage: true });
   await page.getByRole('button', { name: 'PDF' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('region', { name: /^Account statement/ }).getByTestId('document-frame').or(page.getByTestId('document-pages'))).toBeVisible({ timeout: 15_000 });
   if (SHOTS) {
     await page.waitForTimeout(1500);
     await page.screenshot({ path: `${SHOTS}/cs2-statement-pdf.png` });

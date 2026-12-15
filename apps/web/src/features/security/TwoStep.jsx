@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, Copy, Download } from 'lucide-react';
 import { api } from '../../lib/api.js';
+import { saveBlob } from '../../lib/files.js';
 import { Button, ErrorBox, Field, Input, Spinner } from '../../components/ui.jsx';
 
 /** Six-digit code box (also takes a recovery code). */
@@ -25,11 +26,7 @@ export function RecoveryCodes({ codes, onDone, doneLabel = 'I have saved them' }
   const [copied, setCopied] = useState(false);
   const text = codes.join('\n');
   const download = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([`SikaDesk recovery codes\nEach code works once if you lose your phone.\n\n${text}\n`], { type: 'text/plain' }));
-    a.download = 'sikadesk-recovery-codes.txt';
-    a.click();
-    URL.revokeObjectURL(a.href);
+    saveBlob(new Blob([`SikaDesk recovery codes\nEach code works once if you lose your phone.\n\n${text}\n`], { type: 'text/plain' }), 'sikadesk-recovery-codes.txt');
   };
   return (
     <div>

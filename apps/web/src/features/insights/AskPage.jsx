@@ -5,6 +5,7 @@ import { ArrowUp, Download, History, Loader2, MessageSquarePlus, Sparkles, Squar
 import { toast } from 'sonner';
 import { displayDate } from '@mc/shared';
 import { api } from '../../lib/api.js';
+import { saveBlob } from '../../lib/files.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { dateTime } from '../../lib/format.js';
 import { cx, ErrorBox, Loading } from '../../components/ui.jsx';
@@ -160,12 +161,8 @@ function csvOf(table) {
   return [table.columns.map((c) => cell(c.label)), ...table.rows.map((r) => r.map(cell))].map((r) => r.join(',')).join('\r\n');
 }
 function downloadCsv(table) {
-  const url = URL.createObjectURL(new Blob([`﻿${csvOf(table)}`], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${table.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'table'}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  const blob = new Blob([`﻿${csvOf(table)}`], { type: 'text/csv;charset=utf-8' });
+  saveBlob(blob, `${table.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'table'}.csv`);
 }
 
 function DataTable({ table }) {
