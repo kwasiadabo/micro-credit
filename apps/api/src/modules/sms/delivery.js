@@ -9,6 +9,8 @@
 import crypto from 'node:crypto';
 import env from '../../config/env.js';
 import logger from '../../lib/logger.js';
+import { Op } from 'sequelize';
+import { msisdn } from '@mc/shared';
 import { SmsMessage } from '../../models/index.js';
 
 const token = () => crypto.createHmac('sha256', env.JWT_SECRET).update('sms-delivery-reports').digest('hex').slice(0, 32);
@@ -32,12 +34,13 @@ const pick = (o, keys) => {
   }
   return null;
 };
-const REF_KEYS = ['job_id', 'jobid', 'message_id', 'messageid', 'msgid', 'msg_id', 'smsid', 'sms_id', 'reference', 'ref', 'id'];
+const REF_KEYS = ['mid', 'job_id', 'jobid', 'message_id', 'messageid', 'msgid', 'msg_id', 'smsid', 'sms_id', 'reference', 'ref', 'id'];
 const STATUS_KEYS = ['status', 'dlr_status', 'dlrstatus', 'delivery_status', 'deliverystatus', 'stat', 'state', 'dlr', 'code'];
 const REASON_KEYS = ['reason', 'description', 'error', 'err', 'error_message', 'message', 'status_description', 'detail'];
 
 const DELIVERED = /^(delivrd|delivered|delivery_?success|delivered_?to_?handset|success(ful)?)$/i;
 const NOT_DELIVERED = /(undeliv|reject|expire|fail|delet|unknown|blacklist|block|invalid|err|dnd)/i;
+const PHONE_KEYS = ['msisdn', 'destination', 'to', 'phone', 'recipient'];
 const PENDING = /^(acceptd|accepted|enroute|pending|sent|submitted|buffered|queued)$/i;
 
 /** What a report means: DELIVERED, NOT_DELIVERED or PENDING (null if we cannot tell: kept as OTHER, with the words). */
@@ -60,7 +63,16 @@ export async function recordDelivery(payload) {
     const status = pick(p, STATUS_KEYS);
     const reason = pick(p, REASON_KEYS);
     const delivery = readStatus(status);
-    const msg = ref && (await SmsMessage.findOne({ where: { providerRef: ref.slice(0, 120) } }));
+    let msg = ref && (await SmsMessage.findOne({ where: { providerRef: ref.slice(0, 120) } }));
+    // Nalo's report carries its own message id ("mid"), not the job id it gave when we sent: fall back to the number,
+    // the latest message sent to it in the last 3 days that has no final report yet.
+    const phone = msisdn(pick(p, PHONE_KEYS));
+    if (!msg && phone) {
+      msg = await SmsMessage.findOne({
+        where: { phone, status: 'SENT', sentAt: { [Op.gte]: new Date(Date.now() - 3 * 86_400_000) }, [Op.or]: [{ delivery: null }, { delivery: ['PENDING', 'OTHER'] }] },
+        order: [['sentAt', 'DESC'], ['id', 'DESC']],
+      });
+    }
     if (!msg || !status) {
       logger.warn({ report: JSON.stringify(p).slice(0, 500) }, 'SMS delivery report not matched to a message');
       continue;
