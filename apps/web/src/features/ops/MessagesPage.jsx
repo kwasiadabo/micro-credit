@@ -223,6 +223,26 @@ function Delivery({ m }) {
   );
 }
 
+/** Long addresses and references wrap inside their own column. */
+const Code = ({ children }) => <span className="break-all font-mono text-xs font-normal">{children}</span>;
+
+/** Label / value rows for the SMS check: labels on the left, values that wrap in their own space (stacked on phones). */
+function CheckList({ title, rows }) {
+  return (
+    <section className="rounded-lg ring-1 ring-slate-200">
+      <h3 className="border-b border-slate-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
+      <dl className="divide-y divide-slate-100">
+        {rows.filter(Boolean).map(([k, v]) => (
+          <div key={k} className="grid gap-0.5 px-3 py-2 sm:grid-cols-[9.5rem_minmax(0,1fr)] sm:gap-3">
+            <dt className="text-slate-500">{k}</dt>
+            <dd className="min-w-0 break-words font-medium text-slate-800">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 const DELIVERY_WORD = { DELIVERED: 'delivered', NOT_DELIVERED: 'not delivered', PENDING: 'on their way', OTHER: 'with another report', NONE: 'with no report yet' };
 const STATUS_WORD = { SENT: 'sent', FAILED: 'failed', QUEUED: 'still queued', SKIPPED: 'skipped', REVIEW: 'waiting for review', CANCELLED: 'removed' };
 
@@ -252,28 +272,47 @@ function SmsCheck() {
             {r.reply && <div className="mt-1 break-all font-mono text-xs opacity-80">{r.reply}</div>}
           </div>
           {!r.enabled && <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900 ring-1 ring-amber-200"><b>Send text messages</b> is switched off above, so customers get no texts (they are recorded as skipped).</p>}
-          <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-            {[
-              ['Provider', r.setup.provider === 'log' ? 'none (log): messages are recorded, never sent' : r.setup.provider],
-              ['Sender ID', r.setup.senderId],
-              r.setup.credentials && ['Login details', r.setup.credentials],
-              r.setup.numberFormat && ['Numbers sent as', r.setup.numberFormat === 'local' ? 'local (0XXXXXXXXX)' : 'international (233XXXXXXXXX)'],
-              r.setup.address && ['Provider address', r.setup.address],
-              r.setup.provider === 'nalo' && ['Delivery reports', r.setup.deliveryReports ? `on, to ${r.setup.deliveryReports}` : 'off: the server has no https address (WEB_ORIGIN or SMS_DELIVERY_URL)'],
-              ['Last message sent', r.lastSent ? `${dateTime(r.lastSent.at)} to ${r.lastSent.phone} (${r.lastSent.provider}${r.lastSent.providerRef && r.lastSent.providerRef !== r.lastSent.provider ? `, ref ${r.lastSent.providerRef}` : ''})${r.lastSent.delivery ? ` — ${DELIVERY_WORD[r.lastSent.delivery] ?? r.lastSent.delivery}${r.lastSent.deliveryNote ? ` (${r.lastSent.deliveryNote})` : ''}` : ' — no delivery report yet'}` : 'none yet'],
-              Object.keys(r.deliveryLastWeek ?? {}).length > 0 && ['Delivery (sent, last 7 days)', Object.entries(r.deliveryLastWeek).map(([k, n]) => `${n} ${DELIVERY_WORD[k] ?? k.toLowerCase()}`).join(', ')],
-              ['Last 7 days', Object.keys(r.lastWeek).length ? Object.entries(r.lastWeek).map(([k, n]) => `${n} ${STATUS_WORD[k] ?? k.toLowerCase()}`).join(', ') : 'no messages'],
-            ].filter(Boolean).map(([k, v]) => (
-              <div key={k} className="flex gap-2"><dt className="w-36 shrink-0 text-slate-500">{k}</dt><dd className="font-medium text-slate-800">{v}</dd></div>
-            ))}
-          </dl>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <CheckList
+              title="How the server is set up"
+              rows={[
+                ['Provider', r.setup.provider === 'log' ? 'none (log): messages are recorded, never sent' : r.setup.provider],
+                ['Sender ID', r.setup.senderId],
+                r.setup.credentials && ['Login details', r.setup.credentials],
+                r.setup.numberFormat && ['Numbers sent as', r.setup.numberFormat === 'local' ? 'local (0XXXXXXXXX)' : 'international (233XXXXXXXXX)'],
+                r.setup.address && ['Provider address', <Code key="a">{r.setup.address}</Code>],
+                r.setup.provider === 'nalo' && ['Delivery reports', r.setup.deliveryReports ? <>On, sent back to <Code>{r.setup.deliveryReports}</Code></> : 'Off: the server has no https address (WEB_ORIGIN or SMS_DELIVERY_URL)'],
+              ]}
+            />
+            <CheckList
+              title="Recent messages"
+              rows={[
+                ['Last message sent', r.lastSent ? (
+                  <>
+                    {dateTime(r.lastSent.at)} to {r.lastSent.phone}
+                    <span className="block text-xs font-normal text-slate-500">
+                      {r.lastSent.delivery ? `${DELIVERY_WORD[r.lastSent.delivery] ?? r.lastSent.delivery}${r.lastSent.deliveryNote ? ` (${r.lastSent.deliveryNote})` : ''}` : 'No delivery report yet'}
+                    </span>
+                    {r.lastSent.providerRef && r.lastSent.providerRef !== r.lastSent.provider && <span className="block text-xs font-normal text-slate-500">Ref <Code>{r.lastSent.providerRef}</Code></span>}
+                  </>
+                ) : 'none yet'],
+                ['Last 7 days', Object.keys(r.lastWeek).length ? Object.entries(r.lastWeek).map(([k, n]) => `${n} ${STATUS_WORD[k] ?? k.toLowerCase()}`).join(', ') : 'no messages'],
+                Object.keys(r.deliveryLastWeek ?? {}).length > 0 && ['Delivery of those sent', Object.entries(r.deliveryLastWeek).map(([k, n]) => `${n} ${DELIVERY_WORD[k] ?? k.toLowerCase()}`).join(', ')],
+              ]}
+            />
+          </div>
           {r.recentProblems.length > 0 && (
-            <div>
-              <p className="mb-1 font-medium text-slate-700">Latest problems</p>
-              <ul className="space-y-1 text-xs text-slate-600">
-                {r.recentProblems.map((m) => <li key={m.id}>{dateTime(m.at)} · {m.phone} · {STATUS_WORD[m.status] ?? m.status}{m.attempts ? ` after ${m.attempts} tr${m.attempts === 1 ? 'y' : 'ies'}` : ''}: <span className="text-rose-700">{m.error}</span></li>)}
+            <section className="rounded-lg ring-1 ring-slate-200">
+              <h3 className="border-b border-slate-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Latest problems</h3>
+              <ul className="divide-y divide-slate-100 text-sm">
+                {r.recentProblems.map((m) => (
+                  <li key={m.id} className="min-w-0 break-words px-3 py-2">
+                    <span className="text-slate-500">{dateTime(m.at)} · {m.phone} · {STATUS_WORD[m.status] ?? m.status}{m.attempts ? ` after ${m.attempts} tr${m.attempts === 1 ? 'y' : 'ies'}` : ''}</span>
+                    <span className="block text-rose-700">{m.error}</span>
+                  </li>
+                ))}
               </ul>
-            </div>
+            </section>
           )}
         </div>
       )}
