@@ -38,7 +38,7 @@ router.put(
     body: z.object({
       sms: z.object({
         enabled: z.boolean().optional(),
-        senderId: z.union([z.literal('').transform(() => null), z.string().trim().regex(SENDER_ID_RE, 'Sender ID: 3 to 11 letters, digits or spaces (no dashes or dots)')]).nullable().optional(),
+        senderId: z.union([z.literal('').transform(() => null), z.string().trim().regex(SENDER_ID_RE, 'Sender ID: 3 to 11 letters, digits, spaces, dashes, dots or &')]).nullable().optional(),
         reviewBulk: z.boolean().optional(),
         templates: z.record(z.enum(['REPAYMENT', 'DISBURSEMENT', 'DUE_REMINDER', 'ARREARS', 'PROMISE']), z.string().trim().min(5).max(480)).optional(),
         reminderDaysBefore: z.coerce.number().int().min(0).max(7).optional(),

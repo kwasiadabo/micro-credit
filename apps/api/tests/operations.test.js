@@ -448,11 +448,12 @@ describe('SMS sender ID', () => {
   it('is set in Operations settings, checked the way networks need it, and used for every text', async () => {
     const env = (await import('../src/config/env.js')).default;
     const { sendNalo } = await import('../src/modules/sms/sms.service.js');
-    for (const bad of ['FTG-Consult', 'AB', 'TwelveLetter', 'F.T.G']) {
+    for (const bad of ['AB', 'TwelveLetter', '-FTG', 'FTG_Consult', 'FTG!']) {
       const r = await admin.put('/ops/settings', { sms: { senderId: bad } });
       expect(r.status, bad).toBe(422);
     }
     expect((await manager.put('/ops/settings', { sms: { senderId: 'FTGConsult' } })).status).toBe(403);
+    for (const good of ['FTG-Consult', 'F.T.G', 'A&B Loans']) expect((await admin.put('/ops/settings', { sms: { senderId: good } })).status, good).toBe(200);
     const ok = await admin.put('/ops/settings', { sms: { senderId: ' FTGConsult ' } });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect(ok.body.data.sms.senderId).toBe('FTGConsult');

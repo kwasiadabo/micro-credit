@@ -112,7 +112,7 @@ export function OpsSettingsPage() {
             <Badge>{data.momoMode === 'off' ? 'MTN MoMo: off' : `MTN MoMo: ${data.momoMode}`}</Badge>
           </div>
           <div className="mb-4 grid gap-3 sm:grid-cols-2">
-            <Field label="Sender ID" error={senderBad ? '3 to 11 letters, digits or spaces — no dashes or dots' : null} hint={`The name customers see as the sender. Use it exactly as approved by the SMS provider. Leave empty for the server's default${data.smsDefaultSender ? ` (${data.smsDefaultSender})` : ''}.`}>
+            <Field label="Sender ID" error={senderBad ? '3 to 11 letters, digits, spaces, dashes, dots or &' : null} hint={`The name customers see as the sender. It must match exactly the sender ID approved by your SMS provider. Leave empty for the server's default${data.smsDefaultSender ? ` (${data.smsDefaultSender})` : ''}.`}>
               <Input value={f.sms.senderId ?? ''} maxLength={11} onChange={(e) => set('sms.senderId', e.target.value)} placeholder={data.smsDefaultSender ?? 'FTG'} />
             </Field>
             <div className="hidden sm:block" />
