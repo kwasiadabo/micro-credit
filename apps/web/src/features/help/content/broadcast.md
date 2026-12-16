@@ -4,7 +4,7 @@ section: Reports & messages
 order: 4
 routes: /broadcast
 who: Branch managers (their branch) and administrators (Broadcast text messages)
-summary: One text message to many customers and staff at once, and the record of broadcasts sent.
+summary: One text message to many customers and staff at once, or to one customer by their number, and the record of broadcasts sent.
 perms: sms.broadcast
 ---
 
@@ -15,6 +15,10 @@ perms: sms.broadcast
 - Write **GHS** rather than GH¢: the ¢ sign, curly quotes and emojis cut each SMS from 160 to 70 characters, and the page warns you.
 
 ## Who gets it
+
+Choose **A group** (below) or **One customer**.
+
+**One customer**: type the customer's mobile number any way — *024 123 4567*, *0241234567* or *+233 24 123 4567*. The page shows whose number it is (with **Open** to see the customer). The number must belong to a customer you can reach (managers: their branch). A customer who opted out of texts is shown but gets nothing.
 
 **Customers** (tick to include):
 
@@ -33,7 +37,7 @@ The count shows how many people, how many SMS in all, and who is left out (opted
 
 ## Sent broadcasts
 
-Each broadcast: **When**, **By**, **To** (who it went to), **People**, **Progress** (sent, sending, failed). **Messages** on a row lists every text in it. Holiday greetings appear here as sent by *System*.
+Each broadcast: **When**, **By**, **To** (who it went to; *one customer: 024…* for a single number), **People**, **Progress** (sent, sending, failed). **Messages** on a row lists every text in it. Holiday greetings appear here as sent by *System*.
 
 ## Holiday greetings (automatic)
 

@@ -395,6 +395,45 @@ describe('broadcast text messages', () => {
     expect(audit[0].action).toBe('sms.broadcast');
   });
 
+  it('one customer, by typing their number in any common way: named, only within reach, opt-out respected', async () => {
+    const tag = Date.now().toString(36).slice(-5);
+    const digits = String(Math.floor(1000000 + Math.random() * 8999999));
+    const ama = await customer(`Ama${tag}`, `024 ${digits.slice(0, 3)} ${digits.slice(3)}`);
+    const typed = `+233 24${digits}`;
+    const pv = await manager.post('/ops/sms/broadcasts/preview', { message: 'Dear {name}, please call the office.', audience: { phone: typed } });
+    expect(pv.status, JSON.stringify(pv.body)).toBe(200);
+    expect(pv.body.data).toMatchObject({ total: 1, customers: 1, staff: 0, match: { customerId: ama.id, name: `Ama${tag} Ops` } });
+
+    for (const bad of ['12345', '']) {
+      const r = await manager.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { phone: bad } });
+      expect(r.status).toBe(400);
+    }
+    const unknown = await manager.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { phone: '0209999999' } });
+    expect(unknown.body.error.message).toMatch(/No customer you can reach/);
+
+    const sent = await manager.post('/ops/sms/broadcasts', { message: 'Dear {name}, please call the office.', audience: { phone: `0${'24'}${digits}` }, expectedTotal: 1 });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    const msgs = await SmsMessage.findAll({ where: { broadcastId: sent.body.data.id } });
+    expect(msgs.map((m) => ({ customerId: m.customerId, phone: m.phone, body: m.body }))).toEqual([{ customerId: ama.id, phone: `23324${digits}`, body: `Dear Ama${tag}, please call the office.` }]);
+    const list = (await manager.get('/ops/sms/broadcasts')).body.data;
+    expect(list[0].audience).toMatchObject({ phone: `23324${digits}`, customerId: ama.id });
+
+    // Opted out: shown, but nothing is sent.
+    await (await import('../src/models/index.js')).Customer.update({ smsOptOut: true }, { where: { id: ama.id } });
+    const quiet = (await manager.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { phone: typed } })).body.data;
+    expect(quiet).toMatchObject({ total: 0, optedOut: 1, match: { optedOut: true } });
+    const refused = await manager.post('/ops/sms/broadcasts', { message: 'Dear {name}, hello.', audience: { phone: typed } });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toMatch(/asked not to get text messages/);
+
+    // A customer of another branch is out of a branch manager's reach, not an administrator's.
+    const other = (await admin.post('/branches', { code: `BY${Date.now().toString(36).slice(-4).toUpperCase()}`, name: 'Faraway' })).body.data.id;
+    const far = await admin.post('/customers', { branchId: other, firstName: `Far${tag}`, lastName: 'Ops', gender: 'MALE', phone: `0277${digits.slice(1)}`, occupation: 'Farmer' });
+    expect(far.status, JSON.stringify(far.body)).toBe(201);
+    expect((await manager.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { phone: `0277${digits.slice(1)}` } })).status).toBe(400);
+    expect((await admin.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { phone: `0277${digits.slice(1)}` } })).body.data.match.customerId).toBe(far.body.data.id);
+  });
+
   it('a branch manager reaches only their own branch; an administrator can choose any', async () => {
     const other = (await admin.post('/branches', { code: `BX${Date.now().toString(36).slice(-4).toUpperCase()}`, name: 'Elsewhere' })).body.data.id;
     const mine = (await manager.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { customers: { branchId: other } } })).body.data;
