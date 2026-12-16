@@ -327,6 +327,7 @@ groupLoansRouter.post(
       reference: optionalString(100),
       notes: optionalString(500),
       split: z.array(z.object({ loanId: id, amount: moneyInput })).max(100).optional(),
+      confirmDuplicate: z.boolean().optional(),
     }),
   }),
   asyncHandler(async (req, res) => {

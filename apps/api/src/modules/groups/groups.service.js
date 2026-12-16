@@ -26,6 +26,7 @@ import { getSettings } from '../calendar/calendar.service.js';
 import { recordApproval } from '../ops/settings.js';
 import { portfolioRoleCodes } from '../../lib/roles.js';
 import { syncGroupLoanStatus } from './group-status.js';
+import { guardDuplicate } from '../../lib/duplicates.js';
 
 const OPEN_LOAN = ['PENDING', 'APPROVED', 'ACTIVE'];
 const customerName = (c) => [c.firstName, c.lastName].filter(Boolean).join(' ');
@@ -354,6 +355,7 @@ export async function postGroupRepayment(req, id, input) {
   return sequelize.transaction(async (transaction) => {
     const gl = await lockGroupLoan(req, id, transaction);
     if (gl.status !== 'ACTIVE') throw conflict(`Repayments can only be taken on an active group loan (this one is ${gl.status})`, 'INVALID_STATUS');
+    await guardDuplicate({ model: GroupRepayment, where: { groupLoanId: gl.id, reversed: false, paymentDate: input.paymentDate ?? today() }, amount: input.amount, reference: input.reference, method: input.method, confirm: input.confirmDuplicate, what: 'a repayment on this group loan', transaction });
     const paymentDate = input.paymentDate ?? today();
     if (paymentDate > today()) throw badRequest('Payment date cannot be in the future');
     if (paymentDate < gl.disbursementDate) throw badRequest('Payment date cannot be before the disbursement date');
