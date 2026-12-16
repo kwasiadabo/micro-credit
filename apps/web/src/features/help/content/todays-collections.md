@@ -40,7 +40,11 @@ One row per officer, highest first: what was **Due** from their customers, how m
 
 ## Payments
 
-Every payment of the day, newest first: time, customer, loan or account, method, who entered it and the amount. Filter by who entered it or by method, or search.
+Every payment of the day, newest first: time, customer, loan or account, method, branch, who entered it and the amount.
+
+- **Total**: the number of payments and their total, at the top of the list and again at the bottom. With a filter on, it is the total of what is shown.
+- **By branch** (when payments came in at more than one branch): each branch's total and number of payments. Click a branch to show only its payments; click it again for all.
+- Filter by **Branch**, who entered it or **Method**, or search.
 
 ## Still to collect
 
