@@ -1,8 +1,8 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { BROADCAST_LOAN_FILTERS, BROADCAST_MAX, can, companyWide, portfolioOnly } from '@mc/shared';
+import { BROADCAST_LOAN_FILTERS, BROADCAST_MAX, SENDER_ID_RE, can, companyWide, portfolioOnly } from '@mc/shared';
 import { assertInScope, requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -13,9 +13,10 @@ import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { today } from '../../lib/time.js';
 import { CollectionAction, CommissionRun, Customer, Loan, MomoTransaction, SmsMessage, User } from '../../models/index.js';
 import { opsSettings, updateOpsSettings } from './settings.js';
-import { dailyReminders, dispatch, dispatchSoon, queueSms, testSms } from '../sms/sms.service.js';
+import { dailyReminders, dispatch, dispatchSoon, forgetSender, queueSms, testSms } from '../sms/sms.service.js';
 import { listBroadcasts, previewBroadcast, sendBroadcast } from '../sms/broadcast.service.js';
 import { holidayGreetings, nextHolidayGreeting } from '../sms/holiday.service.js';
+import { recordDelivery, validToken } from '../sms/delivery.js';
 import { checkTransaction, startCollection, startPayout } from '../momo/momo.service.js';
 import { momoEnabled } from '../momo/momo.client.js';
 import { ACTION_TYPES, OUTCOMES, assignRecovery, followupQueue, logAction } from '../followup/followup.service.js';
@@ -29,7 +30,7 @@ const id = z.coerce.number().int().positive();
 const period = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
 
 // --- Settings ----------------------------------------------------------------------------------------
-router.get('/settings', asyncHandler(async (_req, res) => ok(res, { ...(await opsSettings()), smsProvider: env.SMS_PROVIDER, momoMode: env.MOMO_MODE })));
+router.get('/settings', asyncHandler(async (_req, res) => ok(res, { ...(await opsSettings()), smsProvider: env.SMS_PROVIDER, smsDefaultSender: env.SMS_SENDER_ID, momoMode: env.MOMO_MODE })));
 router.put(
   '/settings',
   requirePermission('ops.settings'),
@@ -37,6 +38,7 @@ router.put(
     body: z.object({
       sms: z.object({
         enabled: z.boolean().optional(),
+        senderId: z.union([z.literal('').transform(() => null), z.string().trim().regex(SENDER_ID_RE, 'Sender ID: 3 to 11 letters, digits or spaces (no dashes or dots)')]).nullable().optional(),
         reviewBulk: z.boolean().optional(),
         templates: z.record(z.enum(['REPAYMENT', 'DISBURSEMENT', 'DUE_REMINDER', 'ARREARS', 'PROMISE']), z.string().trim().min(5).max(480)).optional(),
         reminderDaysBefore: z.coerce.number().int().min(0).max(7).optional(),
@@ -48,13 +50,18 @@ router.put(
       commission: z.object({ ratePct: z.coerce.number().min(0).max(100).optional(), par30FullUpTo: z.coerce.number().min(0).max(100).optional(), par30ZeroFrom: z.coerce.number().min(0).max(100).optional() }).optional(),
     }),
   }),
-  asyncHandler(async (req, res) => ok(res, await updateOpsSettings(req, req.body))),
+  asyncHandler(async (req, res) => {
+    const saved = await updateOpsSettings(req, req.body);
+    forgetSender();
+    ok(res, saved);
+  }),
 );
 
 // --- SMS ---------------------------------------------------------------------------------------------
-router.get('/sms', requirePermission('sms.manage'), validate({ query: z.object({ ...pageQuery, status: z.enum(['REVIEW', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED', 'CANCELLED']).optional(), customerId: id.optional(), broadcastId: id.optional() }) }), asyncHandler(async (req, res) => {
+router.get('/sms', requirePermission('sms.manage'), validate({ query: z.object({ ...pageQuery, status: z.enum(['REVIEW', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED', 'CANCELLED']).optional(), customerId: id.optional(), broadcastId: id.optional(), delivery: z.enum(['DELIVERED', 'NOT_DELIVERED', 'NONE']).optional() }) }), asyncHandler(async (req, res) => {
   const q = req.validatedQuery;
   const where = { ...(q.status && { status: q.status }), ...(q.customerId && { customerId: q.customerId }), ...(q.broadcastId && { broadcastId: q.broadcastId }) };
+  if (q.delivery) Object.assign(where, q.delivery === 'NONE' ? { status: 'SENT', delivery: { [Op.or]: [null, 'PENDING', 'OTHER'] } } : { delivery: q.delivery });
   if (q.q) where[Op.or] = [{ phone: { [Op.like]: `%${q.q}%` } }, { body: { [Op.like]: `%${q.q}%` } }];
   const branchScope = companyWide(req.user) ? {} : { branchId: req.user.branchId };
   const { rows, count } = await SmsMessage.findAndCountAll({ where, include: [{ model: Customer, as: 'customer', where: branchScope, required: !!branchScope.branchId, attributes: ['id', 'customerNo', 'firstName', 'lastName'] }, { model: User, as: 'user', attributes: ['id', 'name'] }], order: [['id', 'DESC']], ...pageOpts(q) });
@@ -241,6 +248,17 @@ router.post('/field/sync', requirePermission('repayments.post'), validate({ body
 export default router;
 
 /** MTN calls this (no sign-in). The payload isn't trusted: it only triggers a status check with MTN. */
+/** SMS delivery reports from the provider (public; the secret in the path proves it is the address we gave). */
+export const smsDeliveryRouter = Router();
+smsDeliveryRouter.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false }));
+smsDeliveryRouter.use(express.urlencoded({ extended: false, limit: '256kb' }));
+smsDeliveryRouter.all('/:token', asyncHandler(async (req, res) => {
+  if (!validToken(req.params.token)) return res.status(404).json({ ok: false });
+  const body = req.body && typeof req.body === 'object' && Object.keys(req.body).length ? req.body : null;
+  const updated = await recordDelivery(body ?? req.query);
+  return res.status(200).json({ ok: true, updated });
+}));
+
 export const momoCallbackRouter = Router();
 momoCallbackRouter.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
 momoCallbackRouter.all('/', asyncHandler(async (req, res) => {

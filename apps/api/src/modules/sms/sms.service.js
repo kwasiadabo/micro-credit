@@ -12,6 +12,7 @@ import { Op, fn, col } from 'sequelize';
 import { addDays, fillTemplate, msisdn } from '@mc/shared';
 import env from '../../config/env.js';
 import logger from '../../lib/logger.js';
+import { deliveryUrl, deliveryUrlShown } from './delivery.js';
 import { today } from '../../lib/time.js';
 import { Customer, Loan, LoanSchedule, CollectionAction, SmsMessage, Setting } from '../../models/index.js';
 import { opsSettings } from '../ops/settings.js';
@@ -42,6 +43,16 @@ export async function queueSms({ customer, loan = null, event, values = {}, body
 /** Loan-related values for the templates. */
 export const loanValues = (loan, extra = {}) => ({ loanNo: loan.loanNo, balance: ghs(loan.totalOutstanding), arrears: ghs(loan.arrearsAmount), days: loan.daysPastDue, ...extra });
 
+/** The sender ID set in Operations settings → Text messages, else the server's SMS_SENDER_ID. */
+let senderCache = { at: 0, value: null };
+export async function senderId() {
+  // Read at most every 10 s: a broadcast sends hundreds in a row.
+  if (Date.now() - senderCache.at > 10_000) senderCache = { at: Date.now(), value: (await opsSettings()).sms.senderId || null };
+  return senderCache.value || env.SMS_SENDER_ID;
+}
+/** Settings changed: the next text uses the new sender ID at once. */
+export const forgetSender = () => { senderCache = { at: 0, value: null }; };
+
 /** Nalo Solutions error codes (the API returns 1701 for a message accepted). */
 const NALO_ERRORS = {
   1702: 'a required parameter was missing', 1703: 'wrong username or password', 1704: 'invalid type', 1705: 'invalid message', 1706: 'invalid destination number',
@@ -65,7 +76,8 @@ async function naloRequest(to, body) {
   const res = await fetch(`${env.NALO_BASE_URL.replace(/\/$/, '')}/send-message/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...auth, msisdn: naloNumber(to), message: body, sender_id: env.SMS_SENDER_ID }),
+    // callback_url + dlr: Nalo reports back whether the message reached the phone (see delivery.js).
+    body: JSON.stringify({ ...auth, msisdn: naloNumber(to), message: body, sender_id: await senderId(), ...(deliveryUrl() && { callback_url: deliveryUrl(), dlr: 1 }) }),
     signal: AbortSignal.timeout(15_000),
   });
   const text = (await res.text()).trim();
@@ -82,15 +94,16 @@ async function naloRequest(to, body) {
 }
 
 /** What the server is set up to send with (never the keys themselves). */
-export function smsSetup() {
+export async function smsSetup() {
   const nalo = env.SMS_PROVIDER === 'nalo';
   return {
     provider: env.SMS_PROVIDER,
-    senderId: env.SMS_SENDER_ID,
+    senderId: await senderId(),
     ...(nalo && {
       numberFormat: env.NALO_NUMBER_FORMAT,
       address: env.NALO_BASE_URL,
       credentials: env.NALO_AUTH_KEY ? 'auth key' : env.NALO_USERNAME && env.NALO_PASSWORD ? 'username and password' : 'missing',
+      deliveryReports: deliveryUrlShown() ?? null,
     }),
     ...(!nalo && env.SMS_PROVIDER !== 'log' && { credentials: env.SMS_API_KEY ? 'API key set' : 'missing' }),
   };
@@ -102,7 +115,7 @@ export function smsSetup() {
  */
 export async function testSms(to, body) {
   const number = msisdn(to);
-  const setup = smsSetup();
+  const setup = await smsSetup();
   const result = { setup, numberSentAs: null, accepted: false, reply: null, error: null, ms: 0 };
   const started = Date.now();
   if (!number) result.error = 'Not a valid Ghana mobile number';
@@ -114,6 +127,8 @@ export async function testSms(to, body) {
         const r = await naloRequest(number, body);
         result.reply = `HTTP ${r.httpStatus}: ${r.text.slice(0, 300)}`;
         result.accepted = r.status === '1701';
+        // Kept in the outbox, so its delivery report has a message to land on.
+        if (result.accepted) await SmsMessage.create({ phone: number, event: 'TEST', body: String(body).slice(0, 640), status: 'SENT', provider: 'nalo', providerRef: r.ref ? String(r.ref).slice(0, 120) : 'nalo', sentAt: new Date(), attempts: 1 });
         if (!result.accepted) result.error = `Nalo ${r.status || r.httpStatus}: ${NALO_ERRORS[r.status] ?? 'not accepted'}`;
       } else {
         result.numberSentAs = number;
@@ -132,7 +147,10 @@ export async function testSms(to, body) {
   result.lastWeek = Object.fromEntries(counts.map((c) => [c.status, Number(c.n)]));
   result.recentProblems = (await SmsMessage.findAll({ where: { status: { [Op.in]: ['FAILED', 'QUEUED', 'SKIPPED'] }, error: { [Op.ne]: null } }, order: [['id', 'DESC']], limit: 5 })).map((m) => ({ id: m.id, at: m.createdAt, status: m.status, phone: m.phone, error: m.error, attempts: m.attempts }));
   const lastSent = await SmsMessage.findOne({ where: { status: 'SENT' }, order: [['id', 'DESC']] });
-  result.lastSent = lastSent && { at: lastSent.sentAt, phone: lastSent.phone, provider: lastSent.provider, providerRef: lastSent.providerRef };
+  result.lastSent = lastSent && { at: lastSent.sentAt, phone: lastSent.phone, provider: lastSent.provider, providerRef: lastSent.providerRef, delivery: lastSent.delivery, deliveryNote: lastSent.deliveryNote };
+  // What the provider reported for last week's sent messages (no report: delivery is null).
+  const reports = await SmsMessage.findAll({ attributes: ['delivery', [fn('COUNT', col('id')), 'n']], where: { status: 'SENT', createdAt: { [Op.gte]: since } }, group: ['delivery'], raw: true });
+  result.deliveryLastWeek = Object.fromEntries(reports.map((c) => [c.delivery ?? 'NONE', Number(c.n)]));
   result.enabled = (await opsSettings()).sms.enabled;
   return result;
 }
@@ -146,13 +164,14 @@ async function send(msg) {
   const post = (url, body, headers = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
   let res;
   if (env.SMS_PROVIDER === 'nalo') return sendNalo(to, msg.body);
+  const sender = await senderId();
   if (env.SMS_PROVIDER === 'hubtel') {
-    const q = new URLSearchParams({ clientid: env.SMS_API_KEY ?? '', clientsecret: env.SMS_API_SECRET ?? '', from: env.SMS_SENDER_ID, to, content: msg.body });
+    const q = new URLSearchParams({ clientid: env.SMS_API_KEY ?? '', clientsecret: env.SMS_API_SECRET ?? '', from: sender, to, content: msg.body });
     res = await fetch(`https://smsc.hubtel.com/v1/messages/send?${q}`, { signal: AbortSignal.timeout(15_000) });
   } else if (env.SMS_PROVIDER === 'mnotify') {
-    res = await post(`https://api.mnotify.com/api/sms/quick?key=${encodeURIComponent(env.SMS_API_KEY ?? '')}`, { recipient: [to], sender: env.SMS_SENDER_ID, message: msg.body, is_schedule: false });
+    res = await post(`https://api.mnotify.com/api/sms/quick?key=${encodeURIComponent(env.SMS_API_KEY ?? '')}`, { recipient: [to], sender, message: msg.body, is_schedule: false });
   } else {
-    res = await post('https://sms.arkesel.com/api/v2/sms/send', { sender: env.SMS_SENDER_ID, message: msg.body, recipients: [to] }, { 'api-key': env.SMS_API_KEY ?? '' });
+    res = await post('https://sms.arkesel.com/api/v2/sms/send', { sender, message: msg.body, recipients: [to] }, { 'api-key': env.SMS_API_KEY ?? '' });
   }
   const text = await res.text();
   if (!res.ok) throw new Error(`${env.SMS_PROVIDER} ${res.status}: ${text.slice(0, 200)}`);

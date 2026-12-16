@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PartyPopper, Send } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { smsParts } from '@mc/shared';
+import { SENDER_ID_RE, smsParts } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi, useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -16,8 +16,8 @@ export default function MessagesPage() {
   const ops = useOpsSettings();
   const [search] = useSearchParams();
   const broadcastId = search.get('broadcastId') || undefined; // from Broadcast SMS → Messages
-  const [params, setParams] = useState({ page: 1, status: '', q: '' });
-  const { data } = useList('sms', '/ops/sms', { ...params, status: params.status || undefined, broadcastId });
+  const [params, setParams] = useState({ page: 1, status: '', q: '', delivery: '' });
+  const { data } = useList('sms', '/ops/sms', { ...params, status: params.status || undefined, delivery: params.delivery || undefined, broadcastId });
   const waiting = useList('sms-review', '/ops/sms', { status: 'REVIEW', pageSize: 1 });
   const waitingCount = waiting.data?.meta?.total ?? 0;
   const send = useAction(() => api.post('/ops/sms/dispatch'), { success: (r) => `${r.sent} sent, ${r.failed} failed`, invalidate: ['sms'] });
@@ -55,6 +55,7 @@ export default function MessagesPage() {
         <div className="filter-bar flex flex-wrap gap-2 border-b border-slate-100 p-3">
           <Input className="min-w-56 flex-1" placeholder="Phone or text" value={params.q} onChange={(e) => setParams({ ...params, q: e.target.value, page: 1 })} />
           <Select className="w-44" value={params.status} onChange={(e) => { setParams({ ...params, status: e.target.value, page: 1 }); setPicked(new Set()); }} placeholder="Any status" options={[['REVIEW', 'Waiting for review'], ['QUEUED', 'Queued'], ['SENT', 'Sent'], ['FAILED', 'Failed'], ['SKIPPED', 'Skipped'], ['CANCELLED', 'Removed']].map(([value, label]) => ({ value, label }))} />
+          <Select className="w-48" value={params.delivery} onChange={(e) => setParams({ ...params, delivery: e.target.value, page: 1 })} placeholder="Any delivery" aria-label="Delivery" options={[['DELIVERED', 'Delivered'], ['NOT_DELIVERED', 'Not delivered'], ['NONE', 'Sent, no report yet']].map(([value, label]) => ({ value, label }))} />
         </div>
         <Table
           dense
@@ -66,7 +67,7 @@ export default function MessagesPage() {
             { key: 'to', label: 'To', render: (m) => <span>{m.customer ? fullName(m.customer) : m.user ? <>{m.user.name} <Badge>Staff</Badge></> : m.event === 'INVESTMENT' ? <Badge tone="blue">Investor</Badge> : ''}<span className="block text-xs text-slate-500">{m.phone}</span></span> },
             { key: 'event', label: 'Kind', render: (m) => humanize(m.event) },
             { key: 'body', label: 'Message', primary: true, render: (m) => <span className="text-xs">{m.body}</span> },
-            { key: 'status', label: 'Status', render: (m) => <span title={m.error ?? ''}><StatusBadge status={m.status} />{m.error && <span className="block text-[11px] text-slate-500">{m.error}</span>}</span> },
+            { key: 'status', label: 'Status', render: (m) => <span title={m.error ?? ''}><StatusBadge status={m.status} />{m.error && <span className="block text-[11px] text-slate-500">{m.error}</span>}{m.status === 'SENT' && <Delivery m={m} />}</span> },
           ]}
           empty={<p className="py-10 text-center text-sm text-slate-500">No messages yet.</p>}
         />
@@ -90,16 +91,17 @@ export function OpsSettingsPage() {
     if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])) }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
-    sms: { enabled: f.sms.enabled, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
+    sms: { enabled: f.sms.enabled, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
     approvals: { committeeFrom: f.approvals.committeeFrom || null, limits: Object.fromEntries(Object.entries(f.approvals.limits).map(([k, v]) => [k, v || null])) },
     settlement: { rebatePct: Number(f.settlement.rebatePct) },
     commission: Object.fromEntries(Object.entries(f.commission).map(([k, v]) => [k, Number(v)])),
   }), { success: 'Operations settings saved', invalidate: ['ops-settings'] });
   if (isLoading || !f) return <Loading />;
+  const senderBad = !!(f.sms.senderId ?? '').trim() && !SENDER_ID_RE.test((f.sms.senderId ?? '').trim());
   const set = (path, v) => setF((x) => { const y = structuredClone(x); const ks = path.split('.'); let o = y; ks.slice(0, -1).forEach((k) => (o = o[k])); o[ks.at(-1)] = v; return y; });
   return (
     <>
-      <PageHeader title="Operations settings" subtitle="Customer messages, loan approval limits, early settlement and officer commission." actions={<Button loading={save.isPending} onClick={() => save.mutate()}>Save</Button>} />
+      <PageHeader title="Operations settings" subtitle="Customer messages, loan approval limits, early settlement and officer commission." actions={<Button loading={save.isPending} disabled={senderBad} onClick={() => save.mutate()}>Save</Button>} />
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'sms', label: 'Text messages' }, { value: 'approvals', label: 'Approval limits' }, { value: 'money', label: 'Settlement & commission' }]} />
       {tab === 'sms' && (
         <Card>
@@ -110,6 +112,10 @@ export function OpsSettingsPage() {
             <Badge>{data.momoMode === 'off' ? 'MTN MoMo: off' : `MTN MoMo: ${data.momoMode}`}</Badge>
           </div>
           <div className="mb-4 grid gap-3 sm:grid-cols-2">
+            <Field label="Sender ID" error={senderBad ? '3 to 11 letters, digits or spaces — no dashes or dots' : null} hint={`The name customers see as the sender. Use it exactly as approved by the SMS provider. Leave empty for the server's default${data.smsDefaultSender ? ` (${data.smsDefaultSender})` : ''}.`}>
+              <Input value={f.sms.senderId ?? ''} maxLength={11} onChange={(e) => set('sms.senderId', e.target.value)} placeholder={data.smsDefaultSender ?? 'FTG'} />
+            </Field>
+            <div className="hidden sm:block" />
             <Field label="Remind this many days before a payment is due"><Input type="number" min={0} max={7} value={f.sms.reminderDaysBefore} onChange={(e) => set('sms.reminderDaysBefore', e.target.value)} /></Field>
             <Field label="Arrears notices on these days late"><Input value={f.sms.arrearsDays} onChange={(e) => set('sms.arrearsDays', e.target.value)} placeholder="1, 7, 30" /></Field>
           </div>
@@ -193,6 +199,19 @@ function HolidayGreetings({ value, onChange }) {
   );
 }
 
+/** What the provider reported after accepting a sent message. */
+const DELIVERY = { DELIVERED: ['green', 'Delivered'], NOT_DELIVERED: ['red', 'Not delivered'], PENDING: ['amber', 'On its way'], OTHER: ['slate', 'Reported'] };
+function Delivery({ m }) {
+  const [tone, word] = DELIVERY[m.delivery] ?? ['slate', 'No delivery report'];
+  return (
+    <span className="mt-1 block" title={m.deliveredAt ? `Reported ${dateTime(m.deliveredAt)}` : 'The provider accepted it; it has not said yet whether it reached the phone.'}>
+      {m.delivery ? <Badge tone={tone}>{word}</Badge> : <span className="text-[11px] text-slate-500">{word}</span>}
+      {m.deliveryNote && m.delivery !== 'DELIVERED' && <span className="block text-[11px] text-slate-500">{m.deliveryNote}</span>}
+    </span>
+  );
+}
+
+const DELIVERY_WORD = { DELIVERED: 'delivered', NOT_DELIVERED: 'not delivered', PENDING: 'on their way', OTHER: 'with another report', NONE: 'with no report yet' };
 const STATUS_WORD = { SENT: 'sent', FAILED: 'failed', QUEUED: 'still queued', SKIPPED: 'skipped', REVIEW: 'waiting for review', CANCELLED: 'removed' };
 
 /** SMS check: send one text straight to the provider and show what the server is set up with and what came back. */
@@ -214,7 +233,7 @@ function SmsCheck() {
         <div className="mt-4 space-y-3 text-sm">
           <div className={`rounded-lg px-3 py-2 ring-1 ${r.accepted ? 'bg-emerald-50 text-emerald-900 ring-emerald-200' : 'bg-rose-50 text-rose-800 ring-rose-200'}`}>
             {r.accepted ? (
-              <>Accepted by {r.setup.provider} for <b>{r.numberSentAs}</b> in {(r.ms / 1000).toFixed(1)}s. If the phone does not get it within a few minutes, the provider accepted it but did not deliver it: ask them about the sender ID <b>{r.setup.senderId}</b> and this number.</>
+              <>Accepted by {r.setup.provider} for <b>{r.numberSentAs}</b> in {(r.ms / 1000).toFixed(1)}s. If the phone does not get it within a few minutes, the provider accepted it but did not deliver it: ask them about the sender ID <b>{r.setup.senderId}</b> and this number. {r.setup.deliveryReports ? 'Its delivery report will show in the list above.' : ''}</>
             ) : (
               <><b>Not sent:</b> {r.error}</>
             )}
@@ -228,7 +247,9 @@ function SmsCheck() {
               r.setup.credentials && ['Login details', r.setup.credentials],
               r.setup.numberFormat && ['Numbers sent as', r.setup.numberFormat === 'local' ? 'local (0XXXXXXXXX)' : 'international (233XXXXXXXXX)'],
               r.setup.address && ['Provider address', r.setup.address],
-              ['Last message sent', r.lastSent ? `${dateTime(r.lastSent.at)} to ${r.lastSent.phone} (${r.lastSent.provider}${r.lastSent.providerRef && r.lastSent.providerRef !== r.lastSent.provider ? `, ref ${r.lastSent.providerRef}` : ''})` : 'none yet'],
+              r.setup.provider === 'nalo' && ['Delivery reports', r.setup.deliveryReports ? `on, to ${r.setup.deliveryReports}` : 'off: the server has no https address (WEB_ORIGIN or SMS_DELIVERY_URL)'],
+              ['Last message sent', r.lastSent ? `${dateTime(r.lastSent.at)} to ${r.lastSent.phone} (${r.lastSent.provider}${r.lastSent.providerRef && r.lastSent.providerRef !== r.lastSent.provider ? `, ref ${r.lastSent.providerRef}` : ''})${r.lastSent.delivery ? ` — ${DELIVERY_WORD[r.lastSent.delivery] ?? r.lastSent.delivery}${r.lastSent.deliveryNote ? ` (${r.lastSent.deliveryNote})` : ''}` : ' — no delivery report yet'}` : 'none yet'],
+              Object.keys(r.deliveryLastWeek ?? {}).length > 0 && ['Delivery (sent, last 7 days)', Object.entries(r.deliveryLastWeek).map(([k, n]) => `${n} ${DELIVERY_WORD[k] ?? k.toLowerCase()}`).join(', ')],
               ['Last 7 days', Object.keys(r.lastWeek).length ? Object.entries(r.lastWeek).map(([k, n]) => `${n} ${STATUS_WORD[k] ?? k.toLowerCase()}`).join(', ') : 'no messages'],
             ].filter(Boolean).map(([k, v]) => (
               <div key={k} className="flex gap-2"><dt className="w-36 shrink-0 text-slate-500">{k}</dt><dd className="font-medium text-slate-800">{v}</dd></div>

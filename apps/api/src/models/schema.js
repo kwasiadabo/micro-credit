@@ -1102,8 +1102,12 @@ export function defineSchema(DataTypes) {
         // v20: a message sent as part of a broadcast, and the staff member it went to (staff are not customers)
         broadcastId: { ...fk('Broadcasts', true), addedIn: 20 },
         userId: { ...fk('Users', true), addedIn: 20 },
+        // v38: delivery report from the provider, after it accepted the message
+        delivery: { ...str(16), addedIn: 38 }, // DELIVERED | NOT_DELIVERED | PENDING | OTHER (null: no report yet)
+        deliveryNote: { ...str(255), addedIn: 38 }, // the provider's own status words / reason
+        deliveredAt: { ...ts(), addedIn: 38 }, // when the report came in
       },
-      indexes: [{ fields: ['status', 'id'], name: 'ix_sms_status' }, { fields: ['dedupeKey'], name: 'ix_sms_dedupe' }, { fields: ['customerId'], name: 'ix_sms_customer' }, { fields: ['broadcastId'], name: 'ix_sms_broadcast', addedIn: 20 }],
+      indexes: [{ fields: ['status', 'id'], name: 'ix_sms_status' }, { fields: ['dedupeKey'], name: 'ix_sms_dedupe' }, { fields: ['customerId'], name: 'ix_sms_customer' }, { fields: ['broadcastId'], name: 'ix_sms_broadcast', addedIn: 20 }, { fields: ['providerRef'], name: 'ix_sms_provider_ref', addedIn: 38 }],
     },
     {
       model: 'MomoTransaction',

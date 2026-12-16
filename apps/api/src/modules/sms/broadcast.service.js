@@ -131,7 +131,11 @@ export async function listBroadcasts(req, { limit, offset }) {
   const stats = ids.length
     ? await SmsMessage.findAll({ where: { broadcastId: ids }, attributes: ['broadcastId', 'status', [sequelize.fn('COUNT', sequelize.col('id')), 'n']], group: ['broadcastId', 'status'], raw: true })
     : [];
+  const reports = ids.length
+    ? await SmsMessage.findAll({ where: { broadcastId: ids, delivery: ['DELIVERED', 'NOT_DELIVERED'] }, attributes: ['broadcastId', 'delivery', [sequelize.fn('COUNT', sequelize.col('id')), 'n']], group: ['broadcastId', 'delivery'], raw: true })
+    : [];
   const by = new Map();
   for (const s of stats) by.set(s.broadcastId, { ...(by.get(s.broadcastId) ?? {}), [s.status]: Number(s.n) });
+  for (const s of reports) by.set(s.broadcastId, { ...(by.get(s.broadcastId) ?? {}), [s.delivery]: Number(s.n) });
   return { rows: rows.map((r) => ({ ...r.get({ plain: true }), status: by.get(r.id) ?? {} })), count };
 }
