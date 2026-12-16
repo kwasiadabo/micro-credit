@@ -161,24 +161,57 @@ function Split({ title, total, parts }) {
   );
 }
 
+/** Total of a list of payments, and how many. */
+const sumOf = (list) => list.reduce((a, r) => a + r.amount, 0);
+
 function Payments({ rows }) {
-  const [f, setF] = useState({ by: '', method: '', q: '' });
+  const [f, setF] = useState({ by: '', method: '', q: '', branch: '' });
   const [all, setAll] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const staff = [...new Map(rows.map((r) => [r.recordedById, r.recordedBy ?? 'Not known'])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const q = f.q.trim().toLowerCase();
-  const list = rows.filter((r) => (!f.by || String(r.recordedById) === f.by) && (!f.method || r.method === f.method) && (!q || [r.customer, r.loanNo, r.receiptNo, r.reference].some((v) => v?.toLowerCase().includes(q))));
-  const filtered = f.by || f.method || q;
+  // By branch: what each branch received (before the other filters), largest first.
+  const byBranch = [...rows.reduce((m, r) => {
+    const k = r.branch ?? '—';
+    const b = m.get(k) ?? { branch: k, total: 0, count: 0 };
+    b.total += r.amount;
+    b.count += 1;
+    return m.set(k, b);
+  }, new Map()).values()].sort((a, b) => b.total - a.total);
+  const list = rows.filter((r) => (!f.branch || (r.branch ?? '—') === f.branch) && (!f.by || String(r.recordedById) === f.by) && (!f.method || r.method === f.method) && (!q || [r.customer, r.loanNo, r.receiptNo, r.reference].some((v) => v?.toLowerCase().includes(q))));
+  const filtered = f.branch || f.by || f.method || q;
+  const total = sumOf(list);
   return (
-    <Card title="Payments" bodyClassName="p-0">
+    <Card
+      title="Payments"
+      bodyClassName="p-0"
+      actions={<span className="text-sm text-slate-600">{list.length} payment{list.length === 1 ? '' : 's'}{filtered ? ` of ${rows.length}` : ''} · <span className="font-semibold tabular-nums text-slate-900">{money(total)}</span></span>}
+    >
+      {byBranch.length > 1 && (
+        <div className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-3">
+          <span className="self-center text-xs font-medium text-slate-500">By branch</span>
+          {byBranch.map((b) => (
+            <button
+              key={b.branch}
+              type="button"
+              onClick={() => setF({ ...f, branch: f.branch === b.branch ? '' : b.branch })}
+              className={`rounded-lg px-3 py-1.5 text-left text-sm ring-1 ${f.branch === b.branch ? 'bg-brand-50 ring-brand-300' : 'bg-white ring-slate-200 hover:bg-slate-50'}`}
+              title={f.branch === b.branch ? 'Show every branch' : `Show only ${b.branch}`}
+            >
+              <span className="block text-xs text-slate-500">{b.branch} · {b.count} payment{b.count === 1 ? '' : 's'}</span>
+              <span className="font-semibold tabular-nums text-slate-900">{money(b.total)}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="filter-bar flex flex-wrap items-end gap-3 border-b border-slate-100 px-4 py-3">
+        {byBranch.length > 1 && <Field label="Branch"><Select className="w-44" value={f.branch} onChange={set('branch')} placeholder="All branches" options={byBranch.map((b) => ({ value: b.branch, label: b.branch }))} /></Field>}
         <Field label="Entered by"><Select className="w-48" value={f.by} onChange={set('by')} placeholder="Everyone" options={staff.map(([value, label]) => ({ value: String(value), label }))} /></Field>
         <Field label="Method"><Select className="w-40" value={f.method} onChange={set('method')} placeholder="All methods" options={METHODS.map(([value, label]) => ({ value, label }))} /></Field>
         <div className="relative min-w-56 flex-1">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
           <Input className="pl-9" placeholder="Customer, loan, receipt or reference" value={f.q} onChange={set('q')} />
         </div>
-        {filtered && <p className="pb-2 text-sm text-slate-600">{list.length} of {rows.length}: <span className="font-semibold tabular-nums text-slate-900">{money(list.reduce((a, r) => a + r.amount, 0))}</span></p>}
       </div>
       <Table
         dense
@@ -191,10 +224,17 @@ function Payments({ rows }) {
           { key: 'for', label: 'For', render: (r) => (r.loanId ? <><Link to={`/loans/${r.loanId}`} className="font-mono text-xs text-brand-600 hover:underline">{r.loanNo}</Link>{r.kind === 'RECOVERY' && <span className="text-xs text-slate-500"> recovery</span>}</> : humanize(r.kind)) },
           { key: 'receiptNo', label: 'Receipt / account', render: (r) => <span className="font-mono text-xs">{r.receiptNo}</span> },
           { key: 'method', label: 'Method', render: (r) => <span className="text-xs">{humanize(r.method)}{r.reference && <span className="block text-slate-500">{r.reference}</span>}</span> },
+          byBranch.length > 1 && { key: 'branch', label: 'Branch', render: (r) => <span className="text-xs">{r.branch ?? '—'}</span> },
           { key: 'by', label: 'Entered by', render: (r) => <span className="text-xs">{r.recordedBy ?? '—'}{!r.byOfficer && <span className="block text-slate-500">Office</span>}</span> },
           { key: 'amount', label: 'Amount', align: 'right', emphasis: true, render: (r) => <span className="font-semibold">{money(r.amount)}</span> },
-        ]}
+        ].filter(Boolean)}
       />
+      {list.length > 0 && (
+        <div className="flex items-center justify-between border-t-2 border-slate-200 bg-slate-50 px-4 py-2.5 text-sm">
+          <span className="font-medium text-slate-700">Total{f.branch ? `, ${f.branch}` : ''}{filtered ? ' (filtered)' : ''}: {list.length} payment{list.length === 1 ? '' : 's'}{!all && list.length > SHOWN ? `, ${SHOWN} shown` : ''}</span>
+          <span className="font-semibold tabular-nums text-slate-900">{money(total)}</span>
+        </div>
+      )}
       {list.length > SHOWN && <div className="border-t border-slate-100 px-4 py-2.5"><Button size="sm" variant="ghost" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</Button></div>}
     </Card>
   );
