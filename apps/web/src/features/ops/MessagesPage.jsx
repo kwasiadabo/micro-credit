@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PartyPopper, Send } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { SENDER_ID_RE, smsParts } from '@mc/shared';
+import { SENDER_ID_RE, SMS_TYPES, smsParts } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi, useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -91,7 +91,7 @@ export function OpsSettingsPage() {
     if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])) }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
-    sms: { enabled: f.sms.enabled, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
+    sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
     approvals: { committeeFrom: f.approvals.committeeFrom || null, limits: Object.fromEntries(Object.entries(f.approvals.limits).map(([k, v]) => [k, v || null])) },
     settlement: { rebatePct: Number(f.settlement.rebatePct) },
     commission: Object.fromEntries(Object.entries(f.commission).map(([k, v]) => [k, Number(v)])),
@@ -111,6 +111,18 @@ export function OpsSettingsPage() {
             <Badge>{data.smsProvider === 'log' ? 'No SMS provider set: messages are recorded only' : `Provider: ${data.smsProvider}`}</Badge>
             <Badge>{data.momoMode === 'off' ? 'MTN MoMo: off' : `MTN MoMo: ${data.momoMode}`}</Badge>
           </div>
+          <fieldset className={`mb-4 rounded-xl p-3 ring-1 ring-slate-200 ${f.sms.enabled ? '' : 'opacity-60'}`} aria-label="Texts the company subscribes to">
+            <legend className="px-1 text-sm font-medium text-slate-700">Texts the company subscribes to</legend>
+            <p className="mb-2 text-xs text-slate-500">Untick a kind to stop it for every customer. Holiday greetings have their own switch further down.{f.sms.enabled ? '' : ' All texts are off while "Send text messages" is unticked.'}</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {Object.entries(SMS_TYPES).map(([k, [label, when]]) => (
+                <label key={k} className="flex items-start gap-2 rounded-lg px-1 py-1 text-sm hover:bg-slate-50">
+                  <input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.sms.types?.[k] !== false} disabled={!f.sms.enabled} onChange={(e) => set(`sms.types.${k}`, e.target.checked)} />
+                  <span><span className="font-medium text-slate-800">{label}</span><span className="block text-xs text-slate-500">{when}</span></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="mb-4 grid gap-3 sm:grid-cols-2">
             <Field label="Sender ID" error={senderBad ? '3 to 11 letters, digits, spaces, dashes, dots or &' : null} hint={`The name customers see as the sender. It must match exactly the sender ID approved by your SMS provider. Leave empty for the server's default${data.smsDefaultSender ? ` (${data.smsDefaultSender})` : ''}.`}>
               <Input value={f.sms.senderId ?? ''} maxLength={11} onChange={(e) => set('sms.senderId', e.target.value)} placeholder={data.smsDefaultSender ?? 'FTG'} />

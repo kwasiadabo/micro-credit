@@ -208,7 +208,8 @@ describe('SMS', () => {
     await admin.put(`/customers/${quiet.id}`, { notes: 'x' });
     await SmsMessage.sequelize.query('UPDATE Customers SET smsOptOut = 1 WHERE id = :id', { replacements: { id: quiet.id } });
     const m = await manager.post('/ops/sms', { customerId: quiet.id, message: 'Hello from the branch' });
-    expect(m.body.data).toMatchObject({ status: 'SKIPPED', error: 'Customer opted out of SMS' });
+    expect(m.status).toBe(400); // refused outright: staff see why at once
+    expect(m.body.error.message).toMatch(/asked not to get text messages/);
   });
 });
 
@@ -441,6 +442,56 @@ describe('broadcast text messages', () => {
     expect(mine.customers).toBe(all.customers); // the branch choice is ignored outside their reach
     const adm = (await admin.post('/ops/sms/broadcasts/preview', { message: 'x', audience: { customers: { branchId: other } } })).body.data;
     expect(adm.customers).toBe(0);
+  });
+});
+
+describe('who gets texts: the customer\'s choice and what the company subscribes to', () => {
+  it('staff switch a customer\'s texts off and on, with who, when and why', async () => {
+    const c = await customer(`Choice${Date.now().toString(36).slice(-4)}`);
+    expect((await cashier.post(`/customers/${c.id}/sms`, { on: false, reason: 'Asked at the branch' })).status).toBe(403);
+    expect((await officer.post(`/customers/${c.id}/sms`, { on: false, reason: 'x' })).status).toBe(422);
+    expect((await officer.post(`/customers/${c.id}/sms`, { on: true, reason: 'Asked by phone' })).body.error.message).toMatch(/already on/);
+    const off = await officer.post(`/customers/${c.id}/sms`, { on: false, reason: 'Asked at the branch' });
+    expect(off.status, JSON.stringify(off.body)).toBe(200);
+    const page = (await manager.get(`/customers/${c.id}`)).body.data;
+    expect(page).toMatchObject({ smsOptOut: true, smsChangedBy: 'Osei Officer', smsChangeReason: 'Asked at the branch' });
+    expect(page.smsChangedAt).toBeTruthy();
+    // No texts while off: staff can't write to them, and system texts are skipped.
+    const manual = await manager.post('/ops/sms', { customerId: c.id, message: 'Please call the office.' });
+    expect(manual.status).toBe(400);
+    expect(manual.body.error.message).toMatch(/asked not to get text messages/);
+    const { queueSms } = await import('../src/modules/sms/sms.service.js');
+    const fresh = await (await import('../src/models/index.js')).Customer.findByPk(c.id);
+    expect((await queueSms({ customer: fresh, event: 'REPAYMENT', values: {} })).toJSON()).toMatchObject({ status: 'SKIPPED', error: 'Customer opted out of SMS' });
+    // Back on.
+    expect((await officer.post(`/customers/${c.id}/sms`, { on: true, reason: 'Asked by phone' })).status).toBe(200);
+    expect((await manager.post('/ops/sms', { customerId: c.id, message: 'Please call the office.' })).status).toBe(201);
+    const audit = (await admin.get(`/audit?entityType=Customer&entityId=${c.id}`)).body.data.map((a) => a.action);
+    expect(audit).toEqual(expect.arrayContaining(['customer.sms_off', 'customer.sms_on']));
+  });
+
+  it('the company chooses the kinds of text it subscribes to', async () => {
+    const { queueSms } = await import('../src/modules/sms/sms.service.js');
+    const c = await customer(`Kinds${Date.now().toString(36).slice(-4)}`);
+    const row = await (await import('../src/models/index.js')).Customer.findByPk(c.id);
+    expect((await manager.put('/ops/settings', { sms: { types: { REPAYMENT: false } } })).status).toBe(403);
+    expect((await admin.put('/ops/settings', { sms: { types: { NOPE: false } } })).status).toBe(422);
+    const set = await admin.put('/ops/settings', { sms: { types: { REPAYMENT: false, CUSTOM: false, BROADCAST: false } } });
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+    expect(set.body.data.sms.types).toMatchObject({ REPAYMENT: false, CUSTOM: false, BROADCAST: false, DISBURSEMENT: true, DUE_REMINDER: true });
+    try {
+      expect((await queueSms({ customer: row, event: 'REPAYMENT', values: {} })).toJSON()).toMatchObject({ status: 'SKIPPED', error: 'Company not subscribed to payment receipts' });
+      expect((await queueSms({ customer: row, event: 'DISBURSEMENT', values: {} })).status).toBe('QUEUED');
+      expect((await manager.post('/ops/sms', { customerId: c.id, message: 'Hello there' })).body.error.message).toMatch(/does not subscribe to messages written by staff/);
+      const audience = { customers: { loans: 'ALL' } };
+      expect((await manager.post('/ops/sms/broadcasts/preview', { message: 'Hello all', audience })).status).toBe(200); // still counted
+      const b = await manager.post('/ops/sms/broadcasts', { message: 'Hello all', audience });
+      expect(b.status).toBe(400);
+      expect(b.body.error.message).toMatch(/does not subscribe to broadcasts/);
+    } finally {
+      await admin.put('/ops/settings', { sms: { types: { REPAYMENT: true, CUSTOM: true, BROADCAST: true } } });
+      await SmsMessage.update({ status: 'CANCELLED' }, { where: { customerId: c.id, status: 'QUEUED' } });
+    }
   });
 });
 

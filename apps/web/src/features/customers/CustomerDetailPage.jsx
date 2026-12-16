@@ -12,6 +12,7 @@ import PhotoCapture from '../../components/PhotoCapture.jsx';
 import { CollateralCard, CreditChecksCard, IdentityCard } from '../compliance/CustomerRisk.jsx';
 import CustomerAvatar from './CustomerAvatar.jsx';
 import GuarantorModal from './GuarantorModal.jsx';
+import TextMessagesCard from './CustomerSms.jsx';
 
 /** "One day's contribution kept as commission every 31 days" */
 const susuTerms = (p) => {
@@ -216,6 +217,7 @@ export default function CustomerDetailPage() {
 
         <div className="space-y-4">
           <IdentityCard customer={c} />
+          <TextMessagesCard customer={c} />
           <CreditChecksCard customer={c} />
           <CollateralCard customerId={c.id} loans={c.loans} />
           {groups.data?.length > 0 && (

@@ -13,6 +13,7 @@ Customer messages, loan approval limits, early settlement and officer commission
 ## Text messages
 
 - **Send text messages** — switch all customer texts on or off (e.g. off while entering old payments, so customers aren't texted for them).
+- **Texts the company subscribes to** — tick the kinds of text customers get: payment receipts, payout notices, payment due reminders, arrears notices, promise reminders, messages written by staff and broadcasts. An unticked kind is not sent to anyone (reminders and notices aren't even prepared; others are listed on [Messages](help:messages) as *Skipped* with the reason). Holiday greetings have their own switch below. A single customer can also say no to texts on [their page](help:customer-page).
 - **Check reminders and arrears notices before they are sent** — on by default: they wait on [Messages](help:messages) for review each morning.
 - **Sender ID** — the name customers see as the sender, e.g. *ACME-Loans*. It must be exactly the name the SMS provider approved for the company: 3 to 11 letters, digits, spaces, dashes, dots or &, matching the approved name character for character. A name the provider hasn't approved is still accepted when sent, but the networks drop the messages (they show as *Not delivered* on [Messages](help:messages)). Leave it empty to use the server's default. The **SMS check** on Messages shows which sender ID is in use.
 - **Remind this many days before a payment is due**.

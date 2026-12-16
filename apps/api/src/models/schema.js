@@ -255,6 +255,10 @@ export function defineSchema(DataTypes) {
         createdBy: fk('Users', true),
         externalRef: { ...str(60), addedIn: 12 }, // id in the system the customer was imported from
         smsOptOut: { ...bool(false), addedIn: 13 }, // the customer asked not to receive text messages
+        // v39: who last switched the customer's texts on or off, when and why
+        smsChangedAt: { ...ts(), addedIn: 39 },
+        smsChangedBy: { ...str(120), addedIn: 39 }, // the staff member's name
+        smsChangeReason: { ...str(200), addedIn: 39 },
         // v14 KYC / AML and affordability profile
         monthlyExpenses: { ...money('monthlyExpenses', { allowNull: true }), addedIn: 14 },
         idVerifiedAt: { ...ts(), addedIn: 14 },

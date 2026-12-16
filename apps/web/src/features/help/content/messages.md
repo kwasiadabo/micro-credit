@@ -18,7 +18,7 @@ Every text: receipts, payout notices, payment reminders, arrears notices, promis
 | Queued | Waiting to be sent (within a minute). |
 | Sent | Accepted by the SMS provider. Under it: whether it reached the phone (below). |
 | Failed | Not sent; the reason is shown (e.g. invalid number, insufficient credit). |
-| Skipped | Not sent on purpose: texts switched off, the customer opted out, or no valid number. |
+| Skipped | Not sent on purpose: texts switched off, the company doesn't subscribe to that kind of text, the customer switched texts off, or no valid number. |
 | Removed | Taken off during review, with who removed it. |
 
 ## Delivered or not
@@ -56,4 +56,4 @@ If nobody reviews them, those reminders are not sent that day. **Receipts and pa
 Check here: it may still be in review, removed, skipped (opted out, no valid number), failed (with the reason), or sent but **Not delivered** (with the provider's reason). If many are *Not delivered*, ask the SMS provider about the sender ID. Check the phone number on the customer. Networks can delay messages to numbers on *do not disturb*.
 
 > [!note]
-> Texts go out through the SMS provider under the company's sender name. A customer can be opted out of texts on their record.
+> Texts go out through the SMS provider under the company's sender name. A customer can switch texts off (or back on) from [their page](help:customer-page); the kinds of text the company sends are chosen in [Operations settings](help:operations-settings).
