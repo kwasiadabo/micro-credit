@@ -464,9 +464,9 @@ describe('SMS sender ID', () => {
       env.NALO_AUTH_KEY = 'k';
       const realFetch = globalThis.fetch;
       let body;
-      globalThis.fetch = async (_u, o) => { body = JSON.parse(o.body); return new Response('{"status":"1701","job_id":"j"}'); };
+      globalThis.fetch = async (u) => { body = Object.fromEntries(new URL(String(u)).searchParams); return new Response('1701|0241234567|j'); };
       try { await sendNalo('233241234567', 'Hi'); } finally { globalThis.fetch = realFetch; env.NALO_AUTH_KEY = saved; }
-      return body.sender_id;
+      return body.source;
     };
     expect(await sentWith()).toBe('FTGConsult');
     // Emptied: back to the server's default, at once.
@@ -490,14 +490,14 @@ describe('SMS delivery reports', () => {
     env.NALO_AUTH_KEY = 'k';
     const realFetch = globalThis.fetch;
     let sentBody;
-    globalThis.fetch = async (_url, opts) => { sentBody = JSON.parse(opts.body); return new Response(JSON.stringify({ status: '1701', job_id: 'api.test.1', msisdn: '0241234567' })); };
+    globalThis.fetch = async (url) => { sentBody = Object.fromEntries(new URL(String(url)).searchParams); return new Response('1701|0241234567|api.test.1'); };
     try {
       expect(await sendNalo('233241234567', 'Hello')).toEqual({ providerRef: 'api.test.1' });
     } finally {
       globalThis.fetch = realFetch;
       Object.assign(env, { SMS_DELIVERY_URL: saved.url, NALO_AUTH_KEY: saved.key });
     }
-    expect(sentBody).toMatchObject({ key: 'k', msisdn: '0241234567', dlr: 1, callback_url: `https://loans.example.com/api/v1/sms/delivery/${token}` });
+    expect(sentBody).toMatchObject({ key: 'k', destination: '0241234567', dlr: '1', callback_url: `https://loans.example.com/api/v1/sms/delivery/${token}` });
 
     const tag = Date.now().toString(36);
     const mk = (ref) => SmsMessage.create({ phone: '233241234567', event: 'CUSTOM', body: 'x', status: 'SENT', provider: 'nalo', providerRef: ref, sentAt: new Date() });

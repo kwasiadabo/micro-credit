@@ -62,24 +62,35 @@ const NALO_ERRORS = {
 /** 233XXXXXXXXX → 0XXXXXXXXX (Nalo delivers the local form; see NALO_NUMBER_FORMAT). */
 export const naloNumber = (to, format = env.NALO_NUMBER_FORMAT) => (format === 'local' && /^233\d{9}$/.test(to) ? `0${to.slice(3)}` : to);
 
-/** Nalo Solutions JSON API: POST {base}/send-message/ with an auth key, or username and password. */
+/** Nalo Solutions: an auth key, or username and password (NALO_API picks the GET or the JSON call). */
 export async function sendNalo(to, body) {
   const { status, ref, text, httpStatus } = await naloRequest(to, body);
   if (status !== '1701') throw new Error(`Nalo ${status || httpStatus}: ${NALO_ERRORS[status] ?? text.slice(0, 160)}`);
   return { providerRef: ref ? String(ref).slice(0, 120) : 'nalo' };
 }
 
+/** GET address: https://host/smsbackend/Resl_Nalo -> https://host/smsbackend/clientapi/Resl_Nalo/send-message/ */
+export const naloGetUrl = (base = env.NALO_BASE_URL) => `${base.replace(/\/$/, '').replace(/\/([^/]+)$/, '/clientapi/$1')}/send-message/`;
+
 /** One request to Nalo, with its reply as received (the SMS check shows it). */
 async function naloRequest(to, body) {
   if (!env.NALO_AUTH_KEY && !(env.NALO_USERNAME && env.NALO_PASSWORD)) throw new Error('Nalo: set NALO_AUTH_KEY, or NALO_USERNAME and NALO_PASSWORD');
   const auth = env.NALO_AUTH_KEY ? { key: env.NALO_AUTH_KEY } : { username: env.NALO_USERNAME, password: env.NALO_PASSWORD };
-  const res = await fetch(`${env.NALO_BASE_URL.replace(/\/$/, '')}/send-message/`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    // callback_url + dlr: Nalo reports back whether the message reached the phone (see delivery.js).
-    body: JSON.stringify({ ...auth, msisdn: naloNumber(to), message: body, sender_id: await senderId(), ...(deliveryUrl() && { callback_url: deliveryUrl(), dlr: 1 }) }),
-    signal: AbortSignal.timeout(15_000),
-  });
+  const sender = await senderId();
+  const callback = deliveryUrl();
+  let res;
+  if (env.NALO_API === 'json') {
+    res = await fetch(`${env.NALO_BASE_URL.replace(/\/$/, '')}/send-message/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...auth, msisdn: naloNumber(to), message: body, sender_id: sender, ...(callback && { callback_url: callback, dlr: 1 }) }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } else {
+    // The documented call for delivery reports: dlr=1 and callback_url (see delivery.js).
+    const q = new URLSearchParams({ ...auth, type: '0', destination: naloNumber(to), dlr: '1', source: sender, message: body, ...(callback && { callback_url: callback }) });
+    res = await fetch(`${naloGetUrl()}?${q}`, { signal: AbortSignal.timeout(15_000) });
+  }
   const text = (await res.text()).trim();
   let status;
   let ref = null;
@@ -88,7 +99,9 @@ async function naloRequest(to, body) {
     status = String(j.status ?? j.code ?? '');
     ref = j.job_id ?? null;
   } catch {
-    [status, , ref] = text.split('|'); // plain form: 1701|233XXXXXXXXX|job id
+    // Plain replies: "1701|233XXXXXXXXX|job id" when accepted, "1706:Invalid Destination" when not.
+    status = text.match(/^\d{4}/)?.[0] ?? '';
+    if (status === '1701') ref = text.split('|')[2]?.trim() || null;
   }
   return { status, ref, text, httpStatus: res.status };
 }
@@ -101,7 +114,7 @@ export async function smsSetup() {
     senderId: await senderId(),
     ...(nalo && {
       numberFormat: env.NALO_NUMBER_FORMAT,
-      address: env.NALO_BASE_URL,
+      address: env.NALO_API === 'json' ? `${env.NALO_BASE_URL.replace(/\/$/, '')}/send-message/ (JSON)` : `${naloGetUrl()} (GET)`,
       credentials: env.NALO_AUTH_KEY ? 'auth key' : env.NALO_USERNAME && env.NALO_PASSWORD ? 'username and password' : 'missing',
       deliveryReports: deliveryUrlShown() ?? null,
     }),
