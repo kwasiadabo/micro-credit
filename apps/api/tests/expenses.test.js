@@ -173,3 +173,52 @@ describe('categories (setup)', () => {
     expect((await accountant.put(`/expenses/categories/${rent.id}`, { name: 'Utilities' })).status).toBe(409);
   });
 });
+
+describe('expense reports', () => {
+  const run = async (who, key, qs = '') => who.get(`/reports/${key}?from=2000-01-01${qs}`);
+
+  it('are listed for staff who record expenses or read the books, not for loan officers', async () => {
+    const keys = (who) => who.get('/reports').then((r) => r.body.data.filter((x) => x.category === 'Expenses').map((x) => x.key));
+    expect(await keys(cashierA)).toEqual(['expense-register', 'expenses-by-category', 'expenses-by-branch']);
+    expect(await keys(officerA)).toEqual([]);
+    expect((await run(officerA, 'expense-register')).status).toBe(403);
+  });
+
+  it('register: each approved expense line, with where the money came from, within the branch', async () => {
+    const r = await run(managerA, 'expense-register');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const rows = r.body.data.rows;
+    expect(rows.every((x) => x.branch === 'Expense A')).toBe(true);
+    const fuelRow = rows.find((x) => x.payee === 'Shell Kasoa');
+    expect(fuelRow).toMatchObject({ category: 'Transport and travel', paidFrom: cashA.name, amount: 120_00, recordedBy: 'Esi Cashier', reference: 'R-881' });
+    expect(rows.find((x) => x.details === 'Office rent for December (undefined)')).toBeUndefined();
+    expect(rows.find((x) => x.details === 'Office rent for December (Taxi to landlord)')).toMatchObject({ amount: 30_00, approvedBy: 'Edem Manager' });
+    expect(r.body.data.totals.amount).toBe(rows.reduce((a, x) => a + x.amount, 0));
+    // Branch B's manager can't see branch A, even by asking.
+    expect((await run(managerB, 'expense-register', `&branchId=${branchA}`)).body.data.rows).toEqual([]);
+    const fuelOnly = (await run(accountant, 'expense-register', `&branchId=${branchA}&expenseCategoryId=${fuel.id}`)).body.data.rows;
+    expect(fuelOnly.length).toBeGreaterThan(0);
+    expect(fuelOnly.every((x) => x.category === 'Transport and travel')).toBe(true);
+  });
+
+  it('by category: totals and shares add up; more than 12 months shows totals only', async () => {
+    const thisYear = `${new Date().getFullYear()}-01-01`;
+    const r = (await managerA.get(`/reports/expenses-by-category?from=${thisYear}`)).body.data;
+    const total = r.rows.reduce((a, x) => a + x.total, 0);
+    expect(r.totals.total).toBe(total);
+    expect(r.rows.find((x) => x.category === 'Rent')).toMatchObject({ total: 600_00, count: 1 });
+    expect(Math.round(r.rows.reduce((a, x) => a + x.share, 0))).toBe(100);
+    expect(r.columns.some((c) => /^\d{4}-\d{2}$/.test(c.key))).toBe(true);
+    const long = (await run(managerA, 'expenses-by-category')).body.data;
+    expect(long.columns.some((c) => /^\d{4}-\d{2}$/.test(c.key))).toBe(false);
+    expect(long.totals.total).toBe(total);
+  });
+
+  it('by branch: one row per branch for the accountant, only their own for a manager', async () => {
+    const all = (await run(accountant, 'expenses-by-branch')).body.data.rows.map((x) => x.branch);
+    expect(all).toEqual(expect.arrayContaining(['Expense A', 'Company level']));
+    expect((await run(managerA, 'expenses-by-branch')).body.data.rows.map((x) => x.branch)).toEqual(['Expense A']);
+    const pdf = await api().get('/api/v1/reports/expenses-by-branch?format=pdf&from=2000-01-01').set('Authorization', accountant.token);
+    expect([pdf.status, pdf.headers['content-type']]).toEqual([200, 'application/pdf']);
+  });
+});

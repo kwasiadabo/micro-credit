@@ -3,6 +3,7 @@ import { ACCOUNTING_REPORTS } from '../accounting/reports.js';
 import { FINANCE_REPORTS } from '../finance/reports.js';
 import { INVESTMENT_REPORTS } from '../investments/reports.js';
 import { SAVINGS_REPORTS } from './savings-reports.js';
+import { EXPENSE_REPORTS } from '../expenses/expense-reports.js';
 import { addDays, can, FEATURES, displayDate, formatMoney, PAR_BUCKETS, sum, displayTime } from '@mc/shared';
 import { badRequest, forbidden } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
@@ -1320,19 +1321,22 @@ export const REPORTS = {
   },
 };
 
-Object.assign(REPORTS, SAVINGS_REPORTS, ACCOUNTING_REPORTS, FINANCE_REPORTS, INVESTMENT_REPORTS);
+Object.assign(REPORTS, SAVINGS_REPORTS, ACCOUNTING_REPORTS, FINANCE_REPORTS, EXPENSE_REPORTS, INVESTMENT_REPORTS);
+
+/** May this user run the report? `permission`: needs it; `permissions`: needs any one of them. */
+const allowed = (user, r) => (!r.permission || can(user, r.permission)) && (!r.permissions || r.permissions.some((p) => can(user, p)));
 
 /** Reports the user may run (accounting statements need `accounting.view`). */
 export function listReports(user) {
   return Object.entries(REPORTS)
-    .filter(([, r]) => !r.permission || !user || can(user, r.permission))
+    .filter(([, r]) => !user || allowed(user, r))
     .map(([key, r]) => ({ key, title: r.title, description: r.description, filters: r.filters, defaultGroupBy: r.defaultGroupBy ?? 'branch', category: r.category ?? 'Lending' }));
 }
 
 export async function runReport(key, user, filters) {
   const def = REPORTS[key];
   if (!def) throw badRequest(`Unknown report: ${key}`);
-  if (def.permission && !can(user, def.permission)) throw forbidden('You do not have access to this report');
+  if (!allowed(user, def)) throw forbidden('You do not have access to this report');
   const result = await def.run(user, filters);
   if (def.numbered !== false) {
     // Sequential row number as the first column, on screen and in PDF/Excel exports.

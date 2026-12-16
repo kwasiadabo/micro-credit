@@ -50,6 +50,10 @@ The list shows the period you choose (this month at first) with the total spent 
 
 Open an expense to see its details, the entry it made and the receipt. A receipt can be added later by whoever records expenses; once one is attached, only the accountant can replace it.
 
+## Reports
+
+**Reports** on the Expenses page (or **Reports → Expenses**) has three reports, each to view or download as PDF or Excel: the **Expense register** (every expense line), **Expenses by category** (month by month, with each category's share) and **Expenses by branch**. See the [report catalogue](help:reports-catalogue).
+
 ## Mistakes
 
 An expense that is in the books is never edited or deleted. Ask the accountant to **Reverse** it in Vouchers & journals (which posts the opposite entry), then record it again correctly. One waiting for approval can simply be **Rejected**.

@@ -17,9 +17,17 @@ export function assertMinor(value, label = 'amount') {
 }
 
 /** Convert a major-unit decimal string or number (e.g. "150.50") to minor units. */
+/**
+ * An amount as people type it, made plain: "GH₵ 1,200.50", "GHS1 200.50" and "1200.50" are all "1200.50"; "120." is "120", ".5" is "0.5".
+ * Only a leading currency label, spaces and thousands commas are dropped; anything else is still refused.
+ */
+export const cleanAmount = (v) => String(v ?? '').trim().replace(/^-?\s*(GH₵|GHS|GHC|₵|¢)\s*/i, (m) => (m.trim().startsWith('-') ? '-' : '')).replace(/[\s,]/g, '')
+  .replace(/\.$/, '') // "120."
+  .replace(/^(-?)\./, '$10.'); // ".5"
+
 export function toMinor(major, currency = 'GHS') {
   const digits = minorDigits(currency);
-  const str = typeof major === 'number' ? major.toFixed(digits) : String(major).trim();
+  const str = typeof major === 'number' ? major.toFixed(digits) : cleanAmount(major);
   if (!/^-?\d+(\.\d+)?$/.test(str)) throw new TypeError(`Invalid amount: ${major}`);
   const negative = str.startsWith('-');
   const [whole, frac = ''] = str.replace('-', '').split('.');

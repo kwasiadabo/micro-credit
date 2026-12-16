@@ -58,11 +58,34 @@ function EntryFormPage({ kind }) {
   const dr = lines.reduce((a, l) => a + toMinor(l.debit), 0);
   const cr = lines.reduce((a, l) => a + toMinor(l.credit), 0);
   const limit = status.data?.voucherApprovalLimit ?? 0;
-  const ready =
-    f.narration.trim().length >= 3 &&
-    (kind === 'transfer' ? f.fromAccountId && f.toAccountId && f.fromAccountId !== f.toAccountId && total > 0
-      : kind === 'journal' ? dr > 0 && dr === cr && lines.filter((l) => l.accountId).length >= 2
-        : f.cashAccountId && total > 0 && lines.every((l) => !l.amount || l.accountId));
+  // What still stops the entry being posted, in words (shown beside the button, which stays grey until it's empty).
+  const typed = (v) => String(v ?? '').trim() !== '';
+  const notAmount = (v) => typed(v) && toMinor(v) <= 0;
+  const missing = [];
+  if (kind === 'transfer') {
+    if (!f.fromAccountId) missing.push('choose where the money comes from');
+    if (!f.toAccountId) missing.push('choose where it goes');
+    if (f.fromAccountId && f.fromAccountId === f.toAccountId) missing.push('choose two different accounts');
+    if (notAmount(f.amount)) missing.push(`"${f.amount}" is not an amount`);
+    else if (total <= 0) missing.push('enter the amount');
+  } else if (kind === 'journal') {
+    lines.forEach((l, i) => {
+      if (notAmount(l.debit) || notAmount(l.credit)) missing.push(`line ${i + 1}: "${l.debit || l.credit}" is not an amount`);
+      else if ((typed(l.debit) || typed(l.credit)) && !l.accountId) missing.push(`line ${i + 1}: choose the account`);
+    });
+    if (lines.filter((l) => l.accountId).length < 2) missing.push('at least two lines');
+    if (dr === 0) missing.push('enter the amounts');
+    else if (dr !== cr) missing.push('debits and credits must be equal');
+  } else {
+    if (!f.cashAccountId) missing.push(`choose the account it was ${kind === 'payment' ? 'paid from' : 'received into'}`);
+    lines.forEach((l, i) => {
+      if (notAmount(l.amount)) missing.push(`line ${i + 1}: "${l.amount}" is not an amount`);
+      else if (typed(l.amount) && !l.accountId) missing.push(`line ${i + 1}: choose the account`);
+    });
+    if (total <= 0 && !lines.some((l) => notAmount(l.amount))) missing.push('enter an amount');
+  }
+  if (f.narration.trim().length < 3) missing.push('fill in Details (at least 3 characters)');
+  const ready = missing.length === 0;
   const needsApproval = kind === 'journal' || total > limit;
 
   return (
@@ -71,7 +94,12 @@ function EntryFormPage({ kind }) {
         back={<Link to="/accounting/journals" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Vouchers &amp; journals</Link>}
         title={k.title}
         subtitle={k.subtitle}
-        actions={<Button disabled={!ready} loading={save.isPending} onClick={() => save.mutate()}>{needsApproval ? 'Save for approval' : 'Post'}{kind === 'journal' ? '' : ` · ${money(total)}`}</Button>}
+        actions={
+          <div className="flex flex-col items-end gap-1">
+            <Button disabled={!ready} loading={save.isPending} onClick={() => save.mutate()}>{needsApproval ? 'Save for approval' : 'Post'}{kind === 'journal' ? '' : ` · ${money(total)}`}</Button>
+            {!ready && <p className="max-w-80 text-right text-xs text-slate-500" data-testid="missing">Still needed: {missing.join('; ')}.</p>}
+          </div>
+        }
       />
       <div className="grid gap-5 lg:grid-cols-5">
         <Card title="Details" className="lg:col-span-2">
