@@ -15,6 +15,14 @@ describe('ops helpers', () => {
     expect(msisdn('024 455 6677')).toBe('233244556677');
     expect(msisdn('+233244556677')).toBe('233244556677');
     expect(msisdn('12345')).toBeNull();
+    expect(msisdn('0500008001')).toBe('233500008001');
+    expect(msisdn('244556677')).toBe('233244556677');
+    // Not mobile numbers: wrong prefix, all zeros, landlines
+    expect(msisdn('0000000000')).toBeNull();
+    expect(msisdn('000000000')).toBeNull();
+    expect(msisdn('233000000000')).toBeNull();
+    expect(msisdn('0302123456')).toBeNull();
+    expect(msisdn('0123456789')).toBeNull();
   });
 });
 

@@ -58,13 +58,11 @@ export function fillTemplate(template, values) {
   return String(template ?? '').replace(/\{(\w+)\}/g, (m, k) => (values[k] == null ? m : String(values[k])));
 }
 
-/** Ghana mobile number → 233XXXXXXXXX (or null if it doesn't look like one). */
+/** Ghana mobile number → 233XXXXXXXXX (or null if it isn't one). Mobile numbers start 02 or 05 (233 2… / 233 5…). */
 export function msisdn(phone) {
   const d = String(phone ?? '').replace(/\D/g, '');
-  if (/^0\d{9}$/.test(d)) return `233${d.slice(1)}`;
-  if (/^233\d{9}$/.test(d)) return d;
-  if (/^\d{9}$/.test(d)) return `233${d}`;
-  return null;
+  const local = /^0\d{9}$/.test(d) ? d.slice(1) : /^233\d{9}$/.test(d) ? d.slice(3) : /^\d{9}$/.test(d) ? d : null;
+  return local && /^[25]\d{8}$/.test(local) ? `233${local}` : null;
 }
 
 // --- Broadcast text messages ----------------------------------------------------------------------------------
