@@ -8,6 +8,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useList } from '../../lib/hooks.js';
 import { toOptions, useBranches, useOfficers, useRoles } from '../../lib/lookups.js';
 import { dateTime } from '../../lib/format.js';
+import { useOpsSettings } from '../loans/LoanOps.jsx';
 import { Badge, Button, Card, ErrorBox, Field, Input, Modal, PageHeader, Pagination, Select, Table, Textarea, cx, pageStart } from '../../components/ui.jsx';
 
 const n = (v) => Number(v ?? 0).toLocaleString();
@@ -41,6 +42,8 @@ export default function BroadcastPage() {
   const [mode, setMode] = useState('GROUP'); // GROUP | ONE
   const [phone, setPhone] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const ops = useOpsSettings();
+  const stopped = ops.data && (!ops.data.sms.enabled ? 'Text messages are switched off' : ops.data.sms.types?.BROADCAST === false ? 'The company does not subscribe to broadcasts' : null);
   const officers = useOfficers(wide ? cust.branchId || undefined : user.branchId);
 
   const audience = useMemo(() => (mode === 'ONE' ? { phone: phone.trim() } : {
@@ -69,12 +72,18 @@ export default function BroadcastPage() {
   const insert = (k) => setMessage((m) => `${m}${m && !m.endsWith(' ') ? ' ' : ''}{${k}}`.slice(0, BROADCAST_MAX));
   const nobody = mode === 'ONE' ? phone.replace(/\D/g, '').length < 9 : !cust.on && !staff.on;
   const shown = nobody ? null : p;
-  const ready = message.trim().length >= 3 && shown?.total > 0 && !preview.isFetching && !preview.error;
+  const ready = !stopped && message.trim().length >= 3 && shown?.total > 0 && !preview.isFetching && !preview.error;
   const roleList = (roles.data ?? []).filter((r) => r.active);
 
   return (
     <>
       <PageHeader title="Broadcast SMS" subtitle="Send one text message to many customers and staff at once — notices, holidays, office changes, meetings. Each person gets it once, with their own name." />
+      {stopped && (
+        <p className="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200" role="status">
+          <AlertTriangle className="size-4 shrink-0" />
+          <span>{stopped}, so nothing can be sent from here. {can('ops.settings') ? <Link className="font-medium underline" to="/admin/operations">Operations settings → Text messages</Link> : 'An administrator can change this in Operations settings.'}</span>
+        </p>
+      )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card title="Message">
           <Field label="Message" hint={`Up to ${BROADCAST_MAX} characters. Tap a placeholder to add it.`}>

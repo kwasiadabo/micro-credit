@@ -53,6 +53,15 @@ Each guarantor: **Full name**, **Phone**, **Relationship**, **ID number**, **Add
 
 ID copy, proof of address, business documents, credit reports, collateral papers — PDF or image, up to 5 MB each. Choose the type and upload. Click to view.
 
+## Text messages
+
+Shows whether the customer gets text messages (**On** or **Off**), and who last changed it, when and why.
+
+- **Switch off** when the customer asks not to get texts: say how they asked (e.g. *Asked at the branch*). From then on they get no receipts, reminders, arrears notices or broadcasts by SMS, and staff can't send them a message.
+- **Switch on** when they ask to get texts again.
+
+Only staff who can edit customers see the button. Each change is in the audit log. Whether texts go out at all also depends on what the company subscribes to in [Operations settings](help:operations-settings).
+
 ## Identity & screening
 
 - **Verify ID** (*Verify customers*; never the person who registered them): check the Ghana Card in person and with the NIA. Choose **How it was checked** — *NIA card verifier / biometric*, *NIA online check*, or *Card seen in person only* — the **Result** (*Matches the customer* / *Does not match*), the **NIA reference**, the **Name on the card** and notes. *Does not match* marks KYC rejected and the customer high risk.

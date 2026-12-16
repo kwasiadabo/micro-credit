@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { BROADCAST_LOAN_FILTERS, BROADCAST_MAX, SENDER_ID_RE, can, companyWide, portfolioOnly } from '@mc/shared';
+import { BROADCAST_LOAN_FILTERS, BROADCAST_MAX, SENDER_ID_RE, SMS_TYPES, can, companyWide, portfolioOnly } from '@mc/shared';
 import { assertInScope, requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -38,6 +38,7 @@ router.put(
     body: z.object({
       sms: z.object({
         enabled: z.boolean().optional(),
+        types: z.partialRecord(z.enum(Object.keys(SMS_TYPES)), z.boolean()).optional(),
         senderId: z.union([z.literal('').transform(() => null), z.string().trim().regex(SENDER_ID_RE, 'Sender ID: 3 to 11 letters, digits, spaces, dashes, dots or &')]).nullable().optional(),
         reviewBulk: z.boolean().optional(),
         templates: z.record(z.enum(['REPAYMENT', 'DISBURSEMENT', 'DUE_REMINDER', 'ARREARS', 'PROMISE']), z.string().trim().min(5).max(480)).optional(),
@@ -71,6 +72,10 @@ router.post('/sms', requirePermission('sms.manage'), validate({ body: z.object({
   const c = await Customer.findByPk(req.body.customerId);
   if (!c) throw notFound('Customer');
   assertInScope(req.user, c);
+  const sms = (await opsSettings()).sms;
+  if (!sms.enabled) throw badRequest('Text messages are switched off (Operations settings → Text messages)');
+  if (sms.types?.CUSTOM === false) throw badRequest('The company does not subscribe to messages written by staff (Operations settings → Text messages)');
+  if (c.smsOptOut) throw badRequest(`${c.firstName} has asked not to get text messages (switch them back on from the customer's page)`);
   const loan = req.body.loanId ? await Loan.findByPk(req.body.loanId) : null;
   const m = await queueSms({ customer: c, loan, event: 'CUSTOM', body: req.body.message, createdBy: req.user.id });
   await audit(req, 'sms.send', 'Customer', c.id, { messageId: m.id });

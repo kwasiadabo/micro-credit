@@ -316,6 +316,21 @@ router.put(
   }),
 );
 
+/** The customer's own choice about text messages: staff switch them off or back on when the customer asks. */
+router.post(
+  '/:id/sms',
+  requirePermission('customers.manage'),
+  validate({ params: idParam, body: z.object({ on: z.boolean(), reason: z.string().trim().min(3, 'Say why (e.g. "Asked at the branch")').max(200) }) }),
+  asyncHandler(async (req, res) => {
+    const c = await loadCustomer(req, req.params.id);
+    const optOut = !req.body.on;
+    if (!!c.smsOptOut === optOut) throw badRequest(optOut ? 'Text messages are already off for this customer' : 'Text messages are already on for this customer');
+    await c.update({ smsOptOut: optOut, smsChangedAt: new Date(), smsChangedBy: req.user.name, smsChangeReason: req.body.reason });
+    await audit(req, optOut ? 'customer.sms_off' : 'customer.sms_on', 'Customer', c.id, { reason: req.body.reason });
+    ok(res, { id: c.id, smsOptOut: c.smsOptOut, smsChangedAt: c.smsChangedAt, smsChangedBy: c.smsChangedBy, smsChangeReason: c.smsChangeReason });
+  }),
+);
+
 router.post(
   '/:id/guarantors',
   requirePermission('customers.manage'),

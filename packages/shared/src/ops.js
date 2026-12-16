@@ -7,6 +7,8 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
     enabled: true,
     // Name texts are sent under (approved by the SMS provider); null: the server's SMS_SENDER_ID.
     senderId: null,
+    // The kinds of customer text the company subscribes to (holiday greetings have their own switch below).
+    types: { REPAYMENT: true, DISBURSEMENT: true, DUE_REMINDER: true, ARREARS: true, PROMISE: true, CUSTOM: true, BROADCAST: true },
     // Reminders, arrears notices and promise reminders wait on the Messages page until someone sends them
     // (customers can be taken off first). Receipts and payout notices always go at once.
     reviewBulk: true,
@@ -68,6 +70,17 @@ export function msisdn(phone) {
 // --- Broadcast text messages ----------------------------------------------------------------------------------
 /** Placeholders a broadcast may use; each recipient gets their own first name. */
 export const BROADCAST_PLACEHOLDERS = { name: "Recipient's first name", company: 'Company name' };
+/** Kinds of customer text the company can subscribe to, each with what it is. */
+export const SMS_TYPES = {
+  REPAYMENT: ['Payment receipts', 'When a repayment is taken'],
+  DISBURSEMENT: ['Payout notices', 'When a loan is paid out'],
+  DUE_REMINDER: ['Payment due reminders', 'Before an instalment is due'],
+  ARREARS: ['Arrears notices', 'On the days late chosen below'],
+  PROMISE: ['Promise reminders', 'The day before a promised payment'],
+  CUSTOM: ['Messages written by staff', 'Sent from a loan or the follow-up list'],
+  BROADCAST: ['Broadcasts', 'One message to many customers (Broadcast SMS)'],
+};
+
 /** A sender ID: 3 to 11 letters, digits, spaces, dashes, dots or &, starting with a letter or digit. It must match what the provider approved. */
 export const SENDER_ID_RE = /^[A-Za-z0-9][A-Za-z0-9 .&-]{2,10}$/;
 export const BROADCAST_MAX = 480; // three SMS parts

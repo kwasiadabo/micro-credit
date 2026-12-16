@@ -89,6 +89,7 @@ export async function previewBroadcast(req, { message, audience }) {
 export async function sendBroadcast(req, { message, audience, expectedTotal }, { holidayDate = null } = {}) {
   const ops = await opsSettings();
   if (!ops.sms.enabled) throw badRequest('Text messages are switched off (Operations settings → Text messages)');
+  if (!holidayDate && ops.sms.types?.BROADCAST === false) throw badRequest('The company does not subscribe to broadcasts (Operations settings → Text messages)');
   const { recipients, summary } = await resolveAudience(req, audience);
   if (!summary.total && summary.match?.optedOut) throw badRequest(`${summary.match.name} asked not to get text messages`);
   if (!summary.total) throw badRequest('Nobody to send to: no one in this group has a mobile number that can receive it');

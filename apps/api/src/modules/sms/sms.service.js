@@ -9,7 +9,7 @@
  *   arkesel  POST https://sms.arkesel.com/api/v2/sms/send  header api-key   { sender, message, recipients: [..] }
  */
 import { Op, fn, col } from 'sequelize';
-import { addDays, fillTemplate, msisdn } from '@mc/shared';
+import { addDays, fillTemplate, msisdn, SMS_TYPES } from '@mc/shared';
 import env from '../../config/env.js';
 import logger from '../../lib/logger.js';
 import { deliveryUrl, deliveryUrlShown } from './delivery.js';
@@ -27,7 +27,7 @@ export async function queueSms({ customer, loan = null, event, values = {}, body
   const company = (await Setting.findByPk(1, { transaction }))?.companyName ?? 'FTG';
   const text = (body ?? fillTemplate(ops.sms.templates[event], { name: customer.firstName, company, phone: '', ...values })).slice(0, 640);
   const phone = msisdn(customer.phone);
-  const skip = !ops.sms.enabled ? 'SMS is switched off' : customer.smsOptOut ? 'Customer opted out of SMS' : !phone ? 'No valid mobile number' : !text.trim() ? 'Empty message' : null;
+  const skip = !ops.sms.enabled ? 'SMS is switched off' : ops.sms.types?.[event] === false ? `Company not subscribed to ${(SMS_TYPES[event]?.[0] ?? event).toLowerCase()}` : customer.smsOptOut ? 'Customer opted out of SMS' : !phone ? 'No valid mobile number' : !text.trim() ? 'Empty message' : null;
   const msg = await SmsMessage.create(
     { customerId: customer.id, loanId: loan?.id ?? null, phone: phone ?? customer.phone ?? '', event, body: text || '-', status: skip ? 'SKIPPED' : hold ? 'REVIEW' : 'QUEUED', error: skip, dedupeKey, createdBy },
     { transaction },
@@ -270,17 +270,18 @@ export async function dailyReminders(asOf = today()) {
   if (!ops.sms.enabled) return { queued: 0 };
   let queued = 0;
   const dueDate = addDays(asOf, ops.sms.reminderDaysBefore ?? 1);
-  const dueRows = await LoanSchedule.findAll({ where: { dueDate, status: { [Op.ne]: 'PAID' } }, include: [{ model: Loan, as: 'loan', where: { status: 'ACTIVE' }, include: [{ model: Customer, as: 'customer' }] }] });
+  const on = (t) => ops.sms.types?.[t] !== false; // kinds the company does not subscribe to are not prepared at all
+  const dueRows = !on('DUE_REMINDER') ? [] : await LoanSchedule.findAll({ where: { dueDate, status: { [Op.ne]: 'PAID' } }, include: [{ model: Loan, as: 'loan', where: { status: 'ACTIVE' }, include: [{ model: Customer, as: 'customer' }] }] });
   for (const r of dueRows) {
     const amount = r.principalDue + r.interestDue + r.chargesDue + r.penaltyDue - r.principalPaid - r.interestPaid - r.chargesPaid - r.penaltyPaid;
     if (amount <= 0) continue;
     if (await queueSms({ customer: r.loan.customer, loan: r.loan, hold: ops.sms.reviewBulk, event: 'DUE_REMINDER', values: loanValues(r.loan, { amount: ghs(amount), dueDate: dmy(r.dueDate) }), dedupeKey: `DUE:${r.loan.id}:${asOf}` })) queued += 1;
   }
-  const late = await Loan.findAll({ where: { status: 'ACTIVE', daysPastDue: ops.sms.arrearsDays ?? [] }, include: [{ model: Customer, as: 'customer' }] });
+  const late = !on('ARREARS') ? [] : await Loan.findAll({ where: { status: 'ACTIVE', daysPastDue: ops.sms.arrearsDays ?? [] }, include: [{ model: Customer, as: 'customer' }] });
   for (const l of late) {
     if (await queueSms({ customer: l.customer, loan: l, hold: ops.sms.reviewBulk, event: 'ARREARS', values: loanValues(l), dedupeKey: `ARREARS:${l.id}:${asOf}` })) queued += 1;
   }
-  const promises = await CollectionAction.findAll({ where: { promiseStatus: 'OPEN', promiseDate: addDays(asOf, 1) }, include: [{ model: Loan, as: 'loan', include: [{ model: Customer, as: 'customer' }] }] });
+  const promises = !on('PROMISE') ? [] : await CollectionAction.findAll({ where: { promiseStatus: 'OPEN', promiseDate: addDays(asOf, 1) }, include: [{ model: Loan, as: 'loan', include: [{ model: Customer, as: 'customer' }] }] });
   for (const p of promises) {
     if (await queueSms({ customer: p.loan.customer, loan: p.loan, hold: ops.sms.reviewBulk, event: 'PROMISE', values: loanValues(p.loan, { amount: ghs(p.promiseAmount), dueDate: dmy(p.promiseDate) }), dedupeKey: `PROMISE:${p.id}` })) queued += 1;
   }
