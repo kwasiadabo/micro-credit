@@ -1,17 +1,17 @@
 import { companyWide } from '@mc/shared';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Paperclip, Plus, ReceiptText, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, Pencil, Paperclip, Plus, ReceiptText, Tags, Trash2, X } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi, useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { toOptions, useBranches } from '../../lib/lookups.js';
 import { date, dateTime, humanize, money, todayIso } from '../../lib/format.js';
-import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, PageHeader, Pagination, Select, StatusBadge, Table, pageStart } from '../../components/ui.jsx';
+import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Pagination, Select, StatusBadge, Table, pageStart } from '../../components/ui.jsx';
 import { toMinor } from '../accounting/common.jsx';
 import { ReasonModal } from '../accounting/JournalDetailPage.jsx';
 
-const inv = ['expenses', 'expense', 'journal', 'journals', 'accounting-dashboard', 'gl-accounts', 'report'];
+const inv = ['expenses', 'expense', 'expense-options', 'expense-categories', 'journal', 'journals', 'accounting-dashboard', 'gl-accounts', 'report'];
 const METHODS = ['CASH', 'MOBILE_MONEY', 'CHEQUE', 'BANK_TRANSFER'];
 const monthStart = () => `${todayIso().slice(0, 8)}01`;
 const useOptions = () => useApi('expense-options', '/expenses/options', undefined, { staleTime: 30_000 });
@@ -88,7 +88,12 @@ export default function ExpensesPage() {
       <PageHeader
         title="Expenses"
         subtitle="What the company spends on running itself: rent, fuel, airtime, stationery, repairs. Each one is booked to its category and to the cash it came from."
-        actions={can('expenses.record') && <Button icon={Plus} onClick={() => nav('/expenses/new')}>Record expense</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {can('accounting.manage') && <Button variant="secondary" icon={Tags} onClick={() => nav('/expenses/categories')}>Categories</Button>}
+            {can('expenses.record') && <Button icon={Plus} onClick={() => nav('/expenses/new')}>Record expense</Button>}
+          </div>
+        }
       />
       <Card className="mb-5">
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -319,6 +324,73 @@ export function ExpenseDetailPage() {
         </Card>
       </div>
       {rejecting && <ReasonModal title="Reject this expense?" label="Reason *" danger invalidate={inv} action={(reason) => api.post(`/accounting/journals/${id}/reject`, { reason })} onClose={() => setRejecting(false)} />}
+    </>
+  );
+}
+
+// --- Categories (setup) ----------------------------------------------------------------------------------------------
+function CategoryModal({ category, onClose }) {
+  const [f, setF] = useState({ name: category?.name ?? '', description: category?.description ?? '' });
+  const save = useAction(
+    () => (category ? api.put(`/expenses/categories/${category.id}`, { name: f.name, description: f.description || null }) : api.post('/expenses/categories', { name: f.name, description: f.description || null })),
+    { success: category ? 'Category saved' : 'Category added', invalidate: inv, onSuccess: onClose },
+  );
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={category ? `Edit ${category.name}` : 'New expense category'}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={f.name.trim().length < 2} loading={save.isPending} onClick={() => save.mutate()}>Save</Button></>}
+    >
+      <div className="grid gap-3">
+        <Field label="Name *"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Security services" autoFocus /></Field>
+        <Field label="What goes here" hint="Shown under the category when staff record an expense"><Input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="e.g. Night watchmen and guards" /></Field>
+        {!category && <p className="text-xs text-slate-500">It is added to the chart of accounts as an expense account with the next free code, and appears on the income statement.</p>}
+        {category && <p className="text-xs text-slate-500">Renaming changes the name everywhere, including past expenses and the financial reports.</p>}
+      </div>
+    </Modal>
+  );
+}
+
+export function ExpenseCategoriesPage() {
+  const [modal, setModal] = useState(null);
+  const list = useApi('expense-categories', '/expenses/categories');
+  const toggle = useAction((c) => api.put(`/expenses/categories/${c.id}`, { offered: !c.offered }), { success: (c) => (c.expenseCategory ? `${c.name} is offered again` : `${c.name} is no longer offered`), invalidate: inv });
+  return (
+    <>
+      <PageHeader
+        back={<Link to="/expenses" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Expenses</Link>}
+        title="Expense categories"
+        subtitle="What staff can choose when they record an expense. Each category is an expense account in the books, so spending on it shows on the income statement."
+        actions={<Button icon={Plus} onClick={() => setModal({})}>New category</Button>}
+      />
+      <Card bodyClassName="p-0">
+        {list.isLoading ? <Loading /> : list.error ? <ErrorBox error={list.error} /> : (
+          <Table
+            rows={list.data}
+            empty="No expense categories yet."
+            columns={[
+              { key: 'name', label: 'Category', primary: true, render: (c) => <span>{c.name}{c.description && <span className="block text-xs text-slate-500">{c.description}</span>}</span> },
+              { key: 'code', label: 'Account', hideOnMobile: true, render: (c) => <span className="font-mono text-xs text-slate-500">{c.code}</span> },
+              { key: 'spent', label: 'Spent this year', align: 'right', render: (c) => money(c.spent) },
+              { key: 'offered', label: 'Offered', render: (c) => (!c.active ? <Badge tone="slate">Account inactive</Badge> : c.offered ? <Badge tone="green">Yes</Badge> : <Badge tone="slate">Hidden</Badge>) },
+              {
+                key: 'actions',
+                label: '',
+                align: 'right',
+                render: (c) => (
+                  <span className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
+                    <Button size="sm" variant="ghost" icon={Pencil} aria-label={`Edit ${c.name}`} onClick={() => setModal(c)} />
+                    {c.active && <Button size="sm" variant="secondary" loading={toggle.isPending && toggle.variables?.id === c.id} onClick={() => toggle.mutate(c)}>{c.offered ? 'Hide' : 'Offer'}</Button>}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Card>
+      <p className="mt-3 text-xs text-slate-500">Hiding a category stops new expenses being recorded against it; what was spent on it stays in the books and reports. Salaries, depreciation, provisions, interest and cash shortages are booked by the app itself and are not listed.</p>
+      {modal && <CategoryModal category={modal.id ? modal : null} onClose={() => setModal(null)} />}
     </>
   );
 }

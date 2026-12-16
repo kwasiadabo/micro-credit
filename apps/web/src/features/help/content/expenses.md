@@ -2,7 +2,7 @@
 title: Expenses
 section: Finance
 order: 0
-routes: /expenses, /expenses/new, /expenses/:id
+routes: /expenses, /expenses/new, /expenses/categories, /expenses/:id
 who: Cashiers, branch managers, accountants and administrators (Record expenses); others with View the books see
 summary: Recording the company's day-to-day spending by category, with a receipt, and what each expense does to the books.
 perms: expenses.record, accounting.view
@@ -36,7 +36,13 @@ The expense also appears in **Vouchers & journals**, the cash book, the general 
 
 ## Categories
 
-The categories are the expense accounts in the **Chart of accounts**. To add one (for example *Security*), the accountant adds an expense account there. Accounts the app fills itself are not offered here: salaries and SSNIT (through **Payroll**), depreciation, loan loss provisions, interest and cash shortages. Bills from suppliers paid later go through **Suppliers & bills** instead.
+The accountant and administrators set up the categories under **Finance → Expense categories** (or **Categories** on the Expenses page):
+
+- **New category**: give it a name (e.g. *Security services*) and, if you like, a line on what goes there; staff see that line when they choose it. It is added to the chart of accounts as an expense account with the next free code (59xx), so its spending shows on the income statement.
+- **Edit** (pencil): rename it or change the description. The new name shows everywhere, past expenses and reports included.
+- **Hide**: stop offering it when recording. What was already spent on it stays in the books and reports; **Offer** brings it back.
+
+The list shows what has been spent on each category this year. Accounts the app fills itself are not listed: salaries and SSNIT (through **Payroll**), depreciation, loan loss provisions, interest and cash shortages. Bills from suppliers paid later go through **Suppliers & bills** instead.
 
 ## Finding and checking expenses
 

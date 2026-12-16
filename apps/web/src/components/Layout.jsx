@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   AlertTriangle, ArrowLeftRight, Banknote, DatabaseBackup, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
-  Armchair, Download, FileText, FileUp, PiggyBank, ReceiptText, SlidersHorizontal, Truck,
+  Armchair, Download, FileText, FileUp, PiggyBank, ReceiptText, Tags, SlidersHorizontal, Truck,
   MessageSquare, MessagesSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound, Search, BookOpen, CircleHelp, TrendingUp, Contact, CircleDollarSign, Layers,
 } from 'lucide-react';
 import { BRAND, FEATURES, portfolioOnly } from '@mc/shared';
@@ -55,7 +55,8 @@ const NAV = [
   { to: '/accounting/accounts', label: 'Chart of accounts', icon: ListTree, perm: 'accounting.view' },
   { to: '/accounting/close', keys: 'month end year end period close', label: 'Month-end & year-end', icon: BookOpenCheck, perm: 'accounting.view' },
   { section: 'Finance', anyPerm: ['accounting.view', 'payroll.view', 'expenses.record'] },
-  { to: '/expenses', keys: 'expenditure spending petty cash fuel rent airtime stationery', label: 'Expenses', icon: ReceiptText, anyPerm: ['expenses.record', 'accounting.view'] },
+  { to: '/expenses', keys: 'expenditure spending petty cash fuel rent airtime stationery', label: 'Expenses', icon: ReceiptText, anyPerm: ['expenses.record', 'accounting.view'], end: true },
+  { to: '/expenses/categories', keys: 'expense categories setup types spending heads', label: 'Expense categories', icon: Tags, perm: 'accounting.manage' },
   { to: '/finance/bills', keys: 'suppliers vendors bills payables', label: 'Suppliers & bills', icon: Truck, perm: 'accounting.view' },
   { to: '/finance/assets', label: 'Fixed assets', icon: Armchair, perm: 'accounting.view' },
   { to: '/finance/payroll', label: 'Payroll', icon: FileText, perm: 'payroll.view' },

@@ -70,3 +70,32 @@ test('a large expense waits, and the branch manager approves it', async ({ page 
   await expect(page.getByText('Recorded', { exact: true }).first()).toBeVisible();
   await shot(page, 'expense-approved');
 });
+
+test('the accountant sets up a category; a cashier can then use it', async ({ page }) => {
+  const name = `Security ${tag}`;
+  await login(page, 'admin@microcredit.local', 'Admin@12345');
+  await page.goto('/expenses');
+  await page.getByRole('button', { name: 'Categories' }).click();
+  await expect(page.getByRole('heading', { name: 'Expense categories' })).toBeVisible();
+  await page.getByRole('button', { name: 'New category' }).click();
+  await page.getByLabel('Name *').fill(name);
+  await page.getByLabel('What goes here').fill('Night watchmen and guards');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Category added')).toBeVisible();
+  await expect(page.getByText(name).first()).toBeVisible();
+  await shot(page, 'expense-categories');
+
+  await login(page, 'cashier.accra@microcredit.local');
+  await page.goto('/expenses/new');
+  await page.getByLabel('Category, line 1').selectOption({ label: name });
+  await expect(page.getByText('Night watchmen and guards')).toBeVisible();
+
+  // Hidden again: no longer offered.
+  await login(page, 'admin@microcredit.local', 'Admin@12345');
+  await page.goto('/expenses/categories');
+  await page.getByRole('row').filter({ hasText: name }).first().getByRole('button', { name: 'Hide' }).click();
+  await expect(page.getByText(`${name} is no longer offered`)).toBeVisible();
+  await login(page, 'cashier.accra@microcredit.local');
+  await page.goto('/expenses/new');
+  await expect(page.getByLabel('Category, line 1').locator('option', { hasText: name })).toHaveCount(0);
+});
