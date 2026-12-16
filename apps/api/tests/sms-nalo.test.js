@@ -10,6 +10,9 @@ it('sends through Nalo (GET, with delivery reports) and reads its replies', asyn
   const calls = [];
   const reply = ['1701|0241234567|api.0000011.20261205.0000001', '1707:Invalid Source(Sender)'];
   vi.stubGlobal('fetch', vi.fn(async (url, init) => { calls.push({ url: String(url), method: init?.method ?? 'GET', body: init?.body }); return new Response(reply.shift() ?? '{"status":"1701","job_id":"api.json.1"}', { status: 200 }); }));
+  const logger = (await import('../src/lib/logger.js')).default;
+  const logged = [];
+  const spies = ['info', 'warn'].map((lvl) => vi.spyOn(logger, lvl).mockImplementation((o, msg) => logged.push({ lvl, msg, ...o })));
   try {
     const ok = await SmsMessage.create({ phone: '233241234567', event: 'CUSTOM', body: 'Hello & bye', status: 'QUEUED' });
     const bad = await SmsMessage.create({ phone: '233241234568', event: 'CUSTOM', body: 'Hi', status: 'QUEUED' });
@@ -21,6 +24,11 @@ it('sends through Nalo (GET, with delivery reports) and reads its replies', asyn
     expect(Object.fromEntries(u.searchParams)).toEqual({ key: 'k(ey)#1', type: '0', destination: '0241234567', dlr: '1', source: 'FTG', message: 'Hello & bye', callback_url: expect.stringMatching(/^https:\/\/loans\.example\.com\/api\/v1\/sms\/delivery\/[0-9a-f]{32}$/) });
     expect((await ok.reload()).toJSON()).toMatchObject({ status: 'SENT', provider: 'nalo', providerRef: 'api.0000011.20261205.0000001' });
     expect((await bad.reload()).error).toBe('Nalo 1707: sender ID not approved');
+    // Every call is logged: reply code and job id, masked number, never the key or the text.
+    expect(logged.find((l) => l.msg === 'Nalo accepted SMS')).toMatchObject({ lvl: 'info', api: 'get', to: '0241***567', http: 200, code: '1701', jobId: 'api.0000011.20261205.0000001', sender: 'FTG', deliveryReports: true });
+    expect(logged.find((l) => l.msg === 'Nalo refused SMS')).toMatchObject({ lvl: 'warn', code: '1707', reply: '1707:Invalid Source(Sender)' });
+    expect(logged.find((l) => l.msg === 'SMS dispatch')).toMatchObject({ sent: 1, failed: 1 });
+    expect(JSON.stringify(logged)).not.toMatch(/k\(ey\)#1|Hello & bye/);
 
     // NALO_API=json: the JSON call, as before.
     env.NALO_API = 'json';
@@ -31,6 +39,7 @@ it('sends through Nalo (GET, with delivery reports) and reads its replies', asyn
     expect(JSON.parse(post.body)).toMatchObject({ key: 'k(ey)#1', msisdn: '0241234569', message: 'Yo', sender_id: 'FTG', dlr: 1 });
     expect((await viaJson.reload()).providerRef).toBe('api.json.1');
   } finally {
+    spies.forEach((sp) => sp.mockRestore());
     vi.unstubAllGlobals();
     Object.assign(env, saved);
   }
@@ -63,7 +72,11 @@ it('the SMS check sends one text and reports the reply, the set-up and what went
     expect(ok.lastWeek.FAILED).toBeGreaterThan(0);
 
     expect(await testSms('0241234567', 'Test')).toMatchObject({ accepted: false, error: 'Nalo 1025: insufficient credit' });
+    const logger = (await import('../src/lib/logger.js')).default;
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     expect((await testSms('0241234567', 'Test')).error).toBe('fetch failed — ENOTFOUND');
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ error: 'fetch failed', cause: 'ENOTFOUND', host: 'sms.nalosolutions.com' }), 'Nalo could not be reached');
+    warn.mockRestore();
     expect((await testSms('12', 'Test')).error).toMatch(/valid Ghana mobile number/);
     env.SMS_PROVIDER = 'log';
     expect((await testSms('0241234567', 'Test')).error).toMatch(/SMS_PROVIDER is "log"/);
