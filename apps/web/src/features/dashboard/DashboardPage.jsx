@@ -6,7 +6,7 @@ import { useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { date, money, pct } from '../../lib/format.js';
 import { Card, Hint, Loading, PageHeader, Stat, ErrorBox } from '../../components/ui.jsx';
-import { VendorBillBanner } from '../vendor/VendorPage.jsx';
+import { VendorDueCard } from '../vendor/VendorPage.jsx';
 import { PayrollBanner } from '../finance/PayrollPage.jsx';
 import ManagementOverview from './ManagementOverview.jsx';
 import InvestmentsOverview from './InvestmentsOverview.jsx';
@@ -34,7 +34,7 @@ export default function DashboardPage() {
         title={`Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${user.name.split(' ')[0]}`}
         subtitle={`Portfolio position as of ${date(data.asOf)}${data.lastEodDate ? ` · last end-of-day run ${date(data.lastEodDate)}` : ' · end of day has not run yet'}`}
       />
-      <VendorBillBanner />
+      <VendorDueCard />
       <PayrollBanner />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Outstanding portfolio" value={money(data.portfolio)} sub={`${data.activeLoans} active loans`} icon={Wallet} hint="Principal still owed on all running loans (interest not included), with the number of active loans. This is the money the company has out with customers." />

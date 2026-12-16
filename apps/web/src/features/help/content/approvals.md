@@ -34,7 +34,7 @@ The **Awaiting approval** and **Approved — awaiting disbursement** tabs each h
 
 **Approve** stays greyed out when:
 
-- the registration fee, support fee or collateral hasn't been recorded; or
+- the registration fee or collateral hasn't been recorded; or
 - you captured the loan yourself.
 
 The system also asks first:

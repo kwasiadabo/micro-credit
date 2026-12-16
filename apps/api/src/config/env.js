@@ -15,7 +15,6 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   // Software vendor (Variable-X Solutions): support fee per loan and where the monthly bill is paid.
-  SOFTWARE_SUPPORT_FEE: z.coerce.number().min(0).max(1000).default(10), // GH¢ per loan, until set in the company settings
   VENDOR_NAME: z.string().default('Variable-X Solutions'),
   VENDOR_MOMO_NUMBER: z.string().default('0500008001'),
   VENDOR_ADDRESS: z.string().default('No. 2 Saxel Street, Tesano, Accra'),
@@ -62,6 +61,15 @@ const schema = z.object({
   // get: GET {host}/clientapi/{prefix}/send-message/ (delivery reports via callback_url); json: POST {base}/send-message/
   NALO_API: z.enum(['get', 'json']).default('get'),
   NALO_NUMBER_FORMAT: z.enum(['local', 'international']).default('local'),
+  // The SikaDesk plan billed by Variable-X each month (price bands in @mc/shared plans.js). Set only what was agreed:
+  //   PLAN_PRICE         a monthly price agreed with the company (GH¢; Enterprise, over 1,500 active loans), else the band's
+  //   PLAN_DISCOUNT_PCT  a discount on it (e.g. 30 for a founding customer)
+  //   SMS_ALLOWANCE      texts included every month, if not the band's
+  //   SMS_EXTRA_RATE     GH¢ per text above the allowance, added to the bill
+  PLAN_PRICE: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().min(0).max(1_000_000).optional()),
+  PLAN_DISCOUNT_PCT: z.coerce.number().min(0).max(100).default(0),
+  SMS_ALLOWANCE: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(0).optional()),
+  SMS_EXTRA_RATE: z.coerce.number().min(0.01).max(1).default(0.05),
   // MTN MoMo API (collections and disbursements). 'off' hides it; 'mock' simulates it for testing.
   MOMO_MODE: z.enum(['off', 'mock', 'sandbox', 'production']).default('off'),
   MOMO_BASE_URL: z.string().optional(), // default: sandbox or production host for the mode
@@ -93,7 +101,7 @@ const schema = z.object({
 });
 
 // Compose passes unset optional settings as empty strings: treat those as not set.
-const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO|NALO|VENDOR|SOFTWARE|TOTP|BACKUP)_/.test(k))));
+const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO|NALO|VENDOR|SOFTWARE|TOTP|BACKUP|PLAN)_/.test(k))));
 const parsed = schema.safeParse(raw);
 if (!parsed.success) {
   console.error('Invalid environment configuration', parsed.error.flatten().fieldErrors);

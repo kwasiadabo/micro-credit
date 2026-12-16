@@ -1,14 +1,13 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { MIN_SOFTWARE_SUPPORT_FEE, generateDueDates, isBusinessDay, nextBusinessDay } from '@mc/shared';
+import { generateDueDates, isBusinessDay, nextBusinessDay } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { idParam, isoDate, moneyInput, optionalString } from '../../lib/schemas.js';
-import { supportFeeMinor } from '../loans/upfront.service.js';
 import { Holiday } from '../../models/index.js';
 import { getSettings, loadCalendar } from './calendar.service.js';
 
@@ -16,7 +15,8 @@ const router = Router();
 
 router.get('/settings', asyncHandler(async (_req, res) => {
   const s = (await getSettings()).get({ plain: true });
-  ok(res, { ...s, softwareSupportFee: supportFeeMinor(s) });
+  delete s.softwareSupportFee; // no longer used: the software vendor bills a monthly price band
+  ok(res, s);
 }));
 
 router.put(
@@ -31,10 +31,8 @@ router.put(
       address: optionalString(255),
       phone: optionalString(40),
       email: optionalString(150),
-      // Paid by every applicant before approval (plus the software support fee). Collateral %: per product.
+      // Paid by every applicant before approval. Collateral %: per product.
       registrationFee: moneyInput.optional(),
-      // Per loan, collected for the software vendor: at least GH¢10 (null = the server default).
-      softwareSupportFee: moneyInput.refine((v) => v >= MIN_SOFTWARE_SUPPORT_FEE, 'The software support fee cannot be less than GH¢10.00').nullable().optional(),
     }),
   }),
   asyncHandler(async (req, res) => {

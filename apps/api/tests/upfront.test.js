@@ -60,7 +60,7 @@ describe('processing fee and collateral before approval', () => {
     const r = await manager.post(`/loans/${loan.id}/approve`);
     expect(r.status).toBe(409);
     expect(r.body.error).toMatchObject({ code: 'UPFRONT_UNPAID' });
-    expect(r.body.error.message).toMatch(/registration and support fee of 20\.00 and collateral of 100\.00/);
+    expect(r.body.error.message).toMatch(/registration fee of 20\.00 and collateral of 100\.00/);
     const cash = (await manager.get(`/compliance/cash-collateral?customerId=${custId}`)).body.data;
     expect(cash.rows).toMatchObject([{ loanId: loan.id, required: 10_000, held: 0, state: 'AWAITING' }]);
     expect(cash.totals).toMatchObject({ held: 0, awaiting: 10_000 });

@@ -31,8 +31,8 @@ it('branches, savings products, ledger accounts and staff numbers', async () => 
   expect(e.body.data.staffNo).toMatch(/^EMP\d{4}$/);
 });
 
-it('a product may not carry the registration or software support fee as a charge', async () => {
-  for (const name of ['Registration fee', 'Software support fee']) {
+it('a product may not carry the registration fee as a charge', async () => {
+  for (const name of ['Registration fee']) {
     const r = await product(`Fee Test ${name}`, { charges: [{ name, calcType: 'FIXED', amount: '10', timing: 'UPFRONT_PAID' }] });
     expect(r.status).toBe(422);
     expect(JSON.stringify(r.body)).toMatch(/set in Company settings/);

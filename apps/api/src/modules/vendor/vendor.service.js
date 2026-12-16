@@ -1,18 +1,23 @@
 /**
  * The software vendor's monthly bill (Variable-X Solutions).
  *
- * Every loan whose fees are paid in a month carries the software support fee (company settings; default
- * GH¢10 from SOFTWARE_SUPPORT_FEE).
- * On the 1st of the next month the bill for those loans is raised and the administrators are reminded
- * (dashboard and text message; again on the 10th, and on the first day it is late). It is due by the 12th
- * and paid to the vendor by mobile money (VENDOR_MOMO_NUMBER). From the 13th, 5% of the bill is added
- * for every day it stays unpaid.
+ * The SikaDesk plan: one monthly fee set by the price band of the company's active loans at the end of the month
+ * (modules/vendor/plan.js), with a number of texts included; texts sent above that are added at the extra-text
+ * price (modules/sms/allowance.js). On the 1st of the next month the bill is raised and the administrators are
+ * reminded (dashboard and text message; again two days before it is due, and on the first day it is late). It is
+ * due by the 12th and paid to the vendor by mobile money (VENDOR_MOMO_NUMBER). From the 13th, 5% of the bill is
+ * added for every day it stays unpaid.
  *
- * Ledger: the fee was booked to "Software support fees payable" when the customer paid it. Paying the bill:
- *   Dr Software support fees payable (the bill)  Dr Software support late charges (the late part)  Cr Mobile money wallet
+ * Until 2026-12 every loan carried a software support fee instead (booked to "Software support fees payable" when
+ * the customer paid it). Old bills keep their loans × fee; fees still held from that time are used towards the first
+ * plan bills.
+ *
+ * Paying a plan bill:  Dr Software support fees payable (old fees held, up to the plan fee)  Dr Software subscription
+ *   (the rest of the plan fee)  Dr Communication (extra texts)  Dr Software support late charges  Cr Mobile money wallet
+ * Paying an old bill:  Dr Software support fees payable (the fees)  Dr Software support late charges  Cr Mobile money wallet
  */
 import { Op } from 'sequelize';
-import { VENDOR_PAYMENT_DAYS, addDays, vendorAmountDue } from '@mc/shared';
+import { ENTERPRISE_BAND, PLAN_BANDS, VENDOR_PAYMENT_DAYS, addDays, vendorAmountDue } from '@mc/shared';
 import env from '../../config/env.js';
 import { audit } from '../../lib/audit.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
@@ -22,9 +27,9 @@ import { today } from '../../lib/time.js';
 import { sequelize, Branch, Customer, Loan, User, VendorInvoice } from '../../models/index.js';
 import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
 import { queueSms } from '../sms/sms.service.js';
-import { getSettings } from '../calendar/calendar.service.js';
 import { roleCodesWith } from '../../lib/roles.js';
-import { supportFeeMinor } from '../loans/upfront.service.js';
+import { textsFor } from '../sms/allowance.js';
+import { activeLoansNow, planFor } from './plan.js';
 
 const ghs = (m) => `GH¢${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
 const monthEnd = (p) => new Date(Date.UTC(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -35,23 +40,37 @@ const previousMonth = (iso) => {
 };
 export const dueDateFor = (period) => addDays(monthEnd(period), VENDOR_PAYMENT_DAYS);
 
-export const vendorDetails = async () => ({ name: env.VENDOR_NAME, momoNumber: env.VENDOR_MOMO_NUMBER, feePerLoan: supportFeeMinor(await getSettings()), paymentDays: VENDOR_PAYMENT_DAYS });
+export const vendorDetails = async () => ({ name: env.VENDOR_NAME, momoNumber: env.VENDOR_MOMO_NUMBER, paymentDays: VENDOR_PAYMENT_DAYS });
 
-/** Raise the bill for a month (once). Loans count when their fees were paid in that month. */
+/** The band a bill was charged at, with its name. */
+export const bandOf = (code) => (code === ENTERPRISE_BAND.code ? ENTERPRISE_BAND : PLAN_BANDS.find((b) => b.code === code) ?? null);
+
+/**
+ * Raise the bill for a month (once), on the 1st of the next: the plan for the active loans then (the month's end)
+ * and the texts above its allowance. Old support fees collected that month (loans applied for before the plan)
+ * are recorded with it: they are used towards the plan fee when it is paid.
+ */
 export async function raiseInvoice(period, transaction) {
   const existing = await VendorInvoice.findOne({ where: { period }, transaction });
   if (existing) return existing;
   const loans = await Loan.findAll({ where: { upfrontPaidDate: { [Op.between]: [`${period}-01`, monthEnd(period)] }, supportFee: { [Op.gt]: 0 } }, attributes: ['loanNo', 'supportFee'], order: [['id', 'ASC']], transaction });
-  const amount = loans.reduce((t, l) => t + l.supportFee, 0);
-  return VendorInvoice.create({ period, loans: loans.length, amount, dueDate: dueDateFor(period), status: amount > 0 ? 'DUE' : 'NIL', loanNos: loans.map((l) => l.loanNo).join(',') }, { transaction });
+  const plan = await planFor(period, await activeLoansNow(transaction), transaction);
+  const texts = await textsFor(period, plan);
+  const amount = plan.fee + texts.extraCost;
+  return VendorInvoice.create({
+    period, amount, dueDate: dueDateFor(period), status: amount > 0 ? 'DUE' : 'NIL',
+    loans: loans.length, loanNos: loans.map((l) => l.loanNo).join(','), feesCollected: loans.reduce((t, l) => t + l.supportFee, 0),
+    activeLoans: plan.activeLoans, band: plan.band.code, planListFee: plan.listFee, planDiscount: plan.discount, planFee: plan.fee,
+    textsIncluded: texts.allowance, textsSent: texts.used, extraTexts: texts.extra, textRate: texts.rate, textsAmount: texts.extraCost,
+  }, { transaction });
 }
 
 /** The invoice number shown to the company: VX-YYYYMM. */
 export const invoiceNo = (period) => `VX-${period.replace('-', '')}`;
 
 /**
- * Everything on a bill's invoice: the loans it covers and the lines "N loans × fee" (more than one line if
- * the fee changed during the month), what is owed or was paid, and who pays whom.
+ * Everything on a bill's invoice: its lines (the plan, any discount and extra texts; for an old bill, "N loans × fee",
+ * one line per fee), what is owed or was paid, who pays whom, and for an old bill the loans it covers.
  */
 export async function invoiceDetail(id) {
   const inv = await VendorInvoice.findByPk(id);
@@ -65,17 +84,26 @@ export async function invoiceDetail(id) {
       order: [['upfrontPaidDate', 'ASC'], ['loanNo', 'ASC']],
     })
     : [];
-  const byFee = new Map();
-  for (const l of loans) byFee.set(l.supportFee, (byFee.get(l.supportFee) ?? 0) + 1);
-  const lines = [...byFee].sort((a, b) => a[0] - b[0]).map(([fee, count]) => ({ count, fee, amount: count * fee }));
-  return { invoiceNo: invoiceNo(inv.period), bill: withAmountDue(inv), lines, loans: loans.map((l) => l.get({ plain: true })), vendor: { ...(await vendorDetails()), address: env.VENDOR_ADDRESS } };
+  const lines = [];
+  if (inv.band) {
+    lines.push({ plan: true, band: bandOf(inv.band), activeLoans: inv.activeLoans, count: 1, fee: inv.planListFee, amount: inv.planListFee });
+    if (inv.planDiscount) lines.push({ discount: true, count: 1, fee: -inv.planDiscount, amount: -inv.planDiscount });
+  } else {
+    const byFee = new Map();
+    for (const l of loans) byFee.set(l.supportFee, (byFee.get(l.supportFee) ?? 0) + 1);
+    lines.push(...[...byFee].sort((a, b) => a[0] - b[0]).map(([fee, count]) => ({ count, fee, amount: count * fee })));
+  }
+  if (inv.textsAmount) lines.push({ texts: true, count: inv.extraTexts, fee: inv.textRate, amount: inv.textsAmount, included: inv.textsIncluded, sent: inv.textsSent });
+  return { invoiceNo: invoiceNo(inv.period), bill: withAmountDue(inv), lines, loans: inv.band ? [] : loans.map((l) => l.get({ plain: true })), vendor: { ...(await vendorDetails()), address: env.VENDOR_ADDRESS } };
 }
 
 /** A bill with what it costs if paid on `asOf`. */
 export function withAmountDue(inv, asOf = today()) {
   const plain = inv.get ? inv.get({ plain: true }) : inv;
-  // The fee each loan carried, when every loan in the bill carried the same (shown as "N × fee").
-  plain.feeEach = plain.loans && plain.amount % plain.loans === 0 ? plain.amount / plain.loans : null;
+  plain.planBand = plain.band ? bandOf(plain.band) : null;
+  // Old bills (no band): the support fees part and the fee each loan carried, when all carried the same ("N × fee").
+  plain.fees = plain.band ? 0 : plain.amount - (plain.textsAmount ?? 0);
+  plain.feeEach = !plain.band && plain.loans && plain.fees % plain.loans === 0 ? plain.fees / plain.loans : null;
   plain.invoiceNo = invoiceNo(plain.period);
   delete plain.loanNos;
   if (plain.status !== 'DUE') return { ...plain, daysLate: 0, penalty: plain.penaltyPaid ?? 0, totalDue: 0 };
@@ -88,8 +116,8 @@ async function remind(inv, asOf, why) {
   const admins = await User.findAll({ where: { role: await roleCodesWith('vendor.pay'), active: true, phone: { [Op.ne]: null } } }); // whoever can pay the bill
   const d = withAmountDue(inv, asOf);
   const body = d.overdue
-    ? `${env.VENDOR_NAME}: the software support bill for ${inv.period} is ${d.daysLate} day(s) late. Now ${ghs(d.totalDue)} (5% added daily). Pay by MoMo to ${env.VENDOR_MOMO_NUMBER} and record it under Administration > Software vendor.`
-    : `${env.VENDOR_NAME}: software support invoice ${invoiceNo(inv.period)} for ${inv.period}: ${inv.loans} loan(s)${d.feeEach != null && inv.loans ? ` x ${ghs(d.feeEach)}` : ''} = ${ghs(inv.amount)}. Pay by MoMo to ${env.VENDOR_MOMO_NUMBER} by ${inv.dueDate}; after that 5% is added daily. The invoice is under Administration > Software vendor.`;
+    ? `${env.VENDOR_NAME}: the SikaDesk bill for ${inv.period} is ${d.daysLate} day(s) late. Now ${ghs(d.totalDue)} (5% added daily). Pay by MoMo to ${env.VENDOR_MOMO_NUMBER} and record it under Administration > Software vendor.`
+    : `${env.VENDOR_NAME}: SikaDesk invoice ${invoiceNo(inv.period)} for ${inv.period}: ${inv.band ? `plan ${ghs(inv.planFee)} (${inv.activeLoans} active loans)` : `${inv.loans} loan(s)${d.feeEach != null && inv.loans ? ` x ${ghs(d.feeEach)}` : ''}`}${inv.textsAmount ? ` + ${inv.extraTexts} extra texts` : ''} = ${ghs(inv.amount)}. Pay by MoMo to ${env.VENDOR_MOMO_NUMBER} by ${inv.dueDate}; after that 5% is added daily. The invoice is under Administration > Software vendor.`;
   for (const a of admins) {
     await queueSms({ customer: { id: null, firstName: a.name, phone: a.phone, smsOptOut: false }, event: 'VENDOR_BILL', body, dedupeKey: `vendor:${inv.period}:${why}:${a.id}` });
   }
@@ -115,16 +143,39 @@ export async function vendorStatus() {
   const asOf = today();
   const bills = (await VendorInvoice.findAll({ include: [{ model: User, as: 'payer', attributes: ['id', 'name'] }], order: [['period', 'DESC']], limit: 36 })).map((i) => withAmountDue(i, asOf));
   const open = bills.filter((b) => b.status === 'DUE');
-  // Fees collected this month so far (next month's bill).
+  // This month so far: next month's bill if the month ended today.
   const period = asOf.slice(0, 7);
-  const thisMonth = await Loan.findAll({ where: { upfrontPaidDate: { [Op.between]: [`${period}-01`, asOf] }, supportFee: { [Op.gt]: 0 } }, attributes: ['supportFee'] });
+  const plan = await planFor(period, await activeLoansNow());
+  const texts = await textsFor(period, plan);
   return {
     vendor: await vendorDetails(),
     owing: open.reduce((t, b) => t + b.totalDue, 0),
     overdue: open.some((b) => b.overdue),
     open,
     bills,
-    thisMonth: { period, loans: thisMonth.length, amount: thisMonth.reduce((t, l) => t + l.supportFee, 0) },
+    thisMonth: { period, activeLoans: plan.activeLoans, band: plan.band, listFee: plan.listFee, discount: plan.discount, discountPct: plan.discountPct, fee: plan.fee, texts, amount: plan.fee + texts.extraCost },
+  };
+}
+
+/**
+ * What the company owes Variable-X this month, for the dashboard of branch managers and administrators: the bill to
+ * pay (or the last one, paid) and this month's bill so far. Amounts only: no loans or payment details.
+ */
+export async function vendorDue() {
+  const s = await vendorStatus();
+  const pick = (b) => b && {
+    id: b.id, invoiceNo: b.invoiceNo, period: b.period, status: b.status, amount: b.amount, planFee: b.planFee, planBand: b.planBand,
+    activeLoans: b.activeLoans, loans: b.loans, extraTexts: b.extraTexts, textsAmount: b.textsAmount, penalty: b.penalty,
+    totalDue: b.totalDue, dueDate: b.dueDate, daysLate: b.daysLate, overdue: !!b.overdue, paidAmount: b.paidAmount, paidDate: b.paidDate,
+  };
+  const t = s.thisMonth;
+  return {
+    vendor: { name: s.vendor.name, momoNumber: s.vendor.momoNumber, paymentDays: s.vendor.paymentDays },
+    owing: s.owing,
+    overdue: s.overdue,
+    latest: pick(s.bills[0]) ?? null,
+    open: s.open.map(pick),
+    thisMonth: { period: t.period, activeLoans: t.activeLoans, band: t.band, fee: t.fee, amount: t.amount, texts: { used: t.texts.used, allowance: t.texts.allowance, extra: t.texts.extra, extraCost: t.texts.extraCost } },
   };
 }
 
@@ -137,10 +188,19 @@ export async function payInvoice(req, id, { momoReference, paidDate }) {
     const date = paidDate ?? today();
     if (date > today()) throw badRequest('The payment date cannot be in the future');
     const d = vendorAmountDue(inv, date);
-    const lines = [{ account: await systemAccount('SOFTWARE_FEES_PAYABLE', transaction), debit: inv.amount }];
+    const lines = [];
+    if (inv.band) {
+      // Old support fees still held from that month go towards the plan; the company's own expense is the rest.
+      const fromFees = Math.min(inv.feesCollected ?? 0, inv.planFee);
+      if (fromFees) lines.push({ account: await systemAccount('SOFTWARE_FEES_PAYABLE', transaction), debit: fromFees });
+      if (inv.planFee - fromFees) lines.push({ account: await systemAccount('SOFTWARE_SUBSCRIPTION', transaction), debit: inv.planFee - fromFees });
+    } else if (inv.amount - inv.textsAmount) {
+      lines.push({ account: await systemAccount('SOFTWARE_FEES_PAYABLE', transaction), debit: inv.amount - inv.textsAmount });
+    }
+    if (inv.textsAmount) lines.push({ account: await systemAccount('COMMUNICATION', transaction), debit: inv.textsAmount });
     if (d.penalty) lines.push({ account: await systemAccount('SOFTWARE_LATE_CHARGES', transaction), debit: d.penalty });
     lines.push({ account: await paymentAccount('MOBILE_MONEY', {}, transaction), credit: d.total });
-    await postJournal({ date, sourceType: 'VENDOR', sourceId: inv.id, narration: `${env.VENDOR_NAME} software support for ${inv.period} (MoMo ${momoReference})`, reference: momoReference, lines, userId: req.user.id }, transaction);
+    await postJournal({ date, sourceType: 'VENDOR', sourceId: inv.id, narration: `${env.VENDOR_NAME} SikaDesk ${inv.band ? 'plan' : 'software support'} for ${inv.period} (MoMo ${momoReference})`, reference: momoReference, lines, userId: req.user.id }, transaction);
     await inv.update({ status: 'PAID', paidDate: date, paidAmount: d.total, penaltyPaid: d.penalty, momoReference, paidBy: req.user.id }, { transaction });
     await audit(req, 'vendor.bill_paid', 'VendorInvoice', inv.id, { period: inv.period, amount: d.total, penalty: d.penalty, momoReference }, transaction);
     return withAmountDue(inv, date);

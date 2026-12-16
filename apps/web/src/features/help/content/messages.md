@@ -46,6 +46,17 @@ At 07:00 the system prepares payment reminders, arrears notices and promise remi
 
 If nobody reviews them, those reminders are not sent that day. **Receipts and payout notices are never held** — they go at once. An administrator can switch review off in [Operations settings](help:operations-settings).
 
+## Texts included every month
+
+Your SikaDesk plan includes a number of texts every month, set by Variable-X with your price band. **Texts this month** (on this screen, Operations settings and Broadcast SMS) shows how many are used and how many are left.
+
+- A text is up to 160 characters; a longer message counts as two or more.
+- Texts never stop when the included ones run out. Each extra text is added to **next month's bill** from Variable-X (see [Software vendor](help:software-vendor)), at the price shown (normally GH₵0.05).
+- Included texts are for the calendar month; unused ones don't carry over.
+- To send fewer, switch off kinds of text in [Operations settings](help:operations-settings), or for one customer on their page.
+
+If nothing shows, your plan has no text limit.
+
 ## Buttons
 
 - **Queue today's reminders** — prepares today's reminders now (if they didn't run at 07:00).

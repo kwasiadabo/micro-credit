@@ -13,7 +13,7 @@ You set up the company and its rules, create staff accounts and roles, approve l
 
 ## Setting up, once (in this order)
 
-1. **[Company settings](help:company-settings)**: name, address, phone, email, logo; the registration fee and software support fee paid with every application.
+1. **[Company settings](help:company-settings)**: name, address, phone, email, logo; the registration fee paid with every application.
 2. **[Branches](help:branches)**: every branch, with its code.
 3. **[Bank accounts](help:bank-accounts)**: the company accounts loans are paid out from and money is banked into.
 4. **[Calendar & holidays](help:calendar)**: weekend days, how due dates move off non-working days, public holidays and their greetings.
@@ -26,7 +26,7 @@ You set up the company and its rules, create staff accounts and roles, approve l
 
 ## Every day
 
-- **Dashboard**: banners (software support bill, payroll), backups banner, the management overview.
+- **Dashboard**: the SikaDesk bill card, banners (payroll), backups banner, the management overview.
 - **[Approvals & disbursement](help:approvals)**: loans above branch limits; credit-committee loans need a second approver.
 - **[Today's collections](help:todays-collections)**: the day's money so far, by branch and officer.
 - **[Daily accounts](help:daily-accounts)**: which officers have yet to account for the day, and any shortages.

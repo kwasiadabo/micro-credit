@@ -9,7 +9,7 @@ summary: Today's position, what is waiting for you, investments, and — for man
 
 ## Reading it in one minute
 
-- **Banners first**: an amber or red banner means something waits for you (payroll to approve or pay, PAYE and SSNIT due, the software support bill, backups). Click it to go there.
+- **Banners first**: an amber or red banner means something waits for you (payroll to approve or pay, PAYE and SSNIT due, the SikaDesk bill, backups). Click it to go there.
 - **To collect today** against *Collected*: how much of today's money is still outstanding.
 - **PAR > 30 days**: green at 5% or below, red above — the single best measure of portfolio health.
 - **Pending approval** and **Awaiting disbursement**: applications stuck in the pipeline. Clear them daily.
@@ -26,7 +26,7 @@ Every figure covers only what your role reaches. Point at any card (or tap its �
 | Banner | Means |
 |---|---|
 | Payroll | For payroll staff: this month's payroll needs preparing, approving or paying, or last month's PAYE (due the 15th) and SSNIT (due the 14th) must be paid. Red after pay day. Opens [Payroll](help:payroll). |
-| Software support bill | For administrators: the monthly bill is unpaid; red once late (5% added each day after the 12th). Opens [Software vendor](help:software-vendor). |
+| SikaDesk bill from Variable-X | For administrators, branch managers and accountants, always shown: **to pay** (the bill waiting, its due date, or the last bill paid) and **this month so far** (the plan for today's active loans plus extra texts). Amber while a bill waits, red once late (5% added each day after the 12th). Administrators open [Software vendor](help:software-vendor) from it. |
 | Backups need attention | For administrators: see [Backups](help:backups). |
 
 ## Headline figures (top row)

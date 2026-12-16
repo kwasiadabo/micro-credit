@@ -30,7 +30,7 @@ summary: What a message or a greyed-out button means, and what to do.
 | You see | Do this |
 |---|---|
 | **Submit for approval** greyed out | The customer has no loan officer — assign one. Or a required field is missing. |
-| **Approve** greyed out | The registration fee, support fee or collateral hasn't been recorded, or you captured the loan yourself. |
+| **Approve** greyed out | The registration fee or collateral hasn't been recorded, or you captured the loan yourself. |
 | "Above your approval limit" | It goes to someone with a higher limit (head office). |
 | Asked for a reason when approving | Repayments exceed the debt-to-income limit; give the reason. |
 | Asked for a credit bureau check | The amount needs one from the last 90 days; record it on the customer page. |

@@ -13,7 +13,7 @@ summary: Every step from registering a customer to closing the loan, who does ea
 | 1 | Loan officer | **Register the customer**: profile, Ghana Card, phone, income, guarantor, photo. The name is screened against sanctions and PEP lists. | [Register a customer](help:customer-form) |
 | 2 | Branch manager | **Verify the identity** (Ghana Card in person and with the NIA). Never the person who registered them. | [The customer page](help:customer-page) |
 | 3 | Loan officer | **Apply**: product, amount, frequency, instalments, affordability, guarantor, purpose. The schedule, APR and cost of credit are shown. | [New loan application](help:new-loan) |
-| 4 | Cashier | **Fees & collateral**: registration fee, software support fee, and cash collateral if the product requires it. Receipt UP…. | [Fees and collateral](help:fees-and-collateral) |
+| 4 | Cashier | **Fees & collateral**: registration fee, and cash collateral if the product requires it. Receipt UP…. | [Fees and collateral](help:fees-and-collateral) |
 | 5 | Branch manager (head office above the limit) | **Approve** — only once the fees are paid, never by the person who captured it. Above the debt-to-income limit or without a required bureau check, a reason or the check is needed first. | [Approvals & disbursement](help:approvals) |
 | 6 | Cashier | **Disburse**: cash, cheque, bank transfer, MoMo or into savings. The repayment schedule starts; the customer is texted. | [Approvals & disbursement](help:approvals) |
 | 7 | Cashier / loan officer | **Collect** repayments; each goes to the oldest instalment first. Receipts RC…. | [Loan repayment](help:loan-repayment), [Collections](help:collections) |

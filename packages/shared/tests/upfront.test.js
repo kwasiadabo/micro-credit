@@ -13,11 +13,11 @@ describe('upfrontDue', () => {
 });
 
 describe('company fees are not product charges', () => {
-  it('spots the registration and software support fees by name', () => {
+  it('spots the registration fee by name', () => {
     expect(companyFeeChargeProblem('Registration fee')).toMatch(/Company settings/);
     expect(companyFeeChargeProblem('Customer registration')).toMatch(/registration fee/);
-    expect(companyFeeChargeProblem('Software support fee')).toMatch(/software support fee/);
-    expect(companyFeeChargeProblem('Support fee')).toMatch(/software support fee/);
+    expect(companyFeeChargeProblem('Software support fee')).toBeNull(); // no longer charged on loans
+    expect(companyFeeChargeProblem('Support fee')).toBeNull();
     expect(companyFeeChargeProblem('Credit life insurance')).toBeNull();
     expect(companyFeeChargeProblem('Admin fee')).toBeNull();
   });

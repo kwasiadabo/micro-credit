@@ -43,7 +43,7 @@ router.use((req, _res, next) => (canSee(req.user) ? next() : next(forbidden())))
  * Expense accounts the app fills itself (salaries through payroll, provisions, interest, depreciation ...) are not
  * offered: spending recorded here would double them. Bank charges are, since they're often paid over the counter.
  */
-const AUTOMATIC_EXPENSE_KEYS = ['SALARIES', 'SSNIT_EXPENSE', 'PROVISION_EXPENSE', 'CASH_VARIANCE', 'SAVINGS_INTEREST', 'INVESTMENT_INTEREST', 'SOFTWARE_LATE_CHARGES', 'DEPRECIATION', 'LOSS_ON_DISPOSAL'];
+const AUTOMATIC_EXPENSE_KEYS = ['SALARIES', 'SSNIT_EXPENSE', 'PROVISION_EXPENSE', 'CASH_VARIANCE', 'SAVINGS_INTEREST', 'INVESTMENT_INTEREST', 'SOFTWARE_LATE_CHARGES', 'SOFTWARE_SUBSCRIPTION', 'DEPRECIATION', 'LOSS_ON_DISPOSAL'];
 const isExpenseAccount = (a) => a.type === 'EXPENSE' && !AUTOMATIC_EXPENSE_KEYS.includes(a.systemKey);
 /** Offered when recording: an active expense account switched on as a category (Expenses → Categories). */
 const isCategory = (a) => isExpenseAccount(a) && a.active && a.expenseCategory;

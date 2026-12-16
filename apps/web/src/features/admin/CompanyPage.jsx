@@ -4,37 +4,31 @@ import { ImageUp, RotateCcw } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useBranding } from '../../lib/branding.js';
-import { MIN_SOFTWARE_SUPPORT_FEE, toMinor } from '@mc/shared';
+import { toMinor } from '@mc/shared';
 import { money, moneyPlain } from '../../lib/format.js';
 import { Button, Card, Field, Input, Loading, PageHeader } from '../../components/ui.jsx';
 
-/** What every applicant pays before approval: registration fee (+ the software support fee) and the product's collateral, if it has one. */
+/** What every applicant pays before approval: the registration fee and the product's collateral, if it has one. */
 function UpfrontCard({ settings }) {
-  const [r, setR] = useState({ registrationFee: moneyPlain(settings.registrationFee ?? 0), softwareSupportFee: moneyPlain(settings.softwareSupportFee ?? 0) });
-  const save = useAction(() => api.put('/calendar/settings', { registrationFee: r.registrationFee || '0', softwareSupportFee: r.softwareSupportFee || '0' }), {
+  const [r, setR] = useState({ registrationFee: moneyPlain(settings.registrationFee ?? 0) });
+  const save = useAction(() => api.put('/calendar/settings', { registrationFee: r.registrationFee || '0' }), {
     success: 'Loan requirements saved',
     invalidate: ['settings'],
   });
   const isAmount = (v) => /^\d+(\.\d{1,2})?$/.test(v || '0');
-  const supportOk = isAmount(r.softwareSupportFee) && toMinor(r.softwareSupportFee || '0') >= MIN_SOFTWARE_SUPPORT_FEE;
-  const valid = isAmount(r.registrationFee) && supportOk;
-  const support = isAmount(r.softwareSupportFee) ? toMinor(r.softwareSupportFee || '0') : 0;
+  const valid = isAmount(r.registrationFee);
   const fee = isAmount(r.registrationFee) ? toMinor(r.registrationFee || '0') : 0;
   return (
     <Card title="Before a loan is approved" className="lg:col-span-2" actions={<Button size="sm" disabled={!valid} loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}>
       <p className="mb-4 text-sm text-slate-600">
         Every applicant (each member of a group loan too) pays the registration fee before their loan can be approved, whatever the product. It is income and is not refunded.
-        {' '}The software support fee is added to every application; it is collected for the software vendor and paid to them each month (Administration → Software vendor).
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Registration fee (GH₵)">
             <Input inputMode="decimal" value={r.registrationFee} onChange={(e) => setR({ ...r, registrationFee: e.target.value })} aria-invalid={!isAmount(r.registrationFee)} />
           </Field>
-          <Field label="Software support fee (GH₵)" hint="At least GH₵10.00" error={supportOk ? undefined : 'Cannot be less than GH₵10.00'}>
-            <Input inputMode="decimal" value={r.softwareSupportFee} onChange={(e) => setR({ ...r, softwareSupportFee: e.target.value })} aria-invalid={!supportOk} />
-          </Field>
-          <p className="text-xs text-slate-500 sm:col-span-2">{valid ? `Each applicant pays ${money(fee + support)} in fees before approval.` : 'Enter amounts such as 50 or 50.00.'}</p>
+          <p className="text-xs text-slate-500 sm:col-span-2">{valid ? `Each applicant pays ${money(fee)} in fees before approval.` : 'Enter an amount such as 50 or 50.00.'}</p>
         </div>
         <div className="rounded-lg bg-slate-50 px-3 py-3 text-sm ring-1 ring-slate-200">
           <p className="font-medium text-slate-900">Cash collateral is set on each credit product</p>

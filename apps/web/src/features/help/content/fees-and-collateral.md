@@ -3,7 +3,7 @@ title: Fees and collateral
 section: Lending
 order: 7
 who: Cashiers, loan officers, branch managers, administrators
-summary: The registration and support fees, cash collateral before approval, collateral the customer already has, collateral on running loans, reversing it, applying it and releasing it.
+summary: The registration fee, cash collateral before approval, collateral the customer already has, collateral on running loans, reversing it, applying it and releasing it.
 perms: loans.apply, loans.approve, loans.disburse, repayments.post
 ---
 
@@ -12,7 +12,6 @@ perms: loans.apply, loans.approve, loans.disburse, repayments.post
 | Item | Set where | Notes |
 |---|---|---|
 | Registration fee | [Company settings](help:company-settings) | Income; not refunded if the application is rejected. Every applicant, each member of a group loan too. |
-| Software support fee | Company settings (at least GH₵10) | Owed to the software vendor; paid over monthly. |
 | Cash collateral | Each [credit product](help:credit-products) (% of the loan) | 0% means none. Paid into the customer's savings and **locked** until the loan is repaid or rejected. |
 
 The **Approve** button stays greyed out until these are recorded.
@@ -21,7 +20,7 @@ The **Approve** button stays greyed out until these are recorded.
 
 Loan page (pending) → **Record fee & collateral**.
 
-1. The box lists the registration fee, software support fee and cash collateral (with its %) and the **total to receive**.
+1. The box lists the registration fee and cash collateral (with its %) and the **total to receive**.
 2. Choose **Method**: cash, mobile money, bank transfer, cheque, or **From the customer's savings** (takes the fee from savings and locks collateral where it already is — needs enough free savings).
 3. **Payment date** and **Reference** (for MoMo, transfer or cheque).
 4. **Record**. Receipt **UP…** is issued, kept under [Receipts](help:receipts); the loan can now be approved.

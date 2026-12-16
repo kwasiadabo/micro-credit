@@ -9,7 +9,7 @@
  *   arkesel  POST https://sms.arkesel.com/api/v2/sms/send  header api-key   { sender, message, recipients: [..] }
  */
 import { Op, fn, col } from 'sequelize';
-import { addDays, fillTemplate, msisdn, SMS_TYPES } from '@mc/shared';
+import { addDays, fillTemplate, msisdn, smsParts, SMS_TYPES } from '@mc/shared';
 import env from '../../config/env.js';
 import logger from '../../lib/logger.js';
 import { deliveryUrl, deliveryUrlShown } from './delivery.js';
@@ -230,9 +230,11 @@ export async function dispatch({ limit = 100 } = {}) {
   try {
     const batch = await SmsMessage.findAll({ where: { status: 'QUEUED', attempts: { [Op.lt]: 3 } }, order: [['id', 'ASC']], limit });
     for (const m of batch) {
+      // How many texts it takes (a long message is two or more), for the company's monthly allowance.
+      const parts = Math.max(smsParts(m.body).parts, 1);
       try {
         const { providerRef } = await send(m);
-        await m.update({ status: 'SENT', sentAt: new Date(), provider: env.SMS_PROVIDER, providerRef, attempts: m.attempts + 1, error: null });
+        await m.update({ status: 'SENT', sentAt: new Date(), provider: env.SMS_PROVIDER, providerRef, attempts: m.attempts + 1, error: null, parts });
         sent += 1;
       } catch (err) {
         const attempts = m.attempts + 1;

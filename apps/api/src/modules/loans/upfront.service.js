@@ -1,10 +1,10 @@
 /**
- * Registration fee, software support fee and cash collateral, paid by every applicant before approval.
+ * Registration fee and cash collateral, paid by every applicant before approval.
  *
  *   - Registration fee: the fixed amount in the company settings when the payment is taken. Income; not
  *     refunded if the application is rejected. (Stored in Loan.processingFee, its name before v14.)
- *   - Software support fee: GH¢10 (SOFTWARE_SUPPORT_FEE) on every loan, owed to the software vendor and paid
- *     over monthly (modules/vendor). Booked as a payable, not income.
+ *   - Software support fee: no longer charged (until 2026-12 every loan carried one, owed to the software vendor;
+ *     the vendor now bills a monthly price band instead, see modules/vendor). Loans that paid it keep it.
  *   - Cash collateral: the product's percentage (frozen on the loan at application); 0% = none required.
  *   - Fees are booked on the loan account (FEE + FEE_PAYMENT).
  *   - The collateral sits in the customer's savings account and is locked (Loan.collateralHeld) while the
@@ -12,7 +12,7 @@
  *     when the application is rejected or the loan is fully repaid; a manager can apply it to the loan.
  */
 import { Op } from 'sequelize';
-import { MIN_SOFTWARE_SUPPORT_FEE, upfrontDue } from '@mc/shared';
+import { upfrontDue } from '@mc/shared';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -22,15 +22,14 @@ import { today } from '../../lib/time.js';
 import { assertBackdateAllowed, assertInScope } from '../../middleware/auth.js';
 import { Account, AccountTransaction, AuditLog, Customer, Journal, Loan, Repayment, User } from '../../models/index.js';
 import { getSettings } from '../calendar/calendar.service.js';
-import env from '../../config/env.js';
 import { openAccount } from '../accounts/accounts.service.js';
 import { collateralHeld, post } from '../accounts/ledger.service.js';
 import { postCollateralMove, postUpfront } from '../accounting/postings.js';
 import { reverseJournal } from '../accounting/gl.service.js';
 
 const fmt = (m) => (m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-/** Software support fee per loan: the company setting, else the server default (SOFTWARE_SUPPORT_FEE, GH¢). */
-export const supportFeeMinor = (settings) => (settings?.softwareSupportFee != null ? Math.max(settings.softwareSupportFee, MIN_SOFTWARE_SUPPORT_FEE) : Math.round(env.SOFTWARE_SUPPORT_FEE * 100));
+/** The software support fee per loan is no longer charged: the vendor bills a monthly price band instead. */
+export const supportFeeMinor = () => 0;
 /** The loan's collateral % is frozen at application; loans applied for before v14 use the old company rate. */
 const collateralPctOf = (loan, settings) => String(loan.terms?.collateralPct ?? settings.collateralPct ?? 0);
 export const rates = (loan, settings) => ({ registrationFee: settings.registrationFee ?? 0, supportFee: supportFeeMinor(settings), collateralPct: collateralPctOf(loan, settings) });
@@ -103,7 +102,7 @@ export function assertUpfrontPaid(loan, settings) {
   if (loan.upfrontPaidDate) return;
   const due = requirementFor(loan, settings);
   if (due.total === 0) return;
-  const parts = [due.fee && `registration and support fee of ${fmt(due.fee)}`, due.collateral && `collateral of ${fmt(due.collateral)}`].filter(Boolean).join(' and ');
+  const parts = [due.fee && `registration fee of ${fmt(due.fee)}`, due.collateral && `collateral of ${fmt(due.collateral)}`].filter(Boolean).join(' and ');
   throw conflict(`The ${parts} must be paid before ${loan.loanNo} can be approved`, 'UPFRONT_UNPAID', { fee: due.fee, collateral: due.collateral });
 }
 

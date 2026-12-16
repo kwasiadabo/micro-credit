@@ -25,7 +25,7 @@ All reports export to PDF and Excel. Reports marked 🔍 have a Search box (cust
 | Collections (repayments received) 🔍 | Repayments received in a period, split into principal, interest, charges and penalty. | Dates, branch, officer, product |
 | Expected vs actual collections | Instalments due in a period against what was paid on them (repayment rate). | Dates, branch, officer, product, group by |
 | Outstanding loan portfolio 🔍 | All active loans with outstanding principal, interest, charges and penalty — one row per loan. | Branch, officer, product |
-| Interest and fee income | Income collected in a period: interest, charges and penalties from repayments, registration fees (the software support fee is not income), upfront fees on disbursement. | Dates, branch, officer, product, group by |
+| Interest and fee income | Income collected in a period: interest, charges and penalties from repayments, registration fees, upfront fees on disbursement. | Dates, branch, officer, product, group by |
 | Daily collection sheet | What each officer must collect on a day: due that day plus arrears brought forward, with phone and location, and what's collected so far. | Date, branch, officer, product |
 | Loan portfolio performance | Each officer's book: active loans, outstanding, arrears, PAR, defaulters, plus disbursed and written off in the period. | Dates, branch, officer, product, group by |
 | Collection performance | Each officer's collection in a period: due vs collected, on-time rate, arrears recovered, prepayments, total cash. | Dates, branch, officer, product, group by |
