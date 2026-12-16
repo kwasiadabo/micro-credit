@@ -5,6 +5,8 @@
 export const DEFAULT_OPS_SETTINGS = Object.freeze({
   sms: {
     enabled: true,
+    // Name texts are sent under (approved by the SMS provider); null: the server's SMS_SENDER_ID.
+    senderId: null,
     // Reminders, arrears notices and promise reminders wait on the Messages page until someone sends them
     // (customers can be taken off first). Receipts and payout notices always go at once.
     reviewBulk: true,
@@ -66,6 +68,8 @@ export function msisdn(phone) {
 // --- Broadcast text messages ----------------------------------------------------------------------------------
 /** Placeholders a broadcast may use; each recipient gets their own first name. */
 export const BROADCAST_PLACEHOLDERS = { name: "Recipient's first name", company: 'Company name' };
+/** A sender ID the SMS networks accept: 3 to 11 letters, digits or spaces (no dashes or dots). */
+export const SENDER_ID_RE = /^[A-Za-z0-9 ]{3,11}$/;
 export const BROADCAST_MAX = 480; // three SMS parts
 export const BROADCAST_LOAN_FILTERS = {
   ALL: 'All customers',

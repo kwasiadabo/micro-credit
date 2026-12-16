@@ -188,6 +188,8 @@ export default function BroadcastPage() {
                   {b.status.SENT ? <Badge tone="green">{n(b.status.SENT)} sent</Badge> : null}
                   {b.status.QUEUED ? <Badge tone="amber">{n(b.status.QUEUED)} sending</Badge> : null}
                   {b.status.FAILED ? <Badge tone="red">{n(b.status.FAILED)} failed</Badge> : null}
+                  {b.status.DELIVERED ? <Badge tone="green">{n(b.status.DELIVERED)} delivered</Badge> : null}
+                  {b.status.NOT_DELIVERED ? <Badge tone="red">{n(b.status.NOT_DELIVERED)} not delivered</Badge> : null}
                 </span>
               ),
             },

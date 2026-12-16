@@ -34,7 +34,7 @@ import accountingRoutes from './modules/accounting/accounting.routes.js';
 import expenseRoutes from './modules/expenses/expenses.routes.js';
 import financeRoutes from './modules/finance/finance.routes.js';
 import migrationRoutes from './modules/migration/migration.routes.js';
-import opsRoutes, { momoCallbackRouter } from './modules/ops/ops.routes.js';
+import opsRoutes, { momoCallbackRouter, smsDeliveryRouter } from './modules/ops/ops.routes.js';
 import complianceRoutes from './modules/compliance/compliance.routes.js';
 import savingsRoutes from './modules/savings/savings.routes.js';
 import vendorRoutes from './modules/vendor/vendor.routes.js';
@@ -75,6 +75,7 @@ export function createApp() {
   const v1 = express.Router();
   v1.use('/auth', authRoutes);
   v1.use('/branding', brandingRoutes); // public reads (sign-in page); writes require an administrator
+  v1.use('/sms/delivery', smsDeliveryRouter); // SMS delivery reports from the provider (secret in the path)
   v1.use('/momo/callback', momoCallbackRouter); // MTN MoMo callbacks: only trigger a status check with MTN
   v1.use(authenticate);
   v1.use('/users', userRoutes);

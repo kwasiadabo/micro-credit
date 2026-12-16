@@ -16,10 +16,25 @@ Every text: receipts, payout notices, payment reminders, arrears notices, promis
 |---|---|
 | Review | A reminder or notice waiting for someone to check it. |
 | Queued | Waiting to be sent (within a minute). |
-| Sent | Accepted by the SMS provider. |
+| Sent | Accepted by the SMS provider. Under it: whether it reached the phone (below). |
 | Failed | Not sent; the reason is shown (e.g. invalid number, insufficient credit). |
 | Skipped | Not sent on purpose: texts switched off, the customer opted out, or no valid number. |
 | Removed | Taken off during review, with who removed it. |
+
+## Delivered or not
+
+*Sent* only means the SMS provider accepted the message. The provider then reports back whether it reached the phone, shown under **Sent**:
+
+| Shows | Means |
+|---|---|
+| Delivered | It reached the phone. |
+| Not delivered | The network refused it or it expired; the provider's reason is shown (e.g. sender ID not registered, number switched off or wrong). |
+| On its way | The provider is still trying. |
+| No delivery report | Nothing reported yet (or reports are off). |
+
+Use the **Any delivery** filter to list, for example, everything **Not delivered**. On [Broadcast SMS](help:broadcast) each broadcast also counts how many were delivered and not delivered.
+
+Reports need the app to be reachable on the internet over https (it is, on the live server). The **SMS check** at the bottom shows whether delivery reports are on and how last week's messages fared.
 
 ## Reviewing reminders every morning
 
@@ -38,7 +53,7 @@ If nobody reviews them, those reminders are not sent that day. **Receipts and pa
 
 ## Why a customer didn't get a text
 
-Check here: it may still be in review, removed, skipped (opted out, no valid number) or failed (with the reason). Check the phone number on the customer. Networks can delay messages to numbers on *do not disturb*.
+Check here: it may still be in review, removed, skipped (opted out, no valid number), failed (with the reason), or sent but **Not delivered** (with the provider's reason). If many are *Not delivered*, ask the SMS provider about the sender ID. Check the phone number on the customer. Networks can delay messages to numbers on *do not disturb*.
 
 > [!note]
 > Texts go out through the SMS provider under the company's sender name. A customer can be opted out of texts on their record.

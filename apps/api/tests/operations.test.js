@@ -444,6 +444,95 @@ describe('broadcast text messages', () => {
   });
 });
 
+describe('SMS sender ID', () => {
+  it('is set in Operations settings, checked the way networks need it, and used for every text', async () => {
+    const env = (await import('../src/config/env.js')).default;
+    const { sendNalo } = await import('../src/modules/sms/sms.service.js');
+    for (const bad of ['FTG-Consult', 'AB', 'TwelveLetter', 'F.T.G']) {
+      const r = await admin.put('/ops/settings', { sms: { senderId: bad } });
+      expect(r.status, bad).toBe(422);
+    }
+    expect((await manager.put('/ops/settings', { sms: { senderId: 'FTGConsult' } })).status).toBe(403);
+    const ok = await admin.put('/ops/settings', { sms: { senderId: ' FTGConsult ' } });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.data.sms.senderId).toBe('FTGConsult');
+    expect((await admin.get('/ops/settings')).body.data).toMatchObject({ sms: { senderId: 'FTGConsult' }, smsDefaultSender: env.SMS_SENDER_ID });
+
+    const sentWith = async () => {
+      const saved = env.NALO_AUTH_KEY;
+      env.NALO_AUTH_KEY = 'k';
+      const realFetch = globalThis.fetch;
+      let body;
+      globalThis.fetch = async (_u, o) => { body = JSON.parse(o.body); return new Response('{"status":"1701","job_id":"j"}'); };
+      try { await sendNalo('233241234567', 'Hi'); } finally { globalThis.fetch = realFetch; env.NALO_AUTH_KEY = saved; }
+      return body.sender_id;
+    };
+    expect(await sentWith()).toBe('FTGConsult');
+    // Emptied: back to the server's default, at once.
+    expect((await admin.put('/ops/settings', { sms: { senderId: '' } })).body.data.sms.senderId).toBeNull();
+    expect(await sentWith()).toBe(env.SMS_SENDER_ID);
+  });
+});
+
+describe('SMS delivery reports', () => {
+  it('Nalo is given a secret callback address; its reports mark messages delivered or not, in any common shape', async () => {
+    const crypto = await import('node:crypto');
+    const env = (await import('../src/config/env.js')).default;
+    const { deliveryUrl, readStatus } = await import('../src/modules/sms/delivery.js');
+    const { sendNalo } = await import('../src/modules/sms/sms.service.js');
+    const token = crypto.createHmac('sha256', env.JWT_SECRET).update('sms-delivery-reports').digest('hex').slice(0, 32);
+
+    // No https address (a laptop): no callback is asked for.
+    expect(deliveryUrl()).toBeNull();
+    const saved = { url: env.SMS_DELIVERY_URL, key: env.NALO_AUTH_KEY };
+    env.SMS_DELIVERY_URL = 'https://loans.example.com/';
+    env.NALO_AUTH_KEY = 'k';
+    const realFetch = globalThis.fetch;
+    let sentBody;
+    globalThis.fetch = async (_url, opts) => { sentBody = JSON.parse(opts.body); return new Response(JSON.stringify({ status: '1701', job_id: 'api.test.1', msisdn: '0241234567' })); };
+    try {
+      expect(await sendNalo('233241234567', 'Hello')).toEqual({ providerRef: 'api.test.1' });
+    } finally {
+      globalThis.fetch = realFetch;
+      Object.assign(env, { SMS_DELIVERY_URL: saved.url, NALO_AUTH_KEY: saved.key });
+    }
+    expect(sentBody).toMatchObject({ key: 'k', msisdn: '0241234567', dlr: 1, callback_url: `https://loans.example.com/api/v1/sms/delivery/${token}` });
+
+    const tag = Date.now().toString(36);
+    const mk = (ref) => SmsMessage.create({ phone: '233241234567', event: 'CUSTOM', body: 'x', status: 'SENT', provider: 'nalo', providerRef: ref, sentAt: new Date() });
+    const [a, b, c] = await Promise.all([mk(`api.${tag}.a`), mk(`api.${tag}.b`), mk(`api.${tag}.c`)]);
+    const hook = (path) => api().post(`/api/v1/sms/delivery/${path}`);
+
+    expect((await hook('0'.repeat(32)).send({ job_id: a.providerRef, status: 'DELIVRD' })).status).toBe(404);
+    expect((await hook('nope').send({})).status).toBe(404);
+
+    // JSON body
+    const r1 = await hook(token).send({ job_id: a.providerRef, status: 'DELIVRD' });
+    expect(r1.body).toEqual({ ok: true, updated: 1 });
+    // a query string (GET), with a reason
+    expect((await api().get(`/api/v1/sms/delivery/${token}?message_id=${b.providerRef}&status=UNDELIV&reason=Sender%20ID%20not%20registered`)).body.updated).toBe(1);
+    // a form post, then a list
+    expect((await hook(token).type('form').send({ msgid: c.providerRef, dlr_status: 'ACCEPTD' })).body.updated).toBe(1);
+    expect((await hook(token).send([{ jobId: c.providerRef, Status: 'REJECTD', description: 'Blocked by network' }, { job_id: 'nobody', status: 'DELIVRD' }])).body.updated).toBe(1);
+    // a late "accepted" does not undo "delivered"
+    await hook(token).send({ job_id: a.providerRef, status: 'ACCEPTD' });
+
+    await Promise.all([a, b, c].map((m) => m.reload()));
+    expect(a).toMatchObject({ delivery: 'DELIVERED', deliveryNote: 'DELIVRD' });
+    expect(a.deliveredAt).toBeTruthy();
+    expect(b).toMatchObject({ delivery: 'NOT_DELIVERED', deliveryNote: 'UNDELIV: Sender ID not registered' });
+    expect(c).toMatchObject({ delivery: 'NOT_DELIVERED', deliveryNote: 'REJECTD: Blocked by network' });
+    expect(['DELIVERED', 'delivered', 'Success'].map(readStatus)).toEqual(['DELIVERED', 'DELIVERED', 'DELIVERED']);
+    expect(['EXPIRED', 'FAILED', 'ACCEPTED', 'whatever'].map(readStatus)).toEqual(['NOT_DELIVERED', 'NOT_DELIVERED', 'PENDING', null]);
+
+    // The outbox can be filtered by it.
+    const notDelivered = (await admin.get('/ops/sms?delivery=NOT_DELIVERED&pageSize=100')).body.data.map((m) => m.id);
+    expect(notDelivered).toEqual(expect.arrayContaining([b.id, c.id]));
+    expect(notDelivered).not.toContain(a.id);
+    expect((await admin.get('/ops/sms?delivery=DELIVERED&pageSize=100')).body.data.map((m) => m.id)).toContain(a.id);
+  });
+});
+
 describe('holiday greetings (08:00 job)', () => {
   it('greets customers on a holiday once, with its own message or the default; skips holidays set to send nothing', async () => {
     const { holidayGreetings, holidayOn, nextHolidayGreeting } = await import('../src/modules/sms/holiday.service.js');

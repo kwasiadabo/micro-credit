@@ -51,6 +51,7 @@ const schema = z.object({
   SMS_SENDER_ID: z.string().max(11).default('FTG'),
   SMS_API_KEY: z.string().optional(), // mNotify / Arkesel key, or Hubtel client id
   SMS_API_SECRET: z.string().optional(), // Hubtel client secret
+  SMS_DELIVERY_URL: z.string().optional(), // public https address for delivery reports (default: WEB_ORIGIN)
   // Nalo Solutions: an auth key (preferred), or the account username and password.
   NALO_AUTH_KEY: z.string().optional(),
   NALO_USERNAME: z.string().optional(),

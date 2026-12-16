@@ -69,6 +69,7 @@ SEED_ADMIN_PASSWORD=<a strong password, 12+ characters>
 # NALO_AUTH_KEY=...              # Nalo: auth key from the Nalo portal (or NALO_USERNAME + NALO_PASSWORD)
 # SMS_API_KEY=...                # Hubtel client id, or the mNotify / Arkesel key
 # SMS_API_SECRET=...             # Hubtel client secret
+# SMS_DELIVERY_URL=...           # Nalo delivery reports call back here; default https://<DOMAIN> (leave unset)
 
 # MTN MoMo — optional; off without these (README → Operations)
 # MOMO_MODE=production           # off, mock, sandbox or production
