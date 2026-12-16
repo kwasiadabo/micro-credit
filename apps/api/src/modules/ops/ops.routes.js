@@ -105,6 +105,7 @@ const audienceSchema = z.object({
     roles: z.array(z.string().trim().max(20)).max(50).default([]),
     branchId: id.optional().nullable(),
   }).nullable().optional(),
+  phone: z.string().trim().max(30).nullable().optional(),
 });
 const broadcastBody = z.object({ message: z.string().trim().min(3, 'Write the message').max(BROADCAST_MAX), audience: audienceSchema, expectedTotal: z.number().int().min(0).optional() });
 router.post('/sms/broadcasts/preview', requirePermission('sms.broadcast'), validate({ body: broadcastBody.extend({ message: z.string().max(BROADCAST_MAX).default('') }) }), asyncHandler(async (req, res) => ok(res, await previewBroadcast(req, req.body))));

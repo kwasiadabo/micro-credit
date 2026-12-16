@@ -4,6 +4,8 @@
  *   Customers can be narrowed by branch, loan officer, customer status and loan position (all / with a running loan /
  *   in arrears / without one). Blacklisted customers and those who opted out of text messages are never included.
  *   Staff can be narrowed by role and branch (active users with a phone number).
+ *   Or one customer, by typing their mobile number: it must belong to a customer within the sender's reach, and a
+ *   customer who opted out of text messages is still left out.
  *   A sender whose reach is one branch only reaches that branch's customers and staff.
  *   Each number gets the message once, with {name} filled in; messages go through the usual queue and outbox.
  */
@@ -39,10 +41,26 @@ async function staffFor(req, f) {
   return rows.map((u) => ({ kind: 'STAFF', userId: u.id, name: firstName(u.name), phone: u.phone, optedOut: false }));
 }
 
+/** The customer (within the sender's reach) a typed mobile number belongs to. */
+async function customerByPhone(req, phone) {
+  const to = msisdn(phone);
+  if (!to) throw badRequest('Type a valid mobile number, such as 024 123 4567');
+  const rows = await Customer.findAll({
+    where: { ...scopeWhere(req.user), phone: { [Op.like]: `%${to.slice(-2)}` } }, // stored as typed: narrow here, compare exactly below
+    attributes: ['id', 'firstName', 'lastName', 'phone', 'smsOptOut', 'status'],
+    order: [['id', 'ASC']],
+    raw: true,
+  });
+  const c = rows.find((r) => msisdn(r.phone) === to);
+  if (!c) throw badRequest('No customer you can reach has this mobile number');
+  return { kind: 'CUSTOMER', customerId: c.id, name: c.firstName, fullName: `${c.firstName} ${c.lastName ?? ''}`.trim(), phone: c.phone, optedOut: !!c.smsOptOut };
+}
+
 /** Who would get the message: the people, and how many are left out and why. */
 export async function resolveAudience(req, audience) {
-  if (!audience?.customers && !audience?.staff) throw badRequest('Choose customers, staff or both');
-  const people = [...(audience.customers ? await customersFor(req, audience.customers) : []), ...(audience.staff ? await staffFor(req, audience.staff) : [])];
+  if (!audience?.customers && !audience?.staff && !audience?.phone) throw badRequest('Choose customers, staff or both, or type a number');
+  const one = audience.phone ? await customerByPhone(req, audience.phone) : null;
+  const people = [...(one ? [one] : []), ...(audience.customers ? await customersFor(req, audience.customers) : []), ...(audience.staff ? await staffFor(req, audience.staff) : [])];
   const seen = new Set();
   const recipients = [];
   const left = { optedOut: 0, noPhone: 0, duplicate: 0 };
@@ -54,7 +72,8 @@ export async function resolveAudience(req, audience) {
     else { seen.add(to); recipients.push({ ...p, to }); }
   }
   const count = (k) => recipients.filter((r) => r.kind === k).length;
-  return { recipients, summary: { customers: count('CUSTOMER'), staff: count('STAFF'), total: recipients.length, ...left } };
+  const match = one && { customerId: one.customerId, name: one.fullName, optedOut: one.optedOut };
+  return { recipients, summary: { customers: count('CUSTOMER'), staff: count('STAFF'), total: recipients.length, ...left, ...(match && { match }) } };
 }
 
 /** Counts and cost for the message as written (nothing is sent). */
@@ -71,6 +90,7 @@ export async function sendBroadcast(req, { message, audience, expectedTotal }, {
   const ops = await opsSettings();
   if (!ops.sms.enabled) throw badRequest('Text messages are switched off (Operations settings → Text messages)');
   const { recipients, summary } = await resolveAudience(req, audience);
+  if (!summary.total && summary.match?.optedOut) throw badRequest(`${summary.match.name} asked not to get text messages`);
   if (!summary.total) throw badRequest('Nobody to send to: no one in this group has a mobile number that can receive it');
   // The confirmation showed a number; if the list changed meanwhile, ask again rather than surprise anyone.
   if (expectedTotal != null && expectedTotal !== summary.total) throw badRequest(`The list has changed: it now has ${summary.total} people. Check and send again.`);
@@ -78,7 +98,7 @@ export async function sendBroadcast(req, { message, audience, expectedTotal }, {
   const result = await sequelize.transaction(async (transaction) => {
     const b = await Broadcast.create({
       body: message,
-      audience,
+      audience: audience.phone ? { ...audience, phone: msisdn(audience.phone), customerId: summary.match.customerId } : audience,
       branchId: companyWide(req.user) ? null : req.user.branchId,
       recipients: summary.total,
       excluded: summary.optedOut + summary.noPhone + summary.duplicate,
