@@ -18,7 +18,7 @@ perms: sms.broadcast
 
 Choose **A group** (below) or **One customer**.
 
-**One customer**: type the customer's mobile number any way — *024 123 4567*, *0241234567* or *+233 24 123 4567*. The page shows whose number it is (with **Open** to see the customer). The number must belong to a customer you can reach (managers: their branch). A customer who opted out of texts is shown but gets nothing.
+**One customer**: type the customer's mobile number any way — *024 123 4567*, *0241234567* or *+233 24 123 4567*. Only Ghana mobile numbers (starting 02 or 05) are accepted. The page shows whose number it is (with **Open** to see the customer). The number must belong to a customer you can reach (managers: their branch). A customer who opted out of texts is shown but gets nothing.
 
 **Customers** (tick to include):
 
