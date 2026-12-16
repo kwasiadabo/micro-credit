@@ -388,9 +388,9 @@ router.post(
   requirePermission('repayments.post'),
   validate({
     params: idParam,
-    body: z.object({ amount: positiveMoney, paymentDate: isoDate.optional(), method: z.enum(PAYMENT_METHODS), reference: optionalString(100), notes: optionalString(500) }),
+    body: z.object({ amount: positiveMoney, paymentDate: isoDate.optional(), method: z.enum(PAYMENT_METHODS), reference: optionalString(100), notes: optionalString(500), confirmDuplicate: z.boolean().optional() }),
   }),
-  asyncHandler(async (req, res) => created(res, await postRepayment(req, req.params.id, req.body))),
+  asyncHandler(async (req, res) => created(res, await postRepayment(req, req.params.id, req.body, { byHand: true }))),
 );
 
 router.post(

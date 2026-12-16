@@ -13,6 +13,7 @@ import { pollPending } from './modules/momo/momo.service.js';
 import { payrollDaily } from './modules/finance/payroll.service.js';
 import { holidayGreetings } from './modules/sms/holiday.service.js';
 import { vendorDaily } from './modules/vendor/vendor.service.js';
+import { purgeIdempotencyKeys } from './middleware/idempotency.js';
 import { runBackup } from './modules/backups/backup.service.js';
 import { BACKUP_QUEUE } from './lib/queue.js';
 
@@ -42,6 +43,7 @@ const worker = new Worker(
       await payrollDaily().catch((err) => logger.error({ err }, 'payroll schedule failed'));
       // Software vendor: raise last month's bill on the 1st and remind the administrators.
       await vendorDaily().catch((err) => logger.error({ err }, 'vendor bill job failed'));
+      await purgeIdempotencyKeys().catch((err) => logger.error({ err }, 'idempotency key purge failed'));
       await dispatch();
       return r;
     }

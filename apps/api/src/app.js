@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import env from './config/env.js';
 import logger from './lib/logger.js';
 import { authenticate } from './middleware/auth.js';
+import { idempotency } from './middleware/idempotency.js';
 import { sequelize } from './config/database.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import authRoutes from './modules/auth/auth.routes.js';
@@ -78,6 +79,7 @@ export function createApp() {
   v1.use('/sms/delivery', smsDeliveryRouter); // SMS delivery reports from the provider (secret in the path)
   v1.use('/momo/callback', momoCallbackRouter); // MTN MoMo callbacks: only trigger a status check with MTN
   v1.use(authenticate);
+  v1.use(idempotency); // a save sent twice (Idempotency-Key) is done once
   v1.use('/users', userRoutes);
   v1.use('/branches', branchRoutes);
   v1.use('/calendar', calendarRoutes);

@@ -32,5 +32,11 @@ What the customer owes **now**, worked out from the schedule as of today. Its co
 
 The payment goes to the oldest instalment first; the receipt (RC…) is kept under [Receipts](help:receipts); the customer is texted.
 
+## A payment is never recorded twice
+
+- Pressing **Post** twice, or a slow network sending it again, records it **once**, with one receipt.
+- After a payment the screen refreshes at once (Arrears, Collections, the loan), so a paid loan doesn't stay on the list.
+- The same amount again on the same loan for the same day within 10 minutes, or a MoMo/bank reference already used, stops with **This looks like a payment already recorded** and the earlier receipt. Choose **Don't record it**, or **Record it as well** if the customer really paid again. Savings deposits and withdrawals and group loan repayments work the same way.
+
 > [!note]
 > The old address *Repayments* now opens [Receipts](help:receipts). This page is **Loan repayment** in the menu.

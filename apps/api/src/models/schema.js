@@ -1555,5 +1555,23 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ fields: ['investmentId', 'seq'], name: 'ix_investment_payments_inv' }, { fields: ['status', 'dueDate'], name: 'ix_investment_payments_due' }],
     },
+    {
+      // v41: a request sent with an Idempotency-Key (every save from the web app): the first one is done, a repeat
+      // (double click, slow network, retry) gets the same answer and changes nothing. Kept for 2 days.
+      model: 'IdempotencyKey',
+      table: 'IdempotencyKeys',
+      addedIn: 41,
+      attributes: {
+        id,
+        userId: fk('Users'),
+        idemKey: str(80, false),
+        method: str(8, false),
+        path: str(300, false),
+        bodyHash: str(64, false),
+        statusCode: { ...int(null, true) }, // null while the first request is still being done
+        response: text(), // the JSON answer to replay
+      },
+      indexes: [{ unique: true, fields: ['userId', 'idemKey'], name: 'ux_idempotency_user_key' }, { fields: ['createdAt'], name: 'ix_idempotency_created' }],
+    },
   ];
 }

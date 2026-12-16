@@ -17,6 +17,7 @@ import { heldFor } from '../loans/upfront.service.js';
 import { postSavings } from '../accounting/postings.js';
 import { withRole } from '../../lib/roles.js';
 import { assertMinimum, assertNoActiveLoan, assertProduct } from '../savings/savings.service.js';
+import { guardDuplicate } from '../../lib/duplicates.js';
 
 const router = Router();
 const custInclude = { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone', 'branchId', 'officerId'] };
@@ -138,7 +139,7 @@ router.get(
   }),
 );
 
-const txnBody = z.object({ amount: positiveMoney, reference: optionalString(100), narration: optionalString(255) });
+const txnBody = z.object({ amount: positiveMoney, reference: optionalString(100), narration: optionalString(255), confirmDuplicate: z.boolean().optional() });
 
 for (const [path, type, direction] of [
   ['deposit', 'DEPOSIT', 'CREDIT'],
@@ -154,11 +155,13 @@ for (const [path, type, direction] of [
         const account = await findForUpdate(Account, { id: req.params.id }, { transaction });
         if (account.type === 'LOAN') throw badRequest('Deposits and withdrawals are only allowed on savings and susu accounts');
         if (account.status !== 'ACTIVE') throw badRequest('Account is not active');
+        await guardDuplicate({ model: AccountTransaction, where: { accountId: account.id, type }, amount: req.body.amount, reference: req.body.reference, confirm: req.body.confirmDuplicate, what: `a ${path === 'deposit' ? 'deposit' : 'withdrawal'} on this account`, label: (r) => `entry ${r.id}`, transaction });
         if (path === 'withdraw') {
           await assertNoActiveLoan(account, transaction);
           await assertMinimum(account, req.body.amount, transaction);
         }
-        const t = await post(account, { ...req.body, type, direction, txnDate: today(), userId: req.user.id }, transaction);
+        const { confirmDuplicate: _c, ...body } = req.body;
+        const t = await post(account, { ...body, type, direction, txnDate: today(), userId: req.user.id }, transaction);
         await postSavings(account, { kind: path, amount: req.body.amount, date: today(), userId: req.user.id, reference: req.body.reference }, transaction);
         await audit(req, `account.${path}`, 'Account', account.id, { amount: req.body.amount }, transaction);
         return t;

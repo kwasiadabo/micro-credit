@@ -50,8 +50,35 @@ function qs(params) {
   return s ? `?${s}` : '';
 }
 
+/**
+ * Idempotency: a save made inside withIdempotencyKey carries that key (the first request only), so the server does it
+ * once however often it arrives (double click, slow network, retry). See useAction.
+ */
+let pendingKey = null;
+let pendingConfirm = false;
+export const newIdempotencyKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
+/** `confirmDuplicate`: the person confirmed a payment the server took for a duplicate is a separate one. */
+export function withIdempotencyKey(key, fn, { confirmDuplicate = false } = {}) {
+  pendingKey = key;
+  pendingConfirm = confirmDuplicate;
+  try {
+    return fn();
+  } finally {
+    pendingKey = null;
+    pendingConfirm = false;
+  }
+}
+
 async function request(method, path, { body, params, raw, signal } = {}) {
   const headers = clientHeaders();
+  if (method !== 'GET' && pendingKey) {
+    headers['Idempotency-Key'] = pendingKey;
+    pendingKey = null; // one request per key
+  }
+  if (method !== 'GET' && pendingConfirm && body && !(body instanceof FormData) && typeof body === 'object') {
+    body = { ...body, confirmDuplicate: true };
+    pendingConfirm = false;
+  }
   const token = tokenStore.get();
   if (token) headers.Authorization = `Bearer ${token}`;
   let payload;

@@ -323,3 +323,52 @@ describe('files, exports and HTTP hardening', () => {
 });
 
 afterAll(async () => sequelize.close());
+
+describe('the same payment is never recorded twice', () => {
+  const send = (who, url, body, key) => api().post(`/api/v1${url}`).set('Authorization', who.token).set('Idempotency-Key', key).send(body);
+  const count = async () => (await sequelize.query('SELECT COUNT(*) AS n FROM Repayments WHERE loanId = :loanId', { replacements: { loanId }, type: 'SELECT' }))[0].n;
+
+  it('a save sent again with its idempotency key gets the first answer and changes nothing', async () => {
+    const key = `test-${Date.now()}-repay`;
+    const before = await count();
+    const body = { amount: '7.35', method: 'CASH' };
+    const [a, b] = await Promise.all([send(cashA, `/loans/${loanId}/repayments`, body, key), send(cashA, `/loans/${loanId}/repayments`, body, key)]);
+    // Two at once: one is done, the other is told it is under way or (if it came after) answered the same.
+    const done = [a, b].filter((r) => r.status === 201);
+    if (!done.length) throw new Error(JSON.stringify([a.status, a.body, b.status, b.body]));
+    expect(done.length).toBeGreaterThanOrEqual(1);
+    for (const r of [a, b]) expect([201, 409]).toContain(r.status);
+    const again = await send(cashA, `/loans/${loanId}/repayments`, body, key);
+    expect(again.status).toBe(201);
+    expect(again.headers['idempotent-replayed']).toBe('true');
+    expect(again.body.data.receiptNo).toBe(done[0].body.data.receiptNo);
+    expect(await count()).toBe(before + 1);
+    // The same key for something else is refused; another person's key is their own.
+    expect((await send(cashA, `/loans/${loanId}/repayments`, { amount: '7.36', method: 'CASH' }, key)).body.error.code).toBe('IDEMPOTENCY_MISMATCH');
+    expect((await send(cashA, `/loans/${loanId}/repayments`, body, 'bad key!')).status).toBe(400);
+  });
+
+  it('the same amount on the same loan within minutes is refused unless confirmed', async () => {
+    const before = await count();
+    const first = await cashA.post(`/loans/${loanId}/repayments`, { amount: '4.20', method: 'CASH' });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    const second = await cashA.post(`/loans/${loanId}/repayments`, { amount: '4.20', method: 'CASH' });
+    expect(second.status).toBe(409);
+    expect(second.body.error).toMatchObject({ code: 'POSSIBLE_DUPLICATE', details: { earlier: { ref: first.body.data.receiptNo } } });
+    expect(await count()).toBe(before + 1);
+    const confirmed = await cashA.post(`/loans/${loanId}/repayments`, { amount: '4.20', method: 'CASH', confirmDuplicate: true });
+    expect(confirmed.status).toBe(201);
+    expect(confirmed.body.data.receiptNo).not.toBe(first.body.data.receiptNo);
+    // A MoMo transaction ID already used on the loan is refused too, whatever the amount.
+    expect((await cashA.post(`/loans/${loanId}/repayments`, { amount: '1.10', method: 'MOBILE_MONEY', reference: 'MP-DUP-1' })).status).toBe(201);
+    expect((await cashA.post(`/loans/${loanId}/repayments`, { amount: '1.25', method: 'MOBILE_MONEY', reference: 'MP-DUP-1' })).body.error.code).toBe('POSSIBLE_DUPLICATE');
+  });
+
+  it('the same savings deposit twice is refused unless confirmed', async () => {
+    expect((await cashA.post(`/accounts/${savingsId}/deposit`, { amount: '3.30' })).status).toBe(201);
+    const again = await cashA.post(`/accounts/${savingsId}/deposit`, { amount: '3.30' });
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('POSSIBLE_DUPLICATE');
+    expect((await cashA.post(`/accounts/${savingsId}/deposit`, { amount: '3.30', confirmDuplicate: true })).status).toBe(201);
+  });
+});
