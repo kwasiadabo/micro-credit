@@ -138,3 +138,38 @@ describe('the accounting effect', () => {
     expect((await api().get(`/api/v1/expenses/${small.id}/receipt`).set('Authorization', managerB.token)).status).toBe(403);
   });
 });
+
+describe('categories (setup)', () => {
+  it('the accountant adds a category; it gets the next expense code and is offered at once', async () => {
+    expect((await cashierA.get('/expenses/categories')).status).toBe(403);
+    expect((await managerA.post('/expenses/categories', { name: 'Security' })).status).toBe(403);
+    const r = await accountant.post('/expenses/categories', { name: 'Watchmen and guards', description: 'Night watchmen and guards' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.data).toMatchObject({ type: 'EXPENSE', name: 'Watchmen and guards', active: true, expenseCategory: true });
+    expect(r.body.data.code).toMatch(/^5\d{3}$/);
+    expect((await accountant.post('/expenses/categories', { name: ' watchmen AND guards ' })).status).toBe(409);
+    expect((await opts(cashierA)).categories.find((c) => c.id === r.body.data.id)).toMatchObject({ name: 'Watchmen and guards', description: 'Night watchmen and guards' });
+    const rec = await cashierA.post('/expenses', { payFromId: cashA.id, narration: 'Watchman, first week', lines: [{ categoryId: r.body.data.id, amount: '40' }] });
+    expect(rec.status, JSON.stringify(rec.body)).toBe(201);
+  });
+
+  it('lists what was spent on each; switching one off hides it from recording but keeps its history', async () => {
+    const list = (await accountant.get('/expenses/categories')).body.data;
+    expect(list.map((c) => c.name)).not.toContain('Salaries and wages'); // the app fills it
+    const transport = list.find((c) => c.id === fuel.id);
+    expect(transport.spent).toBeGreaterThanOrEqual(150_00);
+    expect(transport.offered).toBe(true);
+
+    expect((await accountant.put(`/expenses/categories/${fuel.id}`, { offered: false, name: 'Transport and fuel' })).status).toBe(200);
+    expect((await opts(cashierA)).categories.map((c) => c.id)).not.toContain(fuel.id);
+    expect((await cashierA.post('/expenses', { payFromId: cashA.id, narration: 'More fuel', lines: [{ categoryId: fuel.id, amount: '10' }] })).status).toBe(400);
+    const past = (await managerA.get(`/expenses?categoryId=${fuel.id}`)).body.data;
+    expect(past.summary.total).toBeGreaterThanOrEqual(150_00); // earlier spending still there
+    expect(past.summary.byCategory[0].name).toBe('Transport and fuel');
+
+    expect((await accountant.put(`/expenses/categories/${fuel.id}`, { offered: true, name: 'Transport and travel' })).status).toBe(200);
+    expect((await opts(cashierA)).categories.map((c) => c.id)).toContain(fuel.id);
+    expect((await accountant.put(`/expenses/categories/${salaries.id}`, { offered: true })).status).toBe(404);
+    expect((await accountant.put(`/expenses/categories/${rent.id}`, { name: 'Utilities' })).status).toBe(409);
+  });
+});

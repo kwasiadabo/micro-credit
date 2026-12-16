@@ -17,18 +17,19 @@ import { Router } from 'express';
 import multer from 'multer';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { can, companyWide } from '@mc/shared';
+import { can, companyWide, nextGlCode } from '@mc/shared';
 import env from '../../config/env.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
-import { badRequest, forbidden, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { sniffType } from '../../lib/files.js';
 import { idParam, isoDate, optionalString, positiveMoney } from '../../lib/schemas.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { sequelize, Branch, GlAccount, Journal, JournalLine, User } from '../../models/index.js';
-import { bookSettings, cashAccount, ensureChart } from '../accounting/gl.service.js';
+import { accountTotals, bookSettings, cashAccount, ensureChart } from '../accounting/gl.service.js';
+import { today } from '../../lib/time.js';
 import { createVoucher } from '../accounting/entries.service.js';
 
 const router = Router();
@@ -43,7 +44,9 @@ router.use((req, _res, next) => (canSee(req.user) ? next() : next(forbidden())))
  * offered: spending recorded here would double them. Bank charges are, since they're often paid over the counter.
  */
 const AUTOMATIC_EXPENSE_KEYS = ['SALARIES', 'SSNIT_EXPENSE', 'PROVISION_EXPENSE', 'CASH_VARIANCE', 'SAVINGS_INTEREST', 'INVESTMENT_INTEREST', 'SOFTWARE_LATE_CHARGES', 'DEPRECIATION', 'LOSS_ON_DISPOSAL'];
-const isCategory = (a) => a.type === 'EXPENSE' && a.active && !AUTOMATIC_EXPENSE_KEYS.includes(a.systemKey);
+const isExpenseAccount = (a) => a.type === 'EXPENSE' && !AUTOMATIC_EXPENSE_KEYS.includes(a.systemKey);
+/** Offered when recording: an active expense account switched on as a category (Expenses → Categories). */
+const isCategory = (a) => isExpenseAccount(a) && a.active && a.expenseCategory;
 /** Branch staff pay from their own branch's cash and mobile money; company-wide staff from any account. */
 const mayPayFrom = (user, a) => a.isCash && a.active && (companyWide(user) || (a.branchId != null && a.branchId === user.branchId));
 const branchScope = (user) => (companyWide(user) ? null : user.branchId);
@@ -146,6 +149,61 @@ async function loadExpense(req, journalId) {
   if (branchId && j.branchId !== branchId) throw forbidden('This expense belongs to another branch');
   return j;
 }
+
+// --- Categories (setup): the expense accounts, named for people who don't know the chart of accounts ----------------
+/** The category list with what has been spent on each since the books were last closed for the year. */
+router.get(
+  '/categories',
+  requirePermission('accounting.manage'),
+  asyncHandler(async (_req, res) => {
+    await ensureChart();
+    const accounts = (await GlAccount.findAll({ where: { type: 'EXPENSE' }, order: [['code', 'ASC']] })).filter(isExpenseAccount);
+    const totals = await accountTotals({ to: today() });
+    ok(res, accounts.map((a) => {
+      const t = totals.get(a.id) ?? { debit: 0, credit: 0 };
+      return { id: a.id, code: a.code, name: a.name, description: a.description, active: a.active, offered: a.expenseCategory, spent: t.debit - t.credit, builtIn: !!a.systemKey };
+    }));
+  }),
+);
+
+const sameName = async (name, exceptId) => {
+  const clash = (await GlAccount.findAll({ where: { type: 'EXPENSE' }, attributes: ['id', 'name'], raw: true }))
+    .find((a) => a.id !== exceptId && a.name.trim().toLowerCase() === name.trim().toLowerCase());
+  if (clash) throw conflict(`There is already a category called ${clash.name}`, 'DUPLICATE_NAME');
+};
+
+router.post(
+  '/categories',
+  requirePermission('accounting.manage'),
+  validate({ body: z.object({ name: z.string().trim().min(2).max(120), description: optionalString(255) }) }),
+  asyncHandler(async (req, res) => {
+    await ensureChart();
+    await sameName(req.body.name);
+    const code = nextGlCode('EXPENSE', (await GlAccount.findAll({ attributes: ['code'], raw: true })).map((r) => r.code));
+    const a = await GlAccount.create({ code, name: req.body.name, description: req.body.description ?? null, type: 'EXPENSE', isCash: false, active: true, expenseCategory: true });
+    await audit(req, 'expense_category.create', 'GlAccount', a.id, { code, name: a.name });
+    created(res, a);
+  }),
+);
+
+router.put(
+  '/categories/:id',
+  requirePermission('accounting.manage'),
+  validate({ params: idParam, body: z.object({ name: z.string().trim().min(2).max(120).optional(), description: optionalString(255), offered: z.boolean().optional() }) }),
+  asyncHandler(async (req, res) => {
+    const a = await GlAccount.findByPk(req.params.id);
+    if (!a || !isExpenseAccount(a)) throw notFound('Expense category');
+    if (req.body.name) await sameName(req.body.name, a.id);
+    const patch = {
+      ...(req.body.name && { name: req.body.name }),
+      ...(req.body.description !== undefined && { description: req.body.description }),
+      ...(req.body.offered !== undefined && { expenseCategory: req.body.offered }),
+    };
+    await a.update(patch);
+    await audit(req, 'expense_category.update', 'GlAccount', a.id, req.body);
+    ok(res, a);
+  }),
+);
 
 router.get('/:id', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, plain(await loadExpense(req, req.params.id)))));
 

@@ -784,6 +784,9 @@ export function defineSchema(DataTypes) {
         isCash: bool(false), // cash, bank and mobile money: appear in the cash book and cash position
         description: str(255),
         active: bool(true),
+        // v37: an expense account offered as a category on the Expenses page (switched off there, not deactivated:
+        // an account with spending this year still has a balance).
+        expenseCategory: { ...bool(true), addedIn: 37 },
       },
       indexes: [{ unique: true, fields: ['code'], name: 'ux_gl_accounts_code' }, { fields: ['systemKey'], name: 'ix_gl_accounts_system_key' }],
     },
