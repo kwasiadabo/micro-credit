@@ -68,6 +68,7 @@ export async function recordDelivery(payload) {
     if (msg.delivery === 'DELIVERED' && delivery !== 'DELIVERED') continue; // a late "accepted" does not undo "delivered"
     const note = [status, reason && reason !== status ? reason : null].filter(Boolean).join(': ');
     await msg.update({ delivery: delivery ?? 'OTHER', deliveryNote: note.slice(0, 255), deliveredAt: new Date() });
+    logger.info({ messageId: msg.id, jobId: ref, delivery: delivery ?? 'OTHER', note }, 'SMS delivery report');
     updated += 1;
   }
   return updated;

@@ -73,7 +73,26 @@ export async function sendNalo(to, body) {
 export const naloGetUrl = (base = env.NALO_BASE_URL) => `${base.replace(/\/$/, '').replace(/\/([^/]+)$/, '/clientapi/$1')}/send-message/`;
 
 /** One request to Nalo, with its reply as received (the SMS check shows it). */
+/** 233241234567 -> 0241***567: enough to find the message, not the whole number. */
+export const maskPhone = (n) => String(n ?? '').replace(/^(\d*?)(\d{4})\d{3}(\d{3})$/, (_m, a, b, c) => `${a}${b}***${c}`);
+
+/** One request to Nalo, logged (time, reply code, job id or the network error; never the key or the text). */
 async function naloRequest(to, body) {
+  const started = Date.now();
+  const log = { provider: 'nalo', api: env.NALO_API, to: maskPhone(naloNumber(to)) };
+  try {
+    const r = await naloCall(to, body);
+    const fields = { ...log, http: r.httpStatus, code: r.status || null, jobId: r.ref, ms: Date.now() - started, sender: r.sender, deliveryReports: r.callback };
+    if (r.status === '1701') logger.info(fields, 'Nalo accepted SMS');
+    else logger.warn({ ...fields, reply: r.text.slice(0, 200) }, 'Nalo refused SMS');
+    return r;
+  } catch (err) {
+    logger.warn({ ...log, ms: Date.now() - started, error: err.message, cause: err.cause?.code ?? err.cause?.message ?? null, host: new URL(env.NALO_API === 'json' ? env.NALO_BASE_URL : naloGetUrl()).host }, 'Nalo could not be reached');
+    throw err;
+  }
+}
+
+async function naloCall(to, body) {
   if (!env.NALO_AUTH_KEY && !(env.NALO_USERNAME && env.NALO_PASSWORD)) throw new Error('Nalo: set NALO_AUTH_KEY, or NALO_USERNAME and NALO_PASSWORD');
   const auth = env.NALO_AUTH_KEY ? { key: env.NALO_AUTH_KEY } : { username: env.NALO_USERNAME, password: env.NALO_PASSWORD };
   const sender = await senderId();
@@ -103,7 +122,7 @@ async function naloRequest(to, body) {
     status = text.match(/^\d{4}/)?.[0] ?? '';
     if (status === '1701') ref = text.split('|')[2]?.trim() || null;
   }
-  return { status, ref, text, httpStatus: res.status };
+  return { status, ref, text, httpStatus: res.status, sender, callback: !!callback };
 }
 
 /** What the server is set up to send with (never the keys themselves). */
@@ -224,6 +243,7 @@ export async function dispatch({ limit = 100 } = {}) {
   } finally {
     running = false;
   }
+  if (sent || failed) logger.info({ sent, failed, provider: env.SMS_PROVIDER }, 'SMS dispatch');
   return { sent, failed };
 }
 
