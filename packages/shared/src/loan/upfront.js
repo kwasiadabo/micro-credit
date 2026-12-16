@@ -3,16 +3,13 @@ import { percentOf } from '../money.js';
 /**
  * Before any loan can be approved, whatever its product, the applicant pays:
  *   - the registration fee: a fixed amount set in the company settings (income, not refunded);
- *   - the software support fee: GH¢10 on every loan processed, collected for the software vendor and paid
- *     over to them monthly (see the vendor bill); it is not company income;
+ *   (Until 2026-12 a software support fee was also charged on every loan for the software vendor; the vendor now
+ *   bills the company a monthly plan instead, so it is 0 on new loans. `supportFee` stays for old loans.)
  *   - cash collateral, when the credit product requires it: the product's percentage of the principal
  *     (0% = none), held (locked) in the customer's savings account until the loan is repaid or rejected, and may be
  *     applied to the loan.
  */
 export const UPFRONT_PAYMENT_METHODS = ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE', 'SAVINGS'];
-
-/** The software support fee can't be set below GH¢10 (minor units). */
-export const MIN_SOFTWARE_SUPPORT_FEE = 1_000;
 
 /** Amounts (minor units) an application of `principal` must pay before approval. */
 export function upfrontDue(principal, { registrationFee = 0, supportFee = 0, collateralPct = 0 } = {}) {
@@ -23,17 +20,16 @@ export function upfrontDue(principal, { registrationFee = 0, supportFee = 0, col
 }
 
 /**
- * The registration fee and the software support fee are set once in the company settings and charged on every
- * application, so a credit product may not add them again as one of its charges. Returns a message, or null.
+ * The registration fee is set once in the company settings and charged on every application, so a credit product
+ * may not add it again as one of its charges. Returns a message, or null.
  */
 export function companyFeeChargeProblem(name) {
   const n = String(name ?? '').toLowerCase();
   if (/regist(ration|er)/.test(n)) return 'The registration fee is set in Company settings and charged on every loan, so it is not a product charge';
-  if (/software|support fee/.test(n)) return 'The software support fee is set in Company settings and charged on every loan, so it is not a product charge';
   return null;
 }
 
-/** Software vendor bill: due on the 12th of the following month; from the 13th it grows by 5% of the bill a day. */
+/** Software vendor (SikaDesk plan) bill: due on the 12th of the following month; from the 13th it grows by 5% of the bill a day. */
 export const VENDOR_PAYMENT_DAYS = 12;
 export const VENDOR_LATE_PCT_PER_DAY = 5;
 

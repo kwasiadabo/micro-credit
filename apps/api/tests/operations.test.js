@@ -3,7 +3,7 @@
  * follow-up and promises, SMS, MTN MoMo (mock), the offline field sync, staff performance and commission.
  * Loans in arrears are created with the data import (old disbursement dates).
  */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays } from '@mc/shared';
 import { today } from '../src/lib/time.js';
 import { checkPromises } from '../src/modules/followup/followup.service.js';
@@ -636,5 +636,44 @@ describe('holiday greetings (08:00 job)', () => {
     expect((await manager.post('/ops/sms/holiday-greetings')).status).toBe(403);
     const audit = (await admin.get(`/audit?entityType=Broadcast&entityId=${b.id}`)).body.data[0];
     expect(audit).toMatchObject({ action: 'sms.broadcast', userId: null, ip: 'scheduler' });
+  });
+});
+
+describe('monthly text allowance (set by Variable-X)', () => {
+  const setTexts = async ({ smsAllowance }) => { (await import('../src/config/env.js')).default.SMS_ALLOWANCE = smsAllowance ?? undefined; };
+  /** Send whatever is queued, waiting for a run already under way. */
+  const settle = async () => {
+    for (let i = 0; i < 100; i += 1) {
+      const r = await dispatch();
+      if (!r.busy && !r.sent && !r.failed) return;
+      if (r.busy) await new Promise((ok) => setTimeout(ok, 50));
+    }
+  };
+  const textTo = async (c, message) => {
+    const r = await manager.post('/ops/sms', { customerId: c.id, message });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    await settle();
+    return SmsMessage.findByPk(r.body.data.id);
+  };
+  afterAll(() => setTexts({ smsAllowance: null }));
+
+  it('counts each text (a long one as two); past the allowance texts keep going and are counted for next month\'s bill', async () => {
+    await settle();
+    const c = await customer(`Tex${Date.now().toString(36).slice(-5)}`);
+    const before = (await manager.get('/ops/sms/texts')).body.data;
+    expect(before).toMatchObject({ limited: true }); // the band's texts
+    expect(before.allowance).toBeGreaterThanOrEqual(1_200);
+    expect((await officer.get('/ops/sms/texts')).status).toBe(403);
+
+    await setTexts({ smsAllowance: before.used + 1 });
+    expect((await manager.get('/ops/sms/texts')).body.data).toMatchObject({ limited: true, includedLeft: 1, extra: 0, low: true });
+
+    expect(await textTo(c, 'One included text')).toMatchObject({ status: 'SENT', parts: 1 });
+    expect((await manager.get('/ops/sms/texts')).body.data).toMatchObject({ includedLeft: 0, extra: 0, over: false });
+
+    expect(await textTo(c, `A long message. ${'x'.repeat(170)}`)).toMatchObject({ status: 'SENT', parts: 2 });
+    expect((await manager.get('/ops/sms/texts')).body.data).toMatchObject({ includedLeft: 0, extra: 2, rate: 5, extraCost: 10, over: true });
+    // A broadcast still goes out.
+    expect((await manager.post('/ops/sms/broadcasts', { message: 'Dear {name}, hello.', audience: { phone: c.phone } })).status).toBe(201);
   });
 });

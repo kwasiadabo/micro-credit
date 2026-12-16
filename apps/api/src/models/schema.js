@@ -1110,6 +1110,8 @@ export function defineSchema(DataTypes) {
         delivery: { ...str(16), addedIn: 38 }, // DELIVERED | NOT_DELIVERED | PENDING | OTHER (null: no report yet)
         deliveryNote: { ...str(255), addedIn: 38 }, // the provider's own status words / reason
         deliveredAt: { ...ts(), addedIn: 38 }, // when the report came in
+        // v40: how many texts the message took when it was sent (a long message is two or more)
+        parts: { ...int(null, true), addedIn: 40 },
       },
       indexes: [{ fields: ['status', 'id'], name: 'ix_sms_status' }, { fields: ['dedupeKey'], name: 'ix_sms_dedupe' }, { fields: ['customerId'], name: 'ix_sms_customer' }, { fields: ['broadcastId'], name: 'ix_sms_broadcast', addedIn: 20 }, { fields: ['providerRef'], name: 'ix_sms_provider_ref', addedIn: 38 }],
     },
@@ -1340,6 +1342,19 @@ export function defineSchema(DataTypes) {
         paidBy: fk('Users', true),
         remindedOn: str(60), // dates reminders went out, e.g. "2026-12-01,2026-12-10"
         loanNos: text(),
+        // v40: the monthly plan (price band by active loans) and texts above its allowance; amount = planFee + textsAmount.
+        // Bills before v40 were loans × the support fee (loans, loanNos) and have no band.
+        activeLoans: { ...int(null, true), addedIn: 40 }, // at the end of the month
+        band: { ...str(10), addedIn: 40 }, // the band charged (PLAN_BANDS code, ENT for Enterprise)
+        planListFee: { ...money('planListFee'), addedIn: 40 },
+        planDiscount: { ...money('planDiscount'), addedIn: 40 },
+        planFee: { ...money('planFee'), addedIn: 40 },
+        feesCollected: { ...money('feesCollected'), addedIn: 40 }, // old per-loan support fees collected that month, used towards the bill
+        textsIncluded: { ...int(null, true), addedIn: 40 }, // the allowance that month
+        textsSent: { ...int(0), addedIn: 40 },
+        extraTexts: { ...int(0), addedIn: 40 },
+        textRate: { ...int(0), addedIn: 40 }, // pesewas per extra text
+        textsAmount: { ...money('textsAmount'), addedIn: 40 },
       },
       indexes: [{ unique: true, fields: ['period'], name: 'ux_vendor_invoices_period' }],
     },

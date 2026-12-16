@@ -5,12 +5,14 @@ import { validate } from '../../middleware/validate.js';
 import { asyncHandler, ok } from '../../lib/response.js';
 import { idParam, isoDate } from '../../lib/schemas.js';
 import { badRequest } from '../../lib/errors.js';
-import { invoiceDetail, payInvoice, raiseInvoice, vendorStatus } from './vendor.service.js';
+import { invoiceDetail, payInvoice, raiseInvoice, vendorDue, vendorStatus } from './vendor.service.js';
 import { vendorInvoicePdf } from './invoice-pdf.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { sendPdf } from '../reports/export.js';
 
 const router = Router();
+// What is owed to Variable-X this month: branch managers and administrators see it on the dashboard.
+router.get('/due', requirePermission('vendor.due'), asyncHandler(async (_req, res) => ok(res, await vendorDue())));
 router.use(requirePermission('vendor.billing'));
 
 router.get('/', asyncHandler(async (_req, res) => ok(res, await vendorStatus())));

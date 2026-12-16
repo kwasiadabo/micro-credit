@@ -16,7 +16,7 @@ Every receipt issued within your reach, newest first:
 |---|---|---|
 | Repayment | RC… | Repayments, early settlements. |
 | Recovery | RC… | Money collected after a write-off. |
-| Fee & collateral | UP… | Registration fee, support fee and collateral, and collateral added later. |
+| Fee & collateral | UP… | Registration fee and collateral, and collateral added later. |
 | Group payment | GR… | One receipt for a group's payment (each member's share prints from their loan page). |
 
 Each shows its **Date & time** — when the money was received, and when it was recorded if later: *29th Aug. 26 (recorded 4th Dec. 26, 09:05)*. Reversed receipts are listed, struck through, but not counted.

@@ -126,6 +126,7 @@ export const PERMISSIONS = {
   // The software vendor's monthly bill: accountants see it, administrators pay it.
   'vendor.billing': ['ADMIN', 'ACCOUNTANT'],
   'vendor.pay': ['ADMIN'],
+  'vendor.due': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'], // the amount owed to the vendor this month, on the dashboard
   'susu.collect': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'], // daily susu collection by field agents
   // Investments: investors' money placed for a term. Branch staff see their branch; head office sees all.
   'investments.view': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR'],
@@ -207,6 +208,7 @@ const ALL_PERMISSION_GROUPS = [
     ['commission.manage', 'Officer commission', ''],
     ['vendor.billing', 'See the software vendor bill', ''],
     ['vendor.pay', 'Pay the software vendor', ''],
+    ['vendor.due', 'See what is owed to the software vendor this month', 'On the dashboard'],
   ]],
   ['Reports and oversight', [
     ['reports.view', 'Reports and dashboards', 'Within the role\'s reach'],

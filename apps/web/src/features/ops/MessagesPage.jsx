@@ -10,6 +10,28 @@ import { Badge, Button, Card, Field, Input, Loading, PageHeader, Pagination, Sel
 import { useOpsSettings } from '../loans/LoanOps.jsx';
 import { useRoles } from '../../lib/lookups.js';
 
+const nf = (v) => Number(v ?? 0).toLocaleString('en-GB');
+
+/**
+ * This month's texts against the monthly allowance set by Variable-X. Texts never stop: those above the
+ * allowance are added to next month's bill (Software vendor). Nothing shows when the company has no allowance.
+ */
+export function TextAllowance({ className = 'mb-4' }) {
+  const { data: x } = useApi('sms-texts', '/ops/sms/texts', undefined, { staleTime: 60_000 });
+  if (!x?.limited) return null;
+  const pct = x.allowance ? Math.min(100, (x.used / x.allowance) * 100) : 100;
+  return (
+    <div className={`${className} rounded-lg px-4 py-3 text-sm ring-1 ${x.over ? 'bg-amber-50 text-amber-900 ring-amber-200' : 'bg-white text-slate-700 ring-slate-200'}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <span><b>Texts this month:</b> {nf(Math.min(x.used, x.allowance))} of {nf(x.allowance)} included used{!x.over && <> · <b>{nf(x.includedLeft)}</b> left</>}</span>
+        {x.over && <span><b>{nf(x.extra)}</b> extra text{x.extra === 1 ? '' : 's'} so far ({money(x.extraCost)} at {money(x.rate)} each), added to next month's bill</span>}
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={`h-full ${x.over ? 'bg-amber-500' : x.low ? 'bg-amber-400' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></div>
+      {x.low && <p className="mt-1.5 text-xs text-amber-700">Almost used up. Texts keep going after that; each extra one costs {money(x.rate)} on next month's bill.</p>}
+    </div>
+  );
+}
+
 /** The SMS outbox. */
 export default function MessagesPage() {
   const { can } = useAuth();
@@ -36,6 +58,7 @@ export default function MessagesPage() {
         subtitle={`Text messages to customers: receipts, payout notices, reminders and arrears notices. Provider: ${ops.data?.smsProvider === 'log' ? 'none yet (messages are recorded, not sent)' : ops.data?.smsProvider ?? '…'}.`}
         actions={can('ops.settings') && <><Button variant="secondary" loading={reminders.isPending} onClick={() => reminders.mutate()}>Queue today's reminders</Button><Button icon={Send} loading={send.isPending} onClick={() => send.mutate()}>Send queued now</Button></>}
       />
+      <TextAllowance />
       {waitingCount > 0 && params.status !== 'REVIEW' && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
           <span><b>{waitingCount}</b> reminder{waitingCount === 1 ? '' : 's'} waiting for review: untick any customer who should not get one, then send.</span>
@@ -105,6 +128,7 @@ export function OpsSettingsPage() {
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'sms', label: 'Text messages' }, { value: 'approvals', label: 'Approval limits' }, { value: 'money', label: 'Settlement & commission' }]} />
       {tab === 'sms' && (
         <Card>
+          <TextAllowance />
           <div className="mb-4 flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.sms.enabled} onChange={(e) => set('sms.enabled', e.target.checked)} />Send text messages</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.sms.reviewBulk ?? true} onChange={(e) => set('sms.reviewBulk', e.target.checked)} />Check reminders and arrears notices before they are sent</label>

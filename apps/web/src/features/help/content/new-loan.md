@@ -52,7 +52,7 @@ Choose one of the customer's guarantors (required by some products; the box then
 
 On the right: every instalment with its due date, principal, interest, charges, total and balance, plus the **APR** (interest and every fee, per year) and the total cost of credit. Choose a product and enter the principal to see it.
 
-Below it, an amber note shows what the customer must pay **before approval**: the registration fee, the software support fee, and cash collateral if the product requires it.
+Below it, an amber note shows what the customer must pay **before approval**: the registration fee and cash collateral if the product requires it.
 
 ### Collateral the customer already has
 

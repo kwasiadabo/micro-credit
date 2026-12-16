@@ -1,6 +1,7 @@
 /**
  * The monthly software support invoice from the vendor (Variable-X Solutions) to the company:
- * N loans × the support fee, the due date and how to pay, what is late or paid, and the loans it covers.
+ * the SikaDesk plan for the month (price band by active loans; old bills: N loans × the support fee), any texts above
+ * the month's allowance, the due date and how to pay, what is late or paid, and the loans it covers.
  */
 import { displayDate } from '@mc/shared';
 import { drawTable, pdfMoney as money } from '../reports/export.js';
@@ -30,7 +31,7 @@ export function vendorInvoicePdf(doc, d, company) {
   doc.font('Helvetica').fontSize(9).fillColor(SOFT).text([company.address, company.phone, company.email].filter(Boolean).join('\n'), { width: width / 2 });
   const facts = [
     ['Invoice date', displayDate(b.createdAt ? new Date(b.createdAt).toISOString().slice(0, 10) : `${b.period}-01`)],
-    ['For', `Software support, ${monthName(b.period)}`],
+    ['For', `${b.band ? 'SikaDesk plan' : 'Software support'}, ${monthName(b.period)}`],
     ['Due by', displayDate(b.dueDate)],
     ['Status', b.status === 'PAID' ? `Paid ${displayDate(b.paidDate)}` : b.status === 'NIL' ? 'Nothing to pay' : b.overdue ? `Overdue (${b.daysLate} day${b.daysLate === 1 ? '' : 's'})` : 'Due'],
   ];
@@ -45,18 +46,27 @@ export function vendorInvoicePdf(doc, d, company) {
   // The lines: N loans × fee.
   drawTable(doc, [
     { key: 'description', label: 'Description', type: 'text', width: 3.2 },
-    { key: 'count', label: 'Loans', type: 'int', width: 0.8 },
-    { key: 'fee', label: 'Fee per loan', type: 'money' },
+    { key: 'count', label: 'Quantity', type: 'int', width: 0.8 },
+    { key: 'fee', label: 'Price each', type: 'money' },
     { key: 'amount', label: 'Amount', type: 'money' },
   ], lines.length
-    ? lines.map((l) => ({ description: `Software support fee: loans whose fees were paid in ${monthName(b.period)}`, count: l.count, fee: l.fee, amount: l.amount }))
-    : [{ description: `No loans in ${monthName(b.period)}`, count: 0, fee: 0, amount: 0 }]);
+    ? lines.map((l) => (l.plan
+      ? { description: `SikaDesk plan, ${monthName(b.period)}: ${l.band?.label ?? b.band} (${(l.activeLoans ?? 0).toLocaleString('en-GB')} active loans at the month's end)`, count: 1, fee: l.fee, amount: l.amount }
+      : l.discount
+        ? { description: 'Discount agreed', count: 1, fee: l.fee, amount: l.amount }
+        : l.texts
+      ? { description: `Extra texts: ${l.sent.toLocaleString('en-GB')} sent in ${monthName(b.period)}, ${l.included.toLocaleString('en-GB')} included`, count: l.count, fee: l.fee, amount: l.amount }
+      : { description: `Software support fee: loans whose fees were paid in ${monthName(b.period)}`, count: l.count, fee: l.fee, amount: l.amount }))
+    : [{ description: `Nothing billed for ${monthName(b.period)}`, count: 0, fee: 0, amount: 0 }]);
 
   // Totals.
   doc.moveDown(0.6);
   const late = b.status === 'PAID' ? b.penaltyPaid ?? 0 : b.penalty ?? 0;
   const totals = [
-    [`${b.loans} loan${b.loans === 1 ? '' : 's'}${b.feeEach != null && b.loans ? ` × ${money(b.feeEach)}` : ''}`, money(b.amount)],
+    b.band
+      ? [`Plan${b.planDiscount ? ' (after discount)' : ''}`, money(b.planFee)]
+      : [`${b.loans} loan${b.loans === 1 ? '' : 's'}${b.feeEach != null && b.loans ? ` × ${money(b.feeEach)}` : ''}`, money(b.fees)],
+    ...(b.textsAmount ? [[`${b.extraTexts.toLocaleString('en-GB')} extra text${b.extraTexts === 1 ? '' : 's'} × ${money(b.textRate)}`, money(b.textsAmount)]] : []),
     ...(late ? [[b.status === 'PAID' ? 'Late charge paid' : `Late charge to date (5% a day, ${b.daysLate} day${b.daysLate === 1 ? '' : 's'})`, money(late)]] : []),
     [b.status === 'PAID' ? 'Total paid' : 'Total to pay', money(b.status === 'PAID' ? b.paidAmount : b.status === 'NIL' ? 0 : b.totalDue)],
   ];
@@ -74,14 +84,14 @@ export function vendorInvoicePdf(doc, d, company) {
   const msg = b.status === 'PAID'
     ? `Paid by mobile money on ${displayDate(b.paidDate)}, transaction ${b.momoReference}. Thank you.`
     : b.status === 'NIL'
-      ? 'No loans were billed this month: nothing to pay.'
+      ? 'Nothing was billed this month: nothing to pay.'
       : `Please pay ${money(b.totalDue)} by mobile money to ${v.momoNumber} (${v.name}) by ${displayDate(b.dueDate)}, then record the payment in SikaDesk under Administration > Software vendor with the MoMo transaction ID. From the day after the due date, 5% of the bill is added for every day it stays unpaid.`;
   doc.font('Helvetica').fontSize(9).fillColor(INK).text(msg, left + 10, box + 8, { width: width - 20 });
   doc.rect(left, box, width, doc.y - box + 8).strokeColor('#ccd3e0').stroke();
   doc.y += 18;
 
   // The loans this invoice covers.
-  if (loans.length) {
+  if (!b.band && loans.length) {
     doc.font('Helvetica-Bold').fontSize(11).fillColor(BLUE).text(`Loans covered (${loans.length})`, left, doc.y);
     doc.moveDown(0.3);
     drawTable(doc, [

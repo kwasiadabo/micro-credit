@@ -9,6 +9,7 @@ import { useAction, useList } from '../../lib/hooks.js';
 import { toOptions, useBranches, useOfficers, useRoles } from '../../lib/lookups.js';
 import { dateTime } from '../../lib/format.js';
 import { useOpsSettings } from '../loans/LoanOps.jsx';
+import { TextAllowance } from './MessagesPage.jsx';
 import { Badge, Button, Card, ErrorBox, Field, Input, Modal, PageHeader, Pagination, Select, Table, Textarea, cx, pageStart } from '../../components/ui.jsx';
 
 const n = (v) => Number(v ?? 0).toLocaleString();
@@ -78,6 +79,7 @@ export default function BroadcastPage() {
   return (
     <>
       <PageHeader title="Broadcast SMS" subtitle="Send one text message to many customers and staff at once — notices, holidays, office changes, meetings. Each person gets it once, with their own name." />
+      <TextAllowance />
       {stopped && (
         <p className="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200" role="status">
           <AlertTriangle className="size-4 shrink-0" />

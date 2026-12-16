@@ -63,7 +63,7 @@ The fee is **deducted from the amount disbursed**: on a GH₵ 1,000 loan with a 
 
 ## Other charges
 
-Insurance, admin or collection fees (the registration and software support fees are set in Company settings and don't go here):
+Insurance, admin or collection fees (the registration fee is set in Company settings and don't go here):
 
 | Field | Options |
 |---|---|

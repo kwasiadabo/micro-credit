@@ -96,7 +96,7 @@ export default function ProductFormPage() {
       <PageHeader
         back={<Link to="/products" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Products</Link>}
         title={id ? `Edit ${existing.data?.name}` : 'New credit product'}
-        actions={<Button type="submit" loading={save.isPending} disabled={feeCharge} title={feeCharge ? 'Remove the registration / software support fee charge first' : undefined}>Save product</Button>}
+        actions={<Button type="submit" loading={save.isPending} disabled={feeCharge} title={feeCharge ? 'Remove the registration fee charge first' : undefined}>Save product</Button>}
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Product">
@@ -187,7 +187,7 @@ export default function ProductFormPage() {
           className="lg:col-span-2"
           actions={<Button size="sm" variant="secondary" icon={Plus} onClick={() => charges.append({ code: '', name: '', calcType: 'PERCENT', ratePct: '', amount: '', timing: 'UPFRONT_DEDUCTED' })}>Add charge</Button>}
         >
-          {charges.fields.length === 0 && <p className="text-sm text-slate-500">No other charges. Add insurance, admin or collection fees here. The registration and software support fees are set in Company settings and apply to every loan, so they don't go here.</p>}
+          {charges.fields.length === 0 && <p className="text-sm text-slate-500">No other charges. Add insurance, admin or collection fees here. The registration fee is set in Company settings and applies to every loan, so it doesn't go here.</p>}
           <div className="space-y-2">
             {charges.fields.map((f, i) => {
               const calc = watch(`charges.${i}.calcType`);

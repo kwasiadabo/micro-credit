@@ -16,6 +16,7 @@ import { opsSettings, updateOpsSettings } from './settings.js';
 import { dailyReminders, dispatch, dispatchSoon, forgetSender, queueSms, testSms } from '../sms/sms.service.js';
 import { listBroadcasts, previewBroadcast, sendBroadcast } from '../sms/broadcast.service.js';
 import { holidayGreetings, nextHolidayGreeting } from '../sms/holiday.service.js';
+import { textsFor } from '../sms/allowance.js';
 import { recordDelivery, validToken } from '../sms/delivery.js';
 import { checkTransaction, startCollection, startPayout } from '../momo/momo.service.js';
 import { momoEnabled } from '../momo/momo.client.js';
@@ -122,6 +123,9 @@ const audienceSchema = z.object({
 const broadcastBody = z.object({ message: z.string().trim().min(3, 'Write the message').max(BROADCAST_MAX), audience: audienceSchema, expectedTotal: z.number().int().min(0).optional() });
 router.post('/sms/broadcasts/preview', requirePermission('sms.broadcast'), validate({ body: broadcastBody.extend({ message: z.string().max(BROADCAST_MAX).default('') }) }), asyncHandler(async (req, res) => ok(res, await previewBroadcast(req, req.body))));
 router.post('/sms/broadcasts', requirePermission('sms.broadcast'), validate({ body: broadcastBody }), asyncHandler(async (req, res) => created(res, await sendBroadcast(req, req.body))));
+/** The company's texts this month: included, sent, left and extra texts for next month's bill (for anyone who sends or manages texts). */
+router.get('/sms/texts', (req, _res, next) => next(['sms.manage', 'sms.broadcast', 'ops.settings'].some((p) => can(req.user, p)) ? undefined : forbidden('You cannot see the text balance')), asyncHandler(async (_req, res) => ok(res, await textsFor())));
+
 router.get('/sms/broadcasts', requirePermission('sms.broadcast'), validate({ query: z.object(pageQuery) }), asyncHandler(async (req, res) => {
   const q = req.validatedQuery;
   const { rows, count } = await listBroadcasts(req, pageOpts(q));

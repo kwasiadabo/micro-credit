@@ -41,7 +41,7 @@ async function grantNewPermissions() {
 }
 
 /** Permissions introduced after roles moved into the database (v15); newest last. */
-const LATER_PERMISSIONS = ['loans.correct', 'sms.broadcast', 'collections.account', 'expenses.record'];
+const LATER_PERMISSIONS = ['loans.correct', 'sms.broadcast', 'collections.account', 'expenses.record', 'vendor.due'];
 
 export async function loadRoles({ force = false } = {}) {
   if (cache && !force && Date.now() - loadedAt < TTL) return cache;
