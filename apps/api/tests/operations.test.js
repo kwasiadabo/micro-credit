@@ -526,6 +526,17 @@ describe('SMS delivery reports', () => {
     expect(['DELIVERED', 'delivered', 'Success'].map(readStatus)).toEqual(['DELIVERED', 'DELIVERED', 'DELIVERED']);
     expect(['EXPIRED', 'FAILED', 'ACCEPTED', 'whatever'].map(readStatus)).toEqual(['NOT_DELIVERED', 'NOT_DELIVERED', 'PENDING', null]);
 
+    // Nalo's real report: its own "mid", not our job id; matched by number to the latest open message.
+    const num = `2335${String(Math.floor(10000000 + Math.random() * 89999999))}`;
+    const older = await SmsMessage.create({ phone: num, event: 'CUSTOM', body: 'x', status: 'SENT', provider: 'nalo', providerRef: `api.3.${tag}.old`, sentAt: new Date(Date.now() - 60_000), delivery: 'DELIVERED' });
+    const latest = await SmsMessage.create({ phone: num, event: 'TEST', body: 'x', status: 'SENT', provider: 'nalo', providerRef: `api.3.${tag}.new`, sentAt: new Date() });
+    const nalo = { mid: `api.0310778.20261216.1797438841.4710863.${tag}`, msisdn: num, source: 'FTG-Consult', network: 'VODAFONE', status: 'DELIVRD', status_code: '000', delivery_date: '2026-12-16T16:34:06Z' };
+    expect((await hook(token).send(nalo)).body.updated).toBe(1);
+    expect(await latest.reload()).toMatchObject({ delivery: 'DELIVERED', deliveryNote: 'DELIVRD' });
+    expect((await older.reload()).deliveredAt).toBeNull();
+    // A number with nothing open is not matched.
+    expect((await hook(token).send({ ...nalo, msisdn: '233209999998' })).body.updated).toBe(0);
+
     // The outbox can be filtered by it.
     const notDelivered = (await admin.get('/ops/sms?delivery=NOT_DELIVERED&pageSize=100')).body.data.map((m) => m.id);
     expect(notDelivered).toEqual(expect.arrayContaining([b.id, c.id]));
