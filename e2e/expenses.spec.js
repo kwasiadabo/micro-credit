@@ -99,3 +99,19 @@ test('the accountant sets up a category; a cashier can then use it', async ({ pa
   await page.goto('/expenses/new');
   await expect(page.getByLabel('Category, line 1').locator('option', { hasText: name })).toHaveCount(0);
 });
+
+test('expense reports: from the Expenses page to the register and the category breakdown', async ({ page }) => {
+  await login(page, 'manager.accra@microcredit.local');
+  await page.goto('/expenses');
+  await page.getByRole('button', { name: 'Reports' }).click();
+  await expect(page.getByRole('link', { name: /Expense register/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Expenses by category/ })).toBeVisible();
+  await page.getByRole('link', { name: /Expense register/ }).click();
+  await expect(page.getByText(`${tag} fuel for field visits`).first()).toBeVisible();
+  await expect(page.getByText('Goil Kaneshie').first()).toBeVisible();
+  await shot(page, 'expense-register');
+  await page.goto('/reports/expenses-by-category');
+  await expect(page.getByRole('cell', { name: 'Transport and travel' }).first()).toBeVisible();
+  await expect(page.getByLabel('Category')).toBeVisible();
+  await shot(page, 'expenses-by-category');
+});

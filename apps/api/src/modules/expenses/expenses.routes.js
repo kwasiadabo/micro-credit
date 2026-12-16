@@ -73,6 +73,8 @@ router.get(
     const [accounts, settings] = await Promise.all([GlAccount.findAll({ order: [['code', 'ASC']] }), bookSettings()]);
     ok(res, {
       categories: accounts.filter(isCategory).map((a) => ({ id: a.id, code: a.code, name: a.name, description: a.description })),
+      // For filtering reports and lists: hidden categories too, since past spending on them still shows.
+      allCategories: accounts.filter(isExpenseAccount).map((a) => ({ id: a.id, name: a.name, offered: a.active && a.expenseCategory })),
       payFrom: accounts.filter((a) => mayPayFrom(req.user, a)).map((a) => ({ id: a.id, code: a.code, name: a.name, branchId: a.branchId })),
       approvalLimit: settings.voucherApprovalLimit,
       booksOpen: !!settings.booksOpenedDate,

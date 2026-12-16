@@ -1,3 +1,4 @@
+import { toMinor as sharedToMinor } from '@mc/shared';
 import { useApi } from '../../lib/hooks.js';
 import { Select } from '../../components/ui.jsx';
 
@@ -57,8 +58,11 @@ export function AccountSelect({ accounts, filter = () => true, value, onChange, 
   );
 }
 
-/** "1,234.50" → 123450 (minor units); NaN-safe. */
+/** "1,234.50", "GH₵ 1 234.50" → 123450 (minor units), read the same way as the server; 0 when it isn't an amount. */
 export const toMinor = (v) => {
-  const n = Number(String(v ?? '').replace(/,/g, ''));
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  try {
+    return sharedToMinor(v ?? '');
+  } catch {
+    return 0;
+  }
 };

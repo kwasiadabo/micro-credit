@@ -1,7 +1,7 @@
 import { companyWide } from '@mc/shared';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Pencil, Paperclip, Plus, ReceiptText, Tags, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BarChart3, Check, Pencil, Paperclip, Plus, ReceiptText, Tags, Trash2, X } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi, useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -90,6 +90,7 @@ export default function ExpensesPage() {
         subtitle="What the company spends on running itself: rent, fuel, airtime, stationery, repairs. Each one is booked to its category and to the cash it came from."
         actions={
           <div className="flex flex-wrap gap-2">
+            {can('reports.view') && <Button variant="secondary" icon={BarChart3} onClick={() => nav('/reports?group=Expenses')}>Reports</Button>}
             {can('accounting.manage') && <Button variant="secondary" icon={Tags} onClick={() => nav('/expenses/categories')}>Categories</Button>}
             {can('expenses.record') && <Button icon={Plus} onClick={() => nav('/expenses/new')}>Record expense</Button>}
           </div>
@@ -194,7 +195,18 @@ export function NewExpensePage() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const total = lines.reduce((a, l) => a + toMinor(l.amount), 0);
   const needsApproval = total > o.approvalLimit;
-  const ready = o.booksOpen && payFromId && f.narration.trim().length >= 3 && total > 0 && lines.every((l) => (l.categoryId ? toMinor(l.amount) > 0 : !l.amount));
+  const typed = (v) => String(v ?? '').trim() !== '';
+  const missing = [];
+  lines.forEach((l, i) => {
+    const n = lines.length > 1 ? `line ${i + 1}: ` : '';
+    if (typed(l.amount) && toMinor(l.amount) <= 0) missing.push(`${n}"${l.amount}" is not an amount`);
+    else if (l.categoryId && !typed(l.amount)) missing.push(`${n}enter the amount`);
+    else if (typed(l.amount) && !l.categoryId) missing.push(`${n}choose the category`);
+  });
+  if (!lines.some((l) => l.categoryId || typed(l.amount))) missing.push('choose a category and enter the amount');
+  if (!payFromId) missing.push('choose where it was paid from');
+  if (f.narration.trim().length < 3) missing.push('fill in Details (at least 3 characters)');
+  const ready = o.booksOpen && missing.length === 0 && total > 0;
   const preview = [
     ...lines.filter((l) => l.categoryId || toMinor(l.amount)).map((l) => {
       const c = category(l.categoryId);
@@ -209,7 +221,12 @@ export function NewExpensePage() {
         back={<Link to="/expenses" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Expenses</Link>}
         title="Record an expense"
         subtitle="Money spent on running the company. Choose what it was for and where the money came from; the books are updated for you."
-        actions={<Button disabled={!ready} loading={save.isPending} onClick={() => save.mutate()}>{needsApproval ? 'Save for approval' : 'Record'} · {money(total)}</Button>}
+        actions={
+          <div className="flex flex-col items-end gap-1">
+            <Button disabled={!ready} loading={save.isPending} onClick={() => save.mutate()}>{needsApproval ? 'Save for approval' : 'Record'} · {money(total)}</Button>
+            {o.booksOpen && missing.length > 0 && <p className="max-w-80 text-right text-xs text-slate-500" data-testid="missing">Still needed: {missing.join('; ')}.</p>}
+          </div>
+        }
       />
       {!o.booksOpen && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-800 ring-1 ring-amber-200">The books are not open yet. The accountant enters the opening balances first (Accounting → Opening balances); then expenses can be recorded.</p>}
       {!o.payFrom.length && o.booksOpen && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-800 ring-1 ring-amber-200">There is no cash account you can pay from. Ask the accountant.</p>}

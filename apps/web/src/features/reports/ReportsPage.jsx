@@ -24,7 +24,7 @@ function ReportCard({ r }) {
   const Icon = ICONS[r.key] ?? FileText;
   return (
     <Link to={`/reports/${r.key}`} className="card group flex gap-3 p-4 transition-colors hover:border-brand-200 hover:bg-brand-50/30">
-      <div className={`h-fit rounded-lg p-2 ${r.key === 'defaulters' ? 'bg-rose-50 text-rose-600' : r.category === 'Accounting' ? 'bg-emerald-50 text-emerald-700' : 'bg-brand-50 text-brand-600'}`}>
+      <div className={`h-fit rounded-lg p-2 ${r.key === 'defaulters' ? 'bg-rose-50 text-rose-600' : r.category === 'Accounting' ? 'bg-emerald-50 text-emerald-700' : r.category === 'Expenses' ? 'bg-amber-50 text-amber-700' : 'bg-brand-50 text-brand-600'}`}>
         <Icon className="size-4" />
       </div>
       <div>
@@ -59,7 +59,7 @@ export default function ReportsPage({ category }) {
     try { sessionStorage.setItem(memoryKey, JSON.stringify(view)); } catch { /* private mode: not remembered */ }
   }, [view, setSp, memoryKey]);
   if (isLoading) return <Loading />;
-  const CATS = category === 'Accounting' ? ['Accounting', 'Tax & payroll', 'Bank of Ghana'] : ['Lending', 'Savings', 'Investments', 'Accounting', 'Tax & payroll', 'Bank of Ghana'];
+  const CATS = category === 'Accounting' ? ['Accounting', 'Expenses', 'Tax & payroll', 'Bank of Ghana'] : ['Lending', 'Savings', 'Investments', 'Expenses', 'Accounting', 'Tax & payroll', 'Bank of Ghana'];
   const all = CATS.map((g) => [g, data.filter((r) => (r.category ?? 'Lending') === g)]).filter(([, rs]) => rs.length);
   const groups = all.filter(([g]) => !pick || g === pick).map(([g, rs]) => [g, rs.filter((r) => matches(r, q))]).filter(([, rs]) => rs.length);
   const found = groups.reduce((t, [, rs]) => t + rs.length, 0);

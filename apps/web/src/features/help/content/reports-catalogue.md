@@ -7,7 +7,7 @@ summary: Every report in SikaDesk, by group, with what it contains and how to fi
 perms: reports.view
 ---
 
-All reports export to PDF and Excel. Reports marked 🔍 have a Search box (customer name, number, phone or loan number).
+All reports export to PDF and Excel. Reports marked 🔍 have a Search box (customer name, number, phone or loan number; on expense reports, the details, who was paid, reference or voucher).
 
 ## Lending
 
@@ -55,6 +55,16 @@ All reports export to PDF and Excel. Reports marked 🔍 have a Search box (cust
 | Investment payments 🔍 | Payments by due date — scheduled, due, paid or rolled over — with tax and the amount to the investor. | Dates, branch, product |
 | Investor statement | One investor's investments and every payment. | Investor, dates |
 | Withholding tax on investment interest 🔍 | Tax withheld in a period (this month by default) with each investor's TIN, for the GRA return. | Dates, branch |
+
+## Expenses
+
+For staff who record expenses or read the books; branch staff see their own branch. They cover approved expenses (the Expenses page and payment vouchers charged to expense accounts). Salaries, depreciation, provisions and supplier bills are in the [income statement](help:financial-reports).
+
+| Report | Contains | Filters |
+|---|---|---|
+| Expense register 🔍 | Every expense line in a period: date, voucher, branch, category, details, who was paid, where the money came from, method, reference, who recorded and approved it, amount. | Dates, branch, category |
+| Expenses by category 🔍 | Each category's spending month by month (up to 12 months; longer periods show totals), number of expenses, total and share. Starts at 1 January. | Dates, branch, category |
+| Expenses by branch 🔍 | Each branch's spending, share of the total, number of expenses and the category it spent most on. | Dates, category |
 
 ## Accounting
 

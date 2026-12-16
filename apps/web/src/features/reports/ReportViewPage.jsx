@@ -144,6 +144,7 @@ export default function ReportViewPage() {
   const investmentProducts = useApi('investment-products', '/investments/products', undefined, { enabled: !!meta?.filters.includes('investmentProductId'), staleTime: 60_000 });
   const payrollRuns = useApi('payroll', '/finance/payroll', undefined, { enabled: !!needsRun });
   const glAccounts = useApi('gl-accounts', '/accounting/accounts', undefined, { enabled: !!needsAccount, staleTime: 60_000 });
+  const expenseOptions = useApi('expense-options', '/expenses/options', undefined, { enabled: !!meta?.filters.includes('expenseCategoryId'), staleTime: 60_000 });
   const report = useQuery({
     queryKey: ['report', key, applied],
     queryFn: () => api.get(`/reports/${key}`, applied),
@@ -166,7 +167,7 @@ export default function ReportViewPage() {
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
   const has = (f) => meta.filters.includes(f);
   const isAdmin = companyWide(user);
-  const financial = !!meta.category && !['Lending', 'Savings', 'Investments'].includes(meta.category);
+  const financial = !!meta.category && !['Lending', 'Savings', 'Investments', 'Expenses'].includes(meta.category);
   const r = report.data;
 
   const run = () => setApplied(Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '' && v != null)));
@@ -216,6 +217,7 @@ export default function ReportViewPage() {
               <Select className="w-56" value={filters.bankAccountId ?? ''} onChange={set('bankAccountId')} placeholder="All bank accounts" options={toOptions(bankAccounts.data, (b) => `${b.bankName} — ${b.accountNumber}`)} />
             </Field>
           )}
+          {has('expenseCategoryId') && <Field label="Category"><Select className="w-48" value={filters.expenseCategoryId ?? ''} onChange={set('expenseCategoryId')} placeholder="All categories" options={(expenseOptions.data?.allCategories ?? []).map((c) => ({ value: c.id, label: c.offered ? c.name : `${c.name} (hidden)` }))} /></Field>}
           {has('branchId') && isAdmin && <Field label="Branch"><Select className="w-44" value={filters.branchId ?? ''} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
           {has('officerId') && !portfolioOnly(user) && <Field label="Loan officer"><Select className="w-44" value={filters.officerId ?? ''} onChange={set('officerId')} placeholder="All officers" options={toOptions(officers.data)} /></Field>}
           {has('productId') && <Field label="Product"><Select className="w-44" value={filters.productId ?? ''} onChange={set('productId')} placeholder="All products" options={toOptions(products.data, (p) => p.code)} /></Field>}
@@ -234,7 +236,7 @@ export default function ReportViewPage() {
               <Select className="w-44" value={filters.collateralState ?? ''} onChange={set('collateralState')} placeholder="Any" options={[{ value: 'HELD', label: 'Held in savings' }, { value: 'AWAITING', label: 'Not paid yet' }, { value: 'APPLIED', label: 'Applied to the loan' }, { value: 'RELEASED', label: 'Released' }]} />
             </Field>
           )}
-          {has('q') && <Field label="Search"><Input className="w-56" value={filters.q ?? ''} onChange={set('q')} onKeyDown={(e) => { if (e.key === 'Enter') run(); }} placeholder="Name, customer no., phone, loan no." /></Field>}
+          {has('q') && <Field label="Search"><Input className="w-56" value={filters.q ?? ''} onChange={set('q')} onKeyDown={(e) => { if (e.key === 'Enter') run(); }} placeholder={meta.category === 'Expenses' ? 'Details, paid to, ref., voucher' : 'Name, customer no., phone, loan no.'} /></Field>}
           {has('bucket') && (
             <Field label="Days late">
               <Select className="w-36" value={filters.bucket ?? ''} onChange={set('bucket')} placeholder="Any" options={[{ value: 'PAR_1_30', label: '1–30 days' }, { value: 'PAR_31_60', label: '31–60 days' }, { value: 'PAR_61_90', label: '61–90 days' }, { value: 'PAR_90_PLUS', label: 'Over 90 days' }]} />

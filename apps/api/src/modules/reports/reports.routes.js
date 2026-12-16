@@ -24,6 +24,7 @@ const filters = z.object({
   customerId: id,
   bankAccountId: id,
   glAccountId: id,
+  expenseCategoryId: id,
   payrollRunId: id,
   chequeStatus: z.enum(CHEQUE_STATUSES).optional(),
   minDpd: z.coerce.number().int().min(0).optional(),
