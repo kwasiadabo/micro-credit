@@ -221,6 +221,16 @@ describe('statements', () => {
     expect(is.rows.at(-1).name).toMatch(/Net (profit|loss)/);
   });
 
+  it('cash flow statement explains the change in cash and bank', async () => {
+    for (const q of [`?branchId=${branchId}`, '']) {
+      const cf = (await accountant.get(`/reports/cash-flow${q}`)).body.data;
+      expect(cf.summary.find((s) => s.label === 'Agrees with the cash and bank balances').value).toBe('Yes');
+      expect(cf.rows.map((r) => r.name)).toEqual(expect.arrayContaining(['Operating activities', 'Net change in cash', 'Cash and bank at the end']));
+    }
+    const cf = (await accountant.get(`/reports/cash-flow?branchId=${branchId}`)).body.data;
+    expect(cf.rows.find((r) => r.name === 'Loans paid out')?.amount).toBeLessThan(0);
+  });
+
   it('ledger statement of the branch cash account runs from the opening balance', async () => {
     const r = (await accountant.get(`/reports/general-ledger?glAccountId=${cashGl.id}`)).body.data;
     expect(r.rows[0]).toMatchObject({ narration: 'Opening balance' });

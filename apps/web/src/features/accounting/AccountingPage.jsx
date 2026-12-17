@@ -100,7 +100,7 @@ export default function AccountingPage() {
           <ControlCard control={d.control} />
           <Card title="Statements">
             <ul className="space-y-1.5 text-sm">
-              {[['trial-balance', 'Trial balance'], ['income-statement', 'Income statement'], ['balance-sheet', 'Balance sheet'], ['day-book', 'Day book']].map(([k, label]) => (
+              {[['trial-balance', 'Trial balance'], ['income-statement', 'Income statement'], ['balance-sheet', 'Balance sheet'], ['cash-flow', 'Cash flow'], ['day-book', 'Day book']].map(([k, label]) => (
                 <li key={k}><Link className="inline-flex items-center gap-2 text-brand-700 hover:underline" to={`/reports/${k}`}><Scale className="size-3.5" />{label}</Link></li>
               ))}
             </ul>

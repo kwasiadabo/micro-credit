@@ -73,6 +73,7 @@ For staff who record expenses or read the books; branch staff see their own bran
 | Trial balance | Every ledger account's balance on a date; debits equal credits. |
 | Income statement (profit and loss) | Income and expenses for a period, and the profit or loss. Loan income is counted when collected. |
 | Balance sheet | Assets, liabilities and equity on a date, including profit not yet closed to retained earnings. |
+| Cash flow statement | Cash in and out between two dates by operating, investing and financing activity, from the opening to the closing cash and bank balance. |
 | General ledger (account statement) | Every entry on one account for a period with the running balance — the cash book for a cash or bank account. |
 | Day book (journal register) | All journal entries in a period, line by line. |
 | Fixed asset register | Every asset with cost, accumulated depreciation and book value; disposals with proceeds. |
