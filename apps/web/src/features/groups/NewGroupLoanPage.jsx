@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Receipt } from 'lucide-react';
+import { UPFRONT_PAYMENT_METHODS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useProducts, toOptions } from '../../lib/lookups.js';
+import { useAuth } from '../../lib/auth.jsx';
 import { date, fullName, graceText, humanize, money, todayIso, rateText, upfrontFor } from '../../lib/format.js';
 import CustomerAvatar from '../customers/CustomerAvatar.jsx';
 import { useDebounced } from '../loans/NewLoanPage.jsx';
@@ -46,6 +48,31 @@ function MemberLine({ member, row, onChange, terms }) {
   );
 }
 
+/** Every member's fee and collateral taken with the application (optional), as Record fees & collateral, dated today. */
+function UpfrontNowCard({ value: p, onChange, upfront: u }) {
+  const set = (k) => (e) => onChange({ ...p, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  return (
+    <Card title="Fees & collateral">
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={p.now} onChange={set('now')} />
+        <span><b>Take the payments now</b>: {money(u.fee + u.collateral)} for the group ({[u.fee > 0 && `fees ${money(u.fee)}`, u.collateral > 0 && `collateral ${money(u.collateral)}`].filter(Boolean).join(' + ')}). Leave unticked to record them later on the group loan page.</span>
+      </label>
+      {p.now && (
+        <>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="Method"><Select value={p.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From each member's savings" : humanize(m) }))} /></Field>
+            {p.method !== 'CASH' && p.method !== 'SAVINGS' && <Field label="Reference"><Input value={p.reference} onChange={set('reference')} placeholder="MoMo / transfer / cheque ref." /></Field>}
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Each member gets their own receipt, dated today. {p.method === 'SAVINGS' ? 'Each fee is taken from the member\'s savings and their collateral is locked where it is.' : 'Each member\'s collateral goes into their own savings and is locked until their loan is repaid.'}
+            {' '}If any member's payment can't be taken, the application isn't saved either.
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export default function NewGroupLoanPage() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -53,6 +80,8 @@ export default function NewGroupLoanPage() {
   const products = useProducts();
   const [f, setF] = useState({ productId: '', instalments: '', frequency: '', firstRepaymentDate: '', purpose: '' });
   const [rows, setRows] = useState({}); // customerId → { include, principal }
+  const [pay, setPay] = useState({ now: false, method: 'CASH', reference: '' });
+  const { can } = useAuth();
   useEffect(() => {
     if (group.data) setRows((r) => Object.fromEntries(group.data.members.map((m) => [m.customerId, r[m.customerId] ?? { include: true, principal: '' }])));
   }, [group.data]);
@@ -75,6 +104,8 @@ export default function NewGroupLoanPage() {
         return { fee: a.fee + d.fee, collateral: a.collateral + d.collateral };
       }, { fee: 0, collateral: 0 })
     : null;
+  const canTakePayment = can('repayments.post') && upfront && upfront.fee + upfront.collateral > 0;
+  const payNow = canTakePayment && pay.now;
 
   const apply = useAction(
     () =>
@@ -85,8 +116,13 @@ export default function NewGroupLoanPage() {
         firstRepaymentDate: f.firstRepaymentDate || null,
         purpose: f.purpose || null,
         members: chosen.map(([customerId, r]) => ({ customerId: Number(customerId), principal: r.principal })),
+        upfrontPayment: payNow ? { method: pay.method, reference: pay.reference || null } : null,
       }),
-    { success: (gl) => `Group loan ${gl.groupLoanNo} submitted for approval`, invalidate: ['group', 'groups', 'group-loans', 'loans', 'dashboard'], onSuccess: (gl) => nav(`/group-loans/${gl.id}`) },
+    {
+      success: (gl) => `Group loan ${gl.groupLoanNo} submitted for approval${payNow ? ', fees and collateral recorded' : ''}`,
+      invalidate: ['group', 'groups', 'group-loans', 'loans', 'dashboard', 'accounts', 'receipts'],
+      onSuccess: (gl) => nav(`/group-loans/${gl.id}`),
+    },
   );
 
   if (group.isLoading) return <Loading />;
@@ -98,30 +134,33 @@ export default function NewGroupLoanPage() {
         back={<Link to={`/groups/${g.id}`} className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> {g.name}</Link>}
         title="Group loan application"
         subtitle="One application for the group. Each member gets their own loan on the same terms and repays on the same days."
-        actions={<Button disabled={!product || !f.frequency || !complete} loading={apply.isPending} onClick={() => apply.mutate()}>Submit for approval · {money(total)}</Button>}
+        actions={<Button disabled={!product || !f.frequency || !complete} loading={apply.isPending} icon={payNow ? Receipt : undefined} onClick={() => apply.mutate()}>{payNow ? 'Submit and record payments' : 'Submit for approval'} · {money(total)}</Button>}
       />
       <div className="grid gap-4 lg:grid-cols-5">
-        <Card title="Loan terms" className="lg:col-span-2">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Credit product *" className="sm:col-span-2">
-              <Select value={f.productId} onChange={set('productId')} placeholder="Select product" options={toOptions(products.data, (p) => `${p.name} (${p.code})`)} />
-            </Field>
-            {product && (
-              <p className="rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800 sm:col-span-2">
-                {rateText(product.ratePct, product.rateBasis, product.interestMethod)} · {money(product.minPrincipal)}–{money(product.maxPrincipal)} per member · {product.minInstalments}–{product.maxInstalments} instalments · grace: {graceText(product.graceDays, product.graceUnit).toLowerCase()}
-              </p>
-            )}
-            <Field label="Repayment frequency *">
-              <Select value={f.frequency} onChange={set('frequency')} options={freqs.map((v) => ({ value: v, label: humanize(v) }))} placeholder={product ? undefined : '—'} />
-            </Field>
-            <Field label="Number of instalments *"><Input type="number" min={product?.minInstalments} max={product?.maxInstalments} value={f.instalments} onChange={set('instalments')} /></Field>
-            <Field label="First payment date (optional)" hint={g.meetingDay ? `The group meets on ${humanize(g.meetingDay)}s` : 'Leave blank to use the product\'s grace period'} className="sm:col-span-2">
-              <Input type="date" value={f.firstRepaymentDate} min={todayIso()} onChange={set('firstRepaymentDate')} />
-            </Field>
-            <Field label="Purpose" className="sm:col-span-2"><Input value={f.purpose} onChange={set('purpose')} placeholder="e.g. Stock for the Christmas market" /></Field>
-          </div>
-          {f.firstRepaymentDate && <p className="mt-3 text-xs text-slate-500">First payment {date(f.firstRepaymentDate)}; the date is confirmed again when the loan is disbursed.</p>}
-        </Card>
+        <div className="space-y-4 lg:col-span-2">
+          <Card title="Loan terms">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Credit product *" className="sm:col-span-2">
+                <Select value={f.productId} onChange={set('productId')} placeholder="Select product" options={toOptions(products.data, (p) => `${p.name} (${p.code})`)} />
+              </Field>
+              {product && (
+                <p className="rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800 sm:col-span-2">
+                  {rateText(product.ratePct, product.rateBasis, product.interestMethod)} · {money(product.minPrincipal)}–{money(product.maxPrincipal)} per member · {product.minInstalments}–{product.maxInstalments} instalments · grace: {graceText(product.graceDays, product.graceUnit).toLowerCase()}
+                </p>
+              )}
+              <Field label="Repayment frequency *">
+                <Select value={f.frequency} onChange={set('frequency')} options={freqs.map((v) => ({ value: v, label: humanize(v) }))} placeholder={product ? undefined : '—'} />
+              </Field>
+              <Field label="Number of instalments *"><Input type="number" min={product?.minInstalments} max={product?.maxInstalments} value={f.instalments} onChange={set('instalments')} /></Field>
+              <Field label="First payment date (optional)" hint={g.meetingDay ? `The group meets on ${humanize(g.meetingDay)}s` : 'Leave blank to use the product\'s grace period'} className="sm:col-span-2">
+                <Input type="date" value={f.firstRepaymentDate} min={todayIso()} onChange={set('firstRepaymentDate')} />
+              </Field>
+              <Field label="Purpose" className="sm:col-span-2"><Input value={f.purpose} onChange={set('purpose')} placeholder="e.g. Stock for the Christmas market" /></Field>
+            </div>
+            {f.firstRepaymentDate && <p className="mt-3 text-xs text-slate-500">First payment {date(f.firstRepaymentDate)}; the date is confirmed again when the loan is disbursed.</p>}
+          </Card>
+          {canTakePayment && <UpfrontNowCard value={pay} onChange={setPay} upfront={upfront} />}
+        </div>
 
         <Card title={`Members borrowing (${chosen.length} of ${g.members.length})`} className="lg:col-span-3" bodyClassName="p-0">
           <ul className="divide-y divide-slate-100">

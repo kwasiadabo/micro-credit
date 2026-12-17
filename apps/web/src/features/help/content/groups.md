@@ -34,6 +34,8 @@ Group page → **Apply for group loan**. One application for the group; each mem
 
 Every member pays a registration fee (not refundable) and cash collateral, held in their own savings until their loan is repaid. Group loan page → **Record fees & collateral**: one **Method** for every member (cash, mobile money, bank transfer, cheque, or **From each member's savings**), the date and reference. Each member gets their own receipt. Approval waits until every member has paid.
 
+Or take them with the application: on the group loan application, tick **Take the payments now** in the **Fees & collateral** box, choose the **Method** (and **Reference**), then **Submit and record payments**. Every member's payment is dated today with their own receipt; if any member's payment can't be taken (for example not enough savings), nothing is saved.
+
 ## Approve and disburse
 
 - **Approve** / **Reject** (approval limits apply to the group total).
