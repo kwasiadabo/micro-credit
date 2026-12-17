@@ -42,6 +42,12 @@ The largest loan (or group loan total) each role may approve alone; blank = no l
 
 **Credit committee from (GH₵)** — loans at or above it need **two different approvers** (GH₵50,000 by default).
 
+**Ceilings by product** and **Ceilings by branch** — lower limits for approvers outside head office. Above a product's ceiling, its loans go to head office; above a branch's ceiling, that branch's loans do, whatever the approver's role limit. Blank = only the role limit. Company-wide approvers (administrators) are held only to their role limit.
+
+**Restructures by head office from (GH₵ principal left)** — a loan with this much principal left or more is restructured only by head office. Blank = anyone with the permission.
+
+**Whoever approved a loan may not also pay it out** — off by default. When ticked, every approver of the loan (both, for a committee loan) is refused at **Disburse**; someone else pays it out.
+
 **Second approver for reversals, restructures and write-offs** — on by default. Reversing a repayment, group payment, previous-system payment or collateral payment, restructuring a loan and writing one off are sent for approval instead of done at once; someone else who may do the same approves or rejects it on [Approvals → Reversals & write-offs](help:approvals#reversals-restructures-and-write-offs). Untick to let them be done at once.
 
 ## Settlement & commission

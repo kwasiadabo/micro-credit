@@ -38,6 +38,12 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
     // Reversals (repayments, group receipts, old-system payments, collateral), restructures and write-offs are asked
     // for by one person and done only when someone else approves them.
     secondApprover: true,
+    // Lower ceilings for approvers outside head office, by product id and by branch id (GH₵ minor units). Above the
+    // ceiling the loan goes to head office (a company-wide approver), whatever the role's own limit.
+    productLimits: {},
+    branchLimits: {},
+    approverCannotDisburse: false, // whoever approved a loan may not also pay it out
+    restructureHeadOfficeFrom: null, // restructuring a loan with this much principal left or more is done by head office only
   },
   repayments: {
     // The repayment form refuses a payment before the first instalment's due date (paying off early is Settle early).

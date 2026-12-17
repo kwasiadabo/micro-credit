@@ -22,7 +22,18 @@ export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   retentionYears: 6, // customer records are kept this long after the relationship ends (AML Act: at least 5), then anonymised
   // Days to resolve a case, from the day it is received (complaints, bureau disputes, data requests, breaches).
   caseDays: { COMPLAINT: 10, BUREAU_DISPUTE: 10, DATA_REQUEST: 21, DATA_BREACH: 3 },
+  // Credit scorecard: points for each factor (they add up to 100), the lowest score for each grade, and the grade
+  // below which an approver must give a reason (null = no rule).
+  scorecard: { weights: { history: 40, affordability: 25, bureau: 15, identity: 10, savings: 10 }, grades: { A: 80, B: 65, C: 50 }, minGrade: null },
+  maxExposure: null, // the most one customer may owe us in loan principal (active, approved and applied for); null = no limit
+  recommendationBeforeApproval: false, // a loan officer's recommendation is needed on an individual loan before it is approved
 });
+
+export const SCORE_FACTORS = ['history', 'affordability', 'bureau', 'identity', 'savings'];
+export const SCORE_FACTOR_LABELS = { history: 'Repayment history', affordability: 'Affordability', bureau: 'Credit bureau', identity: 'Identity', savings: 'Savings' };
+/** The loan officer's recommendation on an application. */
+export const RECOMMENDATIONS = ['RECOMMEND', 'RECOMMEND_REDUCED', 'NOT_RECOMMENDED'];
+export const RECOMMENDATION_LABELS = { RECOMMEND: 'Recommended', RECOMMEND_REDUCED: 'Recommended for a smaller amount', NOT_RECOMMENDED: 'Not recommended' };
 
 export const EMPLOYMENT_TYPES = ['SELF_EMPLOYED', 'SALARIED', 'CASUAL', 'FARMER', 'RETIRED', 'STUDENT', 'UNEMPLOYED', 'OTHER'];
 /** What the customer agrees to. The first two are needed before a loan (consentBeforeLoan). */
@@ -112,8 +123,10 @@ export function affordability({ income, expenses = 0, otherDebts = 0, instalment
  * Credit score 0–100 from what the company knows, with the reason for every point:
  *   repayment history 40 · affordability 25 · credit bureau 15 · identity checked 10 · savings 10.
  * history: { loans, instalments, paidLate, worstDpd, writtenOff } over past loans (null = first loan).
+ * `card` (Compliance settings → scorecard) changes each factor's points and the grade cut-offs: each factor is
+ * worked out on the standard scale above and then scaled to its points.
  */
-export function creditScore({ history, dtiPct, bureau, idVerified, kycVerified, savingsRatio = 0 }) {
+export function creditScore({ history, dtiPct, bureau, idVerified, kycVerified, savingsRatio = 0 }, card = DEFAULT_COMPLIANCE_SETTINGS.scorecard) {
   const factors = [];
   // Repayment history
   let h;
@@ -157,8 +170,17 @@ export function creditScore({ history, dtiPct, bureau, idVerified, kycVerified, 
   const s = savingsRatio >= 0.2 ? 10 : savingsRatio >= 0.1 ? 7 : savingsRatio >= 0.05 ? 4 : 0;
   factors.push({ key: 'savings', label: 'Savings', points: s, max: 10, note: `Savings equal to ${Math.round(savingsRatio * 100)}% of the loan` });
 
+  const weights = { ...DEFAULT_COMPLIANCE_SETTINGS.scorecard.weights, ...(card?.weights ?? {}) };
+  for (const f of factors) {
+    const w = Number(weights[f.key]);
+    if (Number.isFinite(w) && w !== f.max) {
+      f.points = f.max ? Math.round((f.points * w) / f.max) : 0;
+      f.max = w;
+    }
+  }
+  const cut = { ...DEFAULT_COMPLIANCE_SETTINGS.scorecard.grades, ...(card?.grades ?? {}) };
   const score = factors.reduce((t, f) => t + f.points, 0);
-  const grade = score >= 80 ? 'A' : score >= 65 ? 'B' : score >= 50 ? 'C' : 'D';
+  const grade = score >= cut.A ? 'A' : score >= cut.B ? 'B' : score >= cut.C ? 'C' : 'D';
   const advice = { A: 'Low risk: suitable for fast-track approval', B: 'Acceptable risk', C: 'Higher risk: check carefully, consider a smaller amount or more security', D: 'High risk: approval not recommended without strong security' }[grade];
   return { score, grade, advice, factors };
 }

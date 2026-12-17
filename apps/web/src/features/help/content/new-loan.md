@@ -30,6 +30,10 @@ Type at least 2 letters of the name, phone or customer number and pick the custo
 | First payment date (optional) | Leave blank: it is calculated from the product's grace period (one repayment period after the grace period ends, moved off weekends and holidays). |
 | Purpose | What the money is for, e.g. *Restock provisions shop*. |
 
+## Loan officer's recommendation
+
+Optional here: **Recommended**, **Recommended for a smaller amount** or **Not recommended**, and why. It can be given later on the loan's **Assessment** tab. A loan not recommended is approved only with a written reason; Compliance settings can require a recommendation before any individual loan is approved.
+
 ## Affordability
 
 | Field | Means |

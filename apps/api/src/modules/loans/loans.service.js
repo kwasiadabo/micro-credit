@@ -16,9 +16,9 @@ import { issueCheque, resolveBankAccount } from '../cheques/cheques.service.js';
 import { syncGroupLoanStatus } from '../groups/group-status.js';
 import { assertUpfrontPaid, releaseCollateral, relockCollateral } from './upfront.service.js';
 import { postDisbursement, postWriteOff } from '../accounting/postings.js';
-import { recordApproval } from '../ops/settings.js';
+import { assertNotApprover, recordApproval } from '../ops/settings.js';
 import { dmy, ghs, loanValues, queueSms } from '../sms/sms.service.js';
-import { assertApprovable, assess } from '../risk/risk.service.js';
+import { assertApprovable, assertWithinExposure, assess } from '../risk/risk.service.js';
 import { portfolioRoleCodes } from '../../lib/roles.js';
 import { assertKycVerified, assertNotUnderReview } from '../compliance/screening.service.js';
 import { assertRelatedPartyHandler } from '../compliance/related.service.js';
@@ -147,6 +147,8 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
       if (await Loan.findOne({ where: { topUpOfLoanId: old.id, status: ['PENDING', 'APPROVED'] }, transaction })) throw conflict('There is already a top-up application for this loan', 'TOPUP_PENDING');
     }
 
+    await assertWithinExposure({ customerId: customer.id, principal: input.principal, topUpOfLoanId: input.topUpOfLoanId }, transaction); // single-borrower limit
+
     // Validate the terms now so a bad application fails early (the schedule is rebuilt at disbursement).
     const calendar = await loadCalendar(transaction);
     const terms = snapshotProduct(product);
@@ -193,6 +195,7 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
         groupLoanId: input.groupLoanId ?? null,
         topUpOfLoanId: input.topUpOfLoanId ?? null,
         purpose: input.purpose ?? null,
+        ...(input.recommendation && { recommendation: input.recommendation, recommendationNotes: input.recommendationNotes ?? null, recommendedBy: req.user.id, recommendedAt: new Date() }),
         applicationDate: today(),
         requestedFirstRepaymentDate: input.firstRepaymentDate ?? null,
         status: 'PENDING',
@@ -239,7 +242,7 @@ export async function decide(req, id, { approve, notes }, { transaction: outer, 
     const now = new Date();
     if (approve && !fromGroup) {
       // Amount bands: above the approver's limit → head office; committee loans need two different approvers.
-      const a = await recordApproval(req.user, loan.principal, loan.approvals, transaction, notes);
+      const a = await recordApproval(req.user, loan.principal, loan.approvals, transaction, notes, { productId: loan.productId, branchId: loan.branchId });
       if (!a.complete) {
         await loan.update({ approvals: a.approvals }, { transaction });
         await audit(req, 'loan.approve_first', 'Loan', loan.id, { notes }, transaction);
@@ -265,6 +268,7 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
     await assertKycVerified(customer, transaction); // e.g. KYC rejected after approval
     await assertRelatedPartyHandler(req.user, customer, 'disburse', transaction);
     await assertTermsAccepted(loan, transaction); // the customer accepted the key facts and agreement issued
+    await assertNotApprover(req.user, loan, transaction); // optional: whoever approved may not also pay out
     const disbursementDate = toIso(input.disbursementDate ?? today());
     if (disbursementDate > today()) throw badRequest('Disbursement date cannot be in the future');
     if (disbursementDate < loan.applicationDate) throw badRequest('Disbursement date cannot be before the application date');

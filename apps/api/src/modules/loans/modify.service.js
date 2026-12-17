@@ -26,7 +26,7 @@ import { post } from '../accounts/ledger.service.js';
 import { openAccount } from '../accounts/accounts.service.js';
 import { loadCalendar } from '../calendar/calendar.service.js';
 import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
-import { opsSettings } from '../ops/settings.js';
+import { assertRestructureAllowed, opsSettings } from '../ops/settings.js';
 import { engineTerms, refreshLoan, toEngine } from './loans.service.js';
 import { buildSchedule } from '@mc/shared';
 
@@ -163,6 +163,7 @@ export async function restructure(req, loanId, { instalments, frequency, firstRe
     const principal = rows.reduce((a, r) => a + r.principalDue - r.principalPaid, 0);
     const carried = rows.filter((r) => r.dueDate <= asOf).reduce((a, r) => a + unpaid(r, 'INTEREST') + unpaid(r, 'CHARGES'), 0) + rows.reduce((a, r) => a + unpaid(r, 'PENALTY'), 0);
     if (principal <= 0) throw badRequest('No principal is left to restructure');
+    await assertRestructureAllowed(req.user, principal, transaction); // large restructures: head office
     const calendar = await loadCalendar(transaction);
     const terms = { ...old.terms, charges: [...(old.terms.charges ?? []).filter((c) => c.timing !== 'UPFRONT_DEDUCTED' && c.timing !== 'UPFRONT_PAID'), ...(carried ? [{ code: 'CARRY', name: `Arrears carried from ${old.loanNo}`, calcType: 'FIXED', amount: carried, ratePct: null, timing: 'CAPITALISED' }] : [])], restructure: { fromLoanNo: old.loanNo, carried, reason } };
     const draft = { principal, ratePct: ratePct ?? String(old.ratePct), rateBasis: old.rateBasis, interestMethod: old.interestMethod, frequency, instalments, graceDays: 0, graceUnit: 'DAYS', terms };

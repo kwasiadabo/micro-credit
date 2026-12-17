@@ -65,13 +65,56 @@ export async function assess({ customer, principal, frequency, firstInstalment, 
     idVerified: !!customer.idVerifiedAt,
     kycVerified: customer.kycStatus === 'VERIFIED',
     savingsRatio: principal ? (savings?.balance ?? 0) / principal : 0,
-  });
+  }, settings.scorecard);
   return { affordability: aff, score, creditCheck: check ? { id: check.id, bureau: check.bureau, result: check.result, checkedDate: check.checkedDate } : null };
 }
 
-/** Rules checked when a loan is approved: credit check for larger loans, and the debt-to-income limit. */
+const cedi = (m) => `GH₵${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
+const GRADES = ['A', 'B', 'C', 'D'];
+
+/**
+ * What the customer owes us in loan principal: what is left on active loans, plus loans approved or applied for.
+ * `excludeIds`: the loan being decided, and a loan a top-up will settle.
+ */
+export async function customerExposure(customerId, excludeIds = [], transaction) {
+  const ids = excludeIds.filter(Boolean);
+  const loans = await Loan.findAll({
+    where: { customerId, status: ['ACTIVE', 'APPROVED', 'PENDING'], ...(ids.length && { id: { [Op.notIn]: ids } }) },
+    attributes: ['status', 'principal', 'principalOutstanding'],
+    transaction,
+  });
+  return loans.reduce((t, l) => t + (l.status === 'ACTIVE' ? l.principalOutstanding ?? 0 : l.principal), 0);
+}
+
+/** Single-borrower limit (Compliance settings → maxExposure): refuse when this loan takes the customer over it. */
+export async function assertWithinExposure({ customerId, principal, loanId, topUpOfLoanId }, transaction, settings) {
+  const { maxExposure } = settings ?? (await complianceSettings(transaction));
+  if (maxExposure == null) return;
+  const existing = await customerExposure(customerId, [loanId, topUpOfLoanId], transaction);
+  if (existing + principal > maxExposure) {
+    throw conflict(`This loan would take what the customer owes to ${cedi(existing + principal)} (${cedi(existing)} already, plus ${cedi(principal)}). One customer may owe at most ${cedi(maxExposure)} (Compliance settings).`, 'EXPOSURE_LIMIT');
+  }
+}
+
+/**
+ * Rules checked when a loan is approved: credit check for larger loans, the debt-to-income limit, the
+ * single-borrower limit, the scorecard's lowest grade, and the loan officer's recommendation.
+ */
 export async function assertApprovable(loan, notes, transaction) {
   const settings = await complianceSettings(transaction);
+  const reasoned = !!(notes && notes.trim().length >= 10);
+  await assertWithinExposure({ customerId: loan.customerId, principal: loan.principal, loanId: loan.id, topUpOfLoanId: loan.topUpOfLoanId }, transaction, settings);
+  if (settings.recommendationBeforeApproval && !loan.groupLoanId && !loan.recommendation) {
+    throw conflict('The loan officer has not given a recommendation on this application yet.', 'RECOMMENDATION_REQUIRED');
+  }
+  if (loan.recommendation === 'NOT_RECOMMENDED' && !reasoned) {
+    throw conflict('The loan officer did not recommend this loan. To approve it anyway, give the reason in the notes.', 'NOT_RECOMMENDED');
+  }
+  const minGrade = settings.scorecard?.minGrade;
+  const grade = loan.scoreDetails?.grade;
+  if (minGrade && grade && GRADES.indexOf(grade) > GRADES.indexOf(minGrade) && !reasoned) {
+    throw conflict(`The credit score is grade ${grade}, below the lowest grade approved without a reason (${minGrade}). To approve anyway, give the reason in the notes.`, 'BELOW_MIN_GRADE');
+  }
   if (settings.creditCheckFrom != null && loan.principal >= settings.creditCheckFrom) {
     const check = await latestCreditCheck(loan.customerId, transaction);
     if (!check) {
@@ -79,7 +122,7 @@ export async function assertApprovable(loan, notes, transaction) {
     }
   }
   const aff = loan.affordability;
-  if (aff?.known && !aff.withinLimit && !(notes && notes.trim().length >= 10)) {
+  if (aff?.known && !aff.withinLimit && !reasoned) {
     throw conflict(`Repayments would take ${aff.dtiPct}% of the customer's income (limit ${aff.maxDtiPct}%)${aff.disposable < 0 ? ' and exceed what is left after expenses' : ''}. To approve anyway, give the reason in the notes.`, 'OVER_AFFORDABILITY_LIMIT');
   }
 }

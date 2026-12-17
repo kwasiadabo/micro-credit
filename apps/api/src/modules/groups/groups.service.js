@@ -250,7 +250,7 @@ export async function decideGroupLoan(req, id, { approve, notes }) {
     }
     if (approve && pending.length) {
       // The group's total decides the approval band; the approvals are kept on every member loan.
-      const a = await recordApproval(req.user, pending.reduce((s, l) => s + l.principal, 0), pending[0].approvals, transaction, notes);
+      const a = await recordApproval(req.user, pending.reduce((s, l) => s + l.principal, 0), pending[0].approvals, transaction, notes, { productId: pending[0].productId, branchId: gl.branchId ?? pending[0].branchId });
       for (const loan of pending) await loan.update({ approvals: a.approvals }, { transaction });
       if (!a.complete) {
         await audit(req, 'group_loan.approve_first', 'GroupLoan', gl.id, { notes }, transaction);

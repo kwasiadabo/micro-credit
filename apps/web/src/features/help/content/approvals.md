@@ -45,10 +45,15 @@ The system also asks first:
 
 - **Over the debt-to-income limit** → a written reason.
 - **Credit bureau check required** (from the amount set in Compliance settings) and none in the last 90 days → record one first.
+- **Credit score below the lowest grade** set in Compliance settings → a written reason.
+- **Not recommended** by the loan officer → a written reason. With *recommendation needed* on in Compliance settings, a loan without one can't be approved: the officer gives it on the loan's **Assessment** tab.
+- **Over the single-borrower limit** (Compliance settings): what the customer would owe in principal, counting this loan, is more than one customer may owe → refused; reduce the amount or settle another loan first.
 
 ### Approval limits
 
-Your role's limit (Operations settings) is the largest loan you approve alone — GH₵10,000 for branch managers by default. Above it the loan waits for head office. From the **credit committee** amount (GH₵50,000 by default) two different people must approve: the first approval is recorded and the loan waits for the second.
+Your role's limit (Operations settings) is the largest loan you approve alone — GH₵10,000 for branch managers by default. Above it the loan waits for head office. From the **credit committee** amount (GH₵50,000 by default) two different people must approve: the first approval is recorded and the loan waits for the second. Operations settings can also set lower **ceilings by product and by branch** for approvers outside head office.
+
+If **whoever approved a loan may not also pay it out** is on (Operations settings), a different person disburses it.
 
 ## Rejecting
 

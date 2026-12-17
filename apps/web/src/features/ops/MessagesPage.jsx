@@ -8,7 +8,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { date, dateTime, fullName, humanize, money, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Loading, PageHeader, Pagination, Select, StatusBadge, Table, Tabs, Textarea, pageStart } from '../../components/ui.jsx';
 import { useOpsSettings } from '../loans/LoanOps.jsx';
-import { useRoles } from '../../lib/lookups.js';
+import { useBranches, useProducts, useRoles } from '../../lib/lookups.js';
 
 const nf = (v) => Number(v ?? 0).toLocaleString('en-GB');
 
@@ -108,14 +108,25 @@ const cedi = (m) => (m == null ? '' : (m / 100).toFixed(2));
 export function OpsSettingsPage() {
   const { data, isLoading } = useOpsSettings();
   const roles = useRoles();
+  const products = useProducts();
+  const branches = useBranches();
   const [f, setF] = useState(null);
   const [tab, setTab] = useState('sms');
   useEffect(() => {
-    if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { secondApprover: data.approvals.secondApprover !== false, committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])) }, repayments: { onlyWhenDue: data.repayments?.onlyWhenDue !== false }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])) });
+    if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { secondApprover: data.approvals.secondApprover !== false, committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])), productLimits: Object.fromEntries(Object.entries(data.approvals.productLimits ?? {}).map(([k, v]) => [k, cedi(v)])), branchLimits: Object.fromEntries(Object.entries(data.approvals.branchLimits ?? {}).map(([k, v]) => [k, cedi(v)])), approverCannotDisburse: !!data.approvals.approverCannotDisburse, restructureHeadOfficeFrom: cedi(data.approvals.restructureHeadOfficeFrom) }, repayments: { onlyWhenDue: data.repayments?.onlyWhenDue !== false }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
     sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
-    approvals: { secondApprover: f.approvals.secondApprover, committeeFrom: f.approvals.committeeFrom || null, limits: Object.fromEntries(Object.entries(f.approvals.limits).map(([k, v]) => [k, v || null])) },
+    approvals: {
+      secondApprover: f.approvals.secondApprover,
+      committeeFrom: f.approvals.committeeFrom || null,
+      limits: Object.fromEntries(Object.entries(f.approvals.limits).map(([k, v]) => [k, v || null])),
+      // A blank ceiling is no ceiling: left out.
+      productLimits: Object.fromEntries(Object.entries(f.approvals.productLimits).filter(([, v]) => String(v).trim())),
+      branchLimits: Object.fromEntries(Object.entries(f.approvals.branchLimits).filter(([, v]) => String(v).trim())),
+      approverCannotDisburse: f.approvals.approverCannotDisburse,
+      restructureHeadOfficeFrom: f.approvals.restructureHeadOfficeFrom || null,
+    },
     repayments: { onlyWhenDue: f.repayments.onlyWhenDue },
     settlement: { rebatePct: Number(f.settlement.rebatePct) },
     commission: Object.fromEntries(Object.entries(f.commission).map(([k, v]) => [k, Number(v)])),
@@ -179,6 +190,26 @@ export function OpsSettingsPage() {
             })}
             <Field label="Credit committee from (GH₵)"><Input inputMode="decimal" value={f.approvals.committeeFrom} onChange={(e) => set('approvals.committeeFrom', e.target.value)} placeholder="Never" /></Field>
           </div>
+          <div className="mt-5 grid gap-5 border-t border-slate-100 pt-4 lg:grid-cols-2">
+            <div>
+              <p className="text-sm font-medium text-slate-800">Ceilings by product</p>
+              <p className="mb-2 text-xs text-slate-500">For approvers outside head office: above this, loans of the product go to head office, whatever the role&apos;s own limit. Blank = only the role limit.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(products.data ?? []).map((p) => <Field key={p.id} label={`${p.name} (GH₵)`}><Input inputMode="decimal" value={f.approvals.productLimits[p.id] ?? ''} onChange={(e) => set(`approvals.productLimits.${p.id}`, e.target.value)} placeholder="Role limit" /></Field>)}
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-800">Ceilings by branch</p>
+              <p className="mb-2 text-xs text-slate-500">For approvers outside head office: above this, the branch&apos;s loans go to head office. Blank = only the role limit.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(branches.data ?? []).map((b) => <Field key={b.id} label={`${b.name} (GH₵)`}><Input inputMode="decimal" value={f.approvals.branchLimits[b.id] ?? ''} onChange={(e) => set(`approvals.branchLimits.${b.id}`, e.target.value)} placeholder="Role limit" /></Field>)}
+              </div>
+            </div>
+          </div>
+          <div className="mt-5 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3">
+            <Field label="Restructures by head office from (GH₵ principal left)" hint="Blank = any approver with the permission"><Input inputMode="decimal" value={f.approvals.restructureHeadOfficeFrom} onChange={(e) => set('approvals.restructureHeadOfficeFrom', e.target.value)} placeholder="Never" /></Field>
+          </div>
+          <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.approvals.approverCannotDisburse} onChange={(e) => set('approvals.approverCannotDisburse', e.target.checked)} /><span>Whoever approved a loan may not also pay it out<span className="block text-xs text-slate-500">Covers every approver of a committee loan. Someone else with the pay-out permission disburses it.</span></span></label>
           <label className="mt-5 flex items-start gap-2 border-t border-slate-100 pt-4 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.approvals.secondApprover} onChange={(e) => set('approvals.secondApprover', e.target.checked)} /><span>Second approver for reversals, restructures and write-offs<span className="block text-xs text-slate-500">Reversing a repayment, group payment, previous-system payment or collateral payment, restructuring a loan and writing one off are sent for approval instead of done at once. Someone else who may do the same approves it (then it is done) or rejects it, on Approvals → Reversals &amp; write-offs.</span></span></label>
         </Card>
       )}
