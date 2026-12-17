@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search } from 'lucide-react';
+import { FileText, Plus, Search } from 'lucide-react';
+import { api } from '../../lib/api.js';
 import { useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useProducts, toOptions } from '../../lib/lookups.js';
@@ -17,6 +18,23 @@ const TABS = [
   { value: 'WRITTEN_OFF', label: 'Written off' },
   { value: 'REJECTED', label: 'Rejected' },
 ];
+
+/** Opens the loan statement (paid-out loans only) without leaving the list. */
+const statementColumn = {
+  key: 'statement',
+  label: '',
+  align: 'right',
+  render: (l) => (l.disbursementDate ? (
+    <Button
+      size="sm"
+      variant="ghost"
+      icon={FileText}
+      onClick={(e) => { e.stopPropagation(); api.file(`/loans/${l.id}/statement`, undefined, { title: `Loan statement ${l.loanNo}` }); }}
+      title={`Loan statement ${l.loanNo}`}
+      aria-label={`Loan statement ${l.loanNo}`}
+    />
+  ) : null),
+};
 
 export default function LoansPage() {
   const nav = useNavigate();
@@ -39,7 +57,7 @@ export default function LoansPage() {
           <Select className="w-48" value={p.productId} onChange={set('productId')} placeholder="All products" options={toOptions(products.data)} />
           <Select className="w-40" value={p.defaulted} onChange={set('defaulted')} placeholder="Any arrears status" options={[{ value: 'true', label: 'Defaulters only' }, { value: 'false', label: 'Not defaulted' }]} />
         </div>
-        <LoanTable paidOutOnly rows={data?.data} startIndex={pageStart(data?.meta)} onRowClick={(l) => nav(`/loans/${l.id}`)} />
+        <LoanTable paidOutOnly rows={data?.data} startIndex={pageStart(data?.meta)} onRowClick={(l) => nav(`/loans/${l.id}`)} extra={[statementColumn]} />
         <Pagination meta={data?.meta} onPage={(page) => setP((x) => ({ ...x, page }))} />
       </Card>
     </>
