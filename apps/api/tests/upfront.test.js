@@ -171,6 +171,21 @@ describe('processing fee and collateral before approval', () => {
     expect(await savingsOf(id)).toMatchObject({ balance: 0 });
   });
 
+  it('can be taken with the application; if the payment fails the application is not saved either', async () => {
+    const id = await customer('Kojo');
+    // From savings with nothing saved: refused, and no loan is left behind.
+    const bad = await officer.post('/loans', { customerId: id, productId, principal: '1000', instalments: 4, frequency: 'WEEKLY', upfrontPayment: { method: 'SAVINGS' } });
+    expect(bad.status).toBe(400);
+    expect((await manager.get(`/loans?customerId=${id}`)).body.data).toHaveLength(0);
+
+    const r = await officer.post('/loans', { customerId: id, productId, principal: '1000', instalments: 4, frequency: 'WEEKLY', upfrontPayment: { method: 'MOBILE_MONEY', reference: 'MM-123' } });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.data).toMatchObject({ status: 'PENDING' });
+    expect(r.body.data.upfront).toMatchObject({ paid: true, fee: 2_000, collateral: 10_000, collateralHeld: 10_000, method: 'MOBILE_MONEY', reference: 'MM-123', receiptNo: expect.stringMatching(/^UP\d{7}$/) });
+    expect(await savingsOf(id)).toMatchObject({ balance: 10_000 });
+    expect((await manager.post(`/loans/${r.body.data.id}/approve`)).status).toBe(200);
+  });
+
   it('every member of a group loan pays before the group loan can be approved', async () => {
     const ids = [await customer('Adjoa'), await customer('Esi'), await customer('Afia')];
     const g = (await officer.post('/groups', { name: 'Upfront Traders' })).body.data;
