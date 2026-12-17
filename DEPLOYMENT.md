@@ -153,6 +153,10 @@ $C exec api node scripts/run-eod.js 2026-11-28    # run end of day manually for 
 $C run --rm api npx sequelize-cli db:seed --seed 20261128000001-base.cjs
 ```
 
+### API description (OpenAPI)
+
+For anyone connecting another system: `GET /api/v1/openapi.json` (signed in, `Authorization: Bearer <token>`) returns an OpenAPI 3.1 description of every route, with its inputs and the permission it needs. It is built from the code at start-up, so it always matches the running version. Load it into Swagger UI, Postman or Insomnia.
+
 ## 6. Configuration reference (`.env.production`)
 
 | Setting | Meaning |

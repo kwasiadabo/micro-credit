@@ -10,7 +10,7 @@ import logger from '../lib/logger.js';
  * Zod 4 applies defaults inside optional fields.
  */
 export function validate(schemas) {
-  return (req, _res, next) => {
+  const middleware = (req, _res, next) => {
     const details = [];
     for (const part of ['params', 'query', 'body']) {
       if (!schemas[part]) continue;
@@ -33,4 +33,6 @@ export function validate(schemas) {
     }
     return next();
   };
+  middleware.schemas = schemas; // read by lib/openapi.js
+  return middleware;
 }

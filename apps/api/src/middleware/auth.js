@@ -36,6 +36,7 @@ export function readMfaTicket(token) {
   }
 }
 
+authenticate.isAuthenticate = true; // marks where signed-in routes begin (lib/openapi.js)
 export async function authenticate(req, _res, next) {
   try {
     const header = req.headers.authorization ?? '';
@@ -72,10 +73,9 @@ export async function authenticate(req, _res, next) {
   }
 }
 
-export const requirePermission = (permission) => (req, _res, next) =>
-  can(req.user, permission) ? next() : next(forbidden());
-export const requireAnyPermission = (permissions) => (req, _res, next) =>
-  permissions.some((p) => can(req.user, p)) ? next() : next(forbidden());
+// Each carries the permissions it checks, for the API description (lib/openapi.js).
+export const requirePermission = (permission) => Object.assign((req, _res, next) => (can(req.user, permission) ? next() : next(forbidden())), { permissions: [permission] });
+export const requireAnyPermission = (permissions) => Object.assign((req, _res, next) => (permissions.some((p) => can(req.user, p)) ? next() : next(forbidden())), { permissions });
 
 /**
  * Data scope for the current user, from their role's reach:
