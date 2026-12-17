@@ -6,7 +6,7 @@ import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useList } from '../../lib/hooks.js';
 import { toOptions, useBranches } from '../../lib/lookups.js';
-import { humanize, money, paidAt } from '../../lib/format.js';
+import { humanize, money, paidAt, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, PageHeader, Pagination, Select, Table, pageStart } from '../../components/ui.jsx';
 
 export const RECEIPT_KIND = {
@@ -26,6 +26,9 @@ export default function ReceiptsPage() {
   const [p, setP] = useState({ page: 1, q: '', kind: '', method: '', branchId: '', from: '', to: '' });
   const { data, isFetching } = useList('receipts', '/receipts', p);
   const set = (k) => (e) => setP((x) => ({ ...x, [k]: e.target.value, page: 1 }));
+  // One day: From and To both set to it (clearing it clears both). Shown while From and To are the same day.
+  const day = p.from && p.from === p.to ? p.from : '';
+  const setDay = (e) => setP((x) => ({ ...x, from: e.target.value, to: e.target.value, page: 1 }));
   const meta = data?.meta;
   return (
     <>
@@ -39,6 +42,7 @@ export default function ReceiptsPage() {
           <Field label="Type"><Select className="w-40" value={p.kind} onChange={set('kind')} placeholder="All" options={Object.entries(RECEIPT_KIND).map(([value, k]) => ({ value, label: k.label }))} /></Field>
           <Field label="Method"><Select className="w-40" value={p.method} onChange={set('method')} placeholder="Any" options={PAYMENT_METHODS.map((m) => ({ value: m, label: humanize(m) }))} /></Field>
           {companyWide(user) && <Field label="Branch"><Select className="w-44" value={p.branchId} onChange={set('branchId')} placeholder="All branches" options={toOptions(branches.data)} /></Field>}
+          <Field label="Day"><Input type="date" max={todayIso()} value={day} onChange={setDay} /></Field>
           <Field label="From"><Input type="date" value={p.from} onChange={set('from')} /></Field>
           <Field label="To"><Input type="date" value={p.to} onChange={set('to')} /></Field>
         </div>

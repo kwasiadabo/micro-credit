@@ -24,7 +24,8 @@ Each shows its **Date & time** — when the money was received, and when it was 
 ## Finding one
 
 - **Search**: receipt number, customer or group name, customer number, loan number or phone.
-- **Type**, **Method**, **Branch**, **From** / **To** dates.
+- **Type**, **Method**, **Branch**.
+- **Day**: every receipt for money received that day (it sets **From** and **To** to the same date). For a longer stretch, use **From** / **To**.
 - The **total received** for what's shown appears above the list.
 
 ## Viewing and printing
