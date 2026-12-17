@@ -1739,5 +1739,31 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ fields: ['month', 'bureau'], name: 'ix_bureau_submissions_month' }],
     },
+    {
+      // v48: transaction monitoring (AML): patterns found by the monitoring rules, for compliance to clear or
+      // escalate to a suspicious transaction report. `key` stops the same finding being raised twice.
+      model: 'MonitoringAlert',
+      table: 'MonitoringAlerts',
+      addedIn: 48,
+      attributes: {
+        id,
+        rule: str(30, false), // MONITORING_RULES
+        key: str(150, false),
+        customerId: fk('Customers', true),
+        loanId: fk('Loans', true),
+        staffId: fk('Users', true), // FREQUENT_REVERSALS: the staff member
+        branchId: fk('Branches', true),
+        alertDate: date(false),
+        amount: money('amount', { allowNull: true, defaultValue: null }),
+        details: str(1000, false),
+        related: json('related'), // the customers, receipts or loans behind it
+        status: str(12, false, { defaultValue: 'OPEN' }), // OPEN | CLEARED | ESCALATED
+        reviewedBy: fk('Users', true),
+        reviewedAt: ts(),
+        reviewNotes: str(1000),
+        suspiciousReportId: fk('SuspiciousReports', true),
+      },
+      indexes: [{ fields: ['status'], name: 'ix_monitoring_alerts_status' }, { fields: ['key'], name: 'ix_monitoring_alerts_key' }],
+    },
   ];
 }

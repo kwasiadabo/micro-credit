@@ -28,7 +28,7 @@ const {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
-  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission,
+  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -206,6 +206,11 @@ CaseNote.belongsTo(User, { as: 'author', foreignKey: 'createdBy' });
 LoanDocument.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
 LoanDocument.belongsTo(User, { as: 'issuer', foreignKey: 'issuedBy' });
 BureauSubmission.belongsTo(User, { as: 'recorder', foreignKey: 'recordedBy' });
+MonitoringAlert.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+MonitoringAlert.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+MonitoringAlert.belongsTo(User, { as: 'staff', foreignKey: 'staffId' });
+MonitoringAlert.belongsTo(User, { as: 'reviewer', foreignKey: 'reviewedBy' });
+MonitoringAlert.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
 BureauSubmission.belongsTo(BureauSubmission, { as: 'resubmissionOf', foreignKey: 'resubmissionOfId' });
 Waiver.belongsTo(User, { as: 'requester', foreignKey: 'requestedBy' });
 Waiver.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
@@ -250,5 +255,5 @@ export {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
-  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission,
+  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert,
 };

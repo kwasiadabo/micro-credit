@@ -33,6 +33,20 @@ Choose **Due within** (today, 30, 60 or 90 days). Open the customer and click **
 
 Mark a customer on the [customer form](help:customer-form#related-party). Their loans are approved by head office only, and the insider they are linked to never approves, rejects or pays out their loans.
 
+## Monitoring alerts
+
+*Administrators review; auditors see.* Patterns found in recent activity, checked every end of day (or **Run checks now**):
+
+| Pattern | Raised when |
+|---|---|
+| Cash split under the reporting threshold | One customer paid in cash several times within the look-back days, each payment under the cash transaction threshold, together reaching it. |
+| Unusually large repayment | One repayment is at least the set % of the loan (and at least the set amount). |
+| Loan paid off very early | A loan was paid off within the set % of its term (not by a top-up). |
+| Frequent reversals by one staff member | Someone reversed the set number of repayments or more in 30 days. |
+| Phone / address shared by several customers | The set number of active customers share one phone, or one address: possibly one person under several names. |
+
+Each finding is raised once. **Review** it: say **what was checked and found**, then **Clear: explained**, or **Escalate to a suspicious report** — that opens a report under *Suspicious reports* for the FIC. Never tell the customer.
+
 ## Suspicious reports
 
 Raised by staff from a customer page (**Report suspicion**). Each: **Report** number, customer, **Grounds**, **Raised by**, **Status**. Open one and decide:
@@ -83,5 +97,6 @@ A customer who disputes what a bureau shows is handled as a [bureau dispute](hel
 | Pay out a loan only once the customer has accepted the key facts and agreement | On by default. **Disburse** is refused until the key facts statement and loan agreement have been issued for the loan's current terms and the customer's acceptance is recorded (loan → **Cost & documents**). |
 | Loans to related parties are approved by head office only | On by default. A branch manager can't approve a related party's loan; an administrator (or another company-wide approver) does. |
 | KYC review every (months), by risk rating | Low 36, Medium 24, High 12 by default. The next review is set when KYC is verified and from each review. |
+| Transaction monitoring | The look-back days and the thresholds of each monitoring rule above. |
 | Days to resolve complaints and requests | Complaint 10, bureau dispute 10, data request 21, data breach 3 by default: the deadline of each new [case](help:cases). |
 | Two-step sign-in | Roles ticked must confirm every sign-in with a code from an authenticator app; they're taken through set-up at their next sign-in. Recommended: administrator, accountant, branch manager. |
