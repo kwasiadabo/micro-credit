@@ -634,3 +634,24 @@ describe('verify every pending customer at once', () => {
     expect(log.details).toMatchObject({ count: before.toVerify, reason: 'All Ghana Cards checked at the branch' });
   });
 });
+
+describe('credit bureau submissions log', () => {
+  const lastMonth = () => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
+  it('records sending, the acknowledgement with rejected records, and the resubmission', async () => {
+    const month = lastMonth();
+    expect((await officer.post('/compliance/bureau-submissions', { month, bureau: 'XDS' })).status, 'accountant or admin only').toBe(403);
+    expect((await admin.post('/compliance/bureau-submissions', { month: new Date().toISOString().slice(0, 7), bureau: 'XDS' })).status, 'month not ended').toBe(400);
+    const s = await admin.post('/compliance/bureau-submissions', { month, bureau: 'XDS', fileName: `bureau-${month}.csv` });
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    expect(s.body.data).toMatchObject({ status: 'SENT', month, bureau: 'XDS', records: expect.any(Number) });
+    expect((await admin.put(`/compliance/bureau-submissions/${s.body.data.id}`, { status: 'PARTLY_REJECTED', rejectedRecords: 2 })).status, 'errors needed').toBe(400);
+    const ack = await admin.put(`/compliance/bureau-submissions/${s.body.data.id}`, { status: 'PARTLY_REJECTED', rejectedRecords: 2, errors: 'Two records without a Ghana Card number', acknowledgementRef: 'XDS-ACK-1' });
+    expect(ack.body.data).toMatchObject({ status: 'PARTLY_REJECTED', rejectedRecords: 2 });
+    const re = await admin.post('/compliance/bureau-submissions', { month, bureau: 'XDS', resubmissionOfId: s.body.data.id });
+    expect(re.status).toBe(201);
+    await admin.put(`/compliance/bureau-submissions/${re.body.data.id}`, { status: 'ACCEPTED' });
+    const o = (await admin.get('/compliance/bureau-submissions')).body.data;
+    expect(o.months[0]).toMatchObject({ month, byBureau: { XDS: { id: re.body.data.id, status: 'ACCEPTED' } } });
+    expect((await admin.post('/compliance/bureau-submissions', { month, bureau: 'DNB', resubmissionOfId: s.body.data.id })).status, 'same bureau').toBe(400);
+  });
+});

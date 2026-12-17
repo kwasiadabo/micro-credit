@@ -17,6 +17,7 @@ import { complianceSettings, updateComplianceSettings } from './settings.js';
 import { listSummary, removeList, reviewMatch, screenCustomer, uploadList, WATCHLIST_TEMPLATE } from './screening.service.js';
 import { bureauFile, cashTransactionReport, creditChecks, decideSuspicion, guarantorExposure, raiseSuspicion, recordCreditCheck, toCsv, verifyId } from './compliance.service.js';
 import { relatedPartyExposure } from './related.service.js';
+import { recordAcknowledgement, recordSubmission, submissionsOverview } from './bureau-log.service.js';
 import { customerConsents, kycDue, kycReviews, recordConsents, reviewKyc } from './kyc.service.js';
 import { addCollateral, closeCollateral, listCollateral, loanCoverage, updateCollateral, listCashCollateral } from './collateral.service.js';
 
@@ -225,6 +226,20 @@ router.get(
     if (q.from > q.to) throw badRequest('The start date is after the end date');
     await sendReport(res, await cashTransactionReport(req, q), q.format, `${q.from} to ${q.to}`);
   }),
+);
+
+router.get('/bureau-submissions', requireAnyPermission(['bureau.report', 'compliance.view']), validate({ query: z.object({ months: z.coerce.number().int().min(1).max(24).default(6) }) }), asyncHandler(async (req, res) => ok(res, await submissionsOverview(req.validatedQuery))));
+router.post(
+  '/bureau-submissions',
+  requirePermission('bureau.report'),
+  validate({ body: z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM'), bureau: z.enum(BUREAUS), sentDate: isoDate.optional(), fileName: optionalString(150), notes: optionalString(500), resubmissionOfId: id.optional().nullable() }) }),
+  asyncHandler(async (req, res) => created(res, await recordSubmission(req, req.body))),
+);
+router.put(
+  '/bureau-submissions/:id',
+  requirePermission('bureau.report'),
+  validate({ params: idParam, body: z.object({ status: z.enum(['ACCEPTED', 'PARTLY_REJECTED', 'REJECTED']), acknowledgedDate: isoDate.optional(), acknowledgementRef: optionalString(80), rejectedRecords: z.coerce.number().int().min(0).optional(), errors: optionalString(2000) }) }),
+  asyncHandler(async (req, res) => ok(res, await recordAcknowledgement(req, req.params.id, req.body))),
 );
 
 router.get(
