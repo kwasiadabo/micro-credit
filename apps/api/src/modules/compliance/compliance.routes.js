@@ -21,7 +21,7 @@ import { anonymiseCustomer, retentionDue } from './retention.service.js';
 import { listAlerts, reviewAlert, runMonitoring } from './monitoring.service.js';
 import { recordAcknowledgement, recordSubmission, submissionsOverview } from './bureau-log.service.js';
 import { approveEdd, customerConsents, kycDue, kycReviews, recordConsents, reviewKyc } from './kyc.service.js';
-import { addCollateral, closeCollateral, listCollateral, loanCoverage, updateCollateral, listCashCollateral } from './collateral.service.js';
+import { addCollateral, closeCollateral, listCollateral, loanCoverage, listCashCollateral } from './collateral.service.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -167,8 +167,6 @@ router.get('/loans/:id/security', validate({ params: idParam }), asyncHandler(as
   ok(res, { ...coverage, guarantor: g ? { name: g.name, phone: g.phone, idNumber: g.idNumber, exposure: await guarantorExposure(req, { phone: g.phone, idNumber: g.idNumber }) } : null });
 }));
 
-router.get('/guarantor-exposure', validate({ query: z.object({ phone: optionalString(40), idNumber: optionalString(40) }) }), asyncHandler(async (req, res) => ok(res, await guarantorExposure(req, req.validatedQuery))));
-
 // --- Collateral register -----------------------------------------------------------------------------
 router.get('/cash-collateral', validate({ query: z.object({ customerId: id.optional(), loanId: id.optional(), status: z.enum(['AWAITING', 'HELD', 'APPLIED', 'RELEASED']).optional(), q: z.string().trim().max(100).optional() }) }), asyncHandler(async (req, res) => ok(res, await listCashCollateral(req, req.validatedQuery))));
 const collateralBody = z.object({
@@ -190,7 +188,6 @@ const collateralBody = z.object({
 });
 router.get('/collateral', validate({ query: z.object({ customerId: id.optional(), loanId: id.optional(), status: z.enum(['HELD', 'RELEASED', 'REALISED']).optional(), q: z.string().trim().max(100).optional() }) }), asyncHandler(async (req, res) => ok(res, await listCollateral(req, req.validatedQuery))));
 router.post('/collateral', requirePermission('collateral.manage'), validate({ body: collateralBody }), asyncHandler(async (req, res) => created(res, await addCollateral(req, req.body))));
-router.put('/collateral/:id', requirePermission('collateral.manage'), validate({ params: idParam, body: collateralBody.omit({ customerId: true }).partial() }), asyncHandler(async (req, res) => ok(res, await updateCollateral(req, req.params.id, req.body))));
 router.post(
   '/collateral/:id/close',
   requirePermission('collateral.release'),

@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { requestApproval, secondApproverNeeded, writeOffLoan } from '../requests/requests.service.js';
-import { Op } from 'sequelize';
 import { z } from 'zod';
 import { ACCEPTANCE_METHODS, DISBURSEMENT_METHODS, RECOMMENDATIONS, FREQUENCIES, can, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition, BUSINESS_SECTORS } from '@mc/shared';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
@@ -11,7 +10,7 @@ import { idParam, isoDate, moneyInput, optionalString, positiveMoney, rateInput 
 import { today } from '../../lib/time.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { sequelize, Branch, CompanyBankAccount, CreditProduct, Customer, DisbursementCheque, Group, GroupLoan, Guarantor, Loan, LoanSchedule, Repayment, User, AccountTransaction } from '../../models/index.js';
-import { applyForLoan, decide, disburse, previewForLoan, previewSchedule, toEngine, writeOff } from './loans.service.js';
+import { applyForLoan, decide, disburse, previewForLoan, previewSchedule, toEngine } from './loans.service.js';
 import { postRepayment } from '../repayments/repayments.service.js';
 import { reissueCheque } from '../cheques/cheques.service.js';
 import { photoIdAttr } from '../customers/customers.routes.js';
@@ -22,7 +21,7 @@ import { balancesAfterPayments } from './statement-balances.js';
 import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
 import { issueDocument, issuedDocuments, issuedFile, recordAcceptance } from './acceptance.service.js';
 import { loanDisclosure } from './disclosure.service.js';
-import { correctDisbursementDate, correctLoan } from './correct.service.js';
+import { correctLoan } from './correct.service.js';
 import { addCashCollateral, collateralPayments, payUpfront, requirementFor, reusableCollateral, reverseCashCollateral, upfrontInfo } from './upfront.service.js';
 import { decideWaiver, recordRecovery, requestWaiver, restructure, settleEarly, settlementQuote } from './modify.service.js';
 import { Waiver } from '../../models/index.js';
@@ -292,7 +291,7 @@ router.get(
 
 /**
  * Correct a running loan booked wrongly — principal, interest rate, instalments, frequency, disbursement or first
- * payment date: preview (nothing saved), then save. `/correct-disbursement` is the original dates-only form.
+ * payment date: preview (nothing saved), then save.
  */
 const correctBody = z.object({
   principal: positiveMoney.optional(),
@@ -317,12 +316,6 @@ router.post('/:id/correct/preview', requirePermission('loans.correct'), validate
 }));
 router.post('/:id/correct', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody }), asyncHandler(async (req, res) => {
   ok(res, await correctLoan(req, req.params.id, req.body));
-}));
-router.post('/:id/correct-disbursement/preview', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody.partial({ reason: true }) }), asyncHandler(async (req, res) => {
-  ok(res, await correctDisbursementDate(req, req.params.id, { ...req.body, reason: req.body.reason ?? 'preview' }, { preview: true }));
-}));
-router.post('/:id/correct-disbursement', requirePermission('loans.correct'), validate({ params: idParam, body: correctBody }), asyncHandler(async (req, res) => {
-  ok(res, await correctDisbursementDate(req, req.params.id, req.body));
 }));
 
 /** Affordability and credit score: worked out again while the loan is pending, as stored afterwards. */

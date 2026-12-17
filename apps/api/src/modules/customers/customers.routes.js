@@ -369,19 +369,6 @@ router.post(
   }),
 );
 
-router.put(
-  '/:id/guarantors/:gid',
-  requirePermission('customers.manage'),
-  validate({ params: idParam.extend({ gid: z.coerce.number().int().positive() }), body: guarantorBody.partial() }),
-  asyncHandler(async (req, res) => {
-    const c = await loadCustomer(req, req.params.id);
-    const g = await Guarantor.findOne({ where: { id: req.params.gid, customerId: c.id } });
-    if (!g) throw notFound('Guarantor');
-    await g.update(req.body);
-    ok(res, g);
-  }),
-);
-
 router.post(
   '/:id/documents',
   requirePermission('customers.manage'),

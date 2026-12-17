@@ -74,6 +74,7 @@ describe('overpayments', () => {
     const r = await manager.post(`/overpayments/${o.body.data.id}/to-savings`);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.data.status).toBe('TO_SAVINGS');
-    expect((await admin.get(`/accounts/${acc.body.data.id}`)).body.data.balance).toBe(3_000);
+    const { Account } = await import('../src/models/index.js');
+    expect((await Account.findByPk(acc.body.data.id)).balance).toBe(3_000);
   });
 });

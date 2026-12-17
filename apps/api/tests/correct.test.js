@@ -41,14 +41,14 @@ it('moves the schedule to the right date and recalculates penalties', async () =
   expect(listed.due.amount).toBeGreaterThanOrEqual(before.arrearsAmount);
 
   const right = addDays(T, -20);
-  expect((await manager.post(`/loans/${loan.id}/correct-disbursement/preview`, { disbursementDate: right })).status).toBe(403);
-  const pv = (await admin.post(`/loans/${loan.id}/correct-disbursement/preview`, { disbursementDate: right })).body.data;
+  expect((await manager.post(`/loans/${loan.id}/correct/preview`, { disbursementDate: right })).status).toBe(403);
+  const pv = (await admin.post(`/loans/${loan.id}/correct/preview`, { disbursementDate: right })).body.data;
   expect(pv).toMatchObject({ preview: true, from: wrong, to: right });
   expect(pv.after.penalties).toBeLessThan(pv.before.penalties);
   expect((await officer.get(`/loans/${loan.id}`)).body.data.disbursementDate).toBe(wrong); // nothing saved
 
-  expect((await admin.post(`/loans/${loan.id}/correct-disbursement`, { disbursementDate: right, reason: 'x' })).status).toBe(422); // reason needed
-  const r = await admin.post(`/loans/${loan.id}/correct-disbursement`, { disbursementDate: right, reason: 'Cash was handed over on the later date' });
+  expect((await admin.post(`/loans/${loan.id}/correct`, { disbursementDate: right, reason: 'x' })).status).toBe(422); // reason needed
+  const r = await admin.post(`/loans/${loan.id}/correct`, { disbursementDate: right, reason: 'Cash was handed over on the later date' });
   expect(r.status, JSON.stringify(r.body)).toBe(200);
   const after = (await officer.get(`/loans/${loan.id}`)).body.data;
   expect(after.disbursementDate).toBe(right);
@@ -64,7 +64,7 @@ it('moves the schedule to the right date and recalculates penalties', async () =
 
   // A payment received before a new date makes that date impossible.
   expect((await manager.post(`/loans/${loan.id}/repayments`, { amount: '50', method: 'CASH', paymentDate: addDays(T, -10) })).status).toBe(201);
-  const bad = await admin.post(`/loans/${loan.id}/correct-disbursement`, { disbursementDate: addDays(T, -5), reason: 'Testing the payment rule' });
+  const bad = await admin.post(`/loans/${loan.id}/correct`, { disbursementDate: addDays(T, -5), reason: 'Testing the payment rule' });
   expect(bad.status).toBe(400);
   expect(bad.body.error.message).toMatch(/payment was received/);
 });

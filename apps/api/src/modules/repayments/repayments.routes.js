@@ -1,13 +1,11 @@
 import { Router } from 'express';
 import { requestApproval, secondApproverNeeded } from '../requests/requests.service.js';
-import { Op } from 'sequelize';
 import { z } from 'zod';
 import { requirePermission, scopeWhere, assertInScope } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, ok } from '../../lib/response.js';
 import { notFound } from '../../lib/errors.js';
-import { idParam, isoDate } from '../../lib/schemas.js';
-import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
+import { idParam } from '../../lib/schemas.js';
 import { Customer, Loan, Repayment, RepaymentAllocation, User, CreditProduct, Branch } from '../../models/index.js';
 import { reverseRepayment } from './repayments.service.js';
 import { RECEIPT_PAGE, sendPdf } from '../reports/export.js';
@@ -29,25 +27,6 @@ const loanInclude = (user) => ({
   ],
 });
 
-router.get(
-  '/',
-  validate({ query: z.object({ ...pageQuery, from: isoDate.optional(), to: isoDate.optional(), includeReversed: z.enum(['true', 'false']).default('true') }) }),
-  asyncHandler(async (req, res) => {
-    const q = req.validatedQuery;
-    const where = {};
-    if (q.from || q.to) where.paymentDate = { ...(q.from && { [Op.gte]: q.from }), ...(q.to && { [Op.lte]: q.to }) };
-    if (q.includeReversed === 'false') where.reversed = false;
-    if (q.q) where.receiptNo = { [Op.like]: `%${q.q}%` };
-    const { rows, count } = await Repayment.findAndCountAll({
-      where,
-      include: [loanInclude(req.user), { model: User, as: 'receiver', attributes: ['id', 'name'] }],
-      order: [['paymentDate', 'DESC'], ['id', 'DESC']],
-      ...pageOpts(q),
-    });
-    ok(res, rows, pageMeta(q, count));
-  }),
-);
-
 async function loadRepayment(req, id) {
   const r = await Repayment.findByPk(id, {
     include: [loanInclude({ scope: 'COMPANY' }), { model: User, as: 'receiver', attributes: ['id', 'name'] }, { model: RepaymentAllocation, as: 'allocations' }],
@@ -56,8 +35,6 @@ async function loadRepayment(req, id) {
   assertInScope(req.user, r.loan);
   return r;
 }
-
-router.get('/:id', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await loadRepayment(req, req.params.id))));
 
 router.get(
   '/:id/receipt',

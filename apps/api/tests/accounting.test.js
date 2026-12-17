@@ -32,7 +32,7 @@ async function payUpfrontApproveDisburse(loan, disburse = { method: 'CASH' }) {
   return d.body.data;
 }
 const journalsFor = async (sourceType) => (await accountant.get(`/accounting/journals?sourceType=${sourceType}&branchId=${branchId}&pageSize=100`)).body.data;
-const control = async () => (await accountant.get('/accounting/control')).body.data;
+const control = async () => (await accountant.get('/accounting/status')).body.data.control;
 
 beforeAll(async () => {
   admin = as(await login('admin@microcredit.local', 'Admin@12345'));

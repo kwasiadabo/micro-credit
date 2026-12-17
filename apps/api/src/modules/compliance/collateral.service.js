@@ -8,7 +8,7 @@
  * Coverage = forced-sale value of what is held ÷ the loan's balance.
  */
 import { Op } from 'sequelize';
-import { audit, changes } from '../../lib/audit.js';
+import { audit } from '../../lib/audit.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { nextNumber } from '../../lib/numbering.js';
 import { today } from '../../lib/time.js';
@@ -94,19 +94,6 @@ export async function addCollateral(req, input) {
     await audit(req, 'collateral.add', 'Collateral', c.id, { collateralNo, type: input.type, loanId: input.loanId, marketValue: input.marketValue }, transaction);
     return c;
   });
-}
-
-export async function updateCollateral(req, id, input) {
-  const c = await load(req, id);
-  if (c.status !== 'HELD') throw conflict('Only collateral still held can be changed', 'NOT_HELD');
-  if (input.loanId !== undefined) await checkLoan(c.customer, input.loanId);
-  const mv = input.marketValue ?? c.marketValue;
-  const fsv = input.forcedSaleValue ?? c.forcedSaleValue;
-  if (fsv > mv) throw badRequest('The forced-sale value cannot be more than the market value');
-  const changed = changes(c, input);
-  await c.update(input);
-  await audit(req, 'collateral.update', 'Collateral', c.id, { changes: changed });
-  return load(req, id);
 }
 
 /** Release (return to the owner) or realise (sold to recover the debt). */

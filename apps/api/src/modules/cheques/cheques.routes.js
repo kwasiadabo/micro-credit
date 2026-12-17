@@ -89,13 +89,6 @@ router.post(
 );
 
 router.post(
-  '/:id/clear',
-  requirePermission('cheques.clear'),
-  validate({ params: idParam, body: z.object({ clearedDate: isoDate.optional() }) }),
-  asyncHandler(async (req, res) => ok(res, (await clearCheques(req, [req.params.id], req.body))[0])),
-);
-
-router.post(
   '/:id/cancel',
   requirePermission('cheques.cancel'),
   validate({ params: idParam, body: z.object({ reason: z.string().trim().min(3).max(255), cancelledDate: isoDate.optional(), replacement: replacementBody.optional().nullable() }) }),

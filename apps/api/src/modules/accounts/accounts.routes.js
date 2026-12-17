@@ -5,7 +5,7 @@ import { assertInScope, requirePermission, scopeWhere } from '../../middleware/a
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, notFound } from '../../lib/errors.js';
-import { audit, changes } from '../../lib/audit.js';
+import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { today } from '../../lib/time.js';
 import { idParam, isoDate, optionalString, positiveMoney } from '../../lib/schemas.js';
@@ -98,28 +98,6 @@ router.post(
     created(res, account);
   }),
 );
-
-/** Put a savings account on a product (interest) or change the susu terms. */
-router.put(
-  '/:id',
-  requirePermission('accounts.manage'),
-  validate({ params: idParam, body: z.object({ savingsProductId: z.coerce.number().int().positive().nullable().optional(), susuDailyAmount: positiveMoney.optional(), agentId: z.coerce.number().int().positive().nullable().optional() }) }),
-  asyncHandler(async (req, res) => {
-    const account = await loadAccount(req, req.params.id);
-    if (account.type === 'LOAN') throw badRequest('Loan accounts have no savings product');
-    const patch = {};
-    if (account.type === 'SUSU' && req.body.savingsProductId === null) throw badRequest('A susu account must stay on a susu product');
-    if (req.body.savingsProductId !== undefined) patch.savingsProductId = (await assertProduct(req.body.savingsProductId, account.type))?.id ?? null;
-    if (account.type === 'SUSU' && req.body.susuDailyAmount) patch.susuDailyAmount = req.body.susuDailyAmount;
-    if (account.type === 'SUSU' && req.body.agentId !== undefined) patch.agentId = req.body.agentId;
-    const changed = changes(account, patch);
-    await account.update(patch);
-    await audit(req, 'account.update', 'Account', account.id, { changes: changed });
-    ok(res, await loadAccount(req, account.id));
-  }),
-);
-
-router.get('/:id', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await loadAccount(req, req.params.id))));
 
 router.get(
   '/:id/statement',

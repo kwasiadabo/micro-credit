@@ -19,7 +19,6 @@ import { holidayGreetings, nextHolidayGreeting } from '../sms/holiday.service.js
 import { textsFor } from '../sms/allowance.js';
 import { recordDelivery, validToken } from '../sms/delivery.js';
 import { checkTransaction, startCollection, startPayout } from '../momo/momo.service.js';
-import { momoEnabled } from '../momo/momo.client.js';
 import { ACTION_TYPES, OUTCOMES, assignRecovery, followupQueue, logAction } from '../followup/followup.service.js';
 import { approveCommissionRun, createCommissionRun, officerPerformance } from '../performance/performance.service.js';
 import { collectionSheet } from '../collections/collections.service.js';
@@ -162,17 +161,6 @@ router.post('/sms/dispatch', requirePermission('ops.settings'), asyncHandler(asy
 router.post('/sms/reminders', requirePermission('ops.settings'), asyncHandler(async (_req, res) => ok(res, await dailyReminders())));
 
 // --- MTN MoMo ----------------------------------------------------------------------------------------
-router.get('/momo', requirePermission('momo.use'), validate({ query: z.object({ ...pageQuery, loanId: id.optional(), status: z.enum(['PENDING', 'SUCCESSFUL', 'FAILED']).optional() }) }), asyncHandler(async (req, res) => {
-  const q = req.validatedQuery;
-  const scope = companyWide(req.user) ? {} : portfolioOnly(req.user) ? { officerId: req.user.id } : { branchId: req.user.branchId };
-  const { rows, count } = await MomoTransaction.findAndCountAll({
-    where: { ...(q.loanId && { loanId: q.loanId }), ...(q.status && { status: q.status }) },
-    include: [{ model: Loan, as: 'loan', where: scope, attributes: ['id', 'loanNo'] }, { model: Customer, as: 'customer', attributes: ['id', 'firstName', 'lastName'] }, { model: User, as: 'initiator', attributes: ['id', 'name'] }],
-    order: [['id', 'DESC']],
-    ...pageOpts(q),
-  });
-  ok(res, rows, { ...pageMeta(q, count), enabled: momoEnabled(), mode: env.MOMO_MODE });
-}));
 router.post('/momo/collect', requirePermission('momo.use'), validate({ body: z.object({ loanId: id, amount: positiveMoney, phone: optionalString(20) }) }), asyncHandler(async (req, res) => created(res, await startCollection(req, req.body.loanId, req.body))));
 router.post('/momo/payout', requirePermission('loans.disburse'), validate({ body: z.object({ loanId: id, phone: optionalString(20), disbursementDate: isoDate.optional(), firstRepaymentDate: isoDate.optional().nullable() }) }), asyncHandler(async (req, res) => created(res, await startPayout(req, req.body.loanId, req.body))));
 router.post('/momo/:referenceId/check', requirePermission('momo.use'), validate({ params: z.object({ referenceId: z.string().uuid() }) }), asyncHandler(async (req, res) => {

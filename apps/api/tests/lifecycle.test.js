@@ -195,7 +195,7 @@ describe('loan lifecycle', () => {
     expect(list.meta.totals.ISSUED.count).toBe(2);
     const [c123, c124] = ['000123', '000124'].map((n) => list.data.find((c) => c.chequeNumber === n));
 
-    expect((await cashier.post(`/cheques/${c123.id}/clear`, { clearedDate: '2000-01-01' })).status).toBe(400); // before cheque date
+    expect((await cashier.post('/cheques/clear', { ids: [c123.id], clearedDate: '2000-01-01' })).status).toBe(400); // before cheque date
     expect((await cashier.post(`/cheques/${c123.id}/cancel`, { reason: 'Lost' })).status).toBe(403); // cashiers cannot cancel
     const cl = await cashier.post('/cheques/clear', { ids: [c123.id] });
     expect(cl.status, JSON.stringify(cl.body)).toBe(200);

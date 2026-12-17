@@ -318,7 +318,7 @@ describe('processing fee and collateral before approval', () => {
     for (const format of ['pdf', 'xlsx']) expect((await manager.get(`/reports/customer-loan-payments?customerId=${custId}&format=${format}`)).status).toBe(200);
     const audit = (await admin.get(`/audit?entityType=Loan&entityId=${pending.id}`)).body.data.filter((a) => a.action === 'loan.collateral_added');
     expect(audit).toHaveLength(2);
-    const c = (await admin.get('/accounting/control')).body.data;
+    const c = (await admin.get('/accounting/status')).body.data.control;
     if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
   });
 
@@ -374,7 +374,7 @@ describe('processing fee and collateral before approval', () => {
     expect(after[1].reversed).toMatchObject({ reason: 'Customer paid the collateral to the wrong loan' });
     const st = (await manager.get(`/reports/customer-statement?customerId=${custId}`)).body.data;
     expect(st.rows.filter((x) => /Collateral UP\d+ reversed/.test(x.narration ?? ''))).toHaveLength(2);
-    const c = (await admin.get('/accounting/control')).body.data;
+    const c = (await admin.get('/accounting/status')).body.data.control;
     if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
   });
 
@@ -427,7 +427,7 @@ describe('collateral the customer already has is used for a new loan', () => {
     expect(paid.upfront).toMatchObject({ paid: true, collateral: 10_000, collateralHeld: 10_000, collateralFromSavings: 6_000, collateralCarried: 0, reuse: null });
     expect(await savingsOf(custId)).toMatchObject({ balance: 10_000, collateralHeld: 10_000, available: 0 }); // 60 already there + 40 top-up
     expect((await manager.get(`/loans/${l.id}/upfront-receipt`)).status).toBe(200);
-    const c = (await admin.get('/accounting/control')).body.data;
+    const c = (await admin.get('/accounting/status')).body.data.control;
     if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
   });
 
@@ -474,7 +474,7 @@ describe('collateral the customer already has is used for a new loan', () => {
     expect((await cashier.get(`/loans/${t2.id}`)).body.data.upfront.collateralHeld).toBe(30_000);
     expect(await savingsOf(custId)).toMatchObject({ balance: 30_000, collateralHeld: 30_000, available: 0 });
     expect((await manager.get(`/loans/${t2.id}/upfront-receipt`)).status).toBe(200);
-    const c = (await admin.get('/accounting/control')).body.data;
+    const c = (await admin.get('/accounting/status')).body.data.control;
     if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
   });
 });
