@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, BadgeCheck, Banknote, ClipboardCheck, Flag, Lock, Plus, RotateCcw, ScanSearch, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { BUREAU_LABELS, BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_LABELS, CONSENT_METHODS, REQUIRED_CONSENTS, UPFRONT_PAYMENT_METHODS, ghanaCardProblem } from '@mc/shared';
+import { BUREAU_LABELS, BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_LABELS, CONSENT_METHODS, REQUIRED_CONSENTS, UPFRONT_PAYMENT_METHODS, KYC_STAGE_LABELS, ghanaCardProblem, needsEdd } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -9,6 +9,7 @@ import { date, dateTime, humanize, money, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Modal, Select, StatusBadge, Textarea } from '../../components/ui.jsx';
 import { SecondNote, doneOrAsked, useSecondApprover } from '../loans/Requests.jsx';
 
+export const STAGE_TONE = { INCOMPLETE: 'slate', PENDING: 'amber', ENHANCED_REVIEW: 'violet', RESTRICTED: 'red', VERIFIED: 'green' };
 const AML_TONE = { CLEAR: 'green', NOT_CHECKED: 'slate', POSSIBLE_MATCH: 'amber', CONFIRMED_MATCH: 'red' };
 const RESULT_TONE = { CLEAR: 'green', NO_RECORD: 'slate', MINOR_ISSUES: 'amber', ADVERSE: 'red' };
 const METHOD_LABEL = { NIA_VERIFIER: 'NIA card verifier', NIA_ONLINE: 'NIA online check', IN_PERSON: 'Card seen in person' };
@@ -24,6 +25,12 @@ export function IdentityCard({ customer: c }) {
   return (
     <Card title="Identity & screening">
       <dl className="space-y-3 text-sm">
+        {c.kycStage && (
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-slate-600">KYC stage</dt>
+            <dd><Badge tone={STAGE_TONE[c.kycStage]}>{KYC_STAGE_LABELS[c.kycStage]}</Badge></dd>
+          </div>
+        )}
         <div className="flex items-start justify-between gap-3">
           <dt className="text-slate-600">{humanize(c.idType)}</dt>
           <dd className="text-right">
@@ -51,6 +58,16 @@ export function IdentityCard({ customer: c }) {
           <dt className="text-slate-600">Risk rating</dt>
           <dd className="flex gap-1"><Badge tone={c.riskRating === 'HIGH' ? 'red' : c.riskRating === 'MEDIUM' ? 'amber' : 'slate'}>{humanize(c.riskRating)}</Badge>{c.isPep && <Badge tone="violet">PEP</Badge>}</dd>
         </div>
+        {(needsEdd(c) || c.eddApprovedAt) && (
+          <div className="flex items-start justify-between gap-3">
+            <dt className="text-slate-600">Enhanced due diligence</dt>
+            <dd className="text-right">
+              {c.eddApprovedAt ? <Badge tone="green">Approved</Badge> : <Badge tone="violet">Needed</Badge>}
+              {c.eddApprovedAt && <span className="mt-0.5 block text-xs text-slate-500">{c.eddApprover?.name} · {date(c.eddApprovedAt)}</span>}
+              {c.sourceOfWealth && <span className="mt-0.5 block text-xs text-slate-500">Wealth: {c.sourceOfWealth}</span>}
+            </dd>
+          </div>
+        )}
         {c.relatedParty && (
           <div className="flex items-start justify-between gap-3">
             <dt className="text-slate-600">Related party</dt>
@@ -58,17 +75,37 @@ export function IdentityCard({ customer: c }) {
           </div>
         )}
       </dl>
+      {c.kycStage === 'ENHANCED_REVIEW' && <p className="mt-3 flex gap-2 rounded-lg bg-violet-50 px-3 py-2 text-xs text-violet-900 ring-1 ring-violet-200"><ShieldAlert className="size-4 shrink-0" />{c.isPep ? 'A politically exposed person' : 'A high-risk customer'}: record the source of wealth; a compliance manager approves the enhanced due diligence before loans go ahead.</p>}
       {c.amlStatus === 'POSSIBLE_MATCH' && <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200"><ShieldAlert className="size-4 shrink-0" />The name is similar to one on a sanctions or PEP list. No loan can be given until compliance reviews it.</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         {can('customers.verify') && c.idNumber && <Button size="sm" variant="secondary" icon={BadgeCheck} onClick={() => setModal('verify')}>Verify ID</Button>}
         {can('customers.verify') && c.kycStatus !== 'PENDING' && <Button size="sm" variant="secondary" icon={ClipboardCheck} onClick={() => setModal('review')}>Review KYC</Button>}
+        {can('compliance.manage') && needsEdd(c) && c.kycStatus === 'VERIFIED' && <Button size="sm" variant="secondary" icon={ShieldAlert} onClick={() => setModal('edd')}>{c.eddApprovedAt ? 'Renew EDD' : 'Approve EDD'}</Button>}
         {can('customers.manage') && <Button size="sm" variant="secondary" icon={ScanSearch} loading={screen.isPending} onClick={() => screen.mutate()}>Screen now</Button>}
         {can('aml.raise') && <Button size="sm" variant="ghost" icon={Flag} onClick={() => setModal('str')}>Report suspicion</Button>}
       </div>
       <VerifyIdModal open={modal === 'verify'} customer={c} onClose={() => setModal(null)} />
       <SuspicionModal open={modal === 'str'} customer={c} onClose={() => setModal(null)} />
       {modal === 'review' && <KycReviewModal customer={c} onClose={() => setModal(null)} />}
+      {modal === 'edd' && <EddModal customer={c} onClose={() => setModal(null)} />}
     </Card>
+  );
+}
+
+/** Enhanced due diligence: source of wealth and funds, what was checked; approved by a compliance manager. */
+function EddModal({ customer: c, onClose }) {
+  const [f, setF] = useState({ sourceOfWealth: c.sourceOfWealth ?? '', sourceOfFunds: c.sourceOfFunds ?? '', notes: '' });
+  const act = useAction(() => api.post(`/compliance/customers/${c.id}/edd`, { ...f, sourceOfFunds: f.sourceOfFunds || null }), { success: 'Enhanced due diligence approved', invalidate: ['customer', 'kyc-due'], onSuccess: onClose });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  return (
+    <Modal open onClose={onClose} title={`Enhanced due diligence: ${c.firstName} ${c.lastName}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={!f.sourceOfWealth.trim() || f.notes.trim().length < 10} onClick={() => act.mutate()}>Approve</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">{c.isPep ? 'This customer is a politically exposed person.' : 'This customer is rated high risk.'} Before approving, establish where their wealth and the money to repay come from, and check it against what you can see (documents, the business, assets). You approve the relationship as a senior officer; the person who registered the customer can&apos;t.</p>
+      <div className="grid gap-3">
+        <Field label="Source of wealth *" hint="How the customer came by what they own: e.g. inherited farmland, 20 years of trading, a salary and property"><Textarea rows={2} value={f.sourceOfWealth} onChange={set('sourceOfWealth')} /></Field>
+        <Field label="Source of funds" hint="Where the money to repay this relationship comes from"><Input value={f.sourceOfFunds} onChange={set('sourceOfFunds')} /></Field>
+        <Field label="What was checked *"><Textarea rows={3} value={f.notes} onChange={set('notes')} placeholder="e.g. Visited the farm; saw the land title and 12 months of bank statements" /></Field>
+      </div>
+    </Modal>
   );
 }
 

@@ -24,6 +24,7 @@ Every customer is screened against the uploaded watchlists when registered, when
 - **ID expired** / **ID expiring** — the ID's expiry date has passed, or falls within the period chosen.
 - **Review overdue** / **Review due** — the periodic KYC review date has passed, or falls within the period.
 - **No review date** — verified before review dates existed: review them once to start the cycle.
+- **Enhanced due diligence needed** — a verified PEP or high-risk customer whose EDD isn't approved: a compliance manager approves it on the customer page (**Approve EDD**).
 
 Choose **Due within** (today, 30, 60 or 90 days). Open the customer and click **Review KYC** (see [Customer page](help:customer-page#identity-screening)). With *KYC before a loan* on, a loan waits while the customer's ID has expired or their review is overdue.
 
@@ -100,6 +101,7 @@ A customer who disputes what a bureau shows is handled as a [bureau dispute](hel
 | Cash transaction report threshold (GH₵) | For the cash transactions list. |
 | Approve and pay out loans only to customers whose KYC is verified | On by default. Until a manager sets the customer's KYC to **Verified**, **Approve** and **Disburse** stay greyed out; a rejected KYC blocks the loan. |
 | …and only once the customer's consent and declaration are recorded | On by default (Data Protection Act). A loan is approved and paid out only once the customer's consent to the use of their personal data and their declaration are recorded (Customer page → **Consent & declaration**). |
+| …and, for high-risk and politically exposed customers, only once enhanced due diligence is approved | On by default. Their loans wait until the source of wealth is recorded and a compliance manager approves (customer page → **Approve EDD**). |
 | Pay out a loan only once the customer has accepted the key facts and agreement | On by default. **Disburse** is refused until the key facts statement and loan agreement have been issued for the loan's current terms and the customer's acceptance is recorded (loan → **Cost & documents**). |
 | Loans to related parties are approved by head office only | On by default. A branch manager can't approve a related party's loan; an administrator (or another company-wide approver) does. |
 | KYC review every (months), by risk rating | Low 36, Medium 24, High 12 by default. The next review is set when KYC is verified and from each review. |

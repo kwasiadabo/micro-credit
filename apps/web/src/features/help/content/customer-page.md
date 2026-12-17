@@ -65,10 +65,21 @@ Only staff who can edit customers see the button. Each change is in the audit lo
 
 ## Identity & screening
 
+**KYC stage** sums up where the customer stands:
+
+| Stage | Means |
+|---|---|
+| Incomplete | Not verified, and the ID number, date of birth or address is missing. |
+| Awaiting verification | Details complete; a manager still has to verify KYC. |
+| Enhanced review | Verified, but a PEP or high risk and enhanced due diligence not approved yet. Loans wait (with *KYC before a loan*). |
+| Restricted | KYC rejected, blacklisted, a sanctions/PEP name match open or confirmed, the ID expired or the review overdue: no new loans. |
+| Verified | Ready to borrow. |
+
 - **Verify ID** (*Verify customers*; never the person who registered them): check the Ghana Card in person and with the NIA. Choose **How it was checked** — *NIA card verifier / biometric*, *NIA online check*, or *Card seen in person only* — the **Result** (*Matches the customer* / *Does not match*), the **NIA reference**, the **Name on the card** and notes. *Does not match* marks KYC rejected and the customer high risk.
 - **Screen now** runs the sanctions and PEP check again.
 - **Report suspicion** (anyone who serves customers): *What made you suspicious?* (at least 20 characters: what happened, when, amounts) and the **Amount involved**. It goes to compliance; you see only the report number. **Never tell the customer.**
 - The risk rating (low, medium, high) shows here, with the **ID expiry** and the **Next KYC review** (red when past).
+- **Enhanced due diligence** shows for politically exposed (PEP) and high-risk customers: *Needed* or *Approved* (by whom, when) and the source of wealth. **Approve EDD** (*compliance managers*; never the person who registered the customer, and once KYC is verified): record the **Source of wealth** (how they came by what they own), the **Source of funds** and **What was checked**. The approval lapses if the customer later becomes a PEP or high risk again; approve it afresh then (**Renew EDD**).
 - **Review KYC** (*Verify customers*; once KYC is verified or rejected): check the ID and its expiry, address, business and source of funds again. Choose the **Outcome** — *Confirmed* (nothing changed), *Updated* (details or risk changed; edit the customer first) or *Rejected* (KYC rejected) — the **Risk rating**, the **ID expiry date** and **What was checked**. The next review is set from today by the risk rating (Compliance settings). Past reviews show in the window.
 
 ## Consent & declaration

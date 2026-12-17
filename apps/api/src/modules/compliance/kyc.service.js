@@ -7,11 +7,14 @@
  *   - Consents are kept as rows, one per change: the latest row of a kind is the current choice.
  *   - Loans wait (see assertKycVerified) while the ID has expired, the review is overdue or, with
  *     consentBeforeLoan, the data-processing consent or the declaration is missing.
+ *   - Enhanced due diligence (eddBeforeLoan): a high-risk or politically exposed customer's loans also wait until
+ *     their source of wealth is recorded and a compliance manager (not the officer who onboarded them) approves.
+ *     The approval lapses when the customer becomes a PEP or high risk again after it.
  */
 import { Op } from 'sequelize';
-import { CONSENT_LABELS, REQUIRED_CONSENTS, addDays, currentConsents, kycReviewDate } from '@mc/shared';
+import { CONSENT_LABELS, REQUIRED_CONSENTS, addDays, currentConsents, kycReviewDate, needsEdd } from '@mc/shared';
 import { audit } from '../../lib/audit.js';
-import { badRequest, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { withTx } from '../../lib/tx.js';
 import { assertInScope, scopeWhere } from '../../middleware/auth.js';
@@ -25,6 +28,10 @@ const dayOf = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
  * KYC becoming verified → from today; a new risk rating on a verified customer → from the last review.
  */
 export async function setReviewDue(data, existing, transaction) {
+  // Enhanced due diligence approved earlier lapses when the customer newly becomes a PEP or high risk.
+  if (existing?.eddApprovedAt && ((data.isPep && !existing.isPep) || (data.riskRating === 'HIGH' && existing.riskRating !== 'HIGH'))) {
+    Object.assign(data, { eddApprovedAt: null, eddApprovedBy: null });
+  }
   const status = data.kycStatus ?? existing?.kycStatus ?? 'PENDING';
   const risk = data.riskRating ?? existing?.riskRating ?? 'LOW';
   if (status !== 'VERIFIED') return;
@@ -57,6 +64,7 @@ export async function reviewKyc(req, customerId, { outcome, riskRating, idExpiry
     const nextReviewDate = outcome === 'REJECTED' ? null : kycReviewDate(today(), riskRating, kycReviewMonths);
     await c.update({
       riskRating,
+      ...(riskRating === 'HIGH' && c.riskRating !== 'HIGH' && { eddApprovedAt: null, eddApprovedBy: null }), // newly high risk: EDD again
       ...(idExpiryDate !== undefined && { idExpiryDate }),
       kycReviewedAt: new Date(),
       kycReviewedBy: req.user.id,
@@ -118,7 +126,11 @@ export async function kycCurrencyProblem(customer, transaction) {
   const t = today();
   if (customer.idExpiryDate && customer.idExpiryDate < t) return { code: 'KYC_ID_EXPIRED', message: `${name}'s ID expired on ${customer.idExpiryDate}. Record their new ID (number and expiry date) and review their KYC before the loan can go ahead.` };
   if (customer.kycReviewDue && customer.kycReviewDue < t) return { code: 'KYC_REVIEW_OVERDUE', message: `${name}'s KYC review was due on ${customer.kycReviewDue}. A manager must review it before the loan can go ahead.` };
-  if ((await complianceSettings(transaction)).consentBeforeLoan) {
+  const settings = await complianceSettings(transaction);
+  if (settings.eddBeforeLoan && needsEdd(customer) && !customer.eddApprovedAt) {
+    return { code: 'EDD_REQUIRED', message: `${name} is ${customer.isPep ? 'a politically exposed person' : 'rated high risk'}: enhanced due diligence is needed. Record their source of wealth and have a compliance manager approve it on the customer page before the loan can go ahead.` };
+  }
+  if (settings.consentBeforeLoan) {
     const missing = await missingConsents(customer.id, transaction);
     if (missing.length) return { code: 'CONSENT_MISSING', message: `${name} has not given: ${missing.map((k) => CONSENT_LABELS[k].toLowerCase()).join('; ')}. Record their signed consent on the customer page first.` };
   }
@@ -137,11 +149,16 @@ export async function kycDue(req, { within = 30, branchId } = {}) {
     ...(branchId && { branchId }),
     status: { [Op.ne]: 'INACTIVE' },
     kycStatus: { [Op.ne]: 'REJECTED' },
-    [Op.or]: [{ idExpiryDate: { [Op.lte]: soon } }, { kycReviewDue: { [Op.lte]: soon } }, { kycStatus: 'VERIFIED', kycReviewDue: null }],
+    [Op.or]: [
+      { idExpiryDate: { [Op.lte]: soon } },
+      { kycReviewDue: { [Op.lte]: soon } },
+      { kycStatus: 'VERIFIED', kycReviewDue: null },
+      { kycStatus: 'VERIFIED', eddApprovedAt: null, [Op.or]: [{ isPep: true }, { riskRating: 'HIGH' }] },
+    ],
   };
   const rows = await Customer.findAll({
     where,
-    attributes: ['id', 'customerNo', 'firstName', 'otherNames', 'lastName', 'phone', 'idType', 'idNumber', 'idExpiryDate', 'kycStatus', 'riskRating', 'kycReviewDue', 'kycReviewedAt', 'branchId'],
+    attributes: ['id', 'customerNo', 'firstName', 'otherNames', 'lastName', 'phone', 'idType', 'idNumber', 'idExpiryDate', 'kycStatus', 'riskRating', 'isPep', 'eddApprovedAt', 'kycReviewDue', 'kycReviewedAt', 'branchId'],
     include: [{ model: Branch, as: 'branch', attributes: ['id', 'name'] }, { model: User, as: 'officer', attributes: ['id', 'name'] }],
     order: [['kycReviewDue', 'ASC'], ['idExpiryDate', 'ASC']],
     limit: 2000,
@@ -153,6 +170,27 @@ export async function kycDue(req, { within = 30, branchId } = {}) {
     if (c.kycReviewDue && c.kycReviewDue < t) reasons.push('REVIEW_OVERDUE');
     else if (c.kycReviewDue && c.kycReviewDue <= soon) reasons.push('REVIEW_DUE');
     if (!c.kycReviewDue && c.kycStatus === 'VERIFIED') reasons.push('NO_REVIEW_DATE');
+    if (c.kycStatus === 'VERIFIED' && needsEdd(c) && !c.eddApprovedAt) reasons.push('EDD_PENDING');
     return { ...c.get({ plain: true }), reasons };
+  });
+}
+
+/**
+ * Approve enhanced due diligence for a high-risk or PEP customer: their source of wealth (and funds) recorded,
+ * the relationship approved by a compliance manager who did not onboard them.
+ */
+export async function approveEdd(req, id, { sourceOfWealth, sourceOfFunds, notes }) {
+  return withTx(null, async (transaction) => {
+    const c = await Customer.findByPk(id, { transaction });
+    if (!c) throw notFound('Customer');
+    assertInScope(req.user, c);
+    if (!needsEdd(c)) throw badRequest('Enhanced due diligence is for high-risk and politically exposed customers');
+    if (c.kycStatus !== 'VERIFIED') throw conflict('Verify the customer\'s KYC first', 'KYC_NOT_VERIFIED');
+    if (c.createdBy === req.user.id) throw forbidden('Enhanced due diligence is approved by someone other than the person who registered the customer');
+    const wealth = sourceOfWealth ?? c.sourceOfWealth;
+    if (!wealth) throw badRequest('Record the customer\'s source of wealth');
+    await c.update({ sourceOfWealth: wealth, ...(sourceOfFunds && { sourceOfFunds }), eddApprovedAt: new Date(), eddApprovedBy: req.user.id, eddNotes: notes }, { transaction });
+    await audit(req, 'customer.edd_approve', 'Customer', c.id, { sourceOfWealth: wealth, sourceOfFunds: sourceOfFunds ?? undefined, notes, isPep: c.isPep, riskRating: c.riskRating }, transaction);
+    return c;
   });
 }

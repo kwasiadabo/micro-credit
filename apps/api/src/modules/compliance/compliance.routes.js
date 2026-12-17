@@ -20,7 +20,7 @@ import { relatedPartyExposure } from './related.service.js';
 import { anonymiseCustomer, retentionDue } from './retention.service.js';
 import { listAlerts, reviewAlert, runMonitoring } from './monitoring.service.js';
 import { recordAcknowledgement, recordSubmission, submissionsOverview } from './bureau-log.service.js';
-import { customerConsents, kycDue, kycReviews, recordConsents, reviewKyc } from './kyc.service.js';
+import { approveEdd, customerConsents, kycDue, kycReviews, recordConsents, reviewKyc } from './kyc.service.js';
 import { addCollateral, closeCollateral, listCollateral, loanCoverage, updateCollateral, listCashCollateral } from './collateral.service.js';
 
 const router = Router();
@@ -95,6 +95,13 @@ router.post(
   requirePermission('customers.verify'),
   validate({ params: idParam, body: z.object({ outcome: z.enum(['CONFIRMED', 'UPDATED', 'REJECTED']), riskRating: z.enum(['LOW', 'MEDIUM', 'HIGH']), idExpiryDate: isoDate.optional().nullable(), notes: z.string().trim().min(5, 'Say what was checked').max(1000) }) }),
   asyncHandler(async (req, res) => created(res, await reviewKyc(req, req.params.id, req.body))),
+);
+/** Enhanced due diligence for a high-risk or PEP customer: approved by a compliance manager. */
+router.post(
+  '/customers/:id/edd',
+  requirePermission('compliance.manage'),
+  validate({ params: idParam, body: z.object({ sourceOfWealth: optionalString(500), sourceOfFunds: optionalString(200), notes: z.string().trim().min(10, 'Say what was checked (10 characters or more)').max(1000) }) }),
+  asyncHandler(async (req, res) => ok(res, await approveEdd(req, req.params.id, req.body))),
 );
 router.get('/customers/:id/consents', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await customerConsents(req, req.params.id))));
 router.post(
