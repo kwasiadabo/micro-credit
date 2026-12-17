@@ -69,6 +69,7 @@ Loan.belongsTo(User, { as: 'officer', foreignKey: 'officerId' });
 Loan.belongsTo(Guarantor, { as: 'guarantor', foreignKey: 'guarantorId' });
 Loan.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 Loan.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
+Loan.belongsTo(User, { as: 'recommender', foreignKey: 'recommendedBy' });
 Loan.hasMany(LoanSchedule, { as: 'schedule', foreignKey: 'loanId' });
 Loan.hasMany(Repayment, { as: 'repayments', foreignKey: 'loanId' });
 LoanSchedule.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });

@@ -1,20 +1,55 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useApi } from '../../lib/hooks.js';
-import { date, money } from '../../lib/format.js';
-import { Badge, Card, DescList, Loading, Table } from '../../components/ui.jsx';
+import { RECOMMENDATION_LABELS, RECOMMENDATIONS } from '@mc/shared';
+import { api } from '../../lib/api.js';
+import { useAuth } from '../../lib/auth.jsx';
+import { useAction, useApi } from '../../lib/hooks.js';
+import { date, dateTime, money } from '../../lib/format.js';
+import { Badge, Button, Card, DescList, Field, Loading, Modal, Select, Table, Textarea } from '../../components/ui.jsx';
 import { CollateralCard } from '../compliance/CustomerRisk.jsx';
 
 const GRADE_TONE = { A: 'green', B: 'blue', C: 'amber', D: 'red' };
 
 /** Credit score (with the reason for every point) and affordability. */
+const REC_TONE = { RECOMMEND: 'green', RECOMMEND_REDUCED: 'amber', NOT_RECOMMENDED: 'red' };
+
+/** The loan officer's recommendation and why; given or changed while the loan is pending. */
+export function RecommendationCard({ loan: l }) {
+  const { can } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ recommendation: l.recommendation ?? 'RECOMMEND', recommendationNotes: l.recommendationNotes ?? '' });
+  const save = useAction(() => api.put(`/loans/${l.id}/recommendation`, f), { success: 'Recommendation saved', invalidate: ['loan', 'loans'], onSuccess: () => setOpen(false) });
+  const editable = l.status === 'PENDING' && can('loans.apply');
+  return (
+    <Card title="Loan officer's recommendation" actions={editable && <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>{l.recommendation ? 'Change' : 'Give recommendation'}</Button>}>
+      {l.recommendation ? (
+        <>
+          <Badge tone={REC_TONE[l.recommendation]}>{RECOMMENDATION_LABELS[l.recommendation]}</Badge>
+          {l.recommendationNotes && <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{l.recommendationNotes}</p>}
+          <p className="mt-2 text-xs text-slate-500">{l.recommender?.name}{l.recommendedAt ? `, ${dateTime(l.recommendedAt)}` : ''}</p>
+        </>
+      ) : (
+        <p className="text-sm text-slate-500">None given{l.status === 'PENDING' ? ' yet' : ''}.</p>
+      )}
+      <Modal open={open} onClose={() => setOpen(false)} title="Loan officer's recommendation" footer={<><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button loading={save.isPending} disabled={f.recommendationNotes.trim().length < 10} onClick={() => save.mutate()}>Save</Button></>}>
+        <div className="grid gap-3">
+          <Field label="Recommendation"><Select value={f.recommendation} onChange={(e) => setF({ ...f, recommendation: e.target.value })} options={RECOMMENDATIONS.map((v) => ({ value: v, label: RECOMMENDATION_LABELS[v] }))} /></Field>
+          <Field label="Why" hint="10 characters or more. A loan not recommended is approved only with a written reason."><Textarea rows={4} value={f.recommendationNotes} onChange={(e) => setF({ ...f, recommendationNotes: e.target.value })} /></Field>
+        </div>
+      </Modal>
+    </Card>
+  );
+}
+
 export function AssessmentTab({ loan: l }) {
   const { data, isLoading } = useApi(`assessment-${l.status}`, `/loans/${l.id}/assessment`);
   if (isLoading) return <Loading />;
   const s = data?.score;
   const a = data?.affordability;
-  if (!s) return <Card><p className="text-sm text-slate-500">This loan was applied for before credit scoring was added.</p></Card>;
+  if (!s) return <div className="grid gap-5"><RecommendationCard loan={l} /><Card><p className="text-sm text-slate-500">This loan was applied for before credit scoring was added.</p></Card></div>;
   return (
     <div className="grid gap-5 lg:grid-cols-3">
+      <div className="lg:col-span-3"><RecommendationCard loan={l} /></div>
       <Card title="Credit score" className="lg:col-span-2">
         <div className="mb-4 flex items-center gap-4">
           <div className="grid size-20 shrink-0 place-items-center rounded-full ring-8 ring-slate-100" style={{ background: `conic-gradient(var(--color-brand-700) ${s.score * 3.6}deg, transparent 0)` }}>

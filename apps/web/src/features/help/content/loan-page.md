@@ -45,6 +45,7 @@ The application: purpose, guarantor, the terms frozen at application (rate, meth
 
 ### Assessment
 
+- **Loan officer's recommendation**: recommended, recommended for a smaller amount, or not recommended, with the reasons, who gave it and when. **Give recommendation** / **Change** while the loan is pending.
 - **Credit score** out of 100 with grade A–D and the reason for each point. Loans applied for before scoring existed say so.
 - **Affordability**: the share of income repayments take, against the limit; or that income wasn't recorded.
 - The latest credit bureau check (or that none was done in the last 90 days).

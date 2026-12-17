@@ -8,8 +8,8 @@ import { useProducts, toOptions } from '../../lib/lookups.js';
 import { useAuth } from '../../lib/auth.jsx';
 import GuarantorModal from '../customers/GuarantorModal.jsx';
 import { date, dateDay, fullName, graceText, humanize, money, moneyPlain, todayIso, upfrontFor } from '../../lib/format.js';
-import { UPFRONT_PAYMENT_METHODS, affordability, monthlyEquivalent, toMinor } from '@mc/shared';
-import { Button, Card, DescList, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table } from '../../components/ui.jsx';
+import { RECOMMENDATION_LABELS, RECOMMENDATIONS, UPFRONT_PAYMENT_METHODS, affordability, monthlyEquivalent, toMinor } from '@mc/shared';
+import { Button, Card, DescList, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table, Textarea } from '../../components/ui.jsx';
 
 export function useDebounced(value, ms = 400) {
   const [v, setV] = useState(value);
@@ -123,7 +123,7 @@ export default function NewLoanPage() {
   const products = useProducts();
   const preset = useApi('customer', `/customers/${sp.get('customerId')}`, undefined, { enabled: !!sp.get('customerId') });
   const [customer, setCustomer] = useState(null);
-  const [f, setF] = useState({ productId: '', principal: '', instalments: '', frequency: '', firstRepaymentDate: '', guarantorId: '', purpose: '' });
+  const [f, setF] = useState({ productId: '', principal: '', instalments: '', frequency: '', firstRepaymentDate: '', guarantorId: '', purpose: '', recommendation: '', recommendationNotes: '' });
   const [aff, setAff] = useState({ monthlyIncome: '', monthlyExpenses: '', otherDebts: '' });
   const [pay, setPay] = useState({ now: false, method: 'CASH', reference: '', useHeld: true });
   const compliance = useApi('compliance-settings', '/compliance/settings');
@@ -181,7 +181,7 @@ export default function NewLoanPage() {
   const canTakePayment = can('repayments.post') && upfront?.total > 0;
   const payNow = canTakePayment && pay.now;
   const apply = useAction(
-    () => api.post('/loans', { ...terms, customerId: customer.id, guarantorId: f.guarantorId ? Number(f.guarantorId) : null, purpose: f.purpose || null, topUpOfLoanId: topUpOf ? Number(topUpOf) : null, monthlyIncome: aff.monthlyIncome || null, monthlyExpenses: aff.monthlyExpenses || null, otherDebts: aff.otherDebts || null, upfrontPayment: payNow ? { method: pay.method, reference: pay.reference || null, useHeld: !!(reuse?.usable > 0 && pay.useHeld) } : null }),
+    () => api.post('/loans', { ...terms, customerId: customer.id, guarantorId: f.guarantorId ? Number(f.guarantorId) : null, purpose: f.purpose || null, recommendation: f.recommendation || null, recommendationNotes: f.recommendation ? f.recommendationNotes || null : null, topUpOfLoanId: topUpOf ? Number(topUpOf) : null, monthlyIncome: aff.monthlyIncome || null, monthlyExpenses: aff.monthlyExpenses || null, otherDebts: aff.otherDebts || null, upfrontPayment: payNow ? { method: pay.method, reference: pay.reference || null, useHeld: !!(reuse?.usable > 0 && pay.useHeld) } : null }),
     {
       success: (l) => (l.upfront?.paid ? `Loan ${l.loanNo} submitted for approval, fee and collateral recorded (receipt ${l.upfront.receiptNo})` : `Loan ${l.loanNo} submitted for approval`),
       invalidate: ['loans', 'dashboard', 'customer', 'accounts', 'receipts'],
@@ -259,6 +259,12 @@ export default function NewLoanPage() {
               <Field label="Number of instalments *"><Input type="number" min={product?.minInstalments} max={product?.maxInstalments} value={f.instalments} onChange={set('instalments')} /></Field>
               <Field label="First payment date (optional)" hint="Leave blank — calculated from the product's grace period"><Input type="date" value={f.firstRepaymentDate} onChange={set('firstRepaymentDate')} /></Field>
               <Field label="Purpose" className="sm:col-span-2"><Input value={f.purpose} onChange={set('purpose')} placeholder="e.g. Restock provisions shop" /></Field>
+            </div>
+          </Card>
+          <Card title="Loan officer's recommendation">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Recommendation" hint="Can also be given later, while the loan is pending"><Select value={f.recommendation} onChange={set('recommendation')} placeholder="Not yet" options={RECOMMENDATIONS.map((v) => ({ value: v, label: RECOMMENDATION_LABELS[v] }))} /></Field>
+              {f.recommendation && <Field label="Why" className="sm:col-span-2"><Textarea rows={2} value={f.recommendationNotes} onChange={set('recommendationNotes')} placeholder="What you saw of the business, the customer's character and capacity" /></Field>}
             </div>
           </Card>
           <AffordabilityCard value={aff} onChange={setAff} instalment={s?.rows?.[0]?.totalDue} frequency={f.frequency} maxDtiPct={compliance.data?.maxDtiPct ?? 50} />

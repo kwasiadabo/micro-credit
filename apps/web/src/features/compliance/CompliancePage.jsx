@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, FileSpreadsheet, Printer, Trash2, Upload } from 'lucide-react';
-import { BUREAU_LABELS, BUREAUS, CASE_KIND_LABELS, MONITORING_RULE_LABELS, MONITORING_RULES, ROLE_LABELS, RECOMMENDED_TWO_FACTOR_ROLES } from '@mc/shared';
+import { BUREAU_LABELS, BUREAUS, CASE_KIND_LABELS, MONITORING_RULE_LABELS, MONITORING_RULES, ROLE_LABELS, RECOMMENDED_TWO_FACTOR_ROLES, SCORE_FACTOR_LABELS, SCORE_FACTORS } from '@mc/shared';
 import { useRoles } from '../../lib/lookups.js';
 import { CASH_STATE } from './CustomerRisk.jsx';
 import { api } from '../../lib/api.js';
@@ -468,9 +468,11 @@ function Settings() {
   const roles = useRoles();
   const [f, setF] = useState(null);
   useEffect(() => {
-    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, relatedPartyHeadOffice: data.relatedPartyHeadOffice !== false, acceptanceBeforePayout: data.acceptanceBeforePayout !== false, retentionYears: String(data.retentionYears), kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])), caseDays: Object.fromEntries(Object.entries(data.caseDays).map(([k, v]) => [k, String(v)])), monitoring: Object.fromEntries(Object.entries(data.monitoring).map(([k, v]) => [k, k === 'largeRepaymentFrom' ? moneyPlain(v) : String(v)])) });
+    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, relatedPartyHeadOffice: data.relatedPartyHeadOffice !== false, acceptanceBeforePayout: data.acceptanceBeforePayout !== false, retentionYears: String(data.retentionYears), kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])), caseDays: Object.fromEntries(Object.entries(data.caseDays).map(([k, v]) => [k, String(v)])), monitoring: Object.fromEntries(Object.entries(data.monitoring).map(([k, v]) => [k, k === 'largeRepaymentFrom' ? moneyPlain(v) : String(v)])), maxExposure: data.maxExposure == null ? '' : moneyPlain(data.maxExposure), recommendationBeforeApproval: !!data.recommendationBeforeApproval, scorecard: { weights: Object.fromEntries(Object.entries(data.scorecard.weights).map(([k, v]) => [k, String(v)])), grades: Object.fromEntries(Object.entries(data.scorecard.grades).map(([k, v]) => [k, String(v)])), minGrade: data.scorecard.minGrade ?? '' } });
   }, [data]);
-  const save = useAction(() => api.put('/compliance/settings', { ...f, maxDtiPct: Number(f.maxDtiPct), creditCheckFrom: f.creditCheckFrom || null }), { success: 'Compliance settings saved', invalidate: ['compliance-settings'] });
+  const save = useAction(() => api.put('/compliance/settings', { ...f, maxDtiPct: Number(f.maxDtiPct), creditCheckFrom: f.creditCheckFrom || null, maxExposure: f.maxExposure || null, scorecard: { ...f.scorecard, minGrade: f.scorecard.minGrade || null } }), { success: 'Compliance settings saved', invalidate: ['compliance-settings'] });
+  const card = (part, k, v) => setF({ ...f, scorecard: { ...f.scorecard, [part]: { ...f.scorecard[part], [k]: v } } });
+  const points = f ? SCORE_FACTORS.reduce((t, k) => t + (Number(f.scorecard.weights[k]) || 0), 0) : 100;
   if (!f) return <Loading />;
   const toggleRole = (r) => setF({ ...f, twoFactorRoles: f.twoFactorRoles.includes(r) ? f.twoFactorRoles.filter((x) => x !== r) : [...f.twoFactorRoles, r] });
   return (
@@ -504,6 +506,22 @@ function Settings() {
             <p className="mt-1 text-xs text-slate-500">KYC reviews: set when KYC is verified, and from each review. With KYC before a loan, a loan waits while the review is overdue or the ID has expired.</p>
           </div>
         </div>
+      </Card>
+      <Card title="Credit scorecard and limits" actions={<Button size="sm" loading={save.isPending} disabled={points !== 100} onClick={() => save.mutate()}>Save</Button>}>
+        <p className="mb-2 text-sm text-slate-700">Points for each factor <span className={points === 100 ? 'text-slate-500' : 'font-medium text-red-600'}>({points} of 100)</span></p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {SCORE_FACTORS.map((k) => <Field key={k} label={SCORE_FACTOR_LABELS[k]}><Input inputMode="numeric" value={f.scorecard.weights[k]} onChange={(e) => card('weights', k, e.target.value)} /></Field>)}
+        </div>
+        <p className="mb-2 mt-3 text-sm text-slate-700">Lowest score for each grade <span className="text-slate-500">(below C is grade D)</span></p>
+        <div className="grid grid-cols-3 gap-2">
+          {['A', 'B', 'C'].map((k) => <Field key={k} label={`Grade ${k}`}><Input inputMode="numeric" value={f.scorecard.grades[k]} onChange={(e) => card('grades', k, e.target.value)} /></Field>)}
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Field label="Approve without a reason down to grade" hint="Below it, the approver writes why"><Select value={f.scorecard.minGrade} onChange={(e) => setF({ ...f, scorecard: { ...f.scorecard, minGrade: e.target.value } })}><option value="">Any grade</option><option value="A">A</option><option value="B">B</option><option value="C">C</option></Select></Field>
+          <Field label="Most one customer may owe (GH₵)" hint="Loan principal: active, approved and applied for. Blank = no limit"><Input inputMode="decimal" value={f.maxExposure} onChange={(e) => setF({ ...f, maxExposure: e.target.value })} placeholder="No limit" /></Field>
+        </div>
+        <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.recommendationBeforeApproval} onChange={(e) => setF({ ...f, recommendationBeforeApproval: e.target.checked })} /><span>A loan officer&apos;s recommendation is needed before an individual loan is approved <span className="block text-xs text-slate-500">A loan the officer does not recommend can be approved only with a written reason, whatever this setting.</span></span></label>
+        <p className="mt-3 text-xs text-slate-500">The score is worked out when the loan is applied for and again when it is approved. Each factor is scored on its usual scale and then scaled to the points set here.</p>
       </Card>
       <Card title="Two-step sign-in" actions={<Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}>
         <p className="mb-3 text-sm text-slate-600">Roles ticked must confirm every sign-in with a code from an authenticator app; they are taken through the set-up the next time they sign in. Recommended: {RECOMMENDED_TWO_FACTOR_ROLES.map((r) => ROLE_LABELS[r].toLowerCase()).join(', ')}.</p>

@@ -558,7 +558,12 @@ export function defineSchema(DataTypes) {
         scoreDetails: { ...json('scoreDetails'), addedIn: 14 },
         // v46 the customer's acceptance of the terms issued: when, how, witness, the signed copy (see LoanDocuments)
         termsAcceptedAt: { ...ts(), addedIn: 46 },
-        termsAcceptance: { ...json('termsAcceptance'), addedIn: 46 }, // { method, acceptedDate, witnessName, signedDocumentId, keyFactsDocId, agreementDocId, notes, by }
+        termsAcceptance: { ...json('termsAcceptance'), addedIn: 46 },
+        // The loan officer's recommendation on the application (RECOMMENDATIONS) and why.
+        recommendation: { ...str(20), addedIn: 50 },
+        recommendationNotes: { ...str(1000), addedIn: 50 },
+        recommendedBy: { ...fk('Users', true), addedIn: 50 },
+        recommendedAt: { ...ts(), addedIn: 50 }, // { method, acceptedDate, witnessName, signedDocumentId, keyFactsDocId, agreementDocId, notes, by }
       },
       indexes: [
         { unique: true, fields: ['loanNo'] },

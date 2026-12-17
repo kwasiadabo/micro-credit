@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_METHODS, MONITORING_RULES, can } from '@mc/shared';
+import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_METHODS, MONITORING_RULES, SCORE_FACTORS, can } from '@mc/shared';
 import { assertInScope, requireAnyPermission, requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -63,6 +63,17 @@ router.put(
       }).optional(),
       caseDays: z.object({ COMPLAINT: z.coerce.number().int().min(1).max(90), BUREAU_DISPUTE: z.coerce.number().int().min(1).max(90), DATA_REQUEST: z.coerce.number().int().min(1).max(90), DATA_BREACH: z.coerce.number().int().min(1).max(30) }).optional(),
       kycReviewMonths: z.object({ LOW: z.coerce.number().int().min(1).max(120), MEDIUM: z.coerce.number().int().min(1).max(120), HIGH: z.coerce.number().int().min(1).max(120) }).optional(),
+      scorecard: z
+        .object({
+          weights: z.object(Object.fromEntries(SCORE_FACTORS.map((k) => [k, z.coerce.number().int().min(0).max(100)]))),
+          grades: z.object({ A: z.coerce.number().int().min(1).max(100), B: z.coerce.number().int().min(1).max(100), C: z.coerce.number().int().min(0).max(100) }),
+          minGrade: z.enum(['A', 'B', 'C']).nullable(),
+        })
+        .refine((c) => Object.values(c.weights).reduce((t, w) => t + w, 0) === 100, { message: 'The scorecard points must add up to 100', path: ['weights'] })
+        .refine((c) => c.grades.A > c.grades.B && c.grades.B > c.grades.C, { message: 'Grade A needs a higher score than B, and B than C', path: ['grades'] })
+        .optional(),
+      maxExposure: positiveMoney.nullable().optional(),
+      recommendationBeforeApproval: z.boolean().optional(),
     }),
   }),
   asyncHandler(async (req, res) => ok(res, await updateComplianceSettings(req, req.body))),

@@ -66,3 +66,19 @@ describe('kycReviewDate and currentConsents', () => {
     expect(c.DATA_PROCESSING.given).toBe(true);
   });
 });
+
+describe('configurable scorecard', () => {
+  const input = { history: null, dtiPct: 35, bureau: 'NO_RECORD', idVerified: true, kycVerified: true, savingsRatio: 0.1 };
+  it('scales each factor to its weight', () => {
+    const s = creditScore(input, { weights: { history: 20, affordability: 40, bureau: 20, identity: 10, savings: 10 } });
+    const by = Object.fromEntries(s.factors.map((f) => [f.key, f]));
+    expect(by.history).toMatchObject({ points: 10, max: 20 }); // 20 of 40 → 10 of 20
+    expect(by.affordability).toMatchObject({ points: 29, max: 40 }); // 18 of 25 → 28.8
+    expect(s.factors.reduce((t, f) => t + f.max, 0)).toBe(100);
+  });
+  it('uses the grade cut-offs', () => {
+    const std = creditScore(input);
+    expect(creditScore(input, { grades: { A: std.score, B: 1, C: 0 } }).grade).toBe('A');
+    expect(creditScore(input, { grades: { A: 99, B: 98, C: 97 } }).grade).toBe('D');
+  });
+});

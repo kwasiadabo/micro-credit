@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requestApproval, secondApproverNeeded, writeOffLoan } from '../requests/requests.service.js';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { ACCEPTANCE_METHODS, DISBURSEMENT_METHODS, FREQUENCIES, can, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition } from '@mc/shared';
+import { ACCEPTANCE_METHODS, DISBURSEMENT_METHODS, RECOMMENDATIONS, FREQUENCIES, can, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition } from '@mc/shared';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -28,6 +28,7 @@ import { decideWaiver, recordRecovery, requestWaiver, restructure, settleEarly, 
 import { Waiver } from '../../models/index.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { getSettings } from '../calendar/calendar.service.js';
+import { audit } from '../../lib/audit.js';
 import { pdfLogo } from '../branding/branding.service.js';
 import { listPriorPayments, reversePriorPayment } from '../migration/prior-payments.service.js';
 import { LOAN_CUSTOMER_FIELDS, wordsWhere } from '../../lib/search.js';
@@ -60,6 +61,9 @@ const applyBody = z.object({
   otherDebts: moneyInput.optional().nullable(), // repayments to other lenders
   // Registration fee and collateral taken with the application (optional): as Record fee & collateral, dated today.
   upfrontPayment: z.object({ method: z.enum(UPFRONT_PAYMENT_METHODS), reference: optionalString(100), useHeld: z.boolean().default(false) }).optional().nullable(),
+  // The loan officer's recommendation and why (can also be given later, while the loan is pending).
+  recommendation: z.enum(RECOMMENDATIONS).optional().nullable(),
+  recommendationNotes: optionalString(1000),
 });
 
 export async function loadLoanDetail(req, id) {
@@ -71,6 +75,7 @@ export async function loadLoanDetail(req, id) {
       { model: User, as: 'officer', attributes: ['id', 'name'] },
       { model: User, as: 'creator', attributes: ['id', 'name'] },
       { model: User, as: 'approver', attributes: ['id', 'name'] },
+      { model: User, as: 'recommender', attributes: ['id', 'name'] },
       { model: Guarantor, as: 'guarantor' },
       { model: CompanyBankAccount, as: 'disbursementBankAccount' },
       { model: GroupLoan, as: 'groupLoan', attributes: ['id', 'groupLoanNo', 'status'], include: [{ model: Group, as: 'group', attributes: ['id', 'groupNo', 'name'] }] },
@@ -179,7 +184,7 @@ router.post('/waivers/:id/approve', requirePermission('waivers.approve'), valida
 router.post('/waivers/:id/reject', requirePermission('waivers.approve'), validate({ params: idParam, body: z.object({ notes: optionalString(255) }) }), asyncHandler(async (req, res) => ok(res, await decideWaiver(req, req.params.id, { approve: false, notes: req.body.notes }))));
 router.post(
   '/preview-schedule',
-  validate({ body: applyBody.omit({ customerId: true, guarantorId: true, officerId: true, purpose: true }).extend({ disbursementDate: isoDate.optional() }) }),
+  validate({ body: applyBody.omit({ customerId: true, guarantorId: true, officerId: true, purpose: true, recommendation: true, recommendationNotes: true }).extend({ disbursementDate: isoDate.optional() }) }),
   asyncHandler(async (req, res) => ok(res, await previewSchedule(req.body))),
 );
 
@@ -364,6 +369,25 @@ router.get(
     res.setHeader('Content-Disposition', `inline; filename="${doc.storedName}"`);
     res.setHeader('X-Document-Title', encodeURIComponent(title));
     res.send(bytes);
+  }),
+);
+/** The loan officer's recommendation on a pending application. */
+router.put(
+  '/:id/recommendation',
+  requirePermission('loans.apply'),
+  validate({ params: idParam, body: z.object({ recommendation: z.enum(RECOMMENDATIONS), recommendationNotes: z.string().trim().min(10, 'Give the reasons for the recommendation (10 characters or more)').max(1000) }) }),
+  asyncHandler(async (req, res) => {
+    const loan = await sequelize.transaction(async (transaction) => {
+      const l = await findForUpdate(Loan, { id: req.params.id }, { transaction });
+      if (!l) throw notFound('Loan');
+      assertInScope(req.user, l);
+      if (l.status !== 'PENDING') throw conflict('A recommendation is given while the loan is pending', 'INVALID_STATUS');
+      const before = { recommendation: l.recommendation, recommendationNotes: l.recommendationNotes };
+      await l.update({ ...req.body, recommendedBy: req.user.id, recommendedAt: new Date() }, { transaction });
+      await audit(req, 'loan.recommend', 'Loan', l.id, { ...req.body, before }, transaction);
+      return l;
+    });
+    ok(res, await loadLoanDetail(req, loan.id));
   }),
 );
 router.post(
