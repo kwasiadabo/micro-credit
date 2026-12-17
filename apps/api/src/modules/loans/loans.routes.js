@@ -16,7 +16,7 @@ import { reissueCheque } from '../cheques/cheques.service.js';
 import { photoIdAttr } from '../customers/customers.routes.js';
 import { replacementBody } from '../cheques/cheques.routes.js';
 import { RECEIPT_PAGE, sendPdf } from '../reports/export.js';
-import { schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
+import { loanStatementPdf, schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
 import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
 import { loanDisclosure } from './disclosure.service.js';
 import { correctDisbursementDate, correctLoan } from './correct.service.js';
@@ -228,6 +228,48 @@ router.get(
       return sendPdf(res, `schedule-${loan.loanNo}.pdf`, (doc) => schedulePdf(doc, loan, proposed ? plan.rows : rows, settings, { plan, proposed, asOf }));
     }
     ok(res, rows);
+  }),
+);
+
+/**
+ * Loan statement (PDF) for the customer: their details, the loan's terms, every payment (and payments made in a
+ * previous system, for an imported loan) with how it was split and the balance left after it, and where it stands now.
+ */
+router.get(
+  '/:id/statement',
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const loan = await loadLoanDetail(req, req.params.id);
+    if (!loan.disbursementDate) throw badRequest('This loan has not been paid out: there is no statement yet. Print the repayment schedule instead.');
+    const asOf = today();
+    const word = (v) => (v ? v.charAt(0) + v.slice(1).toLowerCase().replaceAll('_', ' ') : '');
+    const [repayments, prior, schedule] = await Promise.all([
+      Repayment.findAll({ where: { loanId: loan.id, reversed: false }, order: [['paymentDate', 'ASC'], ['id', 'ASC']] }),
+      listPriorPayments(loan),
+      LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']] }),
+    ]);
+    // The loan account's balance straight after each payment was posted.
+    const balanceAfter = new Map();
+    if (repayments.length && loan.accountId) {
+      const txns = await AccountTransaction.findAll({ where: { accountId: loan.accountId, repaymentId: repayments.map((r) => r.id) }, attributes: ['repaymentId', 'balanceAfter'], order: [['id', 'ASC']] });
+      for (const t of txns) balanceAfter.set(t.repaymentId, t.balanceAfter);
+    }
+    const split = (p) => ({ principal: p.principalPaid ?? 0, interest: p.interestPaid ?? 0, other: (p.chargesPaid ?? 0) + (p.penaltyPaid ?? 0) });
+    const earlier = [
+      ...prior.rows.filter((p) => !p.reversed).map((p) => ({ date: p.paymentDate, receipt: p.reference ?? '', method: word(p.method), note: 'Previous system', paid: p.amount, ...split(p), balance: null, _id: 0 })),
+      ...(prior.unitemised ? [{ date: prior.unitemised.paymentDate, receipt: '', method: '', note: 'Previous system', paid: prior.unitemised.amount, ...split(prior.unitemised), balance: null, _id: 0 }] : []),
+    ];
+    const payments = [
+      ...earlier,
+      ...repayments.map((r) => ({ date: r.paymentDate, receipt: r.receiptNo, method: word(r.method), note: r.isRecovery ? 'Recovery' : r.groupRepaymentId ? 'Group payment' : '', paid: r.amount, ...split(r), balance: balanceAfter.get(r.id) ?? null, _id: r.id })),
+    ].sort((a, b) => String(a.date).localeCompare(String(b.date)) || a._id - b._id).map(({ _id, ...p }) => p);
+    const pos = loanPosition(schedule.map(toEngine), asOf);
+    const position = {
+      penalties: schedule.reduce((t, r) => t + Number(r.penaltyDue ?? 0), 0),
+      nextDue: pos.nextDue ? { date: pos.nextDue.dueDate, amount: pos.nextDue.amount } : null,
+    };
+    const settings = { companyName: (await getSettings()).companyName, logo: await pdfLogo('full') };
+    return sendPdf(res, `statement-${loan.loanNo}.pdf`, (doc) => loanStatementPdf(doc, loan, payments, settings, { asOf, position }), { landscape: true, title: `Loan statement ${loan.loanNo}` });
   }),
 );
 

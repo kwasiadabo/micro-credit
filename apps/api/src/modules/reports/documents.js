@@ -1,4 +1,4 @@
-import { displayDate, displayPaidAt } from '@mc/shared';
+import { displayDate, displayDay, displayPaidAt } from '@mc/shared';
 import { BRAND_BLUE, drawTable, letterhead, pdfMoney as money } from './export.js';
 
 const name = (c) => [c.firstName, c.otherNames, c.lastName].filter(Boolean).join(' ');
@@ -95,6 +95,96 @@ export function schedulePdf(doc, loan, rows, settings, { plan, proposed = false,
   const y = doc.y + 30;
   doc.moveTo(36, y).lineTo(230, y).moveTo(300, y).lineTo(450, y).strokeColor('#999').lineWidth(0.5).stroke();
   doc.font('Helvetica').fontSize(8).fillColor('#555').text("Customer's signature", 36, y + 4).text('Date', 300, y + 4);
+}
+
+/**
+ * Loan statement for one loan, to give the customer: who they are, the loan's terms, every payment received with how
+ * it was split and the balance left after it, and where the loan stands now. `payments`: [{ date, receipt, method,
+ * paid, principal, interest, other, balance, note }] in date order (`balance` null where it is not known, e.g. payments
+ * in a previous system). `position`: { penalties, nextDue: { date, amount } | null }.
+ */
+export function loanStatementPdf(doc, loan, payments, settings, { asOf, position = {} }) {
+  const c = loan.customer;
+  const word = (v) => (v ? String(v).charAt(0) + String(v).slice(1).toLowerCase().replaceAll('_', ' ') : '');
+  letterhead(doc, { companyName: settings?.companyName, logo: settings?.logo });
+  doc.font('Helvetica-Bold').fontSize(15).fillColor(BRAND_BLUE).text('Loan Statement');
+  doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Loan ${loan.loanNo} · as at ${displayDay(asOf)}`);
+  doc.moveDown(0.6);
+
+  const half = (doc.page.width - 72) / 2;
+  const heading = (t, x, y) => doc.font('Helvetica-Bold').fontSize(9.5).fillColor(BRAND_BLUE).text(t, x, y, { width: half - 10 });
+  const top = doc.y;
+  heading('Customer', 36, top);
+  heading('Loan', 36 + half + 10, top);
+  const y0 = top + 15;
+  const leftEnd = kv(doc, [
+    ['Name', name(c)],
+    ['Customer number', c.customerNo],
+    ['Phone', [c.phone, c.altPhone].filter(Boolean).join(' / ')],
+    ['Address', [c.address, c.city].filter(Boolean).join(', ') || null],
+    ['Business', [c.businessName, c.businessAddress].filter(Boolean).join(', ') || null],
+    ['ID', c.idNumber ? `${word(c.idType)} ${c.idNumber}`.trim() : null],
+    ['Branch', loan.branch?.name],
+    ['Loan officer', loan.officer?.name],
+  ], 36, y0, half - 10);
+  const rightEnd = kv(doc, [
+    ['Product', loan.product ? `${loan.product.name} (${loan.product.code})` : null],
+    ['Amount lent', money(loan.principal)],
+    [`Interest (${loan.interestMethod === 'FLAT' ? 'flat' : 'reducing balance'})`, `${Number(loan.ratePct)}% ${String(loan.rateBasis).replace('_', ' ').toLowerCase()} — ${money(loan.totalInterest)}`],
+    ['Instalments', `${loan.instalments} × ${String(loan.frequency).toLowerCase()}`],
+    ['Paid out', loan.disbursementDate ? displayDay(loan.disbursementDate) : 'Not yet paid out'],
+    ['First payment due', loan.firstRepaymentDate ? displayDay(loan.firstRepaymentDate) : null],
+    ['Last payment due', loan.maturityDate ? displayDay(loan.maturityDate) : null],
+    ['Total to repay', money(loan.totalRepayable)],
+    ['Status', word(loan.status)],
+  ], 36 + half + 10, y0, half - 10);
+  doc.y = Math.max(leftEnd, rightEnd) + 8;
+  doc.x = 36;
+
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(BRAND_BLUE).text('Payments', 36);
+  doc.moveDown(0.3);
+  const total = (k) => payments.reduce((t, p) => t + (p[k] ?? 0), 0);
+  const rows = [
+    { _bold: true, date: loan.disbursementDate ?? '', receipt: '', method: '', details: 'Total to repay', balance: loan.totalRepayable },
+    ...payments.map((p) => ({ ...p, details: p.note ?? '' })),
+  ];
+  drawTable(doc, [
+    { key: 'date', label: 'Date', type: 'day', width: 1.5 },
+    { key: 'receipt', label: 'Receipt', type: 'text', width: 1.1 },
+    { key: 'method', label: 'Method', type: 'text', width: 1 },
+    { key: 'details', label: 'Details', type: 'text', width: 1.3 },
+    { key: 'paid', label: 'Paid', type: 'money' },
+    { key: 'principal', label: 'Principal', type: 'money' },
+    { key: 'interest', label: 'Interest', type: 'money' },
+    { key: 'other', label: 'Charges & penalty', type: 'money' },
+    { key: 'balance', label: 'Balance', type: 'money' },
+  ], rows, { date: 'Total paid', paid: total('paid'), principal: total('principal'), interest: total('interest'), other: total('other'), balance: loan.totalOutstanding });
+  if (!payments.length) doc.moveDown(0.3).font('Helvetica').fontSize(8).fillColor('#555').text('No payments received yet.', 36);
+
+  const active = loan.status === 'ACTIVE';
+  const stands = [
+    ['Total paid', money(total('paid'))],
+    ...(position.penalties ? [['Late penalties charged', money(position.penalties)]] : []),
+    ['Balance owed now', money(loan.totalOutstanding)],
+    ...(active ? [['Overdue', loan.arrearsAmount > 0 ? `${money(loan.arrearsAmount)} — ${loan.daysPastDue} day${loan.daysPastDue === 1 ? '' : 's'} late` : 'Nothing overdue']] : []),
+    ...(active && position.nextDue ? [['Next payment', `${money(position.nextDue.amount)} due ${displayDay(position.nextDue.date)}`]] : []),
+  ];
+  doc.moveDown(0.5);
+  // Keep the closing block together: a new page only when its heading and rows won't fit.
+  if (doc.y + 16 + stands.length * 13 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+  const standsTop = doc.y;
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(BRAND_BLUE).text('Where the loan stands', 36, standsTop);
+  const standsEnd = kv(doc, stands, 36, standsTop + 15, half - 10);
+
+  // The note sits beside the closing block, so a short statement stays on one page.
+  doc.font('Helvetica').fontSize(7.5).fillColor('#555').text(
+    `Statement as at ${displayDate(asOf)}. The balance after each payment is what was still owed on the loan, including any late penalties charged by then. Reversed payments are not shown. Please keep your receipts and contact your branch if anything here does not agree with your records.`,
+    36 + half + 10,
+    standsTop + 15,
+    { width: half - 10 },
+  );
+  doc.y = Math.max(standsEnd, doc.y);
+  doc.x = 36;
 }
 
 /** Repayment receipt. */

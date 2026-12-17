@@ -126,6 +126,7 @@ describe('loan lifecycle', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     loanId = r.body.data.id;
     expect(r.body.data.status).toBe('PENDING');
+    expect((await officer.get(`/loans/${loanId}/statement`)).status).toBe(400); // not paid out: no statement yet
     expect((await officer.post(`/loans/${loanId}/approve`)).status).toBe(403); // no permission
     const ok = await manager.post(`/loans/${loanId}/approve`, { notes: 'Good history' });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
@@ -423,6 +424,10 @@ describe('reports and dashboard', () => {
     expect(cell.numFmt).toBe('d mmm"." yy');
     const sched = await officer.get(`/loans/${loanId}/schedule?format=pdf`);
     expect(sched.headers['content-type']).toContain('application/pdf');
+    const statement = await officer.get(`/loans/${loanId}/statement`);
+    expect(statement.status).toBe(200);
+    expect(statement.headers['content-type']).toContain('application/pdf');
+    expect(statement.headers['content-disposition']).toMatch(/statement-/);
   });
 
   it('dashboard and audit log', async () => {
