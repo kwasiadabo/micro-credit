@@ -395,7 +395,7 @@ router.post(
       throw badRequest('Only PDF, PNG, JPEG or WebP files are accepted');
     }
     req.file.mimetype = realType;
-    const docType = z.enum(['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'CREDIT_REPORT', 'COLLATERAL', 'CONSENT_FORM', 'OTHER']).catch('OTHER').parse(req.body.docType);
+    const docType = z.enum(['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'CREDIT_REPORT', 'COLLATERAL', 'CONSENT_FORM', 'SIGNED_AGREEMENT', 'OTHER']).catch('OTHER').parse(req.body.docType);
     const doc = await CustomerDocument.create({
       customerId: c.id,
       docType,

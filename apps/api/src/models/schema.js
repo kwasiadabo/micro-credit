@@ -553,6 +553,9 @@ export function defineSchema(DataTypes) {
         affordability: { ...json('affordability'), addedIn: 14 }, // { income, expenses, otherDebts, instalmentMonthly, dtiPct, disposable }
         creditScore: { ...int(null, true), addedIn: 14 },
         scoreDetails: { ...json('scoreDetails'), addedIn: 14 },
+        // v46 the customer's acceptance of the terms issued: when, how, witness, the signed copy (see LoanDocuments)
+        termsAcceptedAt: { ...ts(), addedIn: 46 },
+        termsAcceptance: { ...json('termsAcceptance'), addedIn: 46 }, // { method, acceptedDate, witnessName, signedDocumentId, keyFactsDocId, agreementDocId, notes, by }
       },
       indexes: [
         { unique: true, fields: ['loanNo'] },
@@ -1693,6 +1696,24 @@ export function defineSchema(DataTypes) {
         createdBy: fk('Users'),
       },
       indexes: [{ fields: ['caseId'], name: 'ix_case_notes_case' }],
+    },
+    {
+      // v46: a disclosure document exactly as issued to the customer (key facts, offer letter, agreement): the PDF is
+      // kept, with its SHA-256 and the terms it showed, so what the customer saw and accepted can be proved later.
+      model: 'LoanDocument',
+      table: 'LoanDocuments',
+      addedIn: 46,
+      attributes: {
+        id,
+        loanId: fk('Loans'),
+        docType: str(20, false), // KEY_FACTS | OFFER | AGREEMENT
+        storedName: str(255, false),
+        sha256: str(64, false),
+        size: int(0),
+        terms: json('terms'), // { principal, ratePct, rateBasis, interestMethod, instalments, frequency, productId, apr, totalCostOfCredit, totalRepayable }
+        issuedBy: fk('Users'),
+      },
+      indexes: [{ fields: ['loanId'], name: 'ix_loan_documents_loan' }],
     },
   ];
 }

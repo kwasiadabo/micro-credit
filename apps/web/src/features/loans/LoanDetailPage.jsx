@@ -104,6 +104,13 @@ export default function LoanDetailPage() {
 
       <LoanDates loan={l} />
       <PendingRequests loanId={l.id} />
+      {l.status === 'APPROVED' && !l.termsAcceptedAt && compliance.data?.acceptanceBeforePayout !== false && (
+        <p className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
+          <FileText className="size-4 shrink-0" />
+          <span><strong>Terms not accepted yet.</strong> Issue the key facts statement and the loan agreement, then record the customer&apos;s acceptance before paying out.</span>
+          <button type="button" className="font-medium underline" onClick={() => setTab('cost')}>Cost &amp; documents</button>
+        </p>
+      )}
       {kycBlock && (
         <p className="mb-4 flex gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" />

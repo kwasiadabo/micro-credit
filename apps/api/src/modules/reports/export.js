@@ -1,3 +1,4 @@
+import { PassThrough } from 'node:stream';
 import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import fs from 'node:fs';
@@ -96,6 +97,23 @@ export function sendPdf(res, filename, draw, { landscape = false, size = 'A4', t
     doc.page.margins.bottom = savedBottom;
   }
   doc.end();
+}
+
+/** The same PDF as sendPdf, as bytes (to keep a document exactly as issued). */
+export function pdfBuffer(filename, draw, opts) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    const sink = new PassThrough();
+    sink.setHeader = () => {};
+    sink.on('data', (c) => chunks.push(c));
+    sink.on('end', () => resolve(Buffer.concat(chunks)));
+    sink.on('error', reject);
+    try {
+      sendPdf(sink, filename, draw, opts);
+    } catch (err) {
+      reject(err);
+    }
+  });
 }
 
 /** Draw a table that flows across pages, repeating the header. */

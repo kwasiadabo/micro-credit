@@ -287,7 +287,7 @@ export default function CustomerDetailPage() {
                     className="w-32 py-1 text-xs"
                     defaultValue="ID_CARD"
                     onChange={(e) => (fileRef.current.dataset.type = e.target.value)}
-                    options={['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'CONSENT_FORM', 'OTHER'].map((v) => ({ value: v, label: humanize(v) }))}
+                    options={['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'CONSENT_FORM', 'SIGNED_AGREEMENT', 'OTHER'].map((v) => ({ value: v, label: humanize(v) }))}
                   />
                   <Button size="sm" variant="secondary" icon={Upload} loading={upload.isPending} onClick={() => { fileRef.current.dataset.type ||= 'ID_CARD'; fileRef.current.click(); }}>Upload</Button>
                 </>

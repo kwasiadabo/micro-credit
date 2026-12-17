@@ -47,6 +47,7 @@ router.put(
       kycBeforeLoan: z.boolean().optional(),
       consentBeforeLoan: z.boolean().optional(),
       relatedPartyHeadOffice: z.boolean().optional(),
+      acceptanceBeforePayout: z.boolean().optional(),
       caseDays: z.object({ COMPLAINT: z.coerce.number().int().min(1).max(90), BUREAU_DISPUTE: z.coerce.number().int().min(1).max(90), DATA_REQUEST: z.coerce.number().int().min(1).max(90), DATA_BREACH: z.coerce.number().int().min(1).max(30) }).optional(),
       kycReviewMonths: z.object({ LOW: z.coerce.number().int().min(1).max(120), MEDIUM: z.coerce.number().int().min(1).max(120), HIGH: z.coerce.number().int().min(1).max(120) }).optional(),
     }),
