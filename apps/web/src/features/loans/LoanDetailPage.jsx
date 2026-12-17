@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Ban, Banknote, Check, FileDown, Lock, Printer, Receipt, RotateCcw, ShieldCheck, Wallet, X } from 'lucide-react';
+import { ArrowLeft, Ban, Banknote, Check, FileDown, FileText, Lock, Printer, Receipt, RotateCcw, ShieldCheck, Wallet, X } from 'lucide-react';
 import { BANK_DISBURSEMENT_METHODS, DISBURSEMENT_METHODS, PAYMENT_METHODS, UPFRONT_PAYMENT_METHODS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -81,6 +81,16 @@ export default function LoanDetailPage() {
                 onClick={() => api.file(`/loans/${id}/schedule`, { format: 'pdf' }, { title: `Repayment schedule ${l.loanNo}` })}
               >
                 Repayment schedule
+              </Button>
+            )}
+            {l.disbursementDate && (
+              <Button
+                variant="secondary"
+                icon={FileText}
+                title="The customer's details, the loan, every payment with the balance after it, and what is owed now: print or download it"
+                onClick={() => api.file(`/loans/${id}/statement`, undefined, { title: `Loan statement ${l.loanNo}` })}
+              >
+                Loan statement
               </Button>
             )}
           </>
