@@ -45,7 +45,8 @@ Every payment of the day, newest first: time, customer, loan or account, method,
 - **Total**: the number of payments and their total, at the top of the list and again at the bottom. With a filter on, it is the total of what is shown.
 - **By branch** (when payments came in at more than one branch): each branch's total and number of payments. Click a branch to show only its payments; click it again for all.
 - Filter by **Branch**, who entered it or **Method**, or search.
+- The statement icon at the end of a loan payment opens that **Loan statement** (every payment and the balance after it). Savings deposits have none.
 
 ## Still to collect
 
-The ten customers with the most left to pay, with their phone numbers. [Collections](help:collections) has the full list.
+The ten customers with the most left to pay, with their phone numbers. The statement icon on each opens their **Loan statement**. [Collections](help:collections) has the full list.
