@@ -1,18 +1,20 @@
 import { Router } from 'express';
 import { Op, fn, col } from 'sequelize';
 import { z } from 'zod';
-import { UPFRONT_PAYMENT_METHODS, FREQUENCIES, GROUP_PAYMENT_METHODS, GROUP_ROLES, MEETING_DAYS, MEETING_FREQUENCIES, DISBURSEMENT_METHODS, sum } from '@mc/shared';
+import { UPFRONT_PAYMENT_METHODS, FREQUENCIES, GROUP_PAYMENT_METHODS, GROUP_ROLES, MEETING_DAYS, MEETING_FREQUENCIES, DISBURSEMENT_METHODS, loanPosition, sum } from '@mc/shared';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
-import { notFound } from '../../lib/errors.js';
+import { badRequest, notFound } from '../../lib/errors.js';
 import { idParam, isoDate, optionalString, positiveMoney, moneyInput } from '../../lib/schemas.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { today } from '../../lib/time.js';
-import { Branch, CreditProduct, Customer, Group, GroupLoan, GroupMember, GroupRepayment, Loan, Repayment, User } from '../../models/index.js';
+import { Branch, CreditProduct, Customer, Group, GroupLoan, GroupMember, GroupRepayment, Loan, LoanSchedule, Repayment, User } from '../../models/index.js';
+import { toEngine } from '../loans/loans.service.js';
+import { balancesAfterPayments } from '../loans/statement-balances.js';
 import { photoIdAttr } from '../customers/customers.routes.js';
 import { RECEIPT_PAGE, sendPdf } from '../reports/export.js';
-import { groupReceiptPdf } from '../reports/documents.js';
+import { groupReceiptPdf, groupStatementPdf } from '../reports/documents.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { pdfLogo } from '../branding/branding.service.js';
 import { requirementFor } from '../loans/upfront.service.js';
@@ -236,6 +238,57 @@ async function loadGroupLoan(req, glId) {
 
 const glParam = idParam;
 const repParam = z.object({ repaymentId: id });
+
+/**
+ * Statement for the whole group loan (PDF): the group and the loan, each member's loan, every payment (group
+ * receipts, and anything a member paid alone) with the group's balance after it, and where the loan stands.
+ */
+groupLoansRouter.get(
+  '/:id/statement',
+  validate({ params: glParam }),
+  asyncHandler(async (req, res) => {
+    const gl = await loadGroupLoan(req, req.params.id);
+    if (!gl.disbursementDate) throw badRequest('This group loan has not been paid out: there is no statement yet.');
+    const asOf = today();
+    const word = (v) => (v ? v.charAt(0) + v.slice(1).toLowerCase().replaceAll('_', ' ') : '');
+    const personName = (c) => [c?.firstName, c?.lastName].filter(Boolean).join(' ');
+    const loanIds = gl.members.map((m) => m.loanId);
+    const [accounts, alone, schedule] = await Promise.all([
+      Loan.findAll({ where: { id: loanIds }, attributes: ['id', 'accountId'], raw: true }),
+      Repayment.findAll({ where: { loanId: loanIds, reversed: false, groupRepaymentId: null }, order: [['paymentDate', 'ASC'], ['id', 'ASC']] }),
+      LoanSchedule.findAll({ where: { loanId: loanIds }, order: [['loanId', 'ASC'], ['instalmentNo', 'ASC']] }),
+    ]);
+
+    // What the whole group still owed straight after each member payment (reversed payments left out).
+    const after = await balancesAfterPayments(accounts.map((a) => a.accountId));
+    const lastAfter = (ids) => ids.map((i) => after.get(i)).filter(Boolean).sort((a, b) => b.seq - a.seq)[0] ?? null;
+
+    const byLoan = new Map(gl.members.map((m) => [m.loanId, m]));
+    const payments = [
+      ...gl.repayments.filter((r) => !r.reversed).map((r) => {
+        const parts = (r.memberRepayments ?? []).filter((p) => !p.reversed);
+        const last = lastAfter(parts.map((p) => p.id));
+        return { date: r.paymentDate, receipt: r.receiptNo, method: word(r.method), details: `Group payment — shared by ${parts.length} member${parts.length === 1 ? '' : 's'}${r.reference ? ` · ref. ${r.reference}` : ''}`, paid: r.amount, balance: last?.total ?? null, _seq: last?.seq ?? Infinity };
+      }),
+      ...alone.map((r) => {
+        const last = after.get(r.id);
+        return { date: r.paymentDate, receipt: r.receiptNo, method: word(r.method), details: `${personName(byLoan.get(r.loanId)?.customer)} alone${r.isRecovery ? ' (recovery)' : ''}`, paid: r.amount, balance: last?.total ?? null, _seq: last?.seq ?? Infinity };
+      }),
+    ].sort((a, b) => String(a.date).localeCompare(String(b.date)) || a._seq - b._seq).map(({ _seq, ...p }) => p);
+
+    // The next payment: the earliest next instalment among the members, and what all of them owe on that day.
+    const next = gl.members.filter((m) => m.status === 'ACTIVE').map((m) => loanPosition(schedule.filter((r) => r.loanId === m.loanId).map(toEngine), asOf).nextDue).filter(Boolean);
+    const nextDate = next.map((n) => n.dueDate).sort()[0];
+    const position = {
+      totals: { principal: gl.totals.principal, totalRepayable: gl.totals.totalRepayable, paid: gl.totals.totalPaid, balance: gl.totals.outstanding, arrears: gl.totals.arrears },
+      membersInArrears: gl.totals.membersInArrears,
+      nextDue: nextDate ? { date: nextDate, amount: sum(next.filter((n) => n.dueDate === nextDate).map((n) => n.amount)) } : null,
+    };
+    const members = gl.members.map((m) => ({ name: personName(m.customer), role: m.role, loanNo: m.loanNo, principal: m.principal, totalRepayable: m.totalRepayable, paid: m.totalPaid, balance: m.outstanding, arrears: m.arrears, daysPastDue: m.daysPastDue, status: m.status }));
+    const settings = { companyName: (await getSettings()).companyName, logo: await pdfLogo('full') };
+    return sendPdf(res, `group-statement-${gl.groupLoanNo}.pdf`, (doc) => groupStatementPdf(doc, gl, members, payments, settings, { asOf, position }), { landscape: true, title: `Group loan statement ${gl.groupLoanNo}` });
+  }),
+);
 
 groupLoansRouter.get(
   '/repayments/:repaymentId/receipt',

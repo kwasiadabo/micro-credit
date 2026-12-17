@@ -187,6 +187,105 @@ export function loanStatementPdf(doc, loan, payments, settings, { asOf, position
   doc.x = 36;
 }
 
+/**
+ * Statement for a whole group loan, for the group: the group and the loan, each member's loan with what they have
+ * paid and still owe, every payment (group receipts and anything a member paid alone) with the group's balance after
+ * it, and where the loan stands. `members`: [{ name, role, loanNo, principal, totalRepayable, paid, balance, arrears,
+ * daysPastDue, status }]. `payments`: [{ date, receipt, method, details, paid, balance }] in date order.
+ * `position`: { totals: { principal, totalRepayable, paid, balance, arrears }, membersInArrears, nextDue }.
+ */
+export function groupStatementPdf(doc, gl, members, payments, settings, { asOf, position }) {
+  const word = (v) => (v ? String(v).charAt(0) + String(v).slice(1).toLowerCase().replaceAll('_', ' ') : '');
+  letterhead(doc, { companyName: settings?.companyName, logo: settings?.logo });
+  doc.font('Helvetica-Bold').fontSize(15).fillColor(BRAND_BLUE).text('Group Loan Statement');
+  doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Group loan ${gl.groupLoanNo} · as at ${displayDay(asOf)}`);
+  doc.moveDown(0.6);
+
+  const half = (doc.page.width - 72) / 2;
+  const heading = (t, x, y) => doc.font('Helvetica-Bold').fontSize(9.5).fillColor(BRAND_BLUE).text(t, x, y, { width: half - 10 });
+  const top = doc.y;
+  heading('Group', 36, top);
+  heading('Loan', 36 + half + 10, top);
+  const meets = [word(gl.group?.meetingFrequency), gl.group?.meetingDay ? `on ${word(gl.group.meetingDay)}` : null, gl.group?.meetingPlace ? `at ${gl.group.meetingPlace}` : null].filter(Boolean).join(' ');
+  const leader = members.find((m) => m.role === 'LEADER');
+  const leftEnd = kv(doc, [
+    ['Group', gl.group ? `${gl.group.name} (${gl.group.groupNo})` : null],
+    ['Members borrowing', String(members.length)],
+    ['Leader', leader?.name ?? null],
+    ['Meets', meets || null],
+    ['Branch', gl.branch?.name],
+    ['Loan officer', gl.officer?.name],
+  ], 36, top + 15, half - 10);
+  const rightEnd = kv(doc, [
+    ['Product', gl.product ? `${gl.product.name} (${gl.product.code})` : null],
+    ['Amount lent', money(position.totals.principal)],
+    [`Interest (${gl.interestMethod === 'FLAT' ? 'flat' : 'reducing balance'})`, gl.ratePct != null ? `${Number(gl.ratePct)}% ${String(gl.rateBasis).replace('_', ' ').toLowerCase()}` : null],
+    ['Instalments', gl.instalments ? `${gl.instalments} × ${String(gl.frequency).toLowerCase()}` : null],
+    ['Paid out', gl.disbursementDate ? displayDay(gl.disbursementDate) : 'Not yet paid out'],
+    ['First payment due', gl.firstRepaymentDate ? displayDay(gl.firstRepaymentDate) : null],
+    ['Last payment due', gl.maturityDate ? displayDay(gl.maturityDate) : null],
+    ['Total to repay', money(position.totals.totalRepayable)],
+    ['Status', word(gl.status)],
+  ], 36 + half + 10, top + 15, half - 10);
+  doc.y = Math.max(leftEnd, rightEnd) + 8;
+  doc.x = 36;
+
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(BRAND_BLUE).text('Members', 36);
+  doc.moveDown(0.3);
+  drawTable(doc, [
+    { key: 'name', label: 'Member', type: 'text', width: 2.2 },
+    { key: 'role', label: 'Role', type: 'text', width: 0.9 },
+    { key: 'loanNo', label: 'Loan', type: 'text', width: 1.1 },
+    { key: 'principal', label: 'Lent', type: 'money' },
+    { key: 'totalRepayable', label: 'To repay', type: 'money' },
+    { key: 'paid', label: 'Paid', type: 'money' },
+    { key: 'balance', label: 'Balance', type: 'money' },
+    { key: 'arrears', label: 'Overdue', type: 'money' },
+    { key: 'daysPastDue', label: 'Days late', type: 'int', width: 0.8 },
+    { key: 'status', label: 'Status', type: 'text', width: 0.9 },
+  ], members.map((m) => ({ ...m, role: word(m.role), status: word(m.status), arrears: m.arrears || null, daysPastDue: m.daysPastDue || null })), {
+    name: 'Group total', principal: position.totals.principal, totalRepayable: position.totals.totalRepayable, paid: position.totals.paid, balance: position.totals.balance, arrears: position.totals.arrears,
+  });
+
+  doc.moveDown(0.8);
+  if (doc.y + 60 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(BRAND_BLUE).text('Payments', 36);
+  doc.moveDown(0.3);
+  drawTable(doc, [
+    { key: 'date', label: 'Date', type: 'day', width: 1.5 },
+    { key: 'receipt', label: 'Receipt', type: 'text', width: 1.1 },
+    { key: 'method', label: 'Method', type: 'text', width: 1 },
+    { key: 'details', label: 'Details', type: 'text', width: 3 },
+    { key: 'paid', label: 'Paid', type: 'money' },
+    { key: 'balance', label: 'Group balance', type: 'money' },
+  ], [
+    { _bold: true, date: gl.disbursementDate ?? '', details: 'Total to repay', balance: position.totals.totalRepayable },
+    ...payments,
+  ], { date: 'Total paid', paid: payments.reduce((t, p) => t + (p.paid ?? 0), 0), balance: position.totals.balance });
+  if (!payments.length) doc.moveDown(0.3).font('Helvetica').fontSize(8).fillColor('#555').text('No payments received yet.', 36);
+
+  const active = gl.status === 'ACTIVE';
+  const stands = [
+    ['Total paid', money(position.totals.paid)],
+    ['Balance owed now', money(position.totals.balance)],
+    ...(active ? [['Overdue', position.totals.arrears > 0 ? `${money(position.totals.arrears)} — ${position.membersInArrears} member${position.membersInArrears === 1 ? '' : 's'} behind` : 'Nothing overdue']] : []),
+    ...(active && position.nextDue ? [['Next payment', `${money(position.nextDue.amount)} due ${displayDay(position.nextDue.date)}`]] : []),
+  ];
+  doc.moveDown(0.5);
+  if (doc.y + 16 + stands.length * 13 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+  const standsTop = doc.y;
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(BRAND_BLUE).text('Where the loan stands', 36, standsTop);
+  const standsEnd = kv(doc, stands, 36, standsTop + 15, half - 10);
+  doc.font('Helvetica').fontSize(7.5).fillColor('#555').text(
+    `Statement as at ${displayDate(asOf)}. Each group payment is shared among the members' loans; the group balance after a payment is what the whole group still owed, including any late penalties charged by then. Payments a member made alone are listed under their name. Reversed payments are not shown. Each member can ask for their own loan statement.`,
+    36 + half + 10,
+    standsTop + 15,
+    { width: half - 10 },
+  );
+  doc.y = Math.max(standsEnd, doc.y);
+  doc.x = 36;
+}
+
 /** Repayment receipt. */
 export function receiptPdf(doc, r, settings) {
   letterhead(doc, { companyName: settings.companyName, logo: settings.logo });

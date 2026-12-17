@@ -51,4 +51,6 @@ One receipt (GR…) is issued for the group; each member's share prints from the
 
 **Members** (each member's loan, principal, instalment, days late, what they receive, fee & collateral, status), **Group payments**, **Details**. Totals: lent, total repayable, paid, outstanding, due now, arrears.
 
+**Group statement** (top of the page, once paid out): one statement for the whole group, to print or give the group — the group and the loan, each member's loan (lent, to repay, paid, balance, overdue), every payment (group receipts, and anything a member paid alone under their name) with the group's balance after it, and where the loan stands: total paid, balance owed, anything overdue and the next payment. Reversed payments are left out.
+
 **Loan statement** (top of the page, once the loans are paid out): choose a member to open the statement for their loan, to print or give them: their details, the loan, every payment with the balance after it, and what is owed now. Each member's row under **Members** also has a statement icon. See [Loan page](help:loan-page).
