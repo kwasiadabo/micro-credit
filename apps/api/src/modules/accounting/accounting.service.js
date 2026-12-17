@@ -8,7 +8,7 @@ import { badRequest, conflict } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { today } from '../../lib/time.js';
-import { sequelize, Account, DisbursementCheque, FixedDeposit, GlAccount, Investment, InvestmentPayment, Loan, Setting } from '../../models/index.js';
+import { sequelize, Account, DisbursementCheque, FixedDeposit, GlAccount, Investment, InvestmentPayment, Loan, Overpayment, Setting } from '../../models/index.js';
 import { accountTotals, bookSettings, ensureChart, postJournal, signedBalance, systemAccount } from './gl.service.js';
 import { payablesOutstanding } from '../finance/payables.service.js';
 
@@ -138,6 +138,7 @@ export async function controlCheck() {
     { key: 'savings', label: 'Customer savings + collateral held = savings account balances', ledger: (await keyBal('SAVINGS')) + (await keyBal('COLLATERAL_HELD')), records: total(savings) },
     { key: 'collateral', label: 'Cash collateral held = collateral locked on loans', ledger: await keyBal('COLLATERAL_HELD'), records: total(held) },
     { key: 'payable', label: 'Disbursements payable = cancelled cheques not yet replaced', ledger: await keyBal('DISBURSEMENT_PAYABLE'), records: total(payable) },
+    { key: 'overpayments', label: 'Customer overpayments = overpayments held, not yet refunded', ledger: await keyBal('OVERPAYMENTS'), records: Number((await Overpayment.sum('amount', { where: { status: 'HELD' } })) ?? 0) },
     { key: 'suppliers', label: 'Accounts payable = unpaid supplier bills', ledger: await keyBal('ACCOUNTS_PAYABLE'), records: await payablesOutstanding() },
     { key: 'susu', label: 'Susu deposits = susu account balances', ledger: await keyBal('SUSU_DEPOSITS'), records: Number((await Account.sum('balance', { where: { type: 'SUSU' } })) ?? 0) },
     { key: 'deposits', label: 'Fixed deposits = deposits not yet paid out', ledger: await keyBal('FIXED_DEPOSITS'), records: Number((await FixedDeposit.sum('amount', { where: { status: 'ACTIVE' } })) ?? 0) },

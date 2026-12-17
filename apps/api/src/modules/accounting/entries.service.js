@@ -20,7 +20,7 @@ import { sequelize, GlAccount, Journal, JournalLine } from '../../models/index.j
 import { bookSettings, postJournal, reverseJournal, systemAccount } from './gl.service.js';
 
 /** Kept by the loan and savings records: changing them by hand would break the control check. */
-export const CONTROL_KEYS = ['LOAN_PORTFOLIO', 'SAVINGS', 'COLLATERAL_HELD', 'DISBURSEMENT_PAYABLE', 'ACCOUNTS_PAYABLE'];
+export const CONTROL_KEYS = ['LOAN_PORTFOLIO', 'SAVINGS', 'COLLATERAL_HELD', 'DISBURSEMENT_PAYABLE', 'ACCOUNTS_PAYABLE', 'OVERPAYMENTS'];
 export const ENTERED_TYPES = ['PAYMENT', 'RECEIPT', 'TRANSFER', 'JOURNAL'];
 
 async function loadAccounts(ids, transaction) {

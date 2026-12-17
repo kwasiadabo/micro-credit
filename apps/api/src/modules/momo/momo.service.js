@@ -9,6 +9,7 @@
  * Status is checked when staff press "check", when MTN calls back, and every minute by the worker.
  */
 import crypto from 'node:crypto';
+import { holdOverpayment } from '../repayments/overpayments.service.js';
 import { msisdn } from '@mc/shared';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
@@ -93,8 +94,12 @@ export async function checkTransaction(referenceId) {
     if (locked.status !== 'PENDING') return;
     if (tx.kind === 'COLLECTION') {
       const loan = await Loan.findByPk(tx.loanId, { transaction });
-      const amount = Math.min(tx.amount, loan.totalOutstanding);
-      const r = amount > 0 ? await postRepayment(req, tx.loanId, { amount, method: 'MOBILE_MONEY', reference: s.financialTransactionId ?? tx.referenceId, notes: `MTN MoMo ${tx.phone}`, clientRef: `momo:${tx.referenceId}` }, { transaction }) : null;
+      const reference = s.financialTransactionId ?? tx.referenceId;
+      // Anything beyond the balance (or all of it, if the loan was closed meanwhile) is held for the customer.
+      const r = loan.status === 'ACTIVE' && loan.totalOutstanding > 0
+        ? await postRepayment(req, tx.loanId, { amount: tx.amount, method: 'MOBILE_MONEY', reference, notes: `MTN MoMo ${tx.phone}`, clientRef: `momo:${tx.referenceId}`, holdExcess: true }, { transaction })
+        : null;
+      if (!r) await holdOverpayment(req, { loan, amount: tx.amount, method: 'MOBILE_MONEY', reference, source: 'MOMO', notes: `MTN MoMo ${tx.phone}: loan ${loan.loanNo} was ${loan.status.toLowerCase()}` }, transaction);
       await locked.update({ status: 'SUCCESSFUL', financialTransactionId: s.financialTransactionId, repaymentId: r?.id ?? null, completedAt: new Date() }, { transaction });
     } else {
       await disburse(req, tx.loanId, { method: 'MOBILE_MONEY', reference: s.financialTransactionId ?? tx.referenceId, disbursementDate: tx.payload?.disbursementDate, firstRepaymentDate: tx.payload?.firstRepaymentDate }, { transaction });
