@@ -68,7 +68,16 @@ Only staff who can edit customers see the button. Each change is in the audit lo
 - **Verify ID** (*Verify customers*; never the person who registered them): check the Ghana Card in person and with the NIA. Choose **How it was checked** — *NIA card verifier / biometric*, *NIA online check*, or *Card seen in person only* — the **Result** (*Matches the customer* / *Does not match*), the **NIA reference**, the **Name on the card** and notes. *Does not match* marks KYC rejected and the customer high risk.
 - **Screen now** runs the sanctions and PEP check again.
 - **Report suspicion** (anyone who serves customers): *What made you suspicious?* (at least 20 characters: what happened, when, amounts) and the **Amount involved**. It goes to compliance; you see only the report number. **Never tell the customer.**
-- The risk rating (low, medium, high) shows here.
+- The risk rating (low, medium, high) shows here, with the **ID expiry** and the **Next KYC review** (red when past).
+- **Review KYC** (*Verify customers*; once KYC is verified or rejected): check the ID and its expiry, address, business and source of funds again. Choose the **Outcome** — *Confirmed* (nothing changed), *Updated* (details or risk changed; edit the customer first) or *Rejected* (KYC rejected) — the **Risk rating**, the **ID expiry date** and **What was checked**. The next review is set from today by the risk rating (Compliance settings). Past reviews show in the window.
+
+## Consent & declaration
+
+What the customer has agreed to — **use of personal data** and the **declaration** (both needed before a loan), **credit bureau** checks and **text messages** — each *Given*, *Withdrawn* or *Not recorded*, with how and when.
+
+- **Record** — tick what the customer agreed to, **How** (signed form, thumbprint, verbal, electronic), and link the **Signed form** (upload it under Documents as *Consent form* first).
+- **Withdraw** — when the customer takes a consent back. Withdrawing texts stops text messages; withdrawing the use of personal data or the declaration stops new loans.
+- **History** lists every change, with who recorded it.
 
 ## Credit bureau
 

@@ -4,8 +4,8 @@ section: Compliance
 order: 1
 routes: /compliance
 who: Administrators manage; auditors view; accountants download the bureau file; managers see collateral
-summary: Sanctions and PEP name matches, suspicious transaction reports, the cash transaction report, the credit bureau file, watchlists, collateral and lending rules.
-perms: compliance.view, bureau.report, collateral.release
+summary: Sanctions and PEP name matches, KYC reviews due, suspicious transaction reports, the cash transaction report, the credit bureau file, watchlists, collateral and lending rules.
+perms: compliance.view, bureau.report, collateral.release, customers.verify
 ---
 
 ## Name matches
@@ -16,6 +16,16 @@ Every customer is screened against the uploaded watchlists when registered, when
 
 - **Not the same person** — the customer can borrow again.
 - **Confirmed match** — on a sanctions list: the customer is **blacklisted** (report it to the FIC); on a PEP list: marked **high risk** (enhanced checks).
+
+## KYC reviews due
+
+*Branch managers and administrators (Verify customers), within their reach.* Customers whose KYC needs attention, with what each needs:
+
+- **ID expired** / **ID expiring** — the ID's expiry date has passed, or falls within the period chosen.
+- **Review overdue** / **Review due** — the periodic KYC review date has passed, or falls within the period.
+- **No review date** — verified before review dates existed: review them once to start the cycle.
+
+Choose **Due within** (today, 30, 60 or 90 days). Open the customer and click **Review KYC** (see [Customer page](help:customer-page#identity-screening)). With *KYC before a loan* on, a loan waits while the customer's ID has expired or their review is overdue.
 
 ## Suspicious reports
 
@@ -53,4 +63,6 @@ Licensed lenders send their loan data to the credit bureaus every month. Choose 
 | Credit bureau check needed for loans from (GH₵) | Blank = never required. From this amount a check from the last 90 days is needed to approve. |
 | Cash transaction report threshold (GH₵) | For the cash transactions list. |
 | Approve and pay out loans only to customers whose KYC is verified | On by default. Until a manager sets the customer's KYC to **Verified**, **Approve** and **Disburse** stay greyed out; a rejected KYC blocks the loan. |
+| …and only once the customer's consent and declaration are recorded | On by default (Data Protection Act). A loan is approved and paid out only once the customer's consent to the use of their personal data and their declaration are recorded (Customer page → **Consent & declaration**). |
+| KYC review every (months), by risk rating | Low 36, Medium 24, High 12 by default. The next review is set when KYC is verified and from each review. |
 | Two-step sign-in | Roles ticked must confirm every sign-in with a code from an authenticator app; they're taken through set-up at their next sign-in. Recommended: administrator, accountant, branch manager. |

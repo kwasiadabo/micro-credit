@@ -271,6 +271,14 @@ export function defineSchema(DataTypes) {
         amlMatches: { ...json('amlMatches'), addedIn: 14 },
         amlReviewedBy: { ...fk('Users', true), addedIn: 14 },
         amlReviewNotes: { ...str(500), addedIn: 14 },
+        // v43 BoG KYC: ID expiry, employment and source of funds, periodic review by risk rating
+        idExpiryDate: { ...date(), addedIn: 43 },
+        employer: { ...str(150), addedIn: 43 },
+        employmentType: { ...str(20), addedIn: 43 }, // EMPLOYMENT_TYPES
+        sourceOfFunds: { ...str(200), addedIn: 43 },
+        kycReviewDue: { ...date(), addedIn: 43 }, // next periodic KYC review (set when verified and at each review)
+        kycReviewedAt: { ...ts(), addedIn: 43 },
+        kycReviewedBy: { ...fk('Users', true), addedIn: 43 },
       },
       indexes: [{ unique: true, fields: ['customerNo'] }, { fields: ['branchId'] }, { fields: ['officerId'] }, { fields: ['phone'] }, { fields: ['externalRef'], addedIn: 12, name: 'ix_customers_external_ref' }],
     },
@@ -1598,6 +1606,42 @@ export function defineSchema(DataTypes) {
         decisionNotes: str(500),
       },
       indexes: [{ fields: ['status'], name: 'ix_approval_requests_status' }, { fields: ['loanId'], name: 'ix_approval_requests_loan' }, { fields: ['groupLoanId'], name: 'ix_approval_requests_group_loan' }],
+    },
+    {
+      // v43: periodic KYC reviews (BoG customer due diligence): who looked again at the customer, what they found,
+      // and when the next review is due (by risk rating, Compliance settings).
+      model: 'KycReview',
+      table: 'KycReviews',
+      addedIn: 43,
+      attributes: {
+        id,
+        customerId: fk('Customers'),
+        outcome: str(12, false), // CONFIRMED (no change) | UPDATED (details or risk changed) | REJECTED (KYC rejected)
+        riskRating: str(10, false),
+        idExpiryDate: date(),
+        nextReviewDate: date(),
+        notes: str(1000),
+        reviewedBy: fk('Users'),
+      },
+      indexes: [{ fields: ['customerId'], name: 'ix_kyc_reviews_customer' }],
+    },
+    {
+      // v43: the customer's consents and declarations (Data Protection Act 843; credit bureau), given or withdrawn.
+      // Every change is a new row: the latest row per kind is the customer's current choice.
+      model: 'CustomerConsent',
+      table: 'CustomerConsents',
+      addedIn: 43,
+      attributes: {
+        id,
+        customerId: fk('Customers'),
+        kind: str(20, false), // CONSENT_KINDS
+        given: bool(true), // false = withdrawn
+        method: str(20, false), // SIGNED_FORM | THUMBPRINT | VERBAL | ELECTRONIC
+        documentId: fk('CustomerDocuments', true), // the signed form, when uploaded
+        notes: str(300),
+        recordedBy: fk('Users'),
+      },
+      indexes: [{ fields: ['customerId', 'kind'], name: 'ix_customer_consents_customer' }],
     },
   ];
 }

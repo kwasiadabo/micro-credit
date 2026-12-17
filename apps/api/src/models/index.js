@@ -28,6 +28,7 @@ const {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
+  KycReview, CustomerConsent,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -185,6 +186,14 @@ ApprovalRequest.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
 ApprovalRequest.belongsTo(GroupLoan, { as: 'groupLoan', foreignKey: 'groupLoanId' });
 ApprovalRequest.belongsTo(User, { as: 'requester', foreignKey: 'requestedBy' });
 ApprovalRequest.belongsTo(User, { as: 'decider', foreignKey: 'decidedBy' });
+KycReview.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+KycReview.belongsTo(User, { as: 'reviewer', foreignKey: 'reviewedBy' });
+Customer.hasMany(KycReview, { as: 'kycReviews', foreignKey: 'customerId' });
+Customer.belongsTo(User, { as: 'kycReviewer', foreignKey: 'kycReviewedBy' });
+CustomerConsent.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+CustomerConsent.belongsTo(User, { as: 'recorder', foreignKey: 'recordedBy' });
+CustomerConsent.belongsTo(CustomerDocument, { as: 'document', foreignKey: 'documentId' });
+Customer.hasMany(CustomerConsent, { as: 'consents', foreignKey: 'customerId' });
 Waiver.belongsTo(User, { as: 'requester', foreignKey: 'requestedBy' });
 Waiver.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
 CommissionRun.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
@@ -228,4 +237,5 @@ export {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
+  KycReview, CustomerConsent,
 };

@@ -1,4 +1,4 @@
-import { portfolioOnly, companyWide } from '@mc/shared';
+import { CONSENT_KINDS, CONSENT_LABELS, CONSENT_METHODS, EMPLOYMENT_TYPES, portfolioOnly, companyWide } from '@mc/shared';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -7,7 +7,7 @@ import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useBranches, useOfficers, toOptions } from '../../lib/lookups.js';
-import { moneyPlain } from '../../lib/format.js';
+import { humanize, moneyPlain } from '../../lib/format.js';
 import { Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '../../components/ui.jsx';
 import PhotoCapture from '../../components/PhotoCapture.jsx';
 import CustomerAvatar, { photoIdOf } from './CustomerAvatar.jsx';
@@ -23,7 +23,7 @@ export default function CustomerFormPage() {
   const existing = useApi('customer', `/customers/${id}`, undefined, { enabled: !!id });
   const branches = useBranches();
   const { register, handleSubmit, reset, watch, control, formState: { errors } } = useForm({
-    defaultValues: { branchId: user.branchId ?? '', idType: 'GHANA_CARD', openSavings: true, guarantors: [], officerId: portfolioOnly(user) ? user.id : '' },
+    defaultValues: { branchId: user.branchId ?? '', idType: 'GHANA_CARD', openSavings: true, guarantors: [], consentKinds: [], consentMethod: 'SIGNED_FORM', officerId: portfolioOnly(user) ? user.id : '' },
   });
   const guarantors = useFieldArray({ control, name: 'guarantors' });
   const officers = useOfficers(watch('branchId') || undefined);
@@ -31,7 +31,7 @@ export default function CustomerFormPage() {
   useEffect(() => {
     if (existing.data) {
       const c = existing.data;
-      reset({ ...c, monthlyIncome: c.monthlyIncome == null ? '' : moneyPlain(c.monthlyIncome), monthlyExpenses: c.monthlyExpenses == null ? '' : moneyPlain(c.monthlyExpenses), officerId: c.officerId ?? '', gender: c.gender ?? '', dateOfBirth: c.dateOfBirth ?? '' });
+      reset({ ...c, monthlyIncome: c.monthlyIncome == null ? '' : moneyPlain(c.monthlyIncome), monthlyExpenses: c.monthlyExpenses == null ? '' : moneyPlain(c.monthlyExpenses), officerId: c.officerId ?? '', gender: c.gender ?? '', dateOfBirth: c.dateOfBirth ?? '', idExpiryDate: c.idExpiryDate ?? '', employmentType: c.employmentType ?? '' });
     }
   }, [existing.data, reset]);
 
@@ -66,7 +66,13 @@ export default function CustomerFormPage() {
       dateOfBirth: v.dateOfBirth || null,
       monthlyIncome: v.monthlyIncome === '' ? null : v.monthlyIncome,
       monthlyExpenses: v.monthlyExpenses === '' || v.monthlyExpenses == null ? null : v.monthlyExpenses,
+      idExpiryDate: v.idExpiryDate || null,
+      employmentType: v.employmentType || null,
     };
+    const kinds = Array.isArray(v.consentKinds) ? v.consentKinds : v.consentKinds ? [v.consentKinds] : [];
+    delete body.consentKinds;
+    delete body.consentMethod;
+    if (!id && kinds.length) body.consent = { kinds, method: v.consentMethod };
     if (id) {
       for (const k of ['guarantors', 'openSavings', 'id', 'customerNo', 'branch', 'officer', 'documents', 'accounts', 'loans', 'createdAt', 'updatedAt', 'createdBy']) delete body[k];
       if (!can('customers.verify')) {
@@ -106,7 +112,8 @@ export default function CustomerFormPage() {
               <Field label="Alternative phone"><Input {...register('altPhone')} /></Field>
               <Field label="Email" className="sm:col-span-2"><Input type="email" {...register('email')} /></Field>
               <Field label="ID type"><Select {...register('idType')} options={ID_TYPES} /></Field>
-              <Field label="ID number" className="sm:col-span-2"><Input {...register('idNumber')} placeholder="GHA-000000000-0" /></Field>
+              <Field label="ID number"><Input {...register('idNumber')} placeholder="GHA-000000000-0" /></Field>
+              <Field label="ID expiry date" hint="As printed on the card"><Input type="date" {...register('idExpiryDate')} /></Field>
               <Field label="Residential address" className="sm:col-span-2"><Input {...register('address')} /></Field>
               <Field label="City / town"><Input {...register('city')} /></Field>
             </div>
@@ -114,6 +121,9 @@ export default function CustomerFormPage() {
           <Card title="Livelihood">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Occupation"><Input {...register('occupation')} /></Field>
+              <Field label="Employment"><Select {...register('employmentType')} placeholder="—" options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: humanize(v) }))} /></Field>
+              <Field label="Employer" hint="When salaried or casual"><Input {...register('employer')} /></Field>
+              <Field label="Source of funds" hint="Where the money to repay comes from; required for high-risk customers"><Input {...register('sourceOfFunds')} placeholder="e.g. Profits from provisions shop" /></Field>
               <Field label="Monthly income (GH₵)"><Input inputMode="decimal" {...register('monthlyIncome')} /></Field>
               <Field label="Monthly living & business expenses (GH₵)" hint="Used in the affordability check"><Input inputMode="decimal" {...register('monthlyExpenses')} /></Field>
               <Field label="Business name"><Input {...register('businessName')} /></Field>
@@ -121,6 +131,17 @@ export default function CustomerFormPage() {
               <Field label="Notes" className="sm:col-span-2"><Textarea {...register('notes')} /></Field>
             </div>
           </Card>
+          {!id && (
+            <Card title="Consent and declaration" hint="Tick only what the customer has signed or thumbprinted on the registration form">
+              <div className="space-y-2">
+                {CONSENT_KINDS.map((k) => (
+                  <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" value={k} {...register('consentKinds')} className="size-4 rounded border-slate-300" /> {CONSENT_LABELS[k]}</label>
+                ))}
+                <Field label="How" className="max-w-xs"><Select {...register('consentMethod')} options={CONSENT_METHODS.map((v) => ({ value: v, label: humanize(v) }))} /></Field>
+                <p className="text-xs text-slate-500">A loan is approved only once the use of personal data and the declaration are recorded. They can also be recorded later on the customer page.</p>
+              </div>
+            </Card>
+          )}
           {!id && (
             <Card title="Guarantors" actions={<Button size="sm" variant="secondary" icon={Plus} onClick={() => guarantors.append({ name: '', phone: '', relationship: '' })}>Add guarantor</Button>}>
               {guarantors.fields.length === 0 && <p className="text-sm text-slate-500">No guarantors added. Some products require one before a loan can be applied for.</p>}

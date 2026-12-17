@@ -13,7 +13,36 @@ export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   twoFactorRoles: [],
   screenOnSave: true, // screen customers against the watchlists when they are created or renamed
   kycBeforeLoan: true, // a loan is approved and paid out only once the customer's KYC is verified (customer due diligence)
+  kycReviewMonths: { LOW: 36, MEDIUM: 24, HIGH: 12 }, // periodic KYC review, by risk rating
+  consentBeforeLoan: true, // a loan is approved and paid out only once the customer's data-processing consent and declaration are recorded
 });
+
+export const EMPLOYMENT_TYPES = ['SELF_EMPLOYED', 'SALARIED', 'CASUAL', 'FARMER', 'RETIRED', 'STUDENT', 'UNEMPLOYED', 'OTHER'];
+/** What the customer agrees to. The first two are needed before a loan (consentBeforeLoan). */
+export const CONSENT_KINDS = ['DATA_PROCESSING', 'DECLARATION', 'CREDIT_BUREAU', 'SMS'];
+export const REQUIRED_CONSENTS = ['DATA_PROCESSING', 'DECLARATION'];
+export const CONSENT_LABELS = {
+  DATA_PROCESSING: 'Use of personal data (Data Protection Act)',
+  DECLARATION: 'Declaration that the information given is true',
+  CREDIT_BUREAU: 'Credit bureau checks and reporting',
+  SMS: 'Text messages about their account',
+};
+export const CONSENT_METHODS = ['SIGNED_FORM', 'THUMBPRINT', 'VERBAL', 'ELECTRONIC'];
+
+/** Next periodic KYC review: `from` (YYYY-MM-DD) plus the months for the risk rating. */
+export function kycReviewDate(from, riskRating, months = DEFAULT_COMPLIANCE_SETTINGS.kycReviewMonths) {
+  const m = months?.[riskRating] ?? DEFAULT_COMPLIANCE_SETTINGS.kycReviewMonths[riskRating] ?? 12;
+  const [y, mo, d] = String(from).slice(0, 10).split('-').map(Number);
+  const last = new Date(Date.UTC(y, mo - 1 + m + 1, 0)).getUTCDate(); // stay inside the month (31 Jan + 1 → 28/29 Feb)
+  return new Date(Date.UTC(y, mo - 1 + m, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+/** The customer's current consents from their consent rows (latest per kind wins). */
+export function currentConsents(rows = []) {
+  const out = {};
+  for (const r of [...rows].sort((a, b) => a.id - b.id)) out[r.kind] = r;
+  return out;
+}
 
 export const COLLATERAL_TYPES = ['VEHICLE', 'LAND', 'BUILDING', 'EQUIPMENT', 'STOCK', 'HOUSEHOLD', 'SAVINGS_BOOK', 'OTHER'];
 export const BUREAUS = ['XDS', 'HUDSON_PRICE', 'DNB', 'OTHER'];

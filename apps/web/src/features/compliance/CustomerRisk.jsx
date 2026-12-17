@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { AlertTriangle, BadgeCheck, Banknote, Flag, Lock, Plus, RotateCcw, ScanSearch, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, Banknote, ClipboardCheck, Flag, Lock, Plus, RotateCcw, ScanSearch, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { BUREAU_LABELS, BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, UPFRONT_PAYMENT_METHODS, ghanaCardProblem } from '@mc/shared';
+import { BUREAU_LABELS, BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_LABELS, CONSENT_METHODS, REQUIRED_CONSENTS, UPFRONT_PAYMENT_METHODS, ghanaCardProblem } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -36,6 +36,17 @@ export function IdentityCard({ customer: c }) {
           <dt className="text-slate-600">Sanctions / PEP lists</dt>
           <dd className="text-right"><Badge tone={AML_TONE[c.amlStatus]}>{humanize(c.amlStatus)}</Badge>{c.amlCheckedAt && <span className="mt-0.5 block text-xs text-slate-500">Checked {dateTime(c.amlCheckedAt)}</span>}</dd>
         </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="text-slate-600">ID expiry</dt>
+          <dd className="text-right">{c.idExpiryDate ? <span className={c.idExpiryDate < todayIso() ? 'font-medium text-rose-700' : ''}>{date(c.idExpiryDate)}{c.idExpiryDate < todayIso() && ' · expired'}</span> : <span className="text-slate-400">Not recorded</span>}</dd>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="text-slate-600">Next KYC review</dt>
+          <dd className="text-right">
+            {c.kycReviewDue ? <span className={c.kycReviewDue < todayIso() ? 'font-medium text-rose-700' : ''}>{date(c.kycReviewDue)}{c.kycReviewDue < todayIso() && ' · overdue'}</span> : <span className="text-slate-400">{c.kycStatus === 'VERIFIED' ? 'Not set: review now' : 'Once KYC is verified'}</span>}
+            {c.kycReviewedAt && <span className="mt-0.5 block text-xs text-slate-500">Last reviewed {date(c.kycReviewedAt)}</span>}
+          </dd>
+        </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-slate-600">Risk rating</dt>
           <dd className="flex gap-1"><Badge tone={c.riskRating === 'HIGH' ? 'red' : c.riskRating === 'MEDIUM' ? 'amber' : 'slate'}>{humanize(c.riskRating)}</Badge>{c.isPep && <Badge tone="violet">PEP</Badge>}</dd>
@@ -44,12 +55,51 @@ export function IdentityCard({ customer: c }) {
       {c.amlStatus === 'POSSIBLE_MATCH' && <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200"><ShieldAlert className="size-4 shrink-0" />The name is similar to one on a sanctions or PEP list. No loan can be given until compliance reviews it.</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         {can('customers.verify') && c.idNumber && <Button size="sm" variant="secondary" icon={BadgeCheck} onClick={() => setModal('verify')}>Verify ID</Button>}
+        {can('customers.verify') && c.kycStatus !== 'PENDING' && <Button size="sm" variant="secondary" icon={ClipboardCheck} onClick={() => setModal('review')}>Review KYC</Button>}
         {can('customers.manage') && <Button size="sm" variant="secondary" icon={ScanSearch} loading={screen.isPending} onClick={() => screen.mutate()}>Screen now</Button>}
         {can('aml.raise') && <Button size="sm" variant="ghost" icon={Flag} onClick={() => setModal('str')}>Report suspicion</Button>}
       </div>
       <VerifyIdModal open={modal === 'verify'} customer={c} onClose={() => setModal(null)} />
       <SuspicionModal open={modal === 'str'} customer={c} onClose={() => setModal(null)} />
+      {modal === 'review' && <KycReviewModal customer={c} onClose={() => setModal(null)} />}
     </Card>
+  );
+}
+
+const REVIEW_OUTCOMES = [
+  { value: 'CONFIRMED', label: 'Confirmed: nothing has changed' },
+  { value: 'UPDATED', label: 'Updated: details or risk changed' },
+  { value: 'REJECTED', label: 'Rejected: KYC no longer acceptable' },
+];
+
+/** Periodic KYC review: look at the customer again, confirm or change the risk rating; the next review follows. */
+function KycReviewModal({ customer: c, onClose }) {
+  const [f, setF] = useState({ outcome: 'CONFIRMED', riskRating: c.riskRating, idExpiryDate: c.idExpiryDate ?? '', notes: '' });
+  const past = useApi('kyc-reviews', `/compliance/customers/${c.id}/kyc-reviews`);
+  const act = useAction(() => api.post(`/compliance/customers/${c.id}/kyc-review`, { ...f, idExpiryDate: f.idExpiryDate || null }), {
+    success: (r) => (r.nextReviewDate ? `Review recorded. Next review ${date(r.nextReviewDate)}` : 'Review recorded: KYC rejected'),
+    invalidate: ['customer', 'kyc-reviews', 'kyc-due'],
+    onSuccess: onClose,
+  });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  return (
+    <Modal open onClose={onClose} title={`Review KYC: ${c.firstName} ${c.lastName}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={f.notes.trim().length < 5} onClick={() => act.mutate()}>Record review</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">Check the customer&apos;s ID (and its expiry), address, business and source of funds are still right, and whether the risk rating still fits. Edit the customer first for changed details. The next review is set from today by the risk rating.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Outcome" className="sm:col-span-2"><Select value={f.outcome} onChange={set('outcome')} options={REVIEW_OUTCOMES} /></Field>
+        <Field label="Risk rating"><Select value={f.riskRating} onChange={set('riskRating')} options={['LOW', 'MEDIUM', 'HIGH'].map((v) => ({ value: v, label: humanize(v) }))} /></Field>
+        <Field label="ID expiry date"><Input type="date" value={f.idExpiryDate} onChange={set('idExpiryDate')} /></Field>
+        <Field label="What was checked *" className="sm:col-span-2"><Textarea rows={3} value={f.notes} onChange={set('notes')} placeholder="e.g. Visited the shop; Ghana Card seen, valid to 2031; income unchanged" /></Field>
+      </div>
+      {past.data?.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Past reviews</p>
+          <ul className="space-y-1.5 text-xs text-slate-600">
+            {past.data.map((r) => <li key={r.id}><b>{date(r.createdAt)}</b> · {humanize(r.outcome)} · {humanize(r.riskRating)} risk · {r.reviewer?.name}: {r.notes}</li>)}
+          </ul>
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -343,6 +393,77 @@ function CloseCollateralModal({ state, onClose }) {
     <Modal open onClose={onClose} title={`${state.action === 'RELEASE' ? 'Release' : 'Sold to recover'} — ${state.item.collateralNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Confirm</Button></>}>
       <p className="mb-3 text-sm text-slate-600">{state.action === 'RELEASE' ? 'Return the item and its documents to the owner, and have them sign for it.' : 'Record that the item was sold to recover the debt. Post the money received as a repayment or recovery on the loan.'}</p>
       <Field label="Notes" hint={state.item.loan && ['ACTIVE', 'APPROVED'].includes(state.item.loan.status) ? 'The loan is still running: say why (at least 10 characters)' : undefined}><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+    </Modal>
+  );
+}
+
+/** The customer's consents and declarations (Data Protection Act; credit bureau; texts): current state and history. */
+export function ConsentCard({ customer: c }) {
+  const { can } = useAuth();
+  const { data } = useApi('consents', `/compliance/customers/${c.id}/consents`);
+  const [open, setOpen] = useState(null); // 'give' | 'withdraw'
+  return (
+    <Card
+      title="Consent & declaration"
+      actions={can('customers.manage') && (
+        <span className="flex gap-1">
+          <Button size="sm" variant="secondary" icon={Plus} onClick={() => setOpen('give')}>Record</Button>
+          {Object.values(data?.current ?? {}).some((r) => r.given) && <Button size="sm" variant="ghost" onClick={() => setOpen('withdraw')}>Withdraw</Button>}
+        </span>
+      )}
+    >
+      <ul className="space-y-2 text-sm">
+        {CONSENT_KINDS.map((k) => {
+          const r = data?.current?.[k];
+          return (
+            <li key={k} className="flex items-start justify-between gap-3">
+              <span className="text-slate-600">{CONSENT_LABELS[k]}{REQUIRED_CONSENTS.includes(k) && <span className="text-rose-600"> *</span>}</span>
+              <span className="shrink-0 text-right">
+                {!r ? <Badge tone="amber">Not recorded</Badge> : r.given ? <Badge tone="green">Given</Badge> : <Badge tone="red">Withdrawn</Badge>}
+                {r && <span className="mt-0.5 block text-xs text-slate-500">{humanize(r.method)} · {date(r.createdAt)}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {data?.missing?.length > 0 && <p className="mt-3 text-xs text-amber-800">* Needed before a loan can be approved.</p>}
+      {data?.history?.length > 0 && (
+        <details className="mt-3 text-xs text-slate-600">
+          <summary className="cursor-pointer text-slate-500">History ({data.history.length})</summary>
+          <ul className="mt-1.5 space-y-1">
+            {data.history.map((r) => (
+              <li key={r.id}>{dateTime(r.createdAt)} · {r.given ? 'Given' : 'Withdrawn'}: {CONSENT_LABELS[r.kind]} · {humanize(r.method)} · {r.recorder?.name}{r.document ? ` · ${r.document.fileName}` : ''}{r.notes ? ` · ${r.notes}` : ''}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {open && <ConsentModal customer={c} given={open === 'give'} current={data?.current ?? {}} onClose={() => setOpen(null)} />}
+    </Card>
+  );
+}
+
+function ConsentModal({ customer: c, given, current, onClose }) {
+  const choices = CONSENT_KINDS.filter((k) => (given ? !current[k]?.given : current[k]?.given));
+  const [f, setF] = useState({ kinds: given ? choices : [], method: 'SIGNED_FORM', documentId: '', notes: '' });
+  const act = useAction(() => api.post(`/compliance/customers/${c.id}/consents`, { kinds: f.kinds, given, method: f.method, documentId: f.documentId ? Number(f.documentId) : null, notes: f.notes || null }), {
+    success: given ? 'Consent recorded' : 'Withdrawal recorded',
+    invalidate: ['consents', 'customer'],
+    onSuccess: onClose,
+  });
+  const toggle = (k) => setF({ ...f, kinds: f.kinds.includes(k) ? f.kinds.filter((x) => x !== k) : [...f.kinds, k] });
+  const forms = (c.documents ?? []).filter((d) => d.docType !== 'PHOTO');
+  return (
+    <Modal open onClose={onClose} title={given ? 'Record consent' : 'Record a withdrawal of consent'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant={given ? 'primary' : 'danger'} loading={act.isPending} disabled={!f.kinds.length} onClick={() => act.mutate()}>Record</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">{given ? 'Tick what the customer has agreed to, and how. Upload the signed form under Documents (type Consent form) to link it.' : 'Tick what the customer has taken back. Withdrawing the use of personal data or the declaration stops new loans; withdrawing texts stops text messages.'}</p>
+      <div className="space-y-2">
+        {choices.length === 0 && <p className="text-sm text-slate-500">Nothing to record.</p>}
+        {choices.map((k) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={f.kinds.includes(k)} onChange={() => toggle(k)} /> {CONSENT_LABELS[k]}</label>)}
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Field label="How"><Select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} options={CONSENT_METHODS.map((v) => ({ value: v, label: humanize(v) }))} /></Field>
+        <Field label="Signed form"><Select value={f.documentId} onChange={(e) => setF({ ...f, documentId: e.target.value })} placeholder="None" options={forms.map((d) => ({ value: d.id, label: `${humanize(d.docType)}: ${d.fileName}` }))} /></Field>
+        <Field label="Notes" className="sm:col-span-2"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
+      </div>
     </Modal>
   );
 }

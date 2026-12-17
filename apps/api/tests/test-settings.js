@@ -1,6 +1,7 @@
 // Run by global-setup after seeding. Most tests pay out a loan and take a payment the same day, before the first
 // instalment is due, so the "repayments only once due" rule is off for them; operations.test.js turns it on to test it.
-// Most tests also lend to customers whose KYC isn't verified, so "KYC before a loan" is off; upfront.test.js tests it.
+// Most tests also lend to customers whose KYC isn't verified and who have no consent recorded, so "KYC before a loan" and
+// "consent before a loan" are off; upfront.test.js and kyc.test.js test them.
 // And they reverse, restructure and write off directly, so the second approver is off; requests.test.js tests it.
 import { sequelize } from '../src/models/index.js';
 import { bookSettings } from '../src/modules/accounting/gl.service.js';
@@ -8,6 +9,6 @@ import { bookSettings } from '../src/modules/accounting/gl.service.js';
 const s = await bookSettings();
 await s.update({
   opsSettings: { ...(s.opsSettings ?? {}), repayments: { onlyWhenDue: false }, approvals: { ...(s.opsSettings?.approvals ?? {}), secondApprover: false } },
-  complianceSettings: { ...(s.complianceSettings ?? {}), kycBeforeLoan: false },
+  complianceSettings: { ...(s.complianceSettings ?? {}), kycBeforeLoan: false, consentBeforeLoan: false },
 });
 await sequelize.close();
