@@ -5,7 +5,7 @@ import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useBankAccounts, bankLabel } from '../../lib/lookups.js';
-import { date, money, todayIso } from '../../lib/format.js';
+import { date, dateDay, money, todayIso } from '../../lib/format.js';
 import { Button, Card, Field, Input, Loading, Modal, PageHeader, Select, Table, Tabs } from '../../components/ui.jsx';
 import { KIND, METHOD, MONEY_METHODS, PaymentStatus, payoutDetails } from './common.jsx';
 
@@ -35,7 +35,7 @@ export default function PayoutsPage() {
           <Table
             rows={rows}
             columns={[
-              { key: 'due', label: tab === 'DUE' ? 'Due' : 'Paid', render: (p) => date(tab === 'DUE' ? p.dueDate : p.paidDate) },
+              { key: 'due', label: tab === 'DUE' ? 'Due' : 'Paid', render: (p) => (tab === 'DUE' ? dateDay(p.dueDate) : date(p.paidDate)) },
               { key: 'inv', label: 'Investor', primary: true, render: (p) => <span>{p.investment.investor.name}<span className="block text-xs text-slate-500"><Link to={`/investments/${p.investment.id}`} className="font-mono text-brand-700" onClick={(e) => e.stopPropagation()}>{p.investment.investmentNo}</Link> · {payoutDetails(p.investment.investor)}</span></span> },
               { key: 'kind', label: 'Payment', render: (p) => KIND[p.kind] },
               { key: 'int', label: 'Interest', align: 'right', render: (p) => money(p.interest) },
