@@ -655,3 +655,15 @@ describe('credit bureau submissions log', () => {
     expect((await admin.post('/compliance/bureau-submissions', { month, bureau: 'DNB', resubmissionOfId: s.body.data.id })).status, 'same bureau').toBe(400);
   });
 });
+
+describe('report access log', () => {
+  it('logs reports viewed and exported, with filters, format and who', async () => {
+    expect((await admin.get('/compliance/related-parties')).status).toBe(200);
+    expect((await admin.get('/compliance/related-parties?format=xlsx')).status).toBe(200);
+    expect((await admin.get('/customers?pageSize=1')).status).toBe(200); // not a report: not logged
+    const log = (await admin.get('/audit?entityType=Report&pageSize=10')).body.data;
+    expect(log[0]).toMatchObject({ action: 'report.export', entityId: 'compliance/related-parties', details: { format: 'EXCEL', path: '/compliance/related-parties' }, user: { name: expect.any(String) } });
+    expect(log[1]).toMatchObject({ action: 'report.view', details: { format: 'SCREEN' } });
+    expect(log.some((a) => a.details.path === '/customers')).toBe(false);
+  });
+});

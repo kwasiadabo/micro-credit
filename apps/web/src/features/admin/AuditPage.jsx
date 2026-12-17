@@ -4,7 +4,7 @@ import { useList } from '../../lib/hooks.js';
 import { dateTime } from '../../lib/format.js';
 import { Card, Field, Input, PageHeader, Pagination, Select, Table, pageStart } from '../../components/ui.jsx';
 
-const ENTITIES = ['Loan', 'Customer', 'CreditProduct', 'Account', 'User', 'Branch', 'Holiday', 'Setting', 'EodRun'];
+const ENTITIES = ['Loan', 'Customer', 'CreditProduct', 'Account', 'User', 'Branch', 'Holiday', 'Setting', 'EodRun', 'Report', 'Case', 'ApprovalRequest', 'MonitoringAlert', 'BureauSubmission'];
 
 export default function AuditPage() {
   const [p, setP] = useState({ page: 1, q: '', entityType: '', from: '', to: '' });

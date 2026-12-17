@@ -1,0 +1,32 @@
+# Dependency scanning (BoG framework 5: secure development and patching).
+# On every push and pull request, and every Monday: fail on any high or critical vulnerability in what runs in
+# production, run the shared unit tests and build the web app. Dependabot (dependabot.yml) proposes the updates.
+name: Security and build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Audit production dependencies (high and critical)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Shared unit tests
+        run: npm run test:unit
+      - name: Build the web app
+        run: npm run build
