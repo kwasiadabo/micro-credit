@@ -42,6 +42,36 @@ const statementColumns = [
   { key: 'amount', label: 'Amount', type: 'money' },
 ];
 const head = (name) => ({ name, _bold: true });
+
+/** Cash flow lines: [key, label, section]. */
+const CASH_FLOW_LINES = [
+  ['COLLECTED', 'Loan principal collected', 'OPERATING'],
+  ['INCOME', 'Interest, fees, penalties and other income received', 'OPERATING'],
+  ['LENT', 'Loans paid out', 'OPERATING'],
+  ['DEPOSITS', 'Customer savings, deposits and collateral (net)', 'OPERATING'],
+  ['EXPENSES', 'Expenses, salaries and taxes paid', 'OPERATING'],
+  ['BRANCHES', 'Between branches (net)', 'OPERATING'],
+  ['OTHER', 'Other operating cash', 'OPERATING'],
+  ['ASSETS', 'Fixed assets bought and sold', 'INVESTING'],
+  ['INVESTORS', 'Investors\' money and interest', 'FINANCING'],
+  ['BORROWINGS', 'Borrowings', 'FINANCING'],
+  ['CAPITAL', 'Capital and other equity', 'FINANCING'],
+];
+const DEPOSIT_KEYS = ['SAVINGS', 'SUSU_DEPOSITS', 'FIXED_DEPOSITS', 'COLLATERAL_HELD', 'OVERPAYMENTS'];
+/** Which cash flow line the other side of a cash movement belongs to. `side`: the side of that account's line. */
+function cashFlowLine(a, side) {
+  if (!a) return 'OTHER';
+  if (a.systemKey === 'LOAN_PORTFOLIO' || a.systemKey === 'DISBURSEMENT_PAYABLE' || a.systemKey === 'TOPUP_CLEARING') return side === 'credit' ? 'COLLECTED' : 'LENT';
+  if (a.type === 'INCOME') return 'INCOME';
+  if (DEPOSIT_KEYS.includes(a.systemKey)) return 'DEPOSITS';
+  if (a.systemKey === 'INTER_BRANCH') return 'BRANCHES';
+  if (a.systemKey === 'INVESTOR_FUNDS' || a.systemKey === 'INVESTMENT_INTEREST_PAYABLE') return 'INVESTORS';
+  if (a.code === '2100' || String(a.code).startsWith('21')) return 'BORROWINGS';
+  if (a.type === 'EQUITY') return 'CAPITAL';
+  if (a.type === 'ASSET' && /^15\d\d/.test(a.code)) return 'ASSETS';
+  if (a.type === 'EXPENSE' || a.type === 'LIABILITY') return 'EXPENSES';
+  return 'OTHER';
+}
 const sub = (name, amount) => ({ name, amount, _bold: true });
 
 export const ACCOUNTING_REPORTS = {
@@ -132,6 +162,75 @@ export const ACCOUNTING_REPORTS = {
         rows,
         filtersApplied: { date: asOf },
         summary: [{ label: 'Total assets', value: ta, type: 'money' }, { label: 'Liabilities + equity', value: tl + te, type: 'money' }, { label: 'Balanced', value: ta === tl + te ? 'Yes' : 'NO', type: 'text' }],
+      };
+    },
+  },
+
+  'cash-flow': {
+    title: 'Cash flow statement',
+    description: 'Cash received and paid out in a period by activity (direct method): operating (lending, savings, income, expenses), investing (fixed assets) and financing (investors, borrowings, capital).',
+    filters: ['from', 'to', 'branchId'],
+    permission: 'accounting.view',
+    category: 'Accounting',
+    numbered: false,
+    async run(user, f0) {
+      const f = scoped(user, f0);
+      const to = f.to ?? today();
+      const from = f.from ?? (await financialYearStart(to));
+      if (from > to) throw badRequest('"From" must be on or before "to"');
+      const accounts = new Map((await GlAccount.findAll({ attributes: ['id', 'code', 'type', 'systemKey', 'isCash'] })).map((a) => [a.id, a]));
+      const isCash = (id) => !!accounts.get(id)?.isCash;
+      const cashIn = (totals) => [...totals].filter(([id]) => isCash(id)).reduce((t, [, v]) => t + v.debit - v.credit, 0);
+      // Opening balances are where cash starts, not a flow.
+      const start = cashIn(await accountTotals({ before: from, branchId: f.branchId }));
+      const opening = await JournalLine.findAll({ attributes: ['accountId', 'debit', 'credit'], where: { ...(f.branchId && { branchId: f.branchId }) }, include: [{ model: Journal, as: 'journal', attributes: [], where: { status: 'POSTED', sourceType: 'OPENING', date: { [Op.gte]: from, [Op.lte]: to } } }], raw: true });
+      const openingCash = opening.filter((l) => isCash(l.accountId)).reduce((t, l) => t + Number(l.debit) - Number(l.credit), 0);
+      const lines = await JournalLine.findAll({
+        attributes: ['journalId', 'accountId', 'debit', 'credit'],
+        where: { ...(f.branchId && { branchId: f.branchId }) },
+        include: [{ model: Journal, as: 'journal', attributes: [], where: { status: 'POSTED', date: { [Op.gte]: from, [Op.lte]: to }, sourceType: { [Op.notIn]: ['OPENING', 'YEAR_END'] } } }],
+        raw: true,
+      });
+      const byJournal = new Map();
+      for (const l of lines) (byJournal.get(l.journalId) ?? byJournal.set(l.journalId, []).get(l.journalId)).push(l);
+      const flows = Object.fromEntries(CASH_FLOW_LINES.map(([k]) => [k, 0]));
+      for (const js of byJournal.values()) {
+        if (!js.some((l) => isCash(l.accountId))) continue; // no cash moved
+        for (const l of js) {
+          if (isCash(l.accountId)) continue; // cash to cash (banking, transfers) nets out
+          const a = accounts.get(l.accountId);
+          const debit = Number(l.debit);
+          const credit = Number(l.credit);
+          if (debit) flows[cashFlowLine(a, 'debit')] -= debit;
+          if (credit) flows[cashFlowLine(a, 'credit')] += credit;
+        }
+      }
+      const rows = [];
+      const totals = {};
+      for (const [section, label] of [['OPERATING', 'Operating activities'], ['INVESTING', 'Investing activities'], ['FINANCING', 'Financing activities']]) {
+        rows.push(head(label));
+        const mine = CASH_FLOW_LINES.filter(([, , s]) => s === section);
+        for (const [k, name] of mine) if (Math.round(flows[k] * 100)) rows.push({ name, amount: Math.round(flows[k] * 100) / 100 });
+        totals[section] = mine.reduce((t, [k]) => t + flows[k], 0);
+        rows.push(sub(`Net cash from ${label.toLowerCase()}`, totals[section]));
+      }
+      const r2 = (n) => Math.round(n * 100) / 100;
+      for (const k of Object.keys(totals)) totals[k] = r2(totals[k]);
+      const net = r2(totals.OPERATING + totals.INVESTING + totals.FINANCING);
+      const opened = r2(start + openingCash);
+      const end = r2(cashIn(await accountTotals({ to, branchId: f.branchId })));
+      rows.push(sub('Net change in cash', net), { name: 'Cash and bank at the start', amount: opened }, sub('Cash and bank at the end', r2(opened + net)));
+      return {
+        title: await titled('Cash flow statement', f, `${displayDate(from)} to ${displayDate(to)}`),
+        columns: statementColumns.filter((c) => c.key !== 'code'),
+        rows,
+        filtersApplied: { from, to },
+        summary: [
+          { label: 'Operating', value: totals.OPERATING, type: 'money' },
+          { label: 'Investing', value: totals.INVESTING, type: 'money' },
+          { label: 'Financing', value: totals.FINANCING, type: 'money' },
+          { label: 'Agrees with the cash and bank balances', value: r2(opened + net) === end ? 'Yes' : `No: the ledger shows ${(end / 100).toFixed(2)}`, type: 'text' },
+        ],
       };
     },
   },

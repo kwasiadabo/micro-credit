@@ -4,7 +4,7 @@ section: Accounting
 order: 6
 routes: /accounting/reports
 who: Accountants, administrators, auditors; branch managers for their branch (View the books)
-summary: Trial balance, income statement, balance sheet, general ledger, day book, tax and payroll schedules, and Bank of Ghana returns.
+summary: Trial balance, income statement, balance sheet, cash flow, general ledger, day book, tax and payroll schedules, and Bank of Ghana returns.
 perms: accounting.view
 ---
 
@@ -15,6 +15,7 @@ The same page as [Reports](help:reports), showing the **Accounting**, **Tax & pa
 - **Trial balance**: every account's balance on a date. Total debits must equal total credits.
 - **Income statement (profit and loss)**: income and expenses for a period. Loan income is counted when collected.
 - **Balance sheet**: assets, liabilities and equity on a date, including profit not yet closed to retained earnings.
+- **Cash flow statement**: cash received and paid out between two dates, grouped as operating (loans paid out and collected, interest and fees, savings and deposits, expenses), investing (fixed assets) and financing (investors, borrowings, capital). It starts from the cash and bank balance on the first day and ends at the balance on the last; the summary says whether that agrees with the ledger. Moves between your own tills and bank accounts are left out, because no cash enters or leaves the business.
 - **General ledger (account statement)**: choose a **Ledger account** — every entry for a period with the running balance. Use it as the **cash book** for a cash or bank account.
 - **Day book (journal register)**: all journal entries in a period, line by line.
 - **Fixed asset register** and **Amounts owed to suppliers (aging)**.
