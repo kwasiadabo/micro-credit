@@ -40,7 +40,7 @@ Every member pays a registration fee (not refundable) and cash collateral, held 
 
 ## Group payments
 
-**Record group payment**: the **Amount received from the group**, method, date, reference, notes.
+**Record group payment**: the **Amount received from the group**, method, date, reference, notes. It is greyed out until the group's **first due date**; from that day on, payments are taken any day (an administrator can turn this rule off under *Operations settings → Money → Repayments*).
 
 - **Share automatically** pays what each member has due first (in proportion if the money is short), then spreads any extra over their balances.
 - Or change any member's amount by hand; the shared total must equal the amount received.
