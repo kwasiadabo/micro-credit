@@ -71,6 +71,9 @@ export async function runEod({ asOf = today(), userId = null } = {}) {
     // Investments: interest and maturities falling due, rollovers, maturity reminders.
     const { processDue } = await import('../investments/investments.service.js');
     await processDue({ asOf, userId });
+    // Credit product changes scheduled for today or earlier.
+    const { applyDueVersions } = await import('../products/versions.service.js');
+    await applyDueVersions().catch((err) => logger.error({ err, asOf }, 'scheduled product changes failed'));
     // Transaction monitoring: patterns for compliance to review (structuring, large repayments, shared phones ...).
     const { runMonitoring } = await import('../compliance/monitoring.service.js');
     await runMonitoring({ asOf }).catch((err) => logger.error({ err, asOf }, 'transaction monitoring failed'));

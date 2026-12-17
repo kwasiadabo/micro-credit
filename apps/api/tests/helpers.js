@@ -33,4 +33,5 @@ export const as = (token) => ({
     ? withEmployee(token, body).then((b) => api().post(`/api/v1${url}`).set('Authorization', `Bearer ${token}`).send(b))
     : api().post(`/api/v1${url}`).set('Authorization', `Bearer ${token}`).send(body)),
   put: (url, body = {}) => api().put(`/api/v1${url}`).set('Authorization', `Bearer ${token}`).send(body),
+  delete: (url) => api().delete(`/api/v1${url}`).set('Authorization', `Bearer ${token}`),
 });

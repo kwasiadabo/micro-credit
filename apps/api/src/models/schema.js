@@ -206,6 +206,7 @@ export function defineSchema(DataTypes) {
         requireGuarantor: bool(false),
         active: bool(true),
         collateralPct: { type: DataTypes.DECIMAL(12, 6), allowNull: false, defaultValue: 0, addedIn: 14 }, // cash collateral, % of the principal
+        currentVersion: { ...int(null, true), addedIn: 52 }, // ProductVersion.versionNo of the terms now in force
       },
       indexes: [{ unique: true, fields: ['code'] }],
     },
@@ -563,12 +564,13 @@ export function defineSchema(DataTypes) {
         scoreDetails: { ...json('scoreDetails'), addedIn: 14 },
         // v46 the customer's acceptance of the terms issued: when, how, witness, the signed copy (see LoanDocuments)
         termsAcceptedAt: { ...ts(), addedIn: 46 },
-        termsAcceptance: { ...json('termsAcceptance'), addedIn: 46 },
+        termsAcceptance: { ...json('termsAcceptance'), addedIn: 46 }, // { method, acceptedDate, witnessName, signedDocumentId, keyFactsDocId, agreementDocId, notes, by }
         // The loan officer's recommendation on the application (RECOMMENDATIONS) and why.
         recommendation: { ...str(20), addedIn: 50 },
         recommendationNotes: { ...str(1000), addedIn: 50 },
         recommendedBy: { ...fk('Users', true), addedIn: 50 },
-        recommendedAt: { ...ts(), addedIn: 50 }, // { method, acceptedDate, witnessName, signedDocumentId, keyFactsDocId, agreementDocId, notes, by }
+        recommendedAt: { ...ts(), addedIn: 50 },
+        productVersion: { ...int(null, true), addedIn: 52 }, // the product's version when the loan was applied for
       },
       indexes: [
         { unique: true, fields: ['loanNo'] },
@@ -1777,6 +1779,26 @@ export function defineSchema(DataTypes) {
         suspiciousReportId: fk('SuspiciousReports', true),
       },
       indexes: [{ fields: ['status'], name: 'ix_monitoring_alerts_status' }, { fields: ['key'], name: 'ix_monitoring_alerts_key' }],
+    },
+    {
+      // Each version of a credit product's terms, from the date it took (or takes) effect. A change dated later is
+      // SCHEDULED and applied on its date; loans keep the version they were applied for under.
+      model: 'ProductVersion',
+      table: 'ProductVersions',
+      addedIn: 52,
+      attributes: {
+        id,
+        productId: fk('CreditProducts'),
+        versionNo: int(1),
+        effectiveFrom: date(false),
+        status: str(12, false, { defaultValue: 'APPLIED' }), // APPLIED | SCHEDULED | CANCELLED
+        terms: json('terms'), // the product's terms in this version (as the product form sends them)
+        changes: json('changes'), // what changed from the version before: [{ field, from, to }]
+        reason: str(500),
+        createdBy: fk('Users', true),
+        appliedAt: ts(),
+      },
+      indexes: [{ fields: ['productId'], name: 'ix_product_versions_product' }],
     },
   ];
 }

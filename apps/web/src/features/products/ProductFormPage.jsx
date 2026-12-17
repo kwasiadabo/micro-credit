@@ -6,7 +6,7 @@ import { CHARGE_TIMINGS, PROCESSING_FEE, isProcessingFee, COMPONENTS, DEFAULT_CA
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { date, graceText, humanize, moneyPlain, todayIso } from '../../lib/format.js';
-import { Button, Card, Field, Input, Loading, PageHeader, Select, Textarea } from '../../components/ui.jsx';
+import { Button, Card, Field, Input, Loading, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui.jsx';
 
 const opts = (list) => list.map((v) => ({ value: v, label: humanize(v) }));
 const BASIS_HELP = {
@@ -37,7 +37,7 @@ export default function ProductFormPage() {
       code: '', name: '', description: '', minPrincipal: '', maxPrincipal: '', minInstalments: 1, maxInstalments: 12,
       frequencies: ['MONTHLY'], interestMethod: 'FLAT', ratePct: '', rateBasis: 'PER_MONTH', graceDays: 0, graceUnit: 'DAYS', penaltyMode: 'NONE', penaltyAmount: '', penaltyRatePct: '',
       penaltyGraceDays: 0, penaltyCapPct: '', collateralPct: '0', defaultDpdThreshold: 30, allocationOrder: ['PENALTY', 'CHARGES', 'INTEREST', 'PRINCIPAL'], requireGuarantor: false, active: true, charges: [],
-      procFee: false, procCalc: 'PERCENT', procRate: '', procAmount: '',
+      procFee: false, procCalc: 'PERCENT', procRate: '', procAmount: '', effectiveFrom: '', changeReason: '',
     },
   });
   const charges = useFieldArray({ control, name: 'charges' });
@@ -59,12 +59,14 @@ export default function ProductFormPage() {
       allocationOrder: p.allocationOrder.split(','),
       charges: (p.charges ?? []).filter((c) => !isProcessingFee(c)).map((c) => ({ ...c, amount: c.amount ? moneyPlain(c.amount) : '', ratePct: c.ratePct == null ? '' : String(Number(c.ratePct)) })),
       ...procFrom((p.charges ?? []).find(isProcessingFee)),
+      effectiveFrom: '',
+      changeReason: '',
     });
   }, [existing.data, reset]);
 
   const save = useAction((b) => (id ? api.put(`/products/${id}`, b) : api.post('/products', b)), {
-    success: (p) => `Product ${p.code} saved`,
-    invalidate: ['products', 'product'],
+    success: (p) => (p.change?.status === 'SCHEDULED' ? `Version ${p.change.versionNo} of ${p.code} scheduled from ${date(p.change.effectiveFrom)}` : p.change ? `Product ${p.code} saved as version ${p.change.versionNo}` : `Product ${p.code} saved`),
+    invalidate: ['products', 'product', 'product-versions'],
     onSuccess: () => nav('/products'),
   });
 
@@ -79,6 +81,7 @@ export default function ProductFormPage() {
         ...(v.procFee ? [{ ...PROCESSING_FEE, calcType: v.procCalc, amount: v.procCalc === 'FIXED' ? v.procAmount : '0', ratePct: v.procCalc === 'PERCENT' ? String(v.procRate) : null }] : []),
         ...v.charges.map((c) => ({ code: c.code, name: c.name, calcType: c.calcType, timing: c.timing, amount: c.calcType === 'FIXED' ? c.amount : '0', ratePct: c.calcType === 'PERCENT' ? String(c.ratePct) : null })),
       ],
+      ...(id && { effectiveFrom: v.effectiveFrom || null, changeReason: v.changeReason || null }),
     });
   };
 
@@ -99,6 +102,15 @@ export default function ProductFormPage() {
         actions={<Button type="submit" loading={save.isPending} disabled={feeCharge} title={feeCharge ? 'Remove the registration fee charge first' : undefined}>Save product</Button>}
       />
       <div className="grid gap-4 lg:grid-cols-2">
+        {id && (
+          <Card title="When the changes take effect" className="lg:col-span-2">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Takes effect from" hint="Blank = now. A later date schedules the change: it is applied on that day."><Input type="date" min={todayIso()} {...register('effectiveFrom')} /></Field>
+              <Field label="Reason for the change" className="sm:col-span-2"><Input {...register('changeReason')} placeholder="e.g. New pricing approved by the board on 2 Dec." /></Field>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">Every change to the terms is kept as a new version (below). Loans already applied for keep their own terms; new loans use the version in force on the day they are applied for. Offering or withdrawing the product and its description change at once.</p>
+          </Card>
+        )}
         <Card title="Product">
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Code" hint={id ? 'Used on reports and imports' : 'Leave blank: made from the name'}><Input {...register('code')} readOnly={!!id} placeholder={codeFromName(watch('name')) || 'Automatic'} className="uppercase read-only:bg-slate-50" /></Field>
@@ -210,6 +222,7 @@ export default function ProductFormPage() {
             Upfront deducted: taken from the cash paid out. Upfront paid: paid by the customer at disbursement. Capitalised: spread evenly over the instalments. Per instalment: charged on every instalment (a percentage is of that instalment&apos;s principal plus interest).
           </p>
         </Card>
+        {id && <VersionsCard productId={id} />}
       </div>
     </form>
   );
@@ -253,6 +266,52 @@ function GraceCard({ register, watch }) {
           Example ({humanize(example.frequency).toLowerCase()}): disbursed {date(example.today)} · {graceText(length, unit).toLowerCase()}
           {length > 0 && <> to {date(example.end)}</>} · first payment <strong>{date(example.first)}</strong>
         </p>
+      )}
+    </Card>
+  );
+}
+
+const FIELD_LABELS = {
+  name: 'Name', currency: 'Currency', minPrincipal: 'Smallest loan', maxPrincipal: 'Largest loan', minInstalments: 'Fewest instalments', maxInstalments: 'Most instalments',
+  frequencies: 'Frequencies', interestMethod: 'Interest method', ratePct: 'Rate (%)', rateBasis: 'Rate basis', graceDays: 'Grace length', graceUnit: 'Grace unit',
+  penaltyMode: 'Penalty', penaltyAmount: 'Penalty amount', penaltyRatePct: 'Penalty rate (%)', penaltyGraceDays: 'Penalty grace days', penaltyCapPct: 'Penalty cap (%)',
+  defaultDpdThreshold: 'Default after (days)', allocationOrder: 'Allocation order', requireGuarantor: 'Guarantor required', collateralPct: 'Cash collateral (%)', charges: 'Charges',
+};
+const MONEY_FIELDS = ['minPrincipal', 'maxPrincipal', 'penaltyAmount'];
+function showValue(field, v) {
+  if (v == null || v === '') return '—';
+  if (MONEY_FIELDS.includes(field)) return moneyPlain(v);
+  if (field === 'charges') return v.length ? v.map((c) => `${c.name} ${c.calcType === 'FIXED' ? moneyPlain(c.amount) : `${Number(c.ratePct)}%`}`).join(', ') : 'none';
+  if (Array.isArray(v)) return v.map(humanize).join(', ');
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  return /^[A-Z_]+$/.test(String(v)) ? humanize(v) : String(v);
+}
+
+/** The product's versions: when each took effect, who changed what and why; a scheduled one can be cancelled. */
+function VersionsCard({ productId }) {
+  const { data } = useApi('product-versions', `/products/${productId}/versions`);
+  const cancel = useAction((vid) => api.del(`/products/${productId}/versions/${vid}`), { success: 'Scheduled change cancelled', invalidate: ['product-versions'] });
+  return (
+    <Card title="Versions" className="lg:col-span-2">
+      {!data?.length ? <p className="text-sm text-slate-500">No versions yet: the first change starts the history.</p> : (
+        <ul className="divide-y divide-slate-100 text-sm">
+          {data.map((v) => (
+            <li key={v.id} className="py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">Version {v.versionNo}</span>
+                <StatusBadge status={v.status} />
+                <span className="text-slate-500">{v.status === 'SCHEDULED' ? 'from' : 'in force from'} {date(v.effectiveFrom)}{v.creator ? ` · ${v.creator.name}` : ''}</span>
+                {v.status === 'SCHEDULED' && <Button size="sm" variant="ghost" type="button" loading={cancel.isPending} onClick={() => cancel.mutate(v.id)}>Cancel change</Button>}
+              </div>
+              {v.reason && <p className="mt-0.5 text-slate-600">{v.reason}</p>}
+              {v.changes?.length > 0 && (
+                <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+                  {v.changes.map((c) => <li key={c.field}>{FIELD_LABELS[c.field] ?? c.field}: {showValue(c.field, c.from)} → <b>{showValue(c.field, c.to)}</b></li>)}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );

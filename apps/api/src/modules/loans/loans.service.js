@@ -17,6 +17,7 @@ import { syncGroupLoanStatus } from '../groups/group-status.js';
 import { assertUpfrontPaid, releaseCollateral, relockCollateral } from './upfront.service.js';
 import { postDisbursement, postWriteOff } from '../accounting/postings.js';
 import { assertNotApprover, recordApproval } from '../ops/settings.js';
+import { applyDueVersions } from '../products/versions.service.js';
 import { dmy, ghs, loanValues, queueSms } from '../sms/sms.service.js';
 import { assertApprovable, assertWithinExposure, assess } from '../risk/risk.service.js';
 import { portfolioRoleCodes } from '../../lib/roles.js';
@@ -46,6 +47,7 @@ export function snapshotProduct(product) {
 }
 
 export async function loadProduct(id, transaction) {
+  await applyDueVersions({ productId: id, transaction }); // a change scheduled for today or earlier
   const product = await CreditProduct.findByPk(id, {
     include: [{ model: ProductCharge, as: 'charges', required: false, where: { active: true } }],
     transaction,
@@ -195,6 +197,7 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
         groupLoanId: input.groupLoanId ?? null,
         topUpOfLoanId: input.topUpOfLoanId ?? null,
         purpose: input.purpose ?? null,
+        productVersion: product.currentVersion ?? null,
         ...(input.recommendation && { recommendation: input.recommendation, recommendationNotes: input.recommendationNotes ?? null, recommendedBy: req.user.id, recommendedAt: new Date() }),
         applicationDate: today(),
         requestedFirstRepaymentDate: input.firstRepaymentDate ?? null,
