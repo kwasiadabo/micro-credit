@@ -26,6 +26,8 @@ One row per officer: **Customers** to see, **Due** that day, **Arrears b/f**, **
 
 One row per loan: **Customer**, **Phone**, **Location** (where to find them), **Loan**, how it **Repays** (frequency and instalment), due today, arrears brought forward, collected, still to collect.
 
+The statement icon at the end of a row opens that customer's **Loan statement** (every payment so far and the balance after each), on any collection date.
+
 ## Collecting from the list
 
 **Collect** on a row opens the repayment box for that loan: **Amount (GH₵)** (filled with what's due), **Method**, **Reference** (MoMo transaction ID, etc.) → **Post payment**. It's the same as [posting a repayment](help:loan-actions#post-repayment): oldest instalment first, receipt RC…, the customer is texted.
