@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_METHODS, MONITORING_RULES, SCORE_FACTORS, can } from '@mc/shared';
+import { BUREAU_DATE_FORMATS, BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_METHODS, MONITORING_RULES, SCORE_FACTORS, can } from '@mc/shared';
 import { assertInScope, requireAnyPermission, requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -294,7 +294,7 @@ router.put(
 router.get(
   '/bureau-file',
   requirePermission('bureau.report'),
-  validate({ query: z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM'), format: z.enum(['json', 'csv', 'xlsx']).default('json') }) }),
+  validate({ query: z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM'), bureau: z.enum(BUREAUS).optional(), format: z.enum(['json', 'csv', 'xlsx']).default('json') }) }),
   asyncHandler(async (req, res) => {
     const report = await bureauFile(req.validatedQuery);
     if (req.validatedQuery.format === 'csv') {
@@ -303,6 +303,28 @@ router.get(
       return res.send(`﻿${toCsv(report)}`);
     }
     await sendReport(res, report, req.validatedQuery.format);
+  }),
+);
+
+/** A bureau's file layout: its columns (from the standard ones), order, headings, date and amount formats; null = standard. */
+const BUREAU_FIELDS = ['reportingMonth', 'customerNo', 'surname', 'firstName', 'otherNames', 'gender', 'dateOfBirth', 'idType', 'idNumber', 'phone', 'address', 'occupation', 'loanNo', 'product', 'branch', 'disbursementDate', 'amount', 'maturityDate', 'frequency', 'instalments', 'instalmentAmount', 'outstanding', 'arrears', 'daysPastDue', 'classification', 'status', 'lastPaymentDate', 'closedDate', 'writtenOff', 'guarantor'];
+router.put(
+  '/bureau-layouts/:bureau',
+  requirePermission('bureau.report'),
+  validate({
+    params: z.object({ bureau: z.enum(BUREAUS) }),
+    body: z.object({
+      columns: z.array(z.object({ key: z.enum(BUREAU_FIELDS), header: z.string().trim().min(1).max(80) })).min(1).max(BUREAU_FIELDS.length).nullable(),
+      dateFormat: z.enum(BUREAU_DATE_FORMATS).default('YYYY-MM-DD'),
+      amounts: z.enum(['CEDIS', 'PESEWAS']).default('CEDIS'),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const layouts = { ...((await complianceSettings()).bureauLayouts ?? {}) };
+    if (req.body.columns) layouts[req.params.bureau] = req.body;
+    else delete layouts[req.params.bureau];
+    const saved = await updateComplianceSettings(req, { bureauLayouts: layouts });
+    ok(res, saved.bureauLayouts[req.params.bureau] ?? null);
   }),
 );
 

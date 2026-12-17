@@ -264,6 +264,28 @@ describe('KYC and anti-money laundering', () => {
     expect(csv.text.split('\r\n')[0]).toMatch(/^﻿?Reporting month,Customer number,Surname/);
     expect((await officer.get(`/compliance/bureau-file?month=${month}`)).status).toBe(403);
   });
+
+  it('gives each bureau its own columns, headings, dates and amounts', async () => {
+    const month = new Date().toISOString().slice(0, 7);
+    const std = (await admin.get(`/compliance/bureau-file?month=${month}&bureau=XDS`)).body.data;
+    expect(std).toMatchObject({ layout: null });
+    expect(std.columns.length).toBe(std.standardColumns.length);
+    expect((await admin.put('/compliance/bureau-layouts/XDS', { columns: [{ key: 'nope', header: 'X' }] })).status).toBe(422);
+    const put = await admin.put('/compliance/bureau-layouts/XDS', { columns: [{ key: 'loanNo', header: 'ACCOUNT_NO' }, { key: 'idNumber', header: 'NATIONAL_ID' }, { key: 'disbursementDate', header: 'DATE_OPENED' }, { key: 'outstanding', header: 'CUR_BAL' }], dateFormat: 'DD/MM/YYYY', amounts: 'PESEWAS' });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    const r = (await admin.get(`/compliance/bureau-file?month=${month}&bureau=XDS`)).body.data;
+    expect(r.columns.map((c) => c.label)).toEqual(['ACCOUNT_NO', 'NATIONAL_ID', 'DATE_OPENED', 'CUR_BAL']);
+    expect(Object.keys(r.rows[0])).toEqual(['loanNo', 'idNumber', 'disbursementDate', 'outstanding']);
+    expect(r.rows[0].disbursementDate).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+    const csv = await api().get(`/api/v1/compliance/bureau-file?month=${month}&bureau=XDS&format=csv`).set('Authorization', admin.token);
+    const [head, first] = csv.text.replace(/^\uFEFF/, '').split('\r\n');
+    expect(head).toBe('ACCOUNT_NO,NATIONAL_ID,DATE_OPENED,CUR_BAL');
+    expect(first.split(',')[3]).toMatch(/^\d+$/); // pesewas, no decimal point
+    // Other bureaus keep the standard layout; a reset brings XDS back to it.
+    expect((await admin.get(`/compliance/bureau-file?month=${month}&bureau=DNB`)).body.data.columns.length).toBe(std.standardColumns.length);
+    await admin.put('/compliance/bureau-layouts/XDS', { columns: null });
+    expect((await admin.get(`/compliance/bureau-file?month=${month}&bureau=XDS`)).body.data.layout).toBeNull();
+  });
 });
 
 describe('two-step sign-in', () => {

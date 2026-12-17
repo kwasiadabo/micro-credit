@@ -8,7 +8,7 @@
  *   Guarantor exposure        everything a guarantor stands behind, across customers
  */
 import { Op } from 'sequelize';
-import { ghanaCardProblem, toIso } from '@mc/shared';
+import { BUREAU_LABELS, formatBureauDate, ghanaCardProblem, toIso } from '@mc/shared';
 import { audit } from '../../lib/audit.js';
 import { badRequest, forbidden, notFound } from '../../lib/errors.js';
 import { nextNumber } from '../../lib/numbering.js';
@@ -177,7 +177,7 @@ const CLASS = (dpd, status) => (status === 'WRITTEN_OFF' ? 'WRITTEN OFF' : statu
  * The columns follow the data the Credit Reporting Regulations ask for; map them to each bureau's
  * template when submitting. Balances are those at the time the file is produced: produce it at month end.
  */
-export async function bureauFile({ month }) {
+export async function bureauFile({ month, bureau }) {
   const start = `${month}-01`;
   const end = toIso(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)));
   const loans = await Loan.findAll({
@@ -233,7 +233,7 @@ export async function bureauFile({ month }) {
     };
   });
   const missingId = rows.filter((r) => !r.idNumber).length;
-  return {
+  const report = {
     key: `credit-bureau-${month}`,
     title: `Credit bureau data submission — ${month}`,
     summary: [{ label: 'Loans', value: rows.length, type: 'int' }, { label: 'Without an ID number', value: missingId, type: 'int' }],
@@ -248,6 +248,25 @@ export async function bureauFile({ month }) {
     ].map(([key, label, type]) => ({ key, label, type })),
     rows,
   };
+  report.standardColumns = report.columns;
+  return bureau ? inBureauLayout(report, bureau, (await complianceSettings()).bureauLayouts?.[bureau]) : report;
+}
+
+/**
+ * The file in a bureau's own layout (Compliance → Credit bureau file → Columns for this bureau): only its columns,
+ * in its order, under its headings, with its date and amount formats. No layout set: the standard columns.
+ */
+function inBureauLayout(report, bureau, layout) {
+  const out = { ...report, key: `${report.key}-${bureau.toLowerCase()}`, title: `${report.title} (${BUREAU_LABELS[bureau] ?? bureau})`, layout: layout ?? null };
+  if (!layout?.columns?.length) return out;
+  const std = new Map(report.columns.map((c) => [c.key, c]));
+  const cols = layout.columns.filter((c) => std.has(c.key));
+  out.columns = cols.map((c) => {
+    const type = std.get(c.key).type;
+    return { key: c.key, label: c.header || std.get(c.key).label, type: type === 'date' ? 'text' : type === 'money' && layout.amounts === 'PESEWAS' ? 'int' : type };
+  });
+  out.rows = report.rows.map((r) => Object.fromEntries(cols.map((c) => [c.key, std.get(c.key).type === 'date' ? formatBureauDate(r[c.key], layout.dateFormat) : r[c.key]])));
+  return out;
 }
 
 /** Plain CSV (amounts in cedis, dates YYYY-MM-DD), as bureaus usually accept for uploads. */
