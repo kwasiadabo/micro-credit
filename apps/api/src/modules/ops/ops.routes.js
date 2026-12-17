@@ -46,6 +46,7 @@ router.put(
         reminderDaysBefore: z.coerce.number().int().min(0).max(7).optional(),
         arrearsDays: z.array(z.coerce.number().int().min(1).max(365)).max(10).optional(),
         holidayGreetings: z.object({ enabled: z.boolean().optional(), staff: z.boolean().optional(), template: z.string().trim().min(5).max(480).optional() }).optional(),
+        quietHours: z.object({ enabled: z.boolean(), from: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM'), to: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM') }).optional(),
       }).optional(),
       approvals: z.object({
         limits: z.record(z.string(), moneyInput.nullable()).optional(),

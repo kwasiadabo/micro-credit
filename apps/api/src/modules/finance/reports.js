@@ -8,13 +8,13 @@
  * micro-credit enterprise: its Excel download has the same sheets as the MCAG workbook.
  */
 import { Op, fn, col } from 'sequelize';
-import { displayDate, percentOf, companyWide } from '@mc/shared';
+import { classifyDpd, displayDate, loanClasses, percentOf, companyWide } from '@mc/shared';
 import { badRequest } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { Account, Bill, Branch, Customer, Employee, FixedAsset, GlAccount, Loan, PayrollRun, Payslip, Supplier, SupplierPayment } from '../../models/index.js';
 import { accountTotals, signedBalance } from '../accounting/gl.service.js';
 import { financeSettings } from './settings.js';
-import { provisionRates } from '../accounting/close.service.js';
+import { classificationDays, provisionRates } from '../accounting/close.service.js';
 import { bookSettings } from '../accounting/gl.service.js';
 import { ANNEXURES, bogReturn } from './bog-return.service.js';
 import { bogWorkbook } from './bog-return.workbook.js';
@@ -25,14 +25,6 @@ const name = (p) => [p.firstName, p.lastName].filter(Boolean).join(' ');
 const range = (from, to) => ({ ...(from && { [Op.gte]: from }), ...(to && { [Op.lte]: to }) });
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
-/** Bank of Ghana loan classification for MFIs, mapped from the PAR buckets (rates = the provision settings). */
-const BOG_CLASSES = [
-  { key: 'CURRENT', label: 'Current (0 days)' },
-  { key: 'PAR_1_30', label: 'OLEM (1–30 days)' },
-  { key: 'PAR_31_60', label: 'Substandard (31–60 days)' },
-  { key: 'PAR_61_90', label: 'Doubtful (61–90 days)' },
-  { key: 'PAR_90_PLUS', label: 'Loss (over 90 days)' },
-];
 
 async function payrollRun(f) {
   if (!f.payrollRunId) throw badRequest('Choose a payroll month');
@@ -322,11 +314,20 @@ export const FINANCE_REPORTS = {
     numbered: false,
     async run(user, f0) {
       const f = scoped(user, f0);
-      const rates = provisionRates(await bookSettings());
-      const groups = await Loan.findAll({ attributes: ['parBucket', [fn('COUNT', col('id')), 'n'], [fn('SUM', col('principalOutstanding')), 'principal']], where: { status: 'ACTIVE', ...(f.branchId && { branchId: f.branchId }) }, group: ['parBucket'], raw: true });
-      const byKey = new Map(groups.map((g) => [g.parBucket, g]));
+      const settings = await bookSettings();
+      const rates = provisionRates(settings);
+      const starts = classificationDays(settings);
+      // Each loan's class from its days past due and the class bands (Accounting settings).
+      const byKey = new Map();
+      for (const l of await Loan.findAll({ attributes: ['daysPastDue', 'principalOutstanding'], where: { status: 'ACTIVE', ...(f.branchId && { branchId: f.branchId }) }, raw: true })) {
+        const g = byKey.get(classifyDpd(l.daysPastDue ?? 0, starts)) ?? { n: 0, principal: 0 };
+        g.n += 1;
+        g.principal += Number(l.principalOutstanding ?? 0);
+        byKey.set(classifyDpd(l.daysPastDue ?? 0, starts), g);
+      }
+      const groups = [...byKey.values()];
       const total = groups.reduce((a, g) => a + Number(g.principal ?? 0), 0);
-      const rows = BOG_CLASSES.map((c) => {
+      const rows = loanClasses(starts).map((c) => {
         const g = byKey.get(c.key);
         const principal = Number(g?.principal ?? 0);
         return { class: c.label, loans: Number(g?.n ?? 0), principal, share: total ? Math.round((principal / total) * 10000) / 100 : 0, rate: rates[c.key], required: percentOf(principal, String(rates[c.key])) };

@@ -21,6 +21,9 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
       PROMISE: 'Dear {name}, as agreed, GHS {amount} for loan {loanNo} is due on {dueDate}. Thank you. {company}',
     },
     reminderDaysBefore: 1,
+    // Reminders, arrears notices, promise reminders and broadcasts are not sent in these hours (Ghana time); they
+    // go out when the quiet hours end. Receipts and payout notices always go at once.
+    quietHours: { enabled: true, from: '20:00', to: '07:00' },
     arrearsDays: [1, 7, 30], // arrears notices on these days past due
     // On every public holiday (Calendar & holidays) at 08:00, a greeting to all active customers. A holiday can
     // have its own message or none. {holiday} {name} {company}
@@ -121,4 +124,12 @@ export function smsParts(text) {
   const multi = unicode ? 67 : 153;
   const parts = chars === 0 ? 0 : chars <= single ? 1 : Math.ceil(chars / multi);
   return { chars, parts, unicode, perPart: parts > 1 ? multi : single };
+}
+
+/** Customer texts held back during quiet hours. */
+export const QUIET_EVENTS = ['DUE_REMINDER', 'ARREARS', 'PROMISE', 'BROADCAST', 'HOLIDAY'];
+/** Is `time` ('HH:MM', Ghana time = UTC) inside the quiet hours (which may run over midnight)? */
+export function inQuietHours(time, q) {
+  if (!q?.enabled || !q.from || !q.to || q.from === q.to) return false;
+  return q.from < q.to ? time >= q.from && time < q.to : time >= q.from || time < q.to;
 }

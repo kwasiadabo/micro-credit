@@ -85,6 +85,7 @@ export function defineSchema(DataTypes) {
         financialYearStartMonth: { ...int(1), addedIn: 10 },
         voucherApprovalLimit: { ...money('voucherApprovalLimit', { defaultValue: 100000 }), addedIn: 10 },
         provisionRates: { ...json('provisionRates'), addedIn: 10 },
+        classificationDays: { ...json('classificationDays'), addedIn: 54 }, // first day past due of each loan class (DEFAULT_CLASSIFICATION_DAYS)
         // v11: tax rates (VAT, levies, withholding), payroll statutory rates and PAYE bands, prudential minimums
         financeSettings: { ...json('financeSettings'), addedIn: 11 },
         // v13: SMS templates and schedule, approval limits, early-settlement rebate, commission rules

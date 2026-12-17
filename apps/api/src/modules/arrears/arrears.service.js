@@ -1,12 +1,12 @@
 import { Op } from 'sequelize';
-import { loanPosition, PAR_BUCKETS, sum } from '@mc/shared';
+import { AGEING_BUCKETS, ageingBucket, loanPosition, PAR_BUCKETS, sum } from '@mc/shared';
 import { today } from '../../lib/time.js';
 import { scopeWhere } from '../../middleware/auth.js';
 import { LOAN_CUSTOMER_FIELDS, wordsWhere } from '../../lib/search.js';
 import { Branch, CreditProduct, Customer, Guarantor, Loan, LoanSchedule, Repayment, User } from '../../models/index.js';
 import { toEngine } from '../loans/loans.service.js';
 
-const BUCKET_LABEL = Object.fromEntries(PAR_BUCKETS.map((b) => [b.key, b.label]));
+const BUCKET_LABEL = Object.fromEntries([...PAR_BUCKETS, ...AGEING_BUCKETS].map((b) => [b.key, b.label]));
 
 /** How many running loans in the user's reach are in arrears now (same rule as the list), for the menu badge. */
 export async function arrearsCount(user, asOf = today()) {
@@ -23,7 +23,8 @@ export async function arrearsCount(user, asOf = today()) {
 /**
  * Every active loan with at least one instalment past its due date and not fully paid, as of `asOf`
  * (default today). Computed live from the schedule, so it is current even before end of day runs.
- * Filters: branchId, officerId, productId, minDpd, maxDpd, bucket (PAR_1_30 | PAR_31_60 | PAR_61_90 | PAR_90_PLUS).
+ * Filters: branchId, officerId, productId, minDpd, maxDpd, bucket (PAR_1_30 | PAR_31_60 | PAR_61_90 | PAR_91_180 | PAR_180_PLUS,
+ * or PAR_90_PLUS for both of the last two).
  */
 export async function arrearsList(user, f = {}) {
   const asOf = f.asOf ?? today();
@@ -84,8 +85,9 @@ export async function arrearsList(user, f = {}) {
       missed: pos.overdueInstalments,
       oldestDue: pos.oldestArrearsDate,
       daysPastDue: pos.daysPastDue,
-      bucket: pos.parBucket,
-      bucketLabel: BUCKET_LABEL[pos.parBucket],
+      bucket: ageingBucket(pos.daysPastDue), // collections ageing: over 90 days split into 91–180 and over 180
+      parBucket: pos.parBucket,
+      bucketLabel: BUCKET_LABEL[ageingBucket(pos.daysPastDue)],
       arrearsPrincipal: pos.arrears.principal,
       arrearsInterest: pos.arrears.interest,
       arrearsCharges: pos.arrears.charges,
@@ -102,14 +104,14 @@ export async function arrearsList(user, f = {}) {
       r.arrears > 0 &&
       (f.minDpd == null || r.daysPastDue >= f.minDpd) &&
       (f.maxDpd == null || r.daysPastDue <= f.maxDpd) &&
-      (!f.bucket || r.bucket === f.bucket),
+      (!f.bucket || r.bucket === f.bucket || r.parBucket === f.bucket),
   );
   rows.sort((a, b) => b.daysPastDue - a.daysPastDue || b.arrears - a.arrears);
   return summarise(rows, asOf);
 }
 
 function summarise(rows, asOf) {
-  const buckets = PAR_BUCKETS.filter((b) => b.key !== 'CURRENT').map((b) => {
+  const buckets = AGEING_BUCKETS.map((b) => {
     const list = rows.filter((r) => r.bucket === b.key);
     return { key: b.key, label: b.label, loans: list.length, arrears: sum(list.map((r) => r.arrears)), outstanding: sum(list.map((r) => r.outstanding)) };
   });

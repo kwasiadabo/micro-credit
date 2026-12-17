@@ -8,7 +8,7 @@
  *                 branch, and the year is closed.
  */
 import { Op, fn, col } from 'sequelize';
-import { PAR_BUCKETS, addDays, percentOf, can } from '@mc/shared';
+import { DEFAULT_CLASSIFICATION_DAYS, PAR_BUCKETS, addDays, classifyDpd, loanClasses, percentOf, can } from '@mc/shared';
 import { badRequest, conflict, forbidden } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -20,12 +20,20 @@ import { financialYearStart } from './reports.js';
 /** Default rates (% of principal outstanding). Confirm against current Bank of Ghana guidance for the licence tier. */
 export const DEFAULT_PROVISION_RATES = { CURRENT: 1, PAR_1_30: 5, PAR_31_60: 25, PAR_61_90: 50, PAR_90_PLUS: 100 };
 export const provisionRates = (settings) => ({ ...DEFAULT_PROVISION_RATES, ...(settings.provisionRates ?? {}) });
+export const classificationDays = (settings) => ({ ...DEFAULT_CLASSIFICATION_DAYS, ...(settings.classificationDays ?? {}) });
 
 /** What the allowance should be, per branch and bucket, against what it is. */
 export async function provisionPreview(transaction) {
   const settings = await bookSettings(transaction);
   const rates = provisionRates(settings);
-  const rows = await Loan.findAll({ attributes: ['branchId', 'parBucket', [fn('SUM', col('principalOutstanding')), 'principal']], where: { status: 'ACTIVE' }, group: ['branchId', 'parBucket'], raw: true, transaction });
+  // Each loan's class from its days past due and the class bands (Accounting settings).
+  const starts = classificationDays(settings);
+  const grouped = new Map();
+  for (const l of await Loan.findAll({ attributes: ['branchId', 'daysPastDue', 'principalOutstanding'], where: { status: 'ACTIVE' }, raw: true, transaction })) {
+    const k = `${l.branchId}|${classifyDpd(l.daysPastDue ?? 0, starts)}`;
+    grouped.set(k, (grouped.get(k) ?? 0) + Number(l.principalOutstanding ?? 0));
+  }
+  const rows = [...grouped].map(([k, principal]) => ({ branchId: Number(k.split('|')[0]), parBucket: k.split('|')[1], principal }));
   const allowance = await systemAccount('LOAN_LOSS_ALLOWANCE', transaction);
   const names = new Map((await Branch.findAll({ attributes: ['id', 'name'], transaction })).map((b) => [b.id, b.name]));
   const branches = new Map();
@@ -51,7 +59,7 @@ export async function provisionPreview(transaction) {
   }
   const list = [...branches.values()];
   const totals = list.reduce((a, b) => ({ required: a.required + b.required, current: a.current + b.current, adjustment: a.adjustment + b.adjustment }), { required: 0, current: 0, adjustment: 0 });
-  return { rates, buckets: PAR_BUCKETS.map((b) => ({ key: b.key, label: b.label, rate: rates[b.key] })), branches: list, totals };
+  return { rates, classificationDays: starts, buckets: loanClasses(starts).map((b) => ({ key: b.key, label: b.label, rate: rates[b.key] })), branches: list, totals };
 }
 
 export async function runProvision(req) {
@@ -77,6 +85,11 @@ export async function updateBookSettings(req, body) {
   if (body.financialYearStartMonth) data.financialYearStartMonth = body.financialYearStartMonth;
   if (body.voucherApprovalLimit != null) data.voucherApprovalLimit = body.voucherApprovalLimit;
   if (body.provisionRates) data.provisionRates = { ...provisionRates(s), ...body.provisionRates };
+  if (body.classificationDays) {
+    const d = { ...classificationDays(s), ...body.classificationDays };
+    if (!(d.PAR_1_30 >= 1 && d.PAR_1_30 < d.PAR_31_60 && d.PAR_31_60 < d.PAR_61_90 && d.PAR_61_90 < d.PAR_90_PLUS)) throw badRequest('Each loan class must start later than the one before it, the first on day 1 or later');
+    data.classificationDays = d;
+  }
   await s.update(data);
   await audit(req, 'books.settings', 'Setting', 1, data);
   return s;

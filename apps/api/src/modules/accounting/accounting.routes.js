@@ -12,7 +12,7 @@ import { pdfLogo } from '../branding/branding.service.js';
 import { approveEntry, createManualJournal, createTransfer, createVoucher, rejectEntry, reverseEntry } from './entries.service.js';
 import { approveCount, cashPosition, createCount, expectedCash, rejectCount } from './cash.service.js';
 import { autoMatch, importStatement, matchLine, recordFromStatement, reconciliation, unmatchLine } from './bank.service.js';
-import { closePeriod, provisionPreview, provisionRates, runProvision, updateBookSettings, yearEnd } from './close.service.js';
+import { classificationDays, closePeriod, provisionPreview, provisionRates, runProvision, updateBookSettings, yearEnd } from './close.service.js';
 import { Op } from 'sequelize';
 import { z } from 'zod';
 import { can, nextGlCode, companyWide } from '@mc/shared';
@@ -332,13 +332,14 @@ router.get('/provision', asyncHandler(async (_req, res) => ok(res, await provisi
 router.post('/provision', requirePermission('accounting.manage'), asyncHandler(async (req, res) => created(res, await runProvision(req))));
 
 const rate = z.coerce.number().min(0).max(100);
+const day = z.coerce.number().int().min(1).max(3650);
 router.put(
   '/settings',
   requirePermission('accounting.manage'),
-  validate({ body: z.object({ financialYearStartMonth: z.coerce.number().int().min(1).max(12).optional(), voucherApprovalLimit: moneyInput.optional(), provisionRates: z.object({ CURRENT: rate, PAR_1_30: rate, PAR_31_60: rate, PAR_61_90: rate, PAR_90_PLUS: rate }).partial().optional() }) }),
+  validate({ body: z.object({ financialYearStartMonth: z.coerce.number().int().min(1).max(12).optional(), voucherApprovalLimit: moneyInput.optional(), provisionRates: z.object({ CURRENT: rate, PAR_1_30: rate, PAR_31_60: rate, PAR_61_90: rate, PAR_90_PLUS: rate }).partial().optional(), classificationDays: z.object({ PAR_1_30: day, PAR_31_60: day, PAR_61_90: day, PAR_90_PLUS: day }).partial().optional() }) }),
   asyncHandler(async (req, res) => {
     const s = await updateBookSettings(req, req.body);
-    ok(res, { financialYearStartMonth: s.financialYearStartMonth, voucherApprovalLimit: s.voucherApprovalLimit, provisionRates: provisionRates(s) });
+    ok(res, { financialYearStartMonth: s.financialYearStartMonth, voucherApprovalLimit: s.voucherApprovalLimit, provisionRates: provisionRates(s), classificationDays: classificationDays(s) });
   }),
 );
 router.post('/close', requirePermission('accounting.manage'), validate({ body: z.object({ through: isoDate.nullable() }) }), asyncHandler(async (req, res) => ok(res, await closePeriod(req, req.body))));

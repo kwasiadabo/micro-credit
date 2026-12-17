@@ -21,7 +21,7 @@ perms: accounting.view
 
 ## Loan loss provision
 
-Required provision = principal outstanding in each days-late class × its rate. **Provision rates (% of principal outstanding)** default to 1%, 5%, 25%, 50%, 100% — check them against the current Bank of Ghana guidance for your licence tier.
+Required provision = principal outstanding in each loan class × its rate. **Loan classes: first day past due of each** sets where each class starts — OLEM from day 1, substandard 31, doubtful 61, loss 91 by default (Bank of Ghana); each must start later than the one before. The classes drive this provision and the *BoG: loan classification and provisioning* report. **Provision rates (% of principal outstanding)** default to 1%, 5%, 25%, 50%, 100% — check them against the current Bank of Ghana guidance for your licence tier.
 
 The page shows, per **Branch**, the **Required** provision, what is **Held**, and the **Adjustment**. Run it at each month-end, after end of day: an increase is charged to *Loan loss provision expense*; a decrease releases it. Write-offs are charged against the allowance.
 
