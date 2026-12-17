@@ -1,7 +1,7 @@
 import { LoanDatesLine } from '../../components/LoanDates.jsx';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, HandCoins, Pencil, UserMinus, UserPlus } from 'lucide-react';
+import { ArrowLeft, FileText, HandCoins, Pencil, UserMinus, UserPlus } from 'lucide-react';
 import { GROUP_MIN_MEMBERS, GROUP_ROLES } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -54,6 +54,9 @@ export default function GroupDetailPage() {
   const manage = can('groups.manage') && g.status === 'ACTIVE';
   const current = g.loans.find((l) => l.id === g.currentLoanId);
   const canApply = can('loans.apply') && g.status === 'ACTIVE' && !current && g.members.length >= GROUP_MIN_MEMBERS;
+  // Group loans with a statement (paid out), running first, then newest.
+  const paidOut = g.loans.filter((l) => l.disbursementDate).sort((a, b) => (a.status === 'ACTIVE' ? 0 : 1) - (b.status === 'ACTIVE' ? 0 : 1) || String(b.disbursementDate).localeCompare(String(a.disbursementDate)));
+  const openStatement = (l) => api.file(`/group-loans/${l.id}/statement`, undefined, { title: `Group loan statement ${l.groupLoanNo}` });
 
   return (
     <>
@@ -65,6 +68,16 @@ export default function GroupDetailPage() {
           <>
             {can('groups.manage') && <Button variant="secondary" icon={Pencil} onClick={() => setModal('edit')}>Edit</Button>}
             {current && <Button variant="secondary" icon={HandCoins} onClick={() => nav(`/group-loans/${current.id}`)}>Current loan</Button>}
+            {paidOut.length > 0 && (
+              <Button
+                variant="secondary"
+                icon={FileText}
+                title={paidOut.length === 1 ? `Statement for group loan ${paidOut[0].groupLoanNo}: every member's loan, every payment and the group's balance` : 'Choose a group loan for its statement'}
+                onClick={() => (paidOut.length === 1 ? openStatement(paidOut[0]) : setModal('statement'))}
+              >
+                Group statement
+              </Button>
+            )}
             {canApply && <Button icon={HandCoins} onClick={() => nav(`/groups/${g.id}/loans/new`)}>Apply for group loan</Button>}
           </>
         }
@@ -139,6 +152,7 @@ export default function GroupDetailPage() {
               { key: 'out', label: 'Outstanding', align: 'right', emphasis: true, render: (l) => (['ACTIVE', 'CLOSED'].includes(l.status) ? money(l.outstanding) : '—') },
               { key: 'arr', label: 'Arrears', align: 'right', render: (l) => (l.arrears ? <span className="text-rose-600">{money(l.arrears)}</span> : '—') },
               { key: 'status', label: 'Status', render: (l) => <StatusBadge status={l.status} /> },
+              { key: 'statement', label: '', align: 'right', render: (l) => (l.disbursementDate ? <Button size="sm" variant="ghost" icon={FileText} onClick={(e) => { e.stopPropagation(); openStatement(l); }} title={`Group statement ${l.groupLoanNo}`} aria-label={`Group statement ${l.groupLoanNo}`} /> : null) },
             ]}
             empty={<p className="py-10 text-center text-sm text-slate-500">This group has not borrowed yet.</p>}
           />
@@ -160,6 +174,23 @@ export default function GroupDetailPage() {
 
       {modal === 'edit' && <GroupFormModal open group={g} onClose={() => setModal(null)} />}
       <AddMemberModal group={g} open={modal === 'add'} onClose={() => setModal(null)} />
+      {modal === 'statement' && (
+        <Modal open onClose={() => setModal(null)} title="Group statement — choose a group loan">
+          <ul className="divide-y divide-slate-100">
+            {paidOut.map((l) => (
+              <li key={l.id}>
+                <button type="button" className="flex w-full items-center justify-between gap-3 px-1 py-2.5 text-left hover:bg-slate-50" onClick={() => { setModal(null); openStatement(l); }}>
+                  <span>
+                    <span className="font-mono text-sm">{l.groupLoanNo}</span> <span className="text-sm text-slate-600">{l.product?.name}</span>
+                    <span className="block text-xs text-slate-500">Paid out {date(l.disbursementDate)} · {money(l.principal)} · balance {money(l.outstanding)}</span>
+                  </span>
+                  <StatusBadge status={l.status} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
     </>
   );
 }
