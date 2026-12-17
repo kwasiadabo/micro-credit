@@ -39,6 +39,7 @@ import migrationRoutes from './modules/migration/migration.routes.js';
 import opsRoutes, { momoCallbackRouter, smsDeliveryRouter } from './modules/ops/ops.routes.js';
 import complianceRoutes from './modules/compliance/compliance.routes.js';
 import caseRoutes from './modules/cases/cases.routes.js';
+import { reportLog } from './middleware/report-log.js';
 import savingsRoutes from './modules/savings/savings.routes.js';
 import vendorRoutes from './modules/vendor/vendor.routes.js';
 import rolesRoutes from './modules/roles/roles.routes.js';
@@ -82,6 +83,7 @@ export function createApp() {
   v1.use('/momo/callback', momoCallbackRouter); // MTN MoMo callbacks: only trigger a status check with MTN
   v1.use(authenticate);
   v1.use(idempotency); // a save sent twice (Idempotency-Key) is done once
+  v1.use(reportLog); // reports viewed and exported go to the audit log
   v1.use('/users', userRoutes);
   v1.use('/branches', branchRoutes);
   v1.use('/calendar', calendarRoutes);

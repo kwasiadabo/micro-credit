@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { affordability, creditScore, ghanaCardProblem, monthlyEquivalent, nameMatchScore, NAME_MATCH_THRESHOLD } from '../src/index.js';
+import { affordability, creditScore, currentConsents, kycReviewDate, ghanaCardProblem, monthlyEquivalent, nameMatchScore, NAME_MATCH_THRESHOLD } from '../src/index.js';
 
 describe('Ghana Card number', () => {
   it('accepts GHA-#########-# only', () => {
@@ -51,5 +51,18 @@ describe('name screening', () => {
   it('does not match on one shared common name', () => {
     expect(nameMatchScore('Kwame Mensah', 'Kwame Asante')).toBe(0);
     expect(nameMatchScore('Ama Owusu', 'Kofi Boateng')).toBe(0);
+  });
+});
+
+describe('kycReviewDate and currentConsents', () => {
+  it('adds the months for the risk rating, staying inside short months', () => {
+    expect(kycReviewDate('2026-01-31', 'HIGH')).toBe('2027-01-31');
+    expect(kycReviewDate('2026-01-31', 'LOW', { LOW: 1 })).toBe('2026-02-28');
+    expect(kycReviewDate('2028-02-29', 'MEDIUM')).toBe('2030-02-28');
+  });
+  it('takes the latest row of each kind', () => {
+    const c = currentConsents([{ id: 2, kind: 'SMS', given: false }, { id: 1, kind: 'SMS', given: true }, { id: 3, kind: 'DATA_PROCESSING', given: true }]);
+    expect(c.SMS.given).toBe(false);
+    expect(c.DATA_PROCESSING.given).toBe(true);
   });
 });
