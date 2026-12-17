@@ -36,6 +36,10 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
     // At or above this amount two different approvers are needed (a credit committee).
     committeeFrom: 5_000_000,
   },
+  repayments: {
+    // The repayment form refuses a payment while no instalment has fallen due (paying off early is Settle early).
+    onlyWhenDue: true,
+  },
   settlement: {
     rebatePct: 100, // share of the not-yet-due interest waived when a loan is settled early
   },

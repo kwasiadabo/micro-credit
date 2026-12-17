@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BRAND, displayDate, formatMoney } from '@mc/shared';
+import { BRAND, displayDate, displayDay, formatMoney } from '@mc/shared';
 
 const ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../assets');
 const LOGO = fs.readFileSync(path.join(ASSETS, 'ftg-logo.jpg'));
@@ -58,6 +58,8 @@ export function formatCell(value, type) {
       return `${Number(value).toFixed(2)}%`;
     case 'date':
       return displayDate(value);
+    case 'day': // a date with its weekday (payment schedules)
+      return /^\d{4}-\d{2}-\d{2}/.test(String(value)) ? displayDay(value) : String(value);
     case 'int':
       return String(value);
     default:
@@ -112,7 +114,7 @@ export function drawTable(doc, columns, rows, totals) {
     doc.rect(left, y - 2, usable, rowH + 2).fill(BRAND_BLUE);
     doc.fillColor('#fff').font('Helvetica-Bold').fontSize(fontSize);
     columns.forEach((c, i) => {
-      doc.text(c.label, x + 2, y + 1, { width: widths[i] - 4, align: c.type === 'text' || c.type === 'date' ? 'left' : 'right', lineBreak: false, ellipsis: true, height: fontSize + 2 });
+      doc.text(c.label, x + 2, y + 1, { width: widths[i] - 4, align: ['text', 'date', 'day'].includes(c.type) ? 'left' : 'right', lineBreak: false, ellipsis: true, height: fontSize + 2 });
       x += widths[i];
     });
     doc.y = y + rowH + 2;
@@ -129,7 +131,7 @@ export function drawTable(doc, columns, rows, totals) {
     doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(fontSize);
     let x = left;
     columns.forEach((c, i) => {
-      doc.text(formatCell(values[c.key], c.type), x + 2, y + 1, { width: widths[i] - 4, align: c.type === 'text' || c.type === 'date' ? 'left' : 'right', lineBreak: false, ellipsis: true, height: fontSize + 2 });
+      doc.text(formatCell(values[c.key], c.type), x + 2, y + 1, { width: widths[i] - 4, align: ['text', 'date', 'day'].includes(c.type) ? 'left' : 'right', lineBreak: false, ellipsis: true, height: fontSize + 2 });
       x += widths[i];
     });
     doc.y = y + rowH;
@@ -201,6 +203,10 @@ export async function reportXlsx(res, report, { companyName, filtersText }) {
       col.numFmt = 'd mmm"." yy';
       col.width = 12;
     }
+    if (c.type === 'day') {
+      col.numFmt = 'ddd d mmm"." yy';
+      col.width = 16;
+    }
   });
   ws.views = [{ state: 'frozen', ySplit: head.number }];
   return sendXlsx(res, wb, report.key);
@@ -217,7 +223,7 @@ function toCell(v, type) {
   if (type === 'text' || type == null) return neutralise(v);
   if (type === 'money') return Number(v) / 100;
   if (type === 'int' || type === 'pct') return Number(v);
-  if (type === 'date') {
+  if (type === 'date' || type === 'day') {
     // Real Excel dates (sortable / filterable). Midnight UTC so the serial lands on the right day.
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v));
     return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : v;

@@ -4,7 +4,7 @@ import { addDays } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction } from '../../lib/hooks.js';
-import { date, money, moneyPlain } from '../../lib/format.js';
+import { date, dateDay, money, moneyPlain } from '../../lib/format.js';
 import { Button, ErrorBox, Field, Input, Modal, Textarea } from '../../components/ui.jsx';
 
 const minor = (v) => Math.round(Number(String(v ?? '').replace(/,/g, '') || 0) * 100);
@@ -87,10 +87,10 @@ export default function EditScheduleButton({ loan: l, rows: current }) {
                   <tr key={r.key} className={`border-t border-slate-100 ${r.removed ? 'bg-rose-50/50 text-slate-400' : ''}`}>
                     <td className="px-2 py-1.5 text-xs">{r.no ?? <span className="font-semibold text-brand-700">New</span>}</td>
                     {r.removed ? (
-                      <td colSpan={4} className="px-2 py-1.5 text-xs">{date(r.dueDate)} · {money(minor(r.principal) + minor(r.interest) + minor(r.charges))} — <b>removed</b></td>
+                      <td colSpan={4} className="px-2 py-1.5 text-xs">{dateDay(r.dueDate)} · {money(minor(r.principal) + minor(r.interest) + minor(r.charges))} — <b>removed</b></td>
                     ) : (
                       <>
-                        <td className="px-2 py-1.5"><Input type="date" className="w-40" aria-label={`Due date of ${label}`} value={r.dueDate} onChange={(e) => upd(r.key, { dueDate: e.target.value })} /></td>
+                        <td className="px-2 py-1.5"><Input type="date" className="w-40" aria-label={`Due date of ${label}`} value={r.dueDate} onChange={(e) => upd(r.key, { dueDate: e.target.value })} />{r.dueDate && <span className="mt-0.5 block text-[11px] text-slate-500">{dateDay(r.dueDate)}</span>}</td>
                         <td className="px-2 py-1.5"><Input inputMode="decimal" className="w-28 text-right" aria-label={`Principal of ${label}`} value={r.principal} onChange={(e) => upd(r.key, { principal: e.target.value })} /></td>
                         <td className="px-2 py-1.5"><Input inputMode="decimal" className="w-28 text-right" aria-label={`Interest of ${label}`} value={r.interest} onChange={(e) => upd(r.key, { interest: e.target.value })} /></td>
                         <td className="px-2 py-1.5"><Input inputMode="decimal" className="w-24 text-right" aria-label={`Charges of ${label}`} value={r.charges} onChange={(e) => upd(r.key, { charges: e.target.value })} /></td>

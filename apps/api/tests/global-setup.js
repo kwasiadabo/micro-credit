@@ -9,4 +9,5 @@ export default function setup() {
   run('node scripts/drop-all.cjs');
   run('npx sequelize-cli db:migrate');
   run('npx sequelize-cli db:seed:all');
+  run('node tests/test-settings.js');
 }

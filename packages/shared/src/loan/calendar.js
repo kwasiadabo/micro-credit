@@ -199,6 +199,16 @@ export function displayDate(value) {
   return `${ordinal(d.getUTCDate())} ${MONTHS_SHORT[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`;
 }
 
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** A date with its day of the week, for payment schedules: "Mon 2nd Nov. 26". */
+export function displayDay(value) {
+  if (value == null || value === '') return '';
+  const d = value instanceof Date ? value : new Date(String(value).length === 10 ? `${value}T00:00:00Z` : value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return `${WEEKDAYS_SHORT[d.getUTCDay()]} ${displayDate(d)}`;
+}
+
 /** "14:32" — time of day in the lender's time zone (Africa/Accra = UTC). */
 export function displayTime(value) {
   if (value == null || value === '') return '';

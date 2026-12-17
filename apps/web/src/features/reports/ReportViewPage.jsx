@@ -7,7 +7,7 @@ import { api } from '../../lib/api.js';
 import { useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useBankAccounts, useBranches, useOfficers, useProducts, toOptions } from '../../lib/lookups.js';
-import { date, fullName, money, pct, todayIso } from '../../lib/format.js';
+import { date, dateDay, fullName, money, pct, todayIso } from '../../lib/format.js';
 import PdfPanel from '../../components/PdfPanel.jsx';
 import { Button, Card, ErrorBox, Field, Input, Loading, PageHeader, Select, Spinner, Table } from '../../components/ui.jsx';
 
@@ -16,6 +16,7 @@ const fmt = (v, type) => {
   if (type === 'money') return money(v);
   if (type === 'pct') return pct(v);
   if (type === 'date') return /^\d{4}-\d{2}-\d{2}/.test(v) ? date(v) : v;
+  if (type === 'day') return /^\d{4}-\d{2}-\d{2}/.test(v) ? dateDay(v) : v;
   return String(v);
 };
 
