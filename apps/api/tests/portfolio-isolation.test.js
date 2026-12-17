@@ -21,7 +21,7 @@ async function routers() {
   const appJs = fs.readFileSync(path.join(SRC, 'app.js'), 'utf8');
   const imports = Object.fromEntries([...appJs.matchAll(/import (\w+)(?:, \{[^}]*\})? from '\.\/(modules\/[^']+)'/g)].map((m) => [m[1], m[2]]));
   const out = [];
-  for (const [, prefix, name] of appJs.matchAll(/v1\.use\('([^']+)', (\w+)\)/g)) {
+  for (const [, prefix, name] of appJs.matchAll(/v1\.use\('([^']+)', (?:\w+, )*(\w+)\)/g)) {
     if (!imports[name] || ['/auth', '/branding', '/momo/callback'].includes(prefix)) continue;
     const mod = await import(path.join(SRC, imports[name]));
     out.push([prefix, mod.default]);
