@@ -531,6 +531,7 @@ function DetailsTab({ loan: l }) {
             ['Captured by', l.creator?.name],
             ['Loan officer', l.officer?.name ?? 'Unassigned'],
             ['Purpose', l.purpose],
+            l.productVersion && ['Product version', `${l.product?.name ?? 'Product'} v${l.productVersion}`],
             ['Guarantor', l.guarantor ? `${l.guarantor.name} (${l.guarantor.phone})` : 'None'],
             ['Approved', l.approvedAt ? `${dateTime(l.approvedAt)} by ${l.approver?.name}` : null],
             l.approvalNotes && ['Approval notes', l.approvalNotes],

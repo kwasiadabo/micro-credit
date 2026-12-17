@@ -76,3 +76,15 @@ Insurance, admin or collection fees (the registration fee is set in Company sett
 **Length** and **Unit** (days, weeks, months). Repayments start after it: the first payment is due one repayment period after it ends, moved off weekends and holidays. No interest is charged for the grace period.
 
 **Save product**.
+
+## When changes take effect
+
+When you edit a product, **Takes effect from** says when the new terms apply: blank = now, a later date schedules the change, which is applied on that day (at end of day, or the first time the product is used that day). Add the **Reason for the change**.
+
+Loans already applied for keep their own terms whatever you change. New loans use the version in force on the day they are applied for; the loan page shows it under **Details → Product version**.
+
+## Versions
+
+Every change to the terms becomes a new numbered **version**, listed at the bottom of the product with its date, who made it, the reason, and each term before and after. Changing whether the product is offered (**Active**) or its description doesn't make a version.
+
+While a change is **scheduled**, the terms can't be changed again: **Cancel change** first, then make the change you want.

@@ -7,8 +7,9 @@ import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
-import { idParam, moneyInput, optionalString, rateInput } from '../../lib/schemas.js';
-import { chargeCodes, codeFor } from '../../lib/codes.js';
+import { idParam, isoDate, moneyInput, optionalString, rateInput } from '../../lib/schemas.js';
+import { codeFor } from '../../lib/codes.js';
+import { UNVERSIONED, applyDueVersions, cancelScheduled, changeTerms, firstVersion, normaliseTerms, productVersions, replaceCharges, toRow } from './versions.service.js';
 import { sequelize, CreditProduct, ProductCharge } from '../../models/index.js';
 
 const router = Router();
@@ -76,14 +77,6 @@ function checkDeductions(p) {
   }
 }
 
-function toRow(body) {
-  const { charges, frequencies, allocationOrder, ...rest } = body;
-  const row = { ...rest };
-  if (frequencies) row.frequencies = frequencies.join(',');
-  if (allocationOrder) row.allocationOrder = allocationOrder.join(',');
-  return row;
-}
-
 function checkLimits(p) {
   if (p.minPrincipal > p.maxPrincipal) throw badRequest('Minimum principal cannot exceed maximum principal');
   if (p.minInstalments > p.maxInstalments) throw badRequest('Minimum instalments cannot exceed maximum instalments');
@@ -94,16 +87,12 @@ function checkLimits(p) {
   if (p.interestMethod && p.interestMethod !== 'FLAT' && p.rateBasis === 'PER_LOAN') throw badRequest('Reducing-balance interest needs a rate per year, month or period, not one rate for the whole loan');
 }
 
-async function replaceCharges(productId, charges, transaction) {
-  // Charges are soft-deactivated (not deleted) so historic loans keep pointing at real rows.
-  await ProductCharge.update({ active: false }, { where: { productId }, transaction });
-  for (const c of chargeCodes(charges)) await ProductCharge.create({ ...c, productId, active: true }, { transaction });
-}
 
 router.get(
   '/',
   validate({ query: z.object({ active: z.enum(['true', 'false']).optional() }) }),
   asyncHandler(async (req, res) => {
+    await applyDueVersions(); // changes scheduled for today or earlier
     const where = req.validatedQuery.active ? { active: req.validatedQuery.active === 'true' } : {};
     ok(res, await CreditProduct.findAll({ where, include, order: [['name', 'ASC']] }));
   }),
@@ -113,10 +102,20 @@ router.get(
   '/:id',
   validate({ params: idParam }),
   asyncHandler(async (req, res) => {
+    await applyDueVersions({ productId: req.params.id });
     const p = await CreditProduct.findByPk(req.params.id, { include });
     if (!p) throw notFound('Credit product');
     ok(res, p);
   }),
+);
+
+/** The product's versions, newest first, with what changed in each. */
+router.get('/:id/versions', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await productVersions(req.params.id))));
+router.delete(
+  '/:id/versions/:versionId',
+  requirePermission('products.manage'),
+  validate({ params: z.object({ id: z.coerce.number().int().positive(), versionId: z.coerce.number().int().positive() }) }),
+  asyncHandler(async (req, res) => ok(res, await cancelScheduled(req, req.params.id, req.params.versionId))),
 );
 
 router.post(
@@ -131,6 +130,7 @@ router.post(
       if (await CreditProduct.findOne({ where: { code }, transaction })) throw conflict(`Product code ${code} is already used`, 'DUPLICATE_CODE');
       const p = await CreditProduct.create(toRow({ ...req.body, code }), { transaction });
       await replaceCharges(p.id, req.body.charges, transaction);
+      await firstVersion(req, p, transaction);
       await audit(req, 'product.create', 'CreditProduct', p.id, req.body, transaction);
       return p;
     });
@@ -141,20 +141,27 @@ router.post(
 router.put(
   '/:id',
   requirePermission('products.manage'),
-  validate({ params: idParam, body: productBody.partial() }),
+  // effectiveFrom: a later date schedules the change (a new version applied on that date); blank = now.
+  validate({ params: idParam, body: productBody.partial().extend({ effectiveFrom: isoDate.optional().nullable(), changeReason: optionalString(500) }) }),
   asyncHandler(async (req, res) => {
     const p = await CreditProduct.findByPk(req.params.id);
     if (!p) throw notFound('Credit product');
     // Product changes only affect new loans: each loan stores a snapshot of its terms at application.
-    if (!req.body.code) delete req.body.code; // blank keeps the current code
-    checkLimits({ ...p.get({ plain: true }), ...req.body });
-    if (req.body.charges) checkDeductions({ minPrincipal: req.body.minPrincipal ?? p.minPrincipal, charges: req.body.charges });
+    const { effectiveFrom, changeReason, ...body } = req.body;
+    if (!body.code) delete body.code; // blank keeps the current code
+    checkLimits({ ...p.get({ plain: true }), ...body });
+    if (body.charges) checkDeductions({ minPrincipal: body.minPrincipal ?? p.minPrincipal, charges: body.charges });
+    let result = { version: null, changes: [] };
     await sequelize.transaction(async (transaction) => {
-      await p.update(toRow(req.body), { transaction });
-      if (req.body.charges) await replaceCharges(p.id, req.body.charges, transaction);
-      await audit(req, 'product.update', 'CreditProduct', p.id, req.body, transaction);
+      const direct = Object.fromEntries(Object.entries(body).filter(([k]) => UNVERSIONED.includes(k)));
+      if (Object.keys(direct).length) await p.update(toRow(direct), { transaction });
+      const terms = normaliseTerms(body);
+      if (Object.keys(terms).length) result = await changeTerms(req, p, { terms, effectiveFrom, reason: changeReason }, transaction);
+      await audit(req, 'product.update', 'CreditProduct', p.id, body, transaction);
     });
-    ok(res, await CreditProduct.findByPk(p.id, { include }));
+    const out = await CreditProduct.findByPk(p.id, { include });
+    out.dataValues.change = result.version ? { versionNo: result.version.versionNo, status: result.version.status, effectiveFrom: result.version.effectiveFrom, changes: result.changes } : null;
+    ok(res, out);
   }),
 );
 
