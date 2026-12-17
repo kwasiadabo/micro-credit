@@ -163,8 +163,12 @@ describe('the workbook', () => {
     const paid = await admin.post(`/loans/${id}/repayments`, { amount: '400', method: 'CASH', paymentDate: today() });
     expect(paid.status, JSON.stringify(paid.body)).toBe(201);
 
+    // As at 3 days after the first due date (read from the schedule: a holiday or weekend moves it, e.g. Farmers' Day).
+    const firstDue = (await admin.get(`/loans/${id}/schedule`)).body.data.find((r) => r.instalmentNo === 1).dueDate;
+    const asAt = addDays(firstDue, 3);
+    expect(asAt < today()).toBe(true);
     const now = await download(manager);
-    const before = await download(manager, `&from=${start}&to=${addDays(start, 10)}`);
+    const before = await download(manager, `&from=${start}&to=${asAt}`);
     expect(before.at('LOANS OUSTANDING', 'B3')).toBe('Past Balance');
     expect(before.at('LOANS OUSTANDING', 'G3')).toBe(1000);
     expect(before.at('LOAN CLASSIFICATION', 'C6')).toBe(1000); // the first instalment was 3 days late then
