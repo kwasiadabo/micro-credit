@@ -39,6 +39,16 @@ Add the person under [Payroll](help:payroll) → **Employees** first if they are
 - **Locked out** (five wrong tries): **Unlock**.
 - **Lost phone with two-step sign-in**: **Reset two-step** — check who is asking first. They set it up again at next sign-in.
 
+## Sessions
+
+**Sessions** on a user lists the devices they are signed in on. **End** one, or **Sign out everywhere** (for example when a phone is lost or stolen).
+
+## Unused accounts and the access review
+
+Staff accounts not signed into for 90 days (set in [Compliance settings](help:compliance)) are switched off at end of day and show **Disabled: unused**. Turn one back on with **Active** in the user's form. Administrators are never switched off automatically; they are flagged instead.
+
+At least every quarter, open **Reports → User access review**. It lists every login with role, branch, two-step sign-in, last sign-in and open sessions, and flags accounts to look at. Check each against the staff list, correct what is wrong, then press **Record access review** here and say what was done. The report shows when the last review was recorded.
+
 ## When someone leaves
 
 1. In [Payroll](help:payroll) → **Employees**, give them an end date or untick **Active**: their account stops working straight away. You can also untick **Active** here (their history stays either way).

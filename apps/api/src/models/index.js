@@ -28,7 +28,7 @@ const {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
-  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment,
+  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment, UserSession, RestoreTest,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -212,6 +212,9 @@ Overpayment.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
 Overpayment.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
 Overpayment.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 Overpayment.belongsTo(User, { as: 'settler', foreignKey: 'settledBy' });
+UserSession.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+RestoreTest.belongsTo(Backup, { as: 'backup', foreignKey: 'backupId' });
+RestoreTest.belongsTo(User, { as: 'recorder', foreignKey: 'recordedBy' });
 ProductVersion.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 LoanDocument.belongsTo(User, { as: 'issuer', foreignKey: 'issuedBy' });
 BureauSubmission.belongsTo(User, { as: 'recorder', foreignKey: 'recordedBy' });
@@ -264,5 +267,5 @@ export {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
-  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment,
+  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment, UserSession, RestoreTest,
 };

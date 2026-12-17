@@ -24,9 +24,17 @@ Every night (01:15 by default) a full copy of the **database** and the **uploade
 
 Takes one straight away — e.g. before a large data import or a recalculation. It appears in the list when it finishes (usually within a minute or two).
 
+## Encryption and fingerprints
+
+When the server has a backup encryption key (BACKUP_ENCRYPTION_KEY), copies are encrypted (AES-256) before they leave the server, so the cloud storage never holds readable customer data. **Off the server** shows whether this is on. Each backup's SHA-256 fingerprints (hover over its files in the list) prove later that a copy is the one taken.
+
+## Restore tests
+
+A backup you have never restored is a backup you hope works. At least every 90 days, whoever runs the server restores a recent backup onto a test server, checks it (customer and loan counts, the trial balance, a few documents) and you press **Record a restore test** with the result. Without a passed test in 90 days, Backups shows a warning.
+
 ## The red banner
 
-Administrators see **Backups need attention** on every page when backups are switched off, the last one failed, none succeeded in the last 26 hours, or they aren't being copied off the server. Open Backups for the reason and tell whoever runs the server: switching backups on and setting up the cloud storage is done on the server, not here.
+Administrators see **Backups need attention** on every page when backups are switched off, the last one failed, none succeeded in the last 26 hours, they aren't being copied off the server (or not encrypted), or no restore test has passed in 90 days. Open Backups for the reason and tell whoever runs the server: switching backups on and setting up the cloud storage is done on the server, not here.
 
 ## Restoring
 

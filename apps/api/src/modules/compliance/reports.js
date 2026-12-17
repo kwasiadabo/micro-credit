@@ -6,7 +6,8 @@ import { Op } from 'sequelize';
 import { addDays, companyWide, displayDate, MONITORING_RULES, MONITORING_RULE_LABELS } from '@mc/shared';
 import { badRequest } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
-import { AuditLog, Customer, KycReview, MonitoringAlert, SuspiciousReport } from '../../models/index.js';
+import { AuditLog, Branch, Customer, KycReview, MonitoringAlert, SuspiciousReport, User, UserSession } from '../../models/index.js';
+import { complianceSettings } from './settings.js';
 import { cashTransactionReport } from './compliance.service.js';
 
 const scoped = (user, f) => ({ ...f, branchId: companyWide(user) ? f.branchId : user.branchId });
@@ -93,6 +94,55 @@ export const COMPLIANCE_REPORTS = {
           { label: 'Alerts raised', value: alerts.length, type: 'int' },
           { label: 'Suspicious reports', value: strs.length, type: 'int' },
           { label: 'Reportable cash transactions', value: ctr.rows.length, type: 'int' },
+        ],
+      };
+    },
+  },
+
+  'user-access-review': {
+    title: 'User access review',
+    description: 'Every staff login with its role, branch, two-step sign-in, last sign-in and open sessions, flagging accounts unused for the inactivity period and administrators without two-step sign-in. Review it at least every quarter and record the review on the Users page.',
+    filters: [],
+    permissions: ['users.manage', 'audit.view'],
+    category: 'Compliance',
+    async run() {
+      const { inactiveDisableDays: days } = await complianceSettings();
+      const now = Date.now();
+      const users = await User.findAll({ attributes: ['id', 'name', 'email', 'role', 'active', 'lastLoginAt', 'createdAt', 'totpEnabled', 'deactivatedAt', 'deactivatedReason'], include: [{ model: Branch, as: 'branch', attributes: ['name'] }], order: [['active', 'DESC'], ['name', 'ASC']] });
+      const open = new Map((await UserSession.findAll({ where: { endedAt: null }, attributes: ['userId'] })).reduce((m, s) => m.set(s.userId, (m.get(s.userId) ?? 0) + 1), new Map()));
+      const reviews = await AuditLog.findAll({ where: { action: 'access.review' }, include: [{ model: User, as: 'user', attributes: ['name'] }], order: [['id', 'DESC']], limit: 1 });
+      const rows = users.map((u) => {
+        const last = u.lastLoginAt ?? null;
+        const idle = Math.floor((now - new Date(last ?? u.createdAt).getTime()) / 86_400_000);
+        const flags = [];
+        if (u.active && days && idle >= days) flags.push(u.role === 'ADMIN' ? `Unused ${idle} days` : 'Unused: will be switched off');
+        if (u.active && !last) flags.push('Never signed in');
+        if (u.active && u.role === 'ADMIN' && !u.totpEnabled) flags.push('Administrator without two-step sign-in');
+        return {
+          name: u.name, email: u.email, role: u.role, branch: u.branch?.name ?? 'Head office', status: u.active ? 'Active' : `Off${u.deactivatedReason === 'INACTIVE' ? ' (unused)' : ''}`,
+          twoStep: u.totpEnabled ? 'Yes' : 'No', lastLogin: last ? displayDate(new Date(last).toISOString().slice(0, 10)) : 'Never', daysUnused: idle, sessions: open.get(u.id) ?? 0, flags: flags.join('; '),
+        };
+      });
+      const r = reviews[0];
+      return {
+        columns: [
+          { key: 'name', label: 'Name', type: 'text', width: 1.6 },
+          { key: 'email', label: 'Username', type: 'text', width: 1.8 },
+          { key: 'role', label: 'Role', type: 'text' },
+          { key: 'branch', label: 'Branch', type: 'text' },
+          { key: 'status', label: 'Status', type: 'text' },
+          { key: 'twoStep', label: 'Two-step', type: 'text', width: 0.7 },
+          { key: 'lastLogin', label: 'Last sign-in', type: 'text' },
+          { key: 'daysUnused', label: 'Days unused', type: 'int' },
+          { key: 'sessions', label: 'Open sessions', type: 'int' },
+          { key: 'flags', label: 'To look at', type: 'text', width: 2.2 },
+        ],
+        rows,
+        summary: [
+          { label: 'Active logins', value: rows.filter((x) => x.status === 'Active').length, type: 'int' },
+          { label: 'To look at', value: rows.filter((x) => x.flags).length, type: 'int' },
+          { label: 'Switched off when unused for', value: days ? `${days} days` : 'Never', type: 'text' },
+          { label: 'Last review', value: r ? `${displayDate(r.createdAt.toISOString().slice(0, 10))} by ${r.user?.name ?? '—'}` : 'Never recorded', type: 'text' },
         ],
       };
     },

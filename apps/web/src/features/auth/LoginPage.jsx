@@ -113,6 +113,8 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
   const [forgot, setForgot] = useState(false);
+  // Signed out for being idle: say so once.
+  const [idle] = useState(() => { try { const v = sessionStorage.getItem('mc.signedOut'); sessionStorage.removeItem('mc.signedOut'); return v === 'idle'; } catch { return false; } });
 
   async function submit(e) {
     e.preventDefault();
@@ -169,6 +171,9 @@ export default function LoginPage() {
           <form onSubmit={submit} className="mx-auto w-full max-w-sm space-y-3.5" noValidate>
             <h2 className="mb-6 font-display text-2xl font-bold text-slate-900">Sign in</h2>
 
+            {idle && !error && (
+              <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">You were signed out after a period of inactivity. Sign in again to continue.</div>
+            )}
             {error && (
               <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
                 {error.message}

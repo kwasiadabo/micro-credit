@@ -7,6 +7,8 @@
  *      archive of the uploaded files (customer documents and photos, vouchers, the logo).
  *   3. If an S3-compatible bucket is set up (BACKUP_S3_*), both files are copied off the server and the copy's
  *      size is checked against the original.
+ *      With BACKUP_ENCRYPTION_KEY the copies are encrypted first (lib/backup-crypto.js): the bucket never holds
+ *      readable data. Each file's SHA-256 is recorded, to prove later that a copy is the one taken.
  *   4. Old files are removed: on the server after BACKUP_KEEP_DAYS, in the bucket after BACKUP_S3_KEEP_DAYS.
  *
  * File names match deploy/backup.sh and deploy/restore.sh: <DB_NAME>-<stamp>.bak and uploads-<stamp>.tar.gz.
@@ -22,11 +24,14 @@ import { DeleteObjectsCommand, HeadObjectCommand, ListObjectsV2Command, S3Client
 import { Upload } from '@aws-sdk/lib-storage';
 import env from '../../config/env.js';
 import logger from '../../lib/logger.js';
-import { Backup, User } from '../../models/index.js';
+import { Backup, RestoreTest, User } from '../../models/index.js';
+import { encryptFile, sha256File } from '../../lib/backup-crypto.js';
 
 const HOUR = 3_600_000;
 /** A backup is overdue when none has succeeded for this long (a day plus a margin for a slow night). */
 export const STALE_HOURS = 26;
+/** A restore of a backup should be tested at least this often (business continuity). */
+export const RESTORE_TEST_DAYS = 90;
 /** A run still marked RUNNING after this long was interrupted (worker restarted, server lost power). */
 const STUCK_HOURS = 6;
 
@@ -94,14 +99,25 @@ async function archiveUploads(file) {
 }
 
 async function copyOffsite(file, size) {
-  const Key = `${env.BACKUP_S3_PREFIX}${file}`;
-  await new Upload({ client: s3Client(), params: { Bucket: env.BACKUP_S3_BUCKET, Key, Body: fs.createReadStream(path.join(env.BACKUP_DIR, file)) }, queueSize: 2, partSize: 16 * 1024 * 1024 }).done();
-  const head = await s3Client().send(new HeadObjectCommand({ Bucket: env.BACKUP_S3_BUCKET, Key }));
-  if (Number(head.ContentLength) !== size) throw new Error(`The copy of ${file} in the bucket is ${head.ContentLength} bytes, not ${size}`);
+  let name = file;
+  let local = path.join(env.BACKUP_DIR, file);
+  if (env.BACKUP_ENCRYPTION_KEY) {
+    name = `${file}.enc`;
+    local = path.join(env.BACKUP_DIR, name);
+    size = await encryptFile(path.join(env.BACKUP_DIR, file), local, env.BACKUP_ENCRYPTION_KEY);
+  }
+  const Key = `${env.BACKUP_S3_PREFIX}${name}`;
+  try {
+    await new Upload({ client: s3Client(), params: { Bucket: env.BACKUP_S3_BUCKET, Key, Body: fs.createReadStream(local) }, queueSize: 2, partSize: 16 * 1024 * 1024 }).done();
+    const head = await s3Client().send(new HeadObjectCommand({ Bucket: env.BACKUP_S3_BUCKET, Key }));
+    if (Number(head.ContentLength) !== size) throw new Error(`The copy of ${name} in the bucket is ${head.ContentLength} bytes, not ${size}`);
+  } finally {
+    if (name !== file) await fsp.rm(local, { force: true }); // the encrypted file only travels; the server keeps the original
+  }
   return Key;
 }
 
-const ours = (name) => new RegExp(`^(${env.DB_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d{8}-\\d{6}\\.bak|uploads-\\d{8}-\\d{6}\\.tar\\.gz)$`).test(name);
+const ours = (name) => new RegExp(`^(${env.DB_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d{8}-\\d{6}\\.bak|uploads-\\d{8}-\\d{6}\\.tar\\.gz)(\\.enc)?$`).test(name);
 
 /** Delete this app's backup files on the server older than BACKUP_KEEP_DAYS. */
 export async function pruneLocal(now = Date.now()) {
@@ -160,13 +176,13 @@ export async function runBackup({ trigger = 'SCHEDULED', userId = null } = {}) {
   try {
     await fsp.mkdir(env.BACKUP_DIR, { recursive: true }).catch(() => {});
     const dbBytes = await backupDatabase(dbFile);
-    await run.update({ dbFile, dbBytes });
+    await run.update({ dbFile, dbBytes, dbSha256: await sha256File(path.join(env.BACKUP_DIR, dbFile)) });
     const uploadsBytes = await archiveUploads(uploadsFile);
-    await run.update({ uploadsFile, uploadsBytes });
+    await run.update({ uploadsFile, uploadsBytes, uploadsSha256: await sha256File(path.join(env.BACKUP_DIR, uploadsFile)) });
     if (offsiteConfigured()) {
       try {
         const keys = [await copyOffsite(dbFile, dbBytes), await copyOffsite(uploadsFile, uploadsBytes)];
-        await run.update({ offsite: 'OK', offsiteDetail: `Copied to ${env.BACKUP_S3_BUCKET}: ${keys.join(', ')}` });
+        await run.update({ offsite: 'OK', encrypted: !!env.BACKUP_ENCRYPTION_KEY, offsiteDetail: `Copied${env.BACKUP_ENCRYPTION_KEY ? ', encrypted,' : ''} to ${env.BACKUP_S3_BUCKET}: ${keys.join(', ')}` });
       } catch (err) {
         logger.error({ err }, 'backup: copy off the server failed');
         await run.update({ offsite: 'FAILED', offsiteDetail: `Copy off the server failed: ${describe(err)}`.slice(0, 500) });
@@ -208,6 +224,10 @@ export async function backupStatus() {
   if (env.BACKUP_ENABLED && last?.status === 'FAILED') problems.push('The last backup failed.');
   if (env.BACKUP_ENABLED && !offsiteConfigured()) problems.push('Backups are not being copied off the server.');
   else if (env.BACKUP_ENABLED && last?.status === 'OK' && last.offsite === 'FAILED') problems.push('The last copy off the server failed.');
+  if (env.BACKUP_ENABLED && offsiteConfigured() && !env.BACKUP_ENCRYPTION_KEY) problems.push('Copies off the server are not encrypted (set BACKUP_ENCRYPTION_KEY).');
+  const restoreTests = await RestoreTest.findAll({ order: [['testedOn', 'DESC'], ['id', 'DESC']], limit: 20, include: [{ model: User, as: 'recorder', attributes: ['id', 'name'] }] });
+  const lastPassed = restoreTests.find((t) => t.result === 'PASSED');
+  if (env.BACKUP_ENABLED && lastOk && (!lastPassed || Date.now() - Date.parse(lastPassed.testedOn) > RESTORE_TEST_DAYS * 24 * HOUR)) problems.push(`No successful restore test in the last ${RESTORE_TEST_DAYS} days: restore a backup on a test server and record it.`);
   let endpointHost = 'Amazon S3';
   try { if (env.BACKUP_S3_ENDPOINT) endpointHost = new URL(env.BACKUP_S3_ENDPOINT).host; } catch { /* shown as set */ }
   return {
@@ -221,5 +241,8 @@ export async function backupStatus() {
     lastOk,
     last,
     recent,
+    encryption: !!env.BACKUP_ENCRYPTION_KEY,
+    restoreTests,
+    restoreTestDays: RESTORE_TEST_DAYS,
   };
 }

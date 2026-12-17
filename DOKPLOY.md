@@ -147,6 +147,7 @@ Every run is recorded. **Administration → Backups** shows the last good backup
 | `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY` | the bucket key |
 | `BACKUP_S3_PREFIX` | `sikadesk/` (folder inside the bucket) |
 | `BACKUP_S3_KEEP_DAYS` | `90` (copies older than this are deleted; `0` keeps them all) |
+| `BACKUP_ENCRYPTION_KEY` | 32+ random characters (`openssl rand -base64 48`). Copies off the server are encrypted with it (AES-256-GCM). Keep it safe and apart from the server: to restore a copy, `BACKUP_ENCRYPTION_KEY=… node scripts/decrypt-backup.js <file>.enc`, then restore as usual. |
 | `BACKUP_S3_FORCE_PATH_STYLE` | `true` only for MinIO and similar self-hosted storage |
 
 Other settings: `BACKUP_ENABLED` (default `true`), `BACKUP_CRON` (default `0 15 1 * * *`, 01:15, after end of day), `BACKUP_KEEP_DAYS` (on the server, default 14). The keys stay on the server: the Backups page shows only the bucket name and host.

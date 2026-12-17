@@ -77,6 +77,9 @@ export async function runEod({ asOf = today(), userId = null } = {}) {
     // Transaction monitoring: patterns for compliance to review (structuring, large repayments, shared phones ...).
     const { runMonitoring } = await import('../compliance/monitoring.service.js');
     await runMonitoring({ asOf }).catch((err) => logger.error({ err, asOf }, 'transaction monitoring failed'));
+    // Staff accounts not used for the inactivity period are switched off.
+    const { disableInactiveUsers } = await import('../users/inactive.service.js');
+    await disableInactiveUsers().catch((err) => logger.error({ err, asOf }, 'switching off unused accounts failed'));
     // Audit log: seal the day's entries into the hash chain.
     const { sealAuditLog } = await import('../../lib/audit-chain.js');
     await sealAuditLog().catch((err) => logger.error({ err, asOf }, 'audit seal failed'));

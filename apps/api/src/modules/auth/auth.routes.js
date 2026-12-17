@@ -11,7 +11,9 @@ import { withRole } from '../../lib/roles.js';
 import { matchRecoveryCode, newRecoveryCodes, newSecret, openSecret, otpauthUrl, sealSecret, verifyCode } from '../../lib/totp.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, ok } from '../../lib/response.js';
-import { AppError, badRequest, forbidden, unauthorized } from '../../lib/errors.js';
+import { AppError, badRequest, forbidden, notFound, unauthorized } from '../../lib/errors.js';
+import { idParam } from '../../lib/schemas.js';
+import { endSessions, openSessions } from '../../lib/sessions.js';
 import { audit } from '../../lib/audit.js';
 import { Branch, User } from '../../models/index.js';
 import { NOT_EMPLOYED, mayUseApp } from '../../lib/employment.js';
@@ -114,7 +116,7 @@ router.post(
     await user.update({ ...patch, lastLoginAt: now });
     req.user = user;
     await audit(req, 'auth.login', 'User', user.id);
-    ok(res, { token: signToken(user), user: await profile(user.id) });
+    ok(res, { token: await signToken(user, req), user: await profile(user.id) });
   }),
 );
 
@@ -162,7 +164,7 @@ async function finishSignIn(req, res, user, extra = {}) {
   await user.update({ lastLoginAt: new Date(), failedLoginCount: 0 });
   req.user = user;
   await audit(req, 'auth.login', 'User', user.id, { twoStep: true, ...(extra.usedRecovery && { recoveryCode: true }) });
-  ok(res, { token: signToken(user), user: await profile(user.id), ...extra });
+  ok(res, { token: await signToken(user, req), user: await profile(user.id), ...extra });
 }
 
 const codeBody = z.object({ mfaToken: z.string().max(2000).optional(), code: z.string().trim().min(6).max(20) });
@@ -236,14 +238,49 @@ router.post('/mfa/disable', authenticate, codeLimiter, validate({ body: z.object
 
 router.get('/me', authenticate, asyncHandler(async (req, res) => ok(res, await profile(req.user.id))));
 
-/** Sign out: revokes every token issued to this user (all devices). */
+/** Sign out of this device. */
 router.post(
   '/logout',
   authenticate,
   asyncHandler(async (req, res) => {
-    await User.increment('sessionVersion', { where: { id: req.user.id } });
+    await endSessions({ userId: req.user.id, id: req.sessionId, reason: 'SIGNED_OUT', by: req.user.id });
     await audit(req, 'auth.logout', 'User', req.user.id);
     ok(res, { signedOut: true });
+  }),
+);
+
+/** Sign out everywhere: every token issued to this user stops working. */
+router.post(
+  '/logout-all',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    await User.increment('sessionVersion', { where: { id: req.user.id } });
+    const n = await endSessions({ userId: req.user.id, reason: 'SIGNED_OUT_ALL', by: req.user.id });
+    await audit(req, 'auth.logout_all', 'User', req.user.id, { sessions: n });
+    ok(res, { signedOut: true, sessions: n });
+  }),
+);
+
+/** Where I am signed in: device, address, when it began and was last used. */
+router.get(
+  '/sessions',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const u = await User.scope('withPassword').findByPk(req.user.id, { attributes: ['id', 'sessionVersion'] });
+    ok(res, await openSessions(req.user.id, u.sessionVersion, req.sessionId));
+  }),
+);
+
+/** End one of my other sessions (a device left signed in, a lost phone). */
+router.delete(
+  '/sessions/:id',
+  authenticate,
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const n = await endSessions({ userId: req.user.id, id: req.params.id, reason: 'REVOKED', by: req.user.id });
+    if (!n) throw notFound('Session');
+    await audit(req, 'auth.session_end', 'UserSession', req.params.id, { userId: req.user.id });
+    ok(res, { ended: true });
   }),
 );
 
@@ -260,7 +297,7 @@ router.post(
     await user.update({ passwordHash: await argon2.hash(req.body.newPassword), passwordChangedAt: new Date(), sessionVersion: user.sessionVersion + 1, mustChangePassword: false });
     await audit(req, 'auth.change_password', 'User', user.id);
     // Other devices are signed out; this one gets a fresh token.
-    ok(res, { changed: true, token: signToken(user) });
+    ok(res, { changed: true, token: await signToken(user, req) });
   }),
 );
 

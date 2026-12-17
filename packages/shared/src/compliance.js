@@ -11,6 +11,8 @@ export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   // Roles that must use an authenticator app to sign in. Off until an administrator turns it on, so nobody is
   // locked out by an upgrade; recommended: ADMIN, ACCOUNTANT, BRANCH_MANAGER. Anyone may turn it on for themselves.
   twoFactorRoles: [],
+  idleTimeoutMinutes: 15, // a session left unused this long ends (0 = never)
+  inactiveDisableDays: 90, // staff accounts not used this long are switched off at end of day (0 = never; administrators are only flagged)
   screenOnSave: true, // screen customers against the watchlists when they are created or renamed
   kycBeforeLoan: true, // a loan is approved and paid out only once the customer's KYC is verified (customer due diligence)
   kycReviewMonths: { LOW: 36, MEDIUM: 24, HIGH: 12 }, // periodic KYC review, by risk rating

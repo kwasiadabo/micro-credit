@@ -6,6 +6,7 @@ import env from '../config/env.js';
 import { AppError, forbidden, unauthorized } from '../lib/errors.js';
 import { User } from '../models/index.js';
 import { NOT_EMPLOYED, employeeOf, needsEmployment } from '../lib/employment.js';
+import { checkSession, startSession } from '../lib/sessions.js';
 
 /*
  * Stateless JWT sessions with server-side revocation:
@@ -17,8 +18,10 @@ import { NOT_EMPLOYED, employeeOf, needsEmployment } from '../lib/employment.js'
  */
 const JWT_OPTS = { algorithm: 'HS256', issuer: 'ftg-microcredit-api', audience: 'ftg-microcredit-web' };
 
-export function signToken(user) {
-  return jwt.sign({ sub: String(user.id), sv: user.sessionVersion ?? 0 }, env.JWT_SECRET, { ...JWT_OPTS, expiresIn: env.JWT_EXPIRES_IN });
+/** A token for a new session of this user on the requesting device (lib/sessions.js). */
+export async function signToken(user, req) {
+  const session = await startSession(user, req);
+  return jwt.sign({ sub: String(user.id), sv: user.sessionVersion ?? 0, sid: session.sid }, env.JWT_SECRET, { ...JWT_OPTS, expiresIn: env.JWT_EXPIRES_IN });
 }
 
 /** Short-lived ticket between the password and the code step (or the forced authenticator set-up). */
@@ -49,6 +52,8 @@ export async function authenticate(req, _res, next) {
     // Everyone but administrators must still be an active employee: leaving the company ends access at once.
     if (needsEmployment(user.role) && !(await employeeOf(user.id))) throw unauthorized(NOT_EMPLOYED);
     if ((payload.sv ?? -1) !== user.sessionVersion) throw unauthorized('You have been signed out. Please sign in again.');
+    const s = await checkSession(payload.sid, user, req);
+    if (!s.session) throw new AppError(401, s.code, s.problem);
     const plain = user.get({ plain: true });
     delete plain.sessionVersion;
     // A password set by someone else: only the sign-in endpoints (profile, change password, sign out) until it's replaced.
@@ -56,6 +61,7 @@ export async function authenticate(req, _res, next) {
       throw new AppError(403, 'PASSWORD_CHANGE_REQUIRED', 'Choose your own password before continuing');
     }
     req.user = await withRole(plain); // permissions, reach and role name from the role's current settings
+    req.sessionId = s.session.id;
     // Field roles: no change without a recent position from the device (reading is still allowed).
     if (req.user.requireLocation && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.originalUrl.startsWith('/api/v1/auth/') && !hasFreshLocation(req)) {
       throw new AppError(428, 'LOCATION_REQUIRED', 'Turn on location on this device: your role must share where each action is done');

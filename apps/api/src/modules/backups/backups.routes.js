@@ -1,7 +1,12 @@
 import { Router } from 'express';
+import { z } from 'zod';
+import { validate } from '../../middleware/validate.js';
+import { isoDate, optionalString } from '../../lib/schemas.js';
+import { today } from '../../lib/time.js';
+import { Backup, RestoreTest } from '../../models/index.js';
 import env from '../../config/env.js';
 import { requirePermission } from '../../middleware/auth.js';
-import { asyncHandler, ok } from '../../lib/response.js';
+import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, conflict } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { BACKUP_QUEUE, queue } from '../../lib/queue.js';
@@ -28,5 +33,34 @@ router.post('/run', asyncHandler(async (req, res) => {
   await queue(BACKUP_QUEUE).add('backup', { trigger: 'MANUAL', userId: req.user.id }, { jobId: `backup-manual-${Date.now()}`, removeOnComplete: 50, removeOnFail: 50 });
   ok(res, { queued: true });
 }));
+
+/**
+ * Record a restore test: a backup restored on a test server and checked (record counts, the trial balance, a
+ * sample of documents). Business continuity rules ask for proof that backups can actually be restored.
+ */
+router.post(
+  '/restore-tests',
+  validate({
+    body: z.object({
+      backupId: z.coerce.number().int().positive().optional().nullable(),
+      backupStamp: optionalString(20),
+      testedOn: isoDate,
+      result: z.enum(['PASSED', 'FAILED']),
+      environment: z.string().trim().min(2).max(150),
+      minutes: z.coerce.number().int().min(0).max(10_000).optional().nullable(),
+      checks: z.string().trim().min(5, 'Say what was checked after the restore').max(1000),
+      notes: optionalString(1000),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const b = req.body;
+    if (b.testedOn > today()) throw badRequest('The test date cannot be in the future');
+    if (b.backupId && !(await Backup.findByPk(b.backupId))) throw badRequest('Backup not found');
+    if (!b.backupId && !b.backupStamp) throw badRequest('Choose the backup that was restored');
+    const t = await RestoreTest.create({ ...b, recordedBy: req.user.id });
+    await audit(req, 'backup.restore_test', 'RestoreTest', t.id, { result: t.result, testedOn: t.testedOn, backupId: t.backupId, backupStamp: t.backupStamp });
+    created(res, t);
+  }),
+);
 
 export default router;
