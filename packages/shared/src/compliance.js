@@ -19,6 +19,7 @@ export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   relatedPartyHeadOffice: true, // loans to related parties are approved only by head office (a company-wide approver)
   // Transaction monitoring rules (checked at end of day and on demand). Amounts in minor units.
   monitoring: { windowDays: 7, largeRepaymentPct: 50, largeRepaymentFrom: 200_000, earlyPayoffPct: 25, reversalsPerStaff: 5, sharedPhone: 3, sharedAddress: 3 },
+  retentionYears: 6, // customer records are kept this long after the relationship ends (AML Act: at least 5), then anonymised
   // Days to resolve a case, from the day it is received (complaints, bureau disputes, data requests, breaches).
   caseDays: { COMPLAINT: 10, BUREAU_DISPUTE: 10, DATA_REQUEST: 21, DATA_BREACH: 3 },
 });

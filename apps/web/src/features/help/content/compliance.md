@@ -85,6 +85,12 @@ A customer who disputes what a bureau shows is handled as a [bureau dispute](hel
 - **Cash collateral**: every loan's cash collateral — **Required**, **Held now**, **Applied to loan**, **Paid**, **State** (not paid yet, held in savings, applied, released). Search and filter; **Full report, PDF & Excel** opens the Cash collateral report.
 - **Other security (items)**: vehicles, land documents and other items — **No.**, **Item**, loan, **Forced sale** value, **Insured to**, status. Managers release them or mark them sold.
 
+## Data retention
+
+*Administrators.* Customer records are kept for the years set in Settings after the customer's last activity (6 by default; the Anti-Money Laundering Act requires at least 5). The list shows customers past that period with no open loan, no money held and no open case.
+
+**Anonymise** (reason, and type the customer number to confirm) removes for good their name, ID number and expiry, phone, email, address, business, employment, income, notes, ID check details, guarantors' details, documents and photos. The customer number and every loan, payment, account entry and report figure stay, so the books still add up. It is in the audit log.
+
 ## Settings
 
 | Setting | Means |
@@ -97,6 +103,7 @@ A customer who disputes what a bureau shows is handled as a [bureau dispute](hel
 | Pay out a loan only once the customer has accepted the key facts and agreement | On by default. **Disburse** is refused until the key facts statement and loan agreement have been issued for the loan's current terms and the customer's acceptance is recorded (loan → **Cost & documents**). |
 | Loans to related parties are approved by head office only | On by default. A branch manager can't approve a related party's loan; an administrator (or another company-wide approver) does. |
 | KYC review every (months), by risk rating | Low 36, Medium 24, High 12 by default. The next review is set when KYC is verified and from each review. |
+| Keep customer records for (years) | 6 by default, at least 5: after that the customer can be anonymised (Data retention). |
 | Transaction monitoring | The look-back days and the thresholds of each monitoring rule above. |
 | Days to resolve complaints and requests | Complaint 10, bureau dispute 10, data request 21, data breach 3 by default: the deadline of each new [case](help:cases). |
 | Two-step sign-in | Roles ticked must confirm every sign-in with a code from an authenticator app; they're taken through set-up at their next sign-in. Recommended: administrator, accountant, branch manager. |

@@ -283,6 +283,9 @@ export function defineSchema(DataTypes) {
         relatedParty: { ...str(20), addedIn: 45 }, // RELATED_PARTY_TYPES; null = not related
         relatedTo: { ...str(150), addedIn: 45 }, // the staff member, director or shareholder they are, or are related to
         relatedUserId: { ...fk('Users', true), addedIn: 45 }, // that person's login, when they have one: never handles this customer's loans
+        // v49 secure disposal after the retention period: personal data removed, financial records kept
+        anonymisedAt: { ...ts(), addedIn: 49 },
+        anonymisedBy: { ...fk('Users', true), addedIn: 49 },
       },
       indexes: [{ unique: true, fields: ['customerNo'] }, { fields: ['branchId'] }, { fields: ['officerId'] }, { fields: ['phone'] }, { fields: ['externalRef'], addedIn: 12, name: 'ix_customers_external_ref' }],
     },
