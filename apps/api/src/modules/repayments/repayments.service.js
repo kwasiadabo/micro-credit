@@ -1,4 +1,4 @@
-import { allocatePayment, instalmentOutstanding, sum } from '@mc/shared';
+import { allocatePayment, displayDay, instalmentOutstanding, sum } from '@mc/shared';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -14,6 +14,7 @@ import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.ser
 import { Customer } from '../../models/index.js';
 import { ghs, loanValues, queueSms } from '../sms/sms.service.js';
 import { guardDuplicate } from '../../lib/duplicates.js';
+import { opsSettings } from '../ops/settings.js';
 
 /** A recovery on a written-off loan is undone on its own: the schedule was never touched. */
 async function reverseRecovery(req, target, reason, transaction) {
@@ -67,8 +68,9 @@ export async function applyAllocations(repayment, rows, result, transaction) {
 }
 
 /** `groupRepaymentId` (set by the group repayment flow) links the member's share to the group receipt. */
-/** `byHand`: entered by a person (the repayment form), so a likely duplicate is refused unless confirmed. */
-export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null, byHand = false } = {}) {
+/** `byHand`: entered by a person (the repayment form or the field app), so a likely duplicate is refused unless confirmed. */
+/** `onlyWhenDue`: the repayment form; refused while no instalment has fallen due by the payment date (Operations settings can turn this off). */
+export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null, byHand = false, onlyWhenDue = false } = {}) {
   return withTx(outer, async (transaction) => {
     // Sent again by the field app or MTN: the first one counts, the rest return it.
     if (input.clientRef) {
@@ -78,9 +80,14 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
     const loan = await findForUpdate(Loan, { id: loanId }, { transaction });
     if (!loan) throw notFound('Loan');
     assertInScope(req.user, loan);
+    // Checked again now the loan is locked: two sends of the same item at once both got past the check above.
+    if (input.clientRef) {
+      const dup = await Repayment.findOne({ where: { clientRef: input.clientRef }, transaction });
+      if (dup) return dup;
+    }
     if (loan.status !== 'ACTIVE') throw conflict(`Repayments can only be posted to active loans (this loan is ${loan.status})`, 'INVALID_STATUS');
     // Entered by hand: refuse what looks like the same money twice (the loan is locked, so two at once queue here).
-    if (byHand && !input.clientRef) {
+    if (byHand) {
       await guardDuplicate({ model: Repayment, where: { loanId: loan.id, reversed: false, paymentDate: input.paymentDate ?? today() }, amount: input.amount, reference: input.reference, method: input.method, confirm: input.confirmDuplicate, what: 'a repayment on this loan', transaction });
     }
     const paymentDate = input.paymentDate ?? today();
@@ -89,6 +96,12 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
     assertBackdateAllowed(req.user, paymentDate, today(), 'A repayment dated');
 
     const rows = await loadSchedule(loan.id, transaction);
+    if (onlyWhenDue && (await opsSettings(transaction)).repayments.onlyWhenDue) {
+      const next = rows.find((r) => instalmentOutstanding(toEngine(r)) > 0);
+      if (next && next.dueDate > paymentDate) {
+        throw conflict(`Nothing is due yet on this loan: the next payment of GH₵${ghs(instalmentOutstanding(toEngine(next)))} is due on ${displayDay(next.dueDate)}. Take the payment from that day. To pay off the whole loan early, use Settle early on the loan’s page.`, 'NOT_DUE_YET', { nextDueDate: next.dueDate });
+      }
+    }
     const outstanding = sum(rows.map((r) => instalmentOutstanding(toEngine(r))));
     if (input.amount > outstanding) {
       throw badRequest(`Amount exceeds the outstanding balance of ${(outstanding / 100).toFixed(2)}`, { outstanding });

@@ -48,6 +48,7 @@ router.put(
         holidayGreetings: z.object({ enabled: z.boolean().optional(), staff: z.boolean().optional(), template: z.string().trim().min(5).max(480).optional() }).optional(),
       }).optional(),
       approvals: z.object({ limits: z.record(z.string(), moneyInput.nullable()).optional(), committeeFrom: moneyInput.nullable().optional() }).optional(),
+      repayments: z.object({ onlyWhenDue: z.boolean() }).optional(),
       settlement: z.object({ rebatePct: z.coerce.number().min(0).max(100) }).optional(),
       commission: z.object({ ratePct: z.coerce.number().min(0).max(100).optional(), par30FullUpTo: z.coerce.number().min(0).max(100).optional(), par30ZeroFrom: z.coerce.number().min(0).max(100).optional() }).optional(),
     }),
@@ -230,6 +231,7 @@ const syncItem = z.object({
   method: z.enum(['CASH', 'MOBILE_MONEY']).optional(),
   reference: optionalString(100),
   action: actionBody.omit({ clientRef: true }).optional(),
+  confirmDuplicate: z.boolean().optional(), // the officer said it is a separate payment
 });
 router.post('/field/sync', requirePermission('repayments.post'), validate({ body: z.object({ items: z.array(syncItem).min(1).max(200) }) }), asyncHandler(async (req, res) => {
   const results = [];
@@ -238,7 +240,7 @@ router.post('/field/sync', requirePermission('repayments.post'), validate({ body
       const day = item.capturedAt ? new Intl.DateTimeFormat('en-CA', { timeZone: env.TZ_BUSINESS }).format(new Date(item.capturedAt)) : today();
       if (item.type === 'PAYMENT') {
         if (!item.amount) throw badRequest('Amount missing');
-        const r = await postRepayment(req, item.loanId, { amount: item.amount, method: item.method ?? 'CASH', paymentDate: day > today() ? today() : day, reference: item.reference ?? null, notes: 'Collected in the field (offline app)', clientRef: item.clientRef });
+        const r = await postRepayment(req, item.loanId, { amount: item.amount, method: item.method ?? 'CASH', paymentDate: day > today() ? today() : day, reference: item.reference ?? null, notes: 'Collected in the field (offline app)', clientRef: item.clientRef, confirmDuplicate: item.confirmDuplicate === true }, { byHand: true });
         results.push({ clientRef: item.clientRef, ok: true, receiptNo: r.receiptNo });
       } else {
         if (!can(req.user, 'followup.log')) throw forbidden();
@@ -247,7 +249,7 @@ router.post('/field/sync', requirePermission('repayments.post'), validate({ body
         results.push({ clientRef: item.clientRef, ok: true });
       }
     } catch (err) {
-      results.push({ clientRef: item.clientRef, ok: false, error: err.expose ? err.message : 'Could not be saved' });
+      results.push({ clientRef: item.clientRef, ok: false, code: err.code ?? null, error: err.expose ? err.message : 'Could not be saved' });
     }
   }
   await audit(req, 'field.sync', 'User', req.user.id, { items: results.length, failed: results.filter((r) => !r.ok).length });

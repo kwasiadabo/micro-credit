@@ -315,7 +315,7 @@ export const REPORTS = {
       const sched = await LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']] });
       const columns = [
         { key: 'instalmentNo', label: '#', type: 'int', width: 0.5 },
-        { key: 'dueDate', label: 'Due date', type: 'date' },
+        { key: 'dueDate', label: 'Due date', type: 'day' },
         { key: 'principalDue', label: 'Principal', type: 'money' },
         { key: 'interestDue', label: 'Interest', type: 'money' },
         { key: 'chargesDue', label: 'Charges', type: 'money' },

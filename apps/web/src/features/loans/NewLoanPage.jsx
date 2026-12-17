@@ -7,7 +7,7 @@ import { useAction, useApi } from '../../lib/hooks.js';
 import { useProducts, toOptions } from '../../lib/lookups.js';
 import { useAuth } from '../../lib/auth.jsx';
 import GuarantorModal from '../customers/GuarantorModal.jsx';
-import { date, fullName, graceText, humanize, money, moneyPlain, todayIso, upfrontFor } from '../../lib/format.js';
+import { date, dateDay, fullName, graceText, humanize, money, moneyPlain, todayIso, upfrontFor } from '../../lib/format.js';
 import { affordability, monthlyEquivalent, toMinor } from '@mc/shared';
 import { Button, Card, DescList, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table } from '../../components/ui.jsx';
 
@@ -262,7 +262,7 @@ export default function NewLoanPage() {
                     rows={s.rows}
                     columns={[
                       { key: 'instalmentNo', label: '#', hideOnMobile: true },
-                      { key: 'dueDate', label: 'Due date', primary: true, render: (r) => <span>{date(r.dueDate)} <span className="text-xs text-slate-400">{new Date(`${r.dueDate}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}</span></span> },
+                      { key: 'dueDate', label: 'Due date', primary: true, render: (r) => dateDay(r.dueDate) },
                       { key: 'principalDue', label: 'Principal', align: 'right', render: (r) => money(r.principalDue) },
                       { key: 'interestDue', label: 'Interest', align: 'right', render: (r) => money(r.interestDue) },
                       { key: 'chargesDue', label: 'Charges', align: 'right', hideOnMobile: true, render: (r) => money(r.chargesDue) },

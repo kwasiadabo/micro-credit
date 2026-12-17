@@ -7,9 +7,9 @@ import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
 import CustomerAvatar from '../customers/CustomerAvatar.jsx';
-import { FollowUpTab, LoanLinks, LoanOpsActions } from './LoanOps.jsx';
+import { FollowUpTab, LoanLinks, LoanOpsActions, useOpsSettings } from './LoanOps.jsx';
 import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal } from '../cheques/ChequeModals.jsx';
-import { date, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso, rateText, paidAt } from '../../lib/format.js';
+import { date, dateDay, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso, rateText, paidAt } from '../../lib/format.js';
 import DisclosureTab from './DisclosureTab.jsx';
 import CorrectLoanButton from './CorrectLoan.jsx';
 import EditScheduleButton from './EditSchedule.jsx';
@@ -25,6 +25,8 @@ export default function LoanDetailPage() {
   const { can, user } = useAuth();
   const [tab, setTab] = useState('schedule');
   const [modal, setModal] = useState(null);
+  const ops = useOpsSettings();
+  const onlyWhenDue = ops.data?.repayments?.onlyWhenDue !== false;
   const loan = useApi('loan', `/loans/${id}`);
   const schedule = useApi('schedule', `/loans/${id}/schedule`, undefined, { enabled: !!loan.data?.disbursementDate });
   const repayments = useApi('repayments', `/loans/${id}/repayments`, undefined, { enabled: !!loan.data?.disbursementDate });
@@ -66,7 +68,9 @@ export default function LoanDetailPage() {
             ))}
             {l.status === 'APPROVED' && can('loans.disburse') && !l.groupLoan && <Button icon={Banknote} onClick={() => setModal('disburse')}>Disburse</Button>}
             {l.status === 'ACTIVE' && can('loans.writeoff') && <Button variant="secondary" icon={Ban} onClick={() => setModal('writeoff')}>Write off</Button>}
-            {l.status === 'ACTIVE' && can('repayments.post') && <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>}
+            {l.status === 'ACTIVE' && can('repayments.post') && (onlyWhenDue && notDueYet(l)
+              ? <Button icon={Receipt} disabled title={`Nothing due until ${dateDay(l.nextDueDate)}. To pay off the loan early, use Settle early.`}>Post repayment</Button>
+              : <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>)}
             <LoanOpsActions loan={l} />
             <CorrectLoanButton loan={l} />
             {l.status !== 'REJECTED' && (
@@ -311,7 +315,7 @@ function ScheduleTab({ loan, rows }) {
         rows={rows}
         columns={[
           { key: 'instalmentNo', label: '#', hideOnMobile: true },
-          { key: 'dueDate', label: 'Due date', primary: true, render: (r) => <span><span className="mr-1.5 text-xs font-normal text-slate-400 lg:hidden">#{r.instalmentNo}</span>{date(r.dueDate)}</span> },
+          { key: 'dueDate', label: 'Due date', primary: true, render: (r) => <span><span className="mr-1.5 text-xs font-normal text-slate-400 lg:hidden">#{r.instalmentNo}</span>{dateDay(r.dueDate)}</span> },
           { key: 'principalDue', label: 'Principal', align: 'right', hideOnMobile: true, render: (r) => money(r.principalDue) },
           { key: 'interestDue', label: 'Interest', align: 'right', hideOnMobile: true, render: (r) => money(r.interestDue) },
           { key: 'chargesDue', label: 'Charges', align: 'right', hideOnMobile: true, render: (r) => money(r.chargesDue) },
@@ -684,6 +688,9 @@ function DisburseModal({ open, loan, onClose }) {
 }
 
 /** Post a repayment on a running loan (also used by the Loan repayment page). */
+/** No instalment has fallen due yet (nothing late, next one after today): repayments wait until it does. */
+const notDueYet = (l) => !l.arrearsAmount && !!l.nextDueDate && l.nextDueDate > todayIso();
+
 export function RepayModal({ open, loan, onClose }) {
   const suggested = loan.arrearsAmount || null;
   const [f, setF] = useState({ amount: suggested ? moneyPlain(suggested) : '', paymentDate: todayIso(), method: 'CASH', reference: '', notes: '' });

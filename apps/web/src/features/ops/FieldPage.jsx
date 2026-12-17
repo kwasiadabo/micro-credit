@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CloudOff, Download, MapPin, Phone, RefreshCw, Search, Wifi } from 'lucide-react';
 import { api } from '../../lib/api.js';
+import { askRecordAgain } from '../../lib/confirmDuplicate.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { dateTime, money, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Textarea } from '../../components/ui.jsx';
@@ -16,6 +17,9 @@ const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k) 
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const toMinor = (v) => Math.round(Number(String(v).replace(/,/g, '')) * 100);
+/** One send at a time (a save, the online event and the Send button can all start one); a call meanwhile runs after it. */
+let sending = null;
+let sendAgain = false;
 
 /** Best-effort position (a few seconds at most); null if refused or unavailable. */
 const position = () =>
@@ -25,12 +29,13 @@ const position = () =>
   });
 
 function RecordModal({ row, kind, onSave, onClose }) {
+  const [saving, setSaving] = useState(false);
   const [f, setF] = useState({ amount: row.remaining ? (row.remaining / 100).toFixed(2) : '', method: 'CASH', type: 'VISIT', outcome: 'REACHED', note: '', promiseDate: '', promiseAmount: '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const promise = f.outcome === 'PROMISED';
   const ok = kind === 'PAYMENT' ? toMinor(f.amount) > 0 : !promise || (f.promiseDate && f.promiseAmount);
   return (
-    <Modal open onClose={onClose} title={`${kind === 'PAYMENT' ? 'Payment' : 'Visit'} — ${row.customer}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!ok} onClick={() => onSave(f)}>Save on this phone</Button></>}>
+    <Modal open onClose={onClose} title={`${kind === 'PAYMENT' ? 'Payment' : 'Visit'} — ${row.customer}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!ok || saving} onClick={() => { if (saving) return; setSaving(true); onSave(f); }}>Save on this phone</Button></>}>
       <p className="mb-3 text-sm text-slate-600">{row.loanNo} · to collect {money(row.toCollect)}{row.arrears ? ` (arrears ${money(row.arrears)})` : ''}</p>
       {kind === 'PAYMENT' ? (
         <div className="grid grid-cols-2 gap-3">
@@ -77,16 +82,17 @@ export default function FieldPage() {
     }
   }, []);
 
-  const sync = useCallback(async () => {
-    const pending = read(QUEUE, []).filter((i) => !i.done);
+  const sendOnce = useCallback(async () => {
+    // Refused as a likely duplicate: waits here until the officer chooses (below), never resent on its own.
+    const pending = read(QUEUE, []).filter((i) => !i.done && i.code !== 'POSSIBLE_DUPLICATE');
     if (!pending.length) return;
     setBusy(true);
     try {
-      const { results } = await api.post('/ops/field/sync', { items: pending.map(({ done, error, label, ...item }) => item) });
+      const { results } = await api.post('/ops/field/sync', { items: pending.map(({ done, error, code, label, receiptNo, ...item }) => item) });
       const byRef = new Map(results.map((r) => [r.clientRef, r]));
       const next = read(QUEUE, []).map((i) => {
         const r = byRef.get(i.clientRef);
-        return r ? { ...i, done: r.ok, error: r.ok ? null : r.error, receiptNo: r.receiptNo ?? i.receiptNo } : i;
+        return r ? { ...i, done: r.ok, error: r.ok ? null : r.error, code: r.ok ? null : r.code ?? null, receiptNo: r.receiptNo ?? i.receiptNo } : i;
       });
       saveQueue(next);
       const failed = results.filter((r) => !r.ok).length;
@@ -97,6 +103,14 @@ export default function FieldPage() {
       setBusy(false);
     }
   }, []);
+
+  const sync = useCallback(async () => {
+    if (sending) { sendAgain = true; return sending; }
+    sending = (async () => {
+      do { sendAgain = false; await sendOnce(); } while (sendAgain);
+    })().finally(() => { sending = null; });
+    return sending;
+  }, [sendOnce]);
 
   useEffect(() => {
     const on = () => { setOnline(true); sync(); };
@@ -112,13 +126,31 @@ export default function FieldPage() {
 
   const record = async (row, kind, f) => {
     setModal(null);
+    let confirmDuplicate = false;
+    if (kind === 'PAYMENT') {
+      // The same amount on the same loan already recorded on this phone today: ask before recording it again.
+      const day = todayIso();
+      const same = read(QUEUE, []).find((i) => i.type === 'PAYMENT' && i.loanId === row.loanId && toMinor(i.amount) === toMinor(f.amount) && i.capturedAt.slice(0, 10) === day);
+      if (same) {
+        const yes = await askRecordAgain(`${money(toMinor(f.amount))} was already recorded for ${row.customer} (${row.loanNo}) on this phone at ${dateTime(same.capturedAt)}${same.receiptNo ? `, receipt ${same.receiptNo}` : ''}. Record it as well only if this is a separate payment.`);
+        if (!yes) return;
+        confirmDuplicate = true;
+      }
+    }
     const loc = await position();
     const base = { clientRef: uuid(), loanId: row.loanId, capturedAt: new Date().toISOString(), label: `${row.customer} · ${row.loanNo}` };
     const item = kind === 'PAYMENT'
-      ? { ...base, type: 'PAYMENT', amount: f.amount, method: f.method }
+      ? { ...base, type: 'PAYMENT', amount: f.amount, method: f.method, ...(confirmDuplicate ? { confirmDuplicate: true } : {}) }
       : { ...base, type: 'ACTION', action: { type: f.type, outcome: f.outcome, note: f.note || null, promiseDate: f.outcome === 'PROMISED' ? f.promiseDate : null, promiseAmount: f.outcome === 'PROMISED' ? f.promiseAmount : null, latitude: loc?.latitude ?? null, longitude: loc?.longitude ?? null } };
     saveQueue([...read(QUEUE, []), item]);
     if (navigator.onLine) sync();
+  };
+
+  /** An item the office refused as a likely duplicate: record it as well, or take it off the phone. */
+  const resolveDuplicate = (clientRef, yes) => {
+    const next = read(QUEUE, []).flatMap((i) => (i.clientRef !== clientRef ? [i] : yes ? [{ ...i, confirmDuplicate: true, code: null, error: null }] : []));
+    saveQueue(next);
+    if (yes && navigator.onLine) sync();
   };
 
   const collectedHere = useMemo(() => {
@@ -127,7 +159,7 @@ export default function FieldPage() {
     return m;
   }, [queue]);
   const rows = (bundle?.rows ?? []).filter((r) => !q || `${r.customer} ${r.loanNo} ${r.phone} ${r.location}`.toLowerCase().includes(q.toLowerCase()));
-  const pending = queue.filter((i) => !i.done);
+  const pending = queue.filter((i) => !i.done && i.code !== 'POSSIBLE_DUPLICATE');
   const total = queue.filter((i) => i.type === 'PAYMENT' && (bundle ? i.capturedAt.slice(0, 10) === bundle.date : true)).reduce((a, i) => a + toMinor(i.amount), 0);
 
   return (
@@ -172,10 +204,10 @@ export default function FieldPage() {
                   {here > 0 && <p className="text-[11px] text-emerald-700">{money(here)} recorded</p>}
                 </div>
               </div>
-              <div className="mt-2 flex gap-2">
-                {r.phone && <a href={`tel:${r.phone.split(' / ')[0]}`} className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-2 text-sm text-brand-700 ring-1 ring-slate-200"><Phone className="size-4" />Call</a>}
-                <Button className="flex-1" variant="secondary" onClick={() => setModal({ row: { ...r, remaining: left }, kind: 'ACTION' })}>Visit note</Button>
-                <Button className="flex-1" onClick={() => setModal({ row: { ...r, remaining: left }, kind: 'PAYMENT' })}>Payment</Button>
+              <div className="mt-2 flex flex-wrap justify-end gap-2">
+                {r.phone && <a href={`tel:${r.phone.split(' / ')[0]}`} className="inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-brand-700 ring-1 ring-slate-200 pointer-coarse:min-h-10 pointer-coarse:px-3"><Phone className="size-3.5" />Call</a>}
+                <Button size="sm" variant="secondary" onClick={() => setModal({ row: { ...r, remaining: left }, kind: 'ACTION' })}>Visit note</Button>
+                <Button size="sm" onClick={() => setModal({ row: { ...r, remaining: left }, kind: 'PAYMENT' })}>Payment</Button>
               </div>
             </li>
           );
@@ -186,7 +218,14 @@ export default function FieldPage() {
           <ul className="divide-y divide-slate-100 text-sm">
             {[...queue].reverse().slice(0, 50).map((i) => (
               <li key={i.clientRef} className="flex items-start justify-between gap-2 py-2">
-                <span>{i.type === 'PAYMENT' ? `${money(toMinor(i.amount))} ${i.method === 'CASH' ? 'cash' : 'MoMo'}` : `${i.action.type === 'VISIT' ? 'Visit' : 'Call'}: ${i.action.outcome.toLowerCase().replace('_', ' ')}`}<span className="block text-xs text-slate-500">{i.label} · {dateTime(i.capturedAt)}</span>{i.error && <span className="block text-xs text-rose-600">{i.error}</span>}</span>
+                <span>{i.type === 'PAYMENT' ? `${money(toMinor(i.amount))} ${i.method === 'CASH' ? 'cash' : 'MoMo'}` : `${i.action.type === 'VISIT' ? 'Visit' : 'Call'}: ${i.action.outcome.toLowerCase().replace('_', ' ')}`}<span className="block text-xs text-slate-500">{i.label} · {dateTime(i.capturedAt)}</span>{i.error && <span className="block text-xs text-rose-600">{i.error}</span>}
+                  {i.code === 'POSSIBLE_DUPLICATE' && !i.done && (
+                    <span className="mt-1 flex gap-2">
+                      <Button size="sm" onClick={() => resolveDuplicate(i.clientRef, false)}>Don't record it</Button>
+                      <Button size="sm" variant="secondary" onClick={() => resolveDuplicate(i.clientRef, true)}>Record it as well</Button>
+                    </span>
+                  )}
+                </span>
                 {i.done ? <Badge tone="green">{i.receiptNo ?? 'Sent'}</Badge> : <Badge tone={i.error ? 'red' : 'amber'}>{i.error ? 'Not saved' : 'Waiting'}</Badge>}
               </li>
             ))}

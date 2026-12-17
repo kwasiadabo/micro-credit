@@ -62,7 +62,7 @@ export function schedulePdf(doc, loan, rows, settings, { plan, proposed = false,
   const sumOf = (k) => data.reduce((t, r) => t + r[k], 0);
   const base = [
     { key: 'instalmentNo', label: '#', type: 'int', width: 0.5 },
-    { key: 'dueDate', label: 'Due date', type: 'date', width: 1.3 },
+    { key: 'dueDate', label: 'Due date', type: 'day', width: 1.7 },
     { key: 'principalDue', label: 'Principal', type: 'money' },
     { key: 'interestDue', label: 'Interest', type: 'money' },
     { key: 'chargesDue', label: 'Charges', type: 'money' },

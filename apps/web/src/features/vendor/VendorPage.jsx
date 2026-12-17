@@ -122,62 +122,31 @@ function Bands({ current }) {
 
 /** Banner for administrators while a software support bill is unpaid. */
 /**
- * Dashboard: what the company owes Variable-X this month, for branch managers and administrators. Red when a bill is
- * late, amber while one is waiting to be paid, otherwise the last bill (paid) and this month's bill so far.
+ * Dashboard: this month's SikaDesk bill so far, for branch managers and administrators. Earlier bills are on the
+ * Software vendor page; one still unpaid shows as the banner (VendorDueAlert) above the card.
  */
 export function VendorDueCard() {
   const { can } = useAuth();
   const { data } = useApi('vendor-due', '/vendor/due', undefined, { enabled: can('vendor.due'), staleTime: 5 * 60_000 });
   if (!data) return null;
   const t = data.thisMonth;
-  const b = data.open[0] ?? data.latest;
-  const owing = data.open.length > 0;
-  const tone = data.overdue ? 'bg-rose-50 ring-rose-200 text-rose-900' : owing ? 'bg-amber-50 ring-amber-200 text-amber-900' : 'bg-white ring-slate-200 text-slate-900';
-  const what = (x) => (x.planBand ? `plan ${money(x.planFee)}, ${nf(x.activeLoans)} active loans` : `${nf(x.loans)} loan${x.loans === 1 ? '' : 's'}`) + (x.extraTexts ? ` + ${nf(x.extraTexts)} extra texts` : '');
   const body = (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide opacity-70">To pay {data.vendor.name}</p>
-        {owing ? (
-          <>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{money(data.owing)}</p>
-            <p className="mt-0.5 text-sm">
-              {b.invoiceNo} for {monthName(b.period)} ({what(b)}){data.open.length > 1 ? ` and ${data.open.length - 1} older bill${data.open.length > 2 ? 's' : ''}` : ''}.
-            </p>
-            <p className="mt-1 text-sm font-medium">
-              {data.overdue
-                ? <>{b.daysLate} day{b.daysLate === 1 ? '' : 's'} late: 5% of the bill is added every day until it is paid.</>
-                : <>Due by {date(b.dueDate)} by MoMo to {data.vendor.momoNumber}; from the next day 5% is added daily.</>}
-            </p>
-          </>
-        ) : b ? (
-          <>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{money(0)}</p>
-            <p className="mt-0.5 text-sm text-slate-600">
-              {b.status === 'PAID' ? <>{monthName(b.period)} bill <b>paid</b>: {money(b.paidAmount)} on {date(b.paidDate)}.</> : <>Nothing to pay for {monthName(b.period)}.</>}
-            </p>
-          </>
-        ) : (
-          <><p className="mt-1 text-2xl font-semibold tabular-nums">{money(0)}</p><p className="mt-0.5 text-sm text-slate-600">No bill yet.</p></>
-        )}
-      </div>
-      <div className="sm:border-l sm:border-current/10 sm:pl-4">
-        <p className="text-xs font-semibold uppercase tracking-wide opacity-70">{monthName(t.period)} so far</p>
-        <p className="mt-1 text-2xl font-semibold tabular-nums">{money(t.amount)}</p>
-        <p className="mt-0.5 text-sm opacity-80">
-          {t.band.label} ({nf(t.activeLoans)} today) {money(t.fee)}
-          {t.texts.extra ? ` + ${nf(t.texts.extra)} extra texts ${money(t.texts.extraCost)}` : ` · ${nf(t.texts.used)} of ${nf(t.texts.allowance)} texts used`}.
-        </p>
-        <p className="mt-1 text-sm opacity-80">Billed on {date(nextMonthFirst(t.period))}, due by the {data.vendor.paymentDays}th.</p>
-      </div>
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wide opacity-70">{monthName(t.period)} so far</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{money(t.amount)}</p>
+      <p className="mt-0.5 text-sm opacity-80">
+        {t.band.label} ({nf(t.activeLoans)} today) {money(t.fee)}
+        {t.texts.extra ? ` + ${nf(t.texts.extra)} extra texts ${money(t.texts.extraCost)}` : ` · ${nf(t.texts.used)} of ${nf(t.texts.allowance)} texts used`}.
+      </p>
+      <p className="mt-1 text-sm opacity-80">Billed on {date(nextMonthFirst(t.period))}, due by the {data.vendor.paymentDays}th.</p>
     </div>
   );
-  const frame = `mb-4 block rounded-xl px-4 py-3 ring-1 ${tone}`;
+  const frame = 'mb-4 block rounded-xl bg-white px-4 py-3 text-slate-900 ring-1 ring-slate-200';
   const head = (
     <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
-      {owing ? <AlertTriangle className="size-4" /> : <Receipt className="size-4 text-slate-500" />}
+      <Receipt className="size-4 text-slate-500" />
       SikaDesk bill from {data.vendor.name}
-      {can('vendor.billing') && <span className="ml-auto text-xs font-semibold underline">{owing && can('vendor.pay') ? 'Record payment' : 'Open'}</span>}
+      {can('vendor.billing') && <span className="ml-auto text-xs font-semibold underline">Open</span>}
     </p>
   );
   return can('vendor.billing')
@@ -186,7 +155,7 @@ export function VendorDueCard() {
 }
 
 /**
- * On every screen (except the dashboard, which has the card, and this page): a bill to Variable-X is waiting to be
+ * On every screen (except the Software vendor page): a bill to Variable-X is waiting to be
  * paid. Amber while it is not yet late, and it can be hidden for the day; red and always shown once late.
  */
 export function VendorDueAlert() {
@@ -196,7 +165,7 @@ export function VendorDueAlert() {
   const b = data?.open?.[0];
   const key = b ? `vendor-due-hidden:${b.invoiceNo}:${todayIso()}` : null;
   const [hidden, setHidden] = useState(() => (key ? localStorage.getItem(key) === '1' : false));
-  if (!b || pathname === '/' || pathname === '/admin/vendor') return null;
+  if (!b || pathname === '/admin/vendor') return null;
   if (!data.overdue && (hidden || localStorage.getItem(key) === '1')) return null;
   const days = Math.round((new Date(`${b.dueDate}T00:00:00Z`) - new Date(`${todayIso()}T00:00:00Z`)) / 86_400_000);
   return (

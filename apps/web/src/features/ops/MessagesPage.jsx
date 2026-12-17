@@ -111,11 +111,12 @@ export function OpsSettingsPage() {
   const [f, setF] = useState(null);
   const [tab, setTab] = useState('sms');
   useEffect(() => {
-    if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])) }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])) });
+    if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])) }, repayments: { onlyWhenDue: data.repayments?.onlyWhenDue !== false }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
     sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
     approvals: { committeeFrom: f.approvals.committeeFrom || null, limits: Object.fromEntries(Object.entries(f.approvals.limits).map(([k, v]) => [k, v || null])) },
+    repayments: { onlyWhenDue: f.repayments.onlyWhenDue },
     settlement: { rebatePct: Number(f.settlement.rebatePct) },
     commission: Object.fromEntries(Object.entries(f.commission).map(([k, v]) => [k, Number(v)])),
   }), { success: 'Operations settings saved', invalidate: ['ops-settings'] });
@@ -182,6 +183,9 @@ export function OpsSettingsPage() {
       )}
       {tab === 'money' && (
         <div className="grid gap-5 lg:grid-cols-2">
+          <Card title="Repayments">
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.repayments.onlyWhenDue} onChange={(e) => set('repayments.onlyWhenDue', e.target.checked)} /><span>Take repayments only once an instalment is due<span className="block text-xs text-slate-500">Before the next due date, Take payment and Post repayment are off. Paying off a whole loan early is still done with Settle early.</span></span></label>
+          </Card>
           <Card title="Early settlement">
             <Field label="Rebate on interest and charges not yet due (%)" hint="100 = the customer pays no interest for the remaining term"><Input inputMode="decimal" value={f.settlement.rebatePct} onChange={(e) => set('settlement.rebatePct', e.target.value)} /></Field>
           </Card>

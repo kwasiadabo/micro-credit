@@ -1,10 +1,12 @@
-import { upfrontDue, displayDate, formatMoney } from '@mc/shared';
+import { upfrontDue, displayDate, displayDay, formatMoney } from '@mc/shared';
 
 export const money = (minor) => (minor == null ? '—' : formatMoney(Number(minor)));
 export const moneyPlain = (minor) => (minor == null ? '' : (Number(minor) / 100).toFixed(2));
 export const pct = (v) => (v == null ? '—' : `${Number(v).toFixed(2)}%`);
 /** House date format everywhere: "2nd Nov. 26". */
 export const date = (iso) => (iso ? displayDate(iso) : '—');
+/** With the day of the week, for payment schedules: "Mon 2nd Nov. 26". */
+export const dateDay = (iso) => (iso ? displayDay(iso) : '—');
 export const dateTime = (iso) =>
   iso ? `${displayDate(iso)}, ${new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' })}` : '—';
 export const fullName = (c) => (c ? [c.firstName, c.otherNames, c.lastName].filter(Boolean).join(' ') : '');

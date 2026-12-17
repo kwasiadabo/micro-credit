@@ -240,6 +240,23 @@ describe('MTN MoMo (mock)', () => {
   });
 });
 
+describe('repayments only once an instalment is due', () => {
+  it('the repayment form refuses a payment before the first due date; one in arrears is taken', async () => {
+    expect((await admin.put('/ops/settings', { repayments: { onlyWhenDue: true } })).status).toBe(200);
+    try {
+      const fresh = await activeLoan('500', 4);
+      const early = await cashier.post(`/loans/${fresh.id}/repayments`, { amount: '20', method: 'CASH' });
+      expect(early.status).toBe(409);
+      expect(early.body.error.code).toBe('NOT_DUE_YET');
+      expect(early.body.error.message).toMatch(/Nothing is due yet/);
+      const late = await loanInArrears(21, '0');
+      expect((await cashier.post(`/loans/${late.id}/repayments`, { amount: '20', method: 'CASH' })).status).toBe(201);
+    } finally {
+      await admin.put('/ops/settings', { repayments: { onlyWhenDue: false } });
+    }
+  });
+});
+
 describe('field app sync', () => {
   it('payments recorded offline are posted once, however often they are synced', async () => {
     const loan = await loanInArrears(21, '0');
@@ -257,6 +274,23 @@ describe('field app sync', () => {
     expect(reps).toHaveLength(1);
     const acts = (await admin.get(`/ops/loans/${loan.id}/actions`)).body.data;
     expect(acts.filter((a) => a.type === 'VISIT')).toHaveLength(1);
+  });
+
+  it('the same payment saved twice on the phone, or sent twice at once, is posted once unless confirmed', async () => {
+    const loan = await loanInArrears(21, '0');
+    const pay = (ref, extra = {}) => ({ clientRef: `field-${Date.now()}-${ref}`, type: 'PAYMENT', loanId: loan.id, amount: '25', method: 'CASH', capturedAt: new Date().toISOString(), ...extra });
+    // Two sends of the same item at the same moment.
+    const one = pay('x');
+    const [r1, r2] = await Promise.all([admin.post('/ops/field/sync', { items: [one] }), admin.post('/ops/field/sync', { items: [one] })]);
+    expect(r1.body.data.results[0].receiptNo).toBe(r2.body.data.results[0].receiptNo);
+    // Saved again with a new reference: refused as a likely duplicate.
+    const twice = (await admin.post('/ops/field/sync', { items: [pay('y')] })).body.data.results[0];
+    expect(twice).toMatchObject({ ok: false, code: 'POSSIBLE_DUPLICATE' });
+    expect((await admin.get(`/loans/${loan.id}/repayments`)).body.data).toHaveLength(1);
+    // The officer confirms it is a separate payment.
+    const confirmed = (await admin.post('/ops/field/sync', { items: [pay('z', { confirmDuplicate: true })] })).body.data.results[0];
+    expect(confirmed.ok).toBe(true);
+    expect((await admin.get(`/loans/${loan.id}/repayments`)).body.data).toHaveLength(2);
   });
 });
 
