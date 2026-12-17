@@ -801,8 +801,13 @@ export function defineSchema(DataTypes) {
         latitude: { type: DataTypes.DECIMAL(9, 6), allowNull: true, addedIn: 18 },
         longitude: { type: DataTypes.DECIMAL(9, 6), allowNull: true, addedIn: 18 },
         locationAccuracy: { ...int(null, true), addedIn: 18 },
+        // v56 tamper evidence: entries are sealed in order into a hash chain (lib/audit-chain.js); changing or
+        // deleting a sealed entry breaks the chain from that point
+        chainNo: { ...int(null, true), addedIn: 56 },
+        prevHash: { ...str(64), addedIn: 56 },
+        hash: { ...str(64), addedIn: 56 },
       },
-      indexes: [{ fields: ['entityType', 'entityId'] }, { fields: ['createdAt'] }],
+      indexes: [{ fields: ['entityType', 'entityId'] }, { fields: ['createdAt'] }, { fields: ['chainNo'], addedIn: 56, name: 'ix_audit_chain_no' }],
     },
     // --- v10: accounting (general ledger) ---------------------------------------------------------------
     {

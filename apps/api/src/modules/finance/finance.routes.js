@@ -6,7 +6,7 @@ import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { conflict, forbidden, notFound } from '../../lib/errors.js';
-import { audit } from '../../lib/audit.js';
+import { audit, changes } from '../../lib/audit.js';
 import { nextNumber } from '../../lib/numbering.js';
 import { idParam, isoDate, moneyInput, optionalString, positiveMoney, rateInput } from '../../lib/schemas.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
@@ -115,8 +115,9 @@ router.post('/assets', requirePermission('accounting.post'), validate({ body: as
 router.put('/assets/:id', requirePermission('accounting.post'), validate({ params: idParam, body: z.object({ name: z.string().trim().min(2).max(150).optional(), serialNo: optionalString(80), location: optionalString(150), custodian: optionalString(120), notes: optionalString(500) }) }), asyncHandler(async (req, res) => {
   const a = await FixedAsset.findByPk(req.params.id);
   if (!a) throw notFound('Asset');
+  const changed = changes(a, req.body);
   await a.update(req.body);
-  await audit(req, 'asset.update', 'FixedAsset', a.id, req.body);
+  await audit(req, 'asset.update', 'FixedAsset', a.id, { changes: changed });
   ok(res, a);
 }));
 router.get('/assets/depreciation', view, validate({ query: z.object({ through: isoDate.optional() }) }), asyncHandler(async (req, res) => {
@@ -205,13 +206,14 @@ router.put('/employees/:id', pmanage, validate({ params: idParam, body: employee
   if (!req.body.staffNo) delete req.body.staffNo;
   await oneAccountEach(req.body.userId, e.id);
   const before = { userId: e.userId, active: e.active, endDate: e.endDate };
+  const changed = changes(e, req.body);
   await e.update(req.body);
   // Leaving, being switched off or moved to another account ends the old account's sessions at once:
   // apart from administrators, only active employees may use the app.
   if (before.userId && (before.userId !== e.userId || (before.active && !e.active) || (e.endDate && e.endDate !== before.endDate && e.endDate < today()))) {
     await User.increment('sessionVersion', { where: { id: before.userId } });
   }
-  await audit(req, 'employee.update', 'Employee', e.id, { fields: Object.keys(req.body) });
+  await audit(req, 'employee.update', 'Employee', e.id, { changes: changed });
   ok(res, e);
 }));
 
@@ -271,8 +273,9 @@ router.post('/suppliers', requirePermission('accounting.post'), validate({ body:
 router.put('/suppliers/:id', requirePermission('accounting.post'), validate({ params: idParam, body: supplierBody.partial() }), asyncHandler(async (req, res) => {
   const s = await Supplier.findByPk(req.params.id);
   if (!s) throw notFound('Supplier');
+  const changed = changes(s, req.body);
   await s.update(req.body);
-  await audit(req, 'supplier.update', 'Supplier', s.id, req.body);
+  await audit(req, 'supplier.update', 'Supplier', s.id, { changes: changed });
   ok(res, s);
 }));
 router.get('/suppliers/:id', view, validate({ params: idParam }), asyncHandler(async (req, res) => {
