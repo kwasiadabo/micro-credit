@@ -2,7 +2,7 @@ import LoanDates from '../../components/LoanDates.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Banknote, Check, FileDown, Receipt, RotateCcw, Wallet, X } from 'lucide-react';
+import { ArrowLeft, Banknote, Check, FileDown, FileText, Receipt, RotateCcw, Wallet, X } from 'lucide-react';
 import { BANK_DISBURSEMENT_METHODS, DISBURSEMENT_METHODS, GROUP_PAYMENT_METHODS, UPFRONT_PAYMENT_METHODS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -31,6 +31,8 @@ export default function GroupLoanDetailPage() {
   const t = gl.totals;
   const close = () => setModal(null);
   const started = ['ACTIVE', 'CLOSED', 'WRITTEN_OFF'].includes(gl.status);
+  // Members whose loan has been paid out have a loan statement.
+  const withStatement = gl.members.filter((m) => PAID_OUT.has(m.status));
   // No group payment before the first due date (the server refuses it too), unless Operations settings turn it off.
   const notStarted = ops.data?.repayments?.onlyWhenDue !== false && !!gl.firstRepaymentDate && gl.firstRepaymentDate > todayIso();
 
@@ -58,6 +60,16 @@ export default function GroupLoanDetailPage() {
             {gl.status === 'ACTIVE' && can('repayments.post') && (notStarted
               ? <Button icon={Receipt} disabled title={`Repayments start on the first due date, ${dateDay(gl.firstRepaymentDate)}.`}>Record group payment</Button>
               : <Button icon={Receipt} onClick={() => setModal('repay')}>Record group payment</Button>)}
+            {withStatement.length > 0 && (
+              <Button
+                variant="secondary"
+                icon={FileText}
+                title="A member's loan statement: their details, the loan, every payment and the balance"
+                onClick={() => (withStatement.length === 1 ? openStatement(withStatement[0]) : setModal('statement'))}
+              >
+                Loan statement
+              </Button>
+            )}
           </>
         }
       />
@@ -95,9 +107,33 @@ export default function GroupLoanDetailPage() {
       {modal === 'repay' && <RepayModal gl={gl} onClose={close} />}
       <ReverseModal receipt={modal?.reverse} onClose={close} />
       {modal === 'upfront' && <GroupUpfrontModal gl={gl} onClose={close} />}
+      {modal === 'statement' && (
+        <Modal open onClose={close} title="Loan statement — choose a member">
+          <ul className="divide-y divide-slate-100">
+            {withStatement.map((m) => (
+              <li key={m.loanId}>
+                <button type="button" className="flex w-full items-center justify-between gap-3 px-1 py-2.5 text-left hover:bg-slate-50" onClick={() => { close(); openStatement(m); }}>
+                  <span className="flex items-center gap-2.5">
+                    <CustomerAvatar customer={m.customer} size="size-8" />
+                    <span>
+                      <span className="block text-sm font-medium text-slate-900">{fullName(m.customer)}</span>
+                      <span className="block text-xs text-slate-500"><span className="font-mono">{m.loanNo}</span> · balance {money(m.outstanding)}</span>
+                    </span>
+                  </span>
+                  <StatusBadge status={m.status} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
     </>
   );
 }
+
+/** A member's loan has a statement once it has been paid out. */
+const PAID_OUT = new Set(['ACTIVE', 'CLOSED', 'WRITTEN_OFF', 'RESTRUCTURED']);
+const openStatement = (m) => api.file(`/loans/${m.loanId}/statement`, undefined, { title: `Loan statement ${m.loanNo}` });
 
 function MembersTab({ gl }) {
   const active = ['ACTIVE', 'CLOSED', 'WRITTEN_OFF'].includes(gl.status);
@@ -137,6 +173,7 @@ function MembersTab({ gl }) {
                 { key: 'upfront', label: 'Fee & collateral', render: (m) => <UpfrontBadge u={{ ...m.upfront, required: m.upfront.total > 0 }} /> },
               ]),
           { key: 'status', label: 'Status', render: (m) => <StatusBadge status={m.status} /> },
+          ...(active ? [{ key: 'statement', label: '', align: 'right', render: (m) => (PAID_OUT.has(m.status) ? <Button size="sm" variant="ghost" icon={FileText} onClick={() => openStatement(m)} title={`Loan statement ${m.loanNo}`} aria-label={`Loan statement for ${fullName(m.customer)}`} /> : null) }] : []),
         ]}
         footer={
           <tr>
@@ -149,7 +186,7 @@ function MembersTab({ gl }) {
                 <td className="td num">{money(gl.totals.outstanding)}</td>
                 <td className="td num">{money(gl.totals.dueNow)}</td>
                 <td className="td num">{money(gl.totals.arrears)}</td>
-                <td colSpan={2} />
+                <td colSpan={3} />
               </>
             ) : (
               <>
