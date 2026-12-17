@@ -58,12 +58,16 @@ Below it, an amber note shows what the customer must pay **before approval**: th
 
 If the product needs collateral and the customer has money free in savings (for example collateral released from a repaid loan), or this is a top-up of a loan that holds collateral, a green note says how much they already have and asks them to use it — with a **collateral top-up** for the rest if needed. The choice is made when the fees are recorded ([Fees and collateral](help:fees-and-collateral)).
 
+## Take the fee and collateral now
+
+If you can take payments and a fee or collateral applies, a **Fee & collateral** box appears under Affordability. Tick **Take the payment now**, choose the **Method** (and **Reference** for MoMo, transfer or cheque) and, if offered, whether to use the collateral the customer already has. The button becomes **Submit and record payment**: the application and the payment (dated today, receipt **UP…**) are saved together, and the loan is ready for approval. If the payment fails, nothing is saved. Leave the box unticked to record the payment later on the loan page.
+
 ## Submit
 
 Click **Submit for approval**. The loan is created as **Pending** with a loan number. Then:
 
 1. Print the **key facts statement**, **offer letter** and **loan agreement** from the loan's **Cost & documents** tab and have the customer sign.
-2. The cashier records the fee and collateral.
+2. The cashier records the fee and collateral (unless it was taken with the application).
 3. A manager approves; the cashier disburses.
 
 ## Top-up applications

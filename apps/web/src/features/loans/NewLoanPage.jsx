@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Lock, Plus, Search, Wallet } from 'lucide-react';
+import { ArrowLeft, Lock, Plus, Receipt, Search, Wallet } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useProducts, toOptions } from '../../lib/lookups.js';
 import { useAuth } from '../../lib/auth.jsx';
 import GuarantorModal from '../customers/GuarantorModal.jsx';
 import { date, dateDay, fullName, graceText, humanize, money, moneyPlain, todayIso, upfrontFor } from '../../lib/format.js';
-import { affordability, monthlyEquivalent, toMinor } from '@mc/shared';
+import { UPFRONT_PAYMENT_METHODS, affordability, monthlyEquivalent, toMinor } from '@mc/shared';
 import { Button, Card, DescList, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table } from '../../components/ui.jsx';
 
 export function useDebounced(value, ms = 400) {
@@ -79,6 +79,44 @@ function AffordabilityCard({ value: a, onChange, instalment, frequency, maxDtiPc
   );
 }
 
+/**
+ * Take the registration fee and collateral with the application (optional): the same payment as the loan page's
+ * Record fee & collateral, dated today, saved with the application or not at all.
+ */
+function UpfrontNowCard({ value: p, onChange, upfront: u, reuse: r }) {
+  const set = (k) => (e) => onChange({ ...p, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const reusing = !!(r?.usable > 0 && p.useHeld);
+  const usedHere = !reusing ? 0 : p.method === 'SAVINGS' ? r.carry : r.usable;
+  return (
+    <Card title="Fee & collateral" className="mt-4">
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={p.now} onChange={set('now')} />
+        <span><b>Take the payment now</b>: {money(u.total - usedHere)} ({[u.fee > 0 && `fees ${money(u.fee)}`, u.collateral > 0 && `collateral ${money(Math.max(0, u.collateral - usedHere))}`].filter(Boolean).join(' + ')}). Leave unticked to record it later on the loan page.</span>
+      </label>
+      {p.now && (
+        <>
+          {r?.usable > 0 && (
+            <label className="mt-3 flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200">
+              <input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={p.useHeld} onChange={set('useHeld')} />
+              <span>Use the <b>{money(r.usable)}</b> the customer already has as collateral{r.topUp > 0 ? <> and collect a top-up of <b>{money(r.topUp)}</b></> : ''}.</span>
+            </label>
+          )}
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="Method"><Select value={p.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From the customer's savings" : humanize(m) }))} /></Field>
+            {p.method !== 'CASH' && p.method !== 'SAVINGS' && <Field label="Reference"><Input value={p.reference} onChange={set('reference')} placeholder="MoMo / transfer / cheque ref." /></Field>}
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            {p.method === 'SAVINGS'
+              ? 'The fee is taken from the savings balance and the collateral is locked where it is.'
+              : 'The collateral goes into the customer\'s savings (opened if they have none) and is locked until the loan is repaid.'}
+            {' '}Dated today, with a receipt under Receipts. If the payment can't be taken, the application isn't saved either.
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export default function NewLoanPage() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
@@ -87,6 +125,7 @@ export default function NewLoanPage() {
   const [customer, setCustomer] = useState(null);
   const [f, setF] = useState({ productId: '', principal: '', instalments: '', frequency: '', firstRepaymentDate: '', guarantorId: '', purpose: '' });
   const [aff, setAff] = useState({ monthlyIncome: '', monthlyExpenses: '', otherDebts: '' });
+  const [pay, setPay] = useState({ now: false, method: 'CASH', reference: '', useHeld: true });
   const compliance = useApi('compliance-settings', '/compliance/settings');
   useEffect(() => {
     if (customer) setAff((a) => ({ ...a, monthlyIncome: customer.monthlyIncome != null ? moneyPlain(customer.monthlyIncome) : '', monthlyExpenses: customer.monthlyExpenses != null ? moneyPlain(customer.monthlyExpenses) : '' }));
@@ -135,22 +174,28 @@ export default function NewLoanPage() {
     retry: false,
   });
 
-  const apply = useAction(
-    () => api.post('/loans', { ...terms, customerId: customer.id, guarantorId: f.guarantorId ? Number(f.guarantorId) : null, purpose: f.purpose || null, topUpOfLoanId: topUpOf ? Number(topUpOf) : null, monthlyIncome: aff.monthlyIncome || null, monthlyExpenses: aff.monthlyExpenses || null, otherDebts: aff.otherDebts || null }),
-    { success: (l) => `Loan ${l.loanNo} submitted for approval`, invalidate: ['loans', 'dashboard', 'customer'], onSuccess: (l) => nav(`/loans/${l.id}`) },
-  );
-
   const s = preview.data;
   const upfront = s && settings.data ? upfrontFor(s.totals.principal, settings.data, product) : null;
   // Collateral the customer already has (free savings; held on the loan being topped up) counts towards it.
   const reuse = useApi('reusable-collateral', '/loans/reusable-collateral', { customerId: customer?.id, amount: upfront?.collateral, topUpOf: topUpOf || undefined }, { enabled: !!(customer?.id && upfront?.collateral > 0) }).data;
+  const canTakePayment = can('repayments.post') && upfront?.total > 0;
+  const payNow = canTakePayment && pay.now;
+  const apply = useAction(
+    () => api.post('/loans', { ...terms, customerId: customer.id, guarantorId: f.guarantorId ? Number(f.guarantorId) : null, purpose: f.purpose || null, topUpOfLoanId: topUpOf ? Number(topUpOf) : null, monthlyIncome: aff.monthlyIncome || null, monthlyExpenses: aff.monthlyExpenses || null, otherDebts: aff.otherDebts || null, upfrontPayment: payNow ? { method: pay.method, reference: pay.reference || null, useHeld: !!(reuse?.usable > 0 && pay.useHeld) } : null }),
+    {
+      success: (l) => (l.upfront?.paid ? `Loan ${l.loanNo} submitted for approval, fee and collateral recorded (receipt ${l.upfront.receiptNo})` : `Loan ${l.loanNo} submitted for approval`),
+      invalidate: ['loans', 'dashboard', 'customer', 'accounts', 'receipts'],
+      onSuccess: (l) => nav(`/loans/${l.id}`),
+    },
+  );
+
   return (
     <>
       <PageHeader
         back={<Link to="/loans" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Loans</Link>}
         title={topUpOf ? 'Top-up loan application' : 'New loan application'}
         subtitle={topUpOf && quote.data ? `Settles the current loan (about ${money(quote.data.total)} today, after the ${quote.data.rebatePct}% rebate on interest not yet due) when paid out; the customer receives the rest.` : 'The schedule below is a preview from today; it is recalculated from the actual disbursement date.'}
-        actions={<Button disabled={!customer || noOfficer || !ready || preview.isError || guarantorMissing} title={guarantorMissing ? 'This product needs a guarantor' : undefined} loading={apply.isPending} onClick={() => apply.mutate()}>Submit for approval</Button>}
+        actions={<Button disabled={!customer || noOfficer || !ready || preview.isError || guarantorMissing} title={guarantorMissing ? 'This product needs a guarantor' : undefined} loading={apply.isPending} icon={payNow ? Receipt : undefined} onClick={() => apply.mutate()}>{payNow ? 'Submit and record payment' : 'Submit for approval'}</Button>}
       />
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="space-y-4 lg:col-span-2">
@@ -212,6 +257,7 @@ export default function NewLoanPage() {
             </div>
           </Card>
           <AffordabilityCard value={aff} onChange={setAff} instalment={s?.rows?.[0]?.totalDue} frequency={f.frequency} maxDtiPct={compliance.data?.maxDtiPct ?? 50} />
+          {canTakePayment && <UpfrontNowCard value={pay} onChange={setPay} upfront={upfront} reuse={reuse} />}
         </div>
         <div className="lg:col-span-3">
           <Card title="Schedule preview" actions={preview.isFetching && <Spinner className="size-4" />} bodyClassName={s ? 'p-0' : undefined}>

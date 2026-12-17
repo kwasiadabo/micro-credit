@@ -25,6 +25,10 @@ Loan page (pending) → **Record fee & collateral**.
 3. **Payment date** and **Reference** (for MoMo, transfer or cheque).
 4. **Record**. Receipt **UP…** is issued, kept under [Receipts](help:receipts); the loan can now be approved.
 
+### Take it with the application
+
+On the [new loan application](help:new-loan), when a fee or collateral applies, the **Fee & collateral** box lets you take the payment straight away: tick **Take the payment now**, choose the **Method** (and **Reference** for MoMo, transfer or cheque), then **Submit and record payment**. It is dated today, with the same receipt **UP…**. If the payment can't be taken (for example not enough free savings), nothing is saved: fix it, or untick the box and record it later on the loan page.
+
 ### When the customer already has collateral
 
 If the customer has money **free in savings** (often collateral released from a loan they repaid), or the application **tops up a loan** that holds collateral, the banner and the box say so, and **Use the GH₵… the customer already has as collateral for this loan** is ticked.

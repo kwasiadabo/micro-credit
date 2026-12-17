@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { DISBURSEMENT_METHODS, FREQUENCIES, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition } from '@mc/shared';
+import { DISBURSEMENT_METHODS, FREQUENCIES, can, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition } from '@mc/shared';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
-import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { idParam, isoDate, moneyInput, optionalString, positiveMoney, rateInput } from '../../lib/schemas.js';
 import { today } from '../../lib/time.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
@@ -56,6 +56,8 @@ const applyBody = z.object({
   monthlyIncome: moneyInput.optional().nullable(),
   monthlyExpenses: moneyInput.optional().nullable(),
   otherDebts: moneyInput.optional().nullable(), // repayments to other lenders
+  // Registration fee and collateral taken with the application (optional): as Record fee & collateral, dated today.
+  upfrontPayment: z.object({ method: z.enum(UPFRONT_PAYMENT_METHODS), reference: optionalString(100), useHeld: z.boolean().default(false) }).optional().nullable(),
 });
 
 export async function loadLoanDetail(req, id) {
@@ -198,7 +200,17 @@ router.get(
 );
 
 router.post('/', requirePermission('loans.apply'), validate({ body: applyBody }), asyncHandler(async (req, res) => {
-  const loan = await applyForLoan(req, req.body);
+  const { upfrontPayment, ...input } = req.body;
+  if (upfrontPayment && !can(req.user, 'repayments.post')) throw forbidden('You can apply for the loan, but not take the registration fee and collateral');
+  // One transaction: if the payment fails (e.g. not enough savings), the application isn't saved either.
+  const loan = await sequelize.transaction(async (transaction) => {
+    const l = await applyForLoan(req, input, { transaction });
+    if (upfrontPayment) {
+      const due = requirementFor(l, await getSettings(transaction));
+      if (due.total > 0) await payUpfront(req, l.id, upfrontPayment, { transaction });
+    }
+    return l;
+  });
   created(res, await loadLoanDetail(req, loan.id));
 }));
 
