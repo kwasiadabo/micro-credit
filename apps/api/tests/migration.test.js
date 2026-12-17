@@ -66,6 +66,16 @@ describe('customers', () => {
     expect(c).toMatchObject({ kycStatus: 'VERIFIED', dateOfBirth: '1985-04-12', officer: { name: 'Moses Officer' } });
     expect((await upload('customers', 'import', file, 'customers.csv')).body.data.rows[0].errors[0]).toMatch(/already been imported/);
   });
+
+  it('a Ghana Card number already registered, or twice in the file, is refused', async () => {
+    const h = [...head, 'ID number'];
+    const first = csv([h, ['OLD-10', 'Yaa', 'Card', '0244000010', 'MIG', '', '', '', 'GHA-700000010-1']]);
+    expect((await upload('customers', 'import', first, 'customers.csv')).body.data).toMatchObject({ committed: true, ok: 1 });
+    const r = await upload('customers', 'check', csv([h, ['OLD-11', 'Yaw', 'Card', '0244000011', 'MIG', '', '', '', 'gha-700000010-1'], ['OLD-12', 'Abla', 'Card', '0244000012', 'MIG', '', '', '', 'GHA-700000012-1'], ['OLD-13', 'Abla', 'Twice', '0244000013', 'MIG', '', '', '', 'GHA-700000012-1']]), 'customers.csv');
+    expect(r.body.data).toMatchObject({ errors: 2, ok: 1 });
+    expect(r.body.data.rows.find((x) => x.row === 2).errors[0]).toMatch(/GHA-700000010-1 is already registered to Yaa Card/);
+    expect(r.body.data.rows.find((x) => x.row === 4).errors[0]).toMatch(/appears twice in the file/);
+  });
 });
 
 describe('savings balances (from Excel)', () => {

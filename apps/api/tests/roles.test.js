@@ -31,7 +31,7 @@ describe('roles', () => {
     const me = (await analyst.get('/auth/me')).body.data;
     expect(me).toMatchObject({ roleName: 'Credit Analyst', scope: 'BRANCH' });
     expect(me.permissions).toEqual(['reports.view', 'customers.manage', 'creditcheck.record']);
-    const cust = (await analyst.post('/customers', { branchId, firstName: 'Role', lastName: 'Customer', phone: '0244556677' })).body.data;
+    const cust = (await analyst.post('/customers', { branchId, firstName: 'Role', lastName: 'Customer', phone: '0244556670' })).body.data;
     expect(cust.id).toBeTruthy();
     const lo = (await admin.post('/users', { mustChangePassword: false, name: 'Role Officer', email: 'r.role-officer@test.local', role: 'LOAN_OFFICER', branchId, password: PASS })).body.data;
     expect((await admin.post('/customers/assign-officer', { customerIds: [cust.id], officerId: lo.id })).status).toBe(200);

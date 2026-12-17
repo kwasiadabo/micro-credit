@@ -51,6 +51,7 @@ Take the photo with the device's camera (allow camera access when asked), or upl
 
 ## When you save
 
+- **One person, one record.** A Ghana Card (or other ID) number already registered to another customer is refused, with a link to that customer: open them instead, or correct the number. A phone number already on another customer (as their phone or alternative phone, however it was typed) asks first: family members often share a phone, so **Save anyway** if it really is a different person, or **Don't save** and open the existing customer.
 - The customer gets a number (CUS…).
 - The name is **screened** against the sanctions and PEP watchlists. A possible match stops new loans until compliance decides ([Compliance → Name matches](help:compliance)).
 - Next: upload the ID card copy under **Documents** on the [customer page](help:customer-page), and have a manager verify the identity.

@@ -163,6 +163,33 @@ describe('collateral register and guarantor exposure', () => {
 });
 
 describe('KYC and anti-money laundering', () => {
+  it('one person, one record: a Ghana Card already registered is refused; a phone already in use is asked first', async () => {
+    const first = await customer('Dede', { idNumber: 'GHA-555000111-2', phone: '0207001122', altPhone: '0547001122' });
+    // Same Ghana Card (any case), on a new customer or on an edit: refused, naming the customer.
+    const dup = await officer.post('/customers', { branchId, firstName: 'Dede', lastName: 'Again', phone: phone(), idNumber: 'gha-555000111-2' });
+    expect(dup.status).toBe(409);
+    expect(dup.body.error).toMatchObject({ code: 'DUPLICATE_ID', details: { customer: { id: first.id, customerNo: first.customerNo } } });
+    expect(dup.body.error.message).toMatch(/Ghana Card GHA-555000111-2 is already registered to Dede Comply/);
+    expect((await officer.post('/customers', { branchId, firstName: 'Dede', lastName: 'Again', phone: phone(), idNumber: 'GHA-555000111-2', confirmDuplicate: true })).status, 'confirming does not get round it').toBe(409);
+    const other = await customer('Esi', { idNumber: 'GHA-555000111-3' });
+    expect((await officer.put(`/customers/${other.id}`, { idNumber: 'GHA-555000111-2' })).body.error.code).toBe('DUPLICATE_ID');
+    expect((await officer.put(`/customers/${first.id}`, { idNumber: 'GHA-555000111-2', occupation: 'Baker' })).status, 'its own number is fine').toBe(200);
+
+    // Same phone, however typed, as phone or alternative phone: asked, then saved when confirmed.
+    for (const p of ['+233 20 700 1122', '233547001122', '020-700-1122']) {
+      const r = await officer.post('/customers', { branchId, firstName: 'Kafui', lastName: 'Share', phone: p });
+      expect(r.status, p).toBe(409);
+      expect(r.body.error).toMatchObject({ code: 'POSSIBLE_DUPLICATE', details: { customers: [{ id: first.id }], dialog: { yes: 'Save anyway' } } });
+    }
+    const alt = await officer.post('/customers', { branchId, firstName: 'Kafui', lastName: 'Share', phone: phone(), altPhone: '0207001122' });
+    expect(alt.body.error.code).toBe('POSSIBLE_DUPLICATE');
+    const ok = await officer.post('/customers', { branchId, firstName: 'Kafui', lastName: 'Share', phone: '0207001122', confirmDuplicate: true });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+    // An edit that doesn't change the phone isn't asked again.
+    expect((await officer.put(`/customers/${ok.body.data.id}`, { occupation: 'Seamstress' })).status).toBe(200);
+    expect((await officer.put(`/customers/${other.id}`, { phone: '0547001122' })).body.error.code).toBe('POSSIBLE_DUPLICATE');
+  });
+
   it('checks the Ghana Card format and records the verification by someone else', async () => {
     expect((await officer.post('/customers', { branchId, firstName: 'Bad', lastName: 'Card', phone: phone(), idType: 'GHANA_CARD', idNumber: 'GHA-12' })).status).toBe(400);
     const c = await customer('Afia', { idNumber: 'gha-987654321-5' });
