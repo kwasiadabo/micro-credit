@@ -40,6 +40,44 @@ function ReviewQueue() {
   );
 }
 
+const DUE_REASON = {
+  ID_EXPIRED: { tone: 'red', label: 'ID expired' },
+  ID_EXPIRING: { tone: 'amber', label: 'ID expiring' },
+  REVIEW_OVERDUE: { tone: 'red', label: 'Review overdue' },
+  REVIEW_DUE: { tone: 'amber', label: 'Review due' },
+  NO_REVIEW_DATE: { tone: 'slate', label: 'No review date' },
+};
+
+/** Ongoing due diligence: IDs expired or expiring, KYC reviews overdue or due soon, verified customers never reviewed. */
+function KycDue() {
+  const [within, setWithin] = useState('30');
+  const { data, isLoading } = useApi('kyc-due', '/compliance/kyc-due', { within });
+  return (
+    <Card bodyClassName="p-0">
+      <div className="filter-bar flex flex-wrap items-center gap-2 border-b border-slate-100 p-3 text-sm">
+        <span className="text-slate-600">Due within</span>
+        <Select className="w-36" value={within} onChange={(e) => setWithin(e.target.value)} options={[['0', 'Today (overdue)'], ['30', '30 days'], ['60', '60 days'], ['90', '90 days']].map(([value, label]) => ({ value, label }))} />
+        <span className="text-xs text-slate-500">Open the customer and click <b>Review KYC</b>. A loan waits while the ID has expired or the review is overdue.</span>
+      </div>
+      {isLoading ? <Loading /> : (
+        <Table
+          rows={data}
+          columns={[
+            { key: 'name', label: 'Customer', primary: true, render: (c) => <Link to={`/customers/${c.id}`} className="font-medium text-brand-700">{fullName(c)}<span className="block text-xs font-normal text-slate-500">{c.customerNo} · {c.phone}</span></Link> },
+            { key: 'why', label: 'Needs', render: (c) => <span className="flex flex-wrap gap-1">{c.reasons.map((r) => <Badge key={r} tone={DUE_REASON[r].tone}>{DUE_REASON[r].label}</Badge>)}</span> },
+            { key: 'exp', label: 'ID expiry', render: (c) => (c.idExpiryDate ? date(c.idExpiryDate) : '—') },
+            { key: 'due', label: 'Review due', render: (c) => (c.kycReviewDue ? date(c.kycReviewDue) : '—') },
+            { key: 'last', label: 'Last reviewed', hideOnMobile: true, render: (c) => (c.kycReviewedAt ? date(c.kycReviewedAt) : '—') },
+            { key: 'risk', label: 'Risk', render: (c) => <Badge tone={c.riskRating === 'HIGH' ? 'red' : c.riskRating === 'MEDIUM' ? 'amber' : 'slate'}>{humanize(c.riskRating)}</Badge> },
+            { key: 'b', label: 'Branch', hideOnMobile: true, render: (c) => <span className="text-xs">{c.branch?.name}<span className="block text-slate-500">{c.officer?.name}</span></span> },
+          ]}
+          empty={<p className="py-10 text-center text-sm text-slate-500">Every customer's KYC is up to date.</p>}
+        />
+      )}
+    </Card>
+  );
+}
+
 function Suspicious() {
   const { can } = useAuth();
   const [status, setStatus] = useState('OPEN');
@@ -245,7 +283,7 @@ function Settings() {
   const roles = useRoles();
   const [f, setF] = useState(null);
   useEffect(() => {
-    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false });
+    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/compliance/settings', { ...f, maxDtiPct: Number(f.maxDtiPct), creditCheckFrom: f.creditCheckFrom || null }), { success: 'Compliance settings saved', invalidate: ['compliance-settings'] });
   if (!f) return <Loading />;
@@ -259,6 +297,14 @@ function Settings() {
           <Field label="Cash transaction report threshold (GH₵)"><Input inputMode="decimal" value={f.ctrThreshold} onChange={(e) => setF({ ...f, ctrThreshold: e.target.value })} /></Field>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.screenOnSave} onChange={(e) => setF({ ...f, screenOnSave: e.target.checked })} />Screen customers against the lists when they are registered or renamed</label>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.kycBeforeLoan} onChange={(e) => setF({ ...f, kycBeforeLoan: e.target.checked })} /><span>Approve and pay out loans only to customers whose KYC is verified <span className="text-slate-500">(customer due diligence; recommended)</span></span></label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.consentBeforeLoan} onChange={(e) => setF({ ...f, consentBeforeLoan: e.target.checked })} /><span>…and only once the customer&apos;s consent to the use of their personal data and their declaration are recorded <span className="text-slate-500">(Data Protection Act; recommended)</span></span></label>
+          <div>
+            <p className="mb-1 text-sm text-slate-700">KYC review every (months), by risk rating</p>
+            <div className="grid grid-cols-3 gap-2">
+              {['LOW', 'MEDIUM', 'HIGH'].map((k) => <Field key={k} label={humanize(k)}><Input inputMode="numeric" value={f.kycReviewMonths[k]} onChange={(e) => setF({ ...f, kycReviewMonths: { ...f.kycReviewMonths, [k]: e.target.value } })} /></Field>)}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">Set when KYC is verified, and from each review. With KYC before a loan, a loan waits while the review is overdue or the ID has expired.</p>
+          </div>
         </div>
       </Card>
       <Card title="Two-step sign-in" actions={<Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}>
@@ -275,6 +321,7 @@ export default function CompliancePage() {
   const { can } = useAuth();
   const tabs = [
     can('compliance.view') && { value: 'review', label: 'Name matches' },
+    can('customers.verify') && { value: 'kyc', label: 'KYC reviews due' },
     can('compliance.view') && { value: 'str', label: 'Suspicious reports' },
     can('compliance.view') && { value: 'ctr', label: 'Cash transactions' },
     can('bureau.report') && { value: 'bureau', label: 'Credit bureau file' },
@@ -288,6 +335,7 @@ export default function CompliancePage() {
       <PageHeader title="Compliance" subtitle="Anti-money laundering, credit reporting and lending rules." />
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
       {tab === 'review' && <ReviewQueue />}
+      {tab === 'kyc' && <KycDue />}
       {tab === 'str' && <Suspicious />}
       {tab === 'ctr' && <CashReport />}
       {tab === 'bureau' && <BureauFile />}

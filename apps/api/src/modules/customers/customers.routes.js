@@ -5,10 +5,11 @@ import { Router } from 'express';
 import multer from 'multer';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { can, ghanaCardProblem, KYC_STATUSES, portfolioOnly, companyWide } from '@mc/shared';
+import { can, CONSENT_KINDS, CONSENT_METHODS, EMPLOYMENT_TYPES, ghanaCardProblem, KYC_STATUSES, portfolioOnly, companyWide } from '@mc/shared';
 import { assertNotDuplicate } from './duplicates.js';
 import { complianceSettings } from '../compliance/settings.js';
 import { screenCustomer } from '../compliance/screening.service.js';
+import { recordConsents, setReviewDue, setReviewDueFor } from '../compliance/kyc.service.js';
 import env from '../../config/env.js';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
@@ -66,6 +67,10 @@ export const customerBody = z.object({
   businessAddress: optionalString(255),
   monthlyIncome: moneyInput.optional().nullable(),
   monthlyExpenses: moneyInput.optional().nullable(),
+  idExpiryDate: isoDate.optional().nullable(),
+  employer: optionalString(150),
+  employmentType: z.enum(EMPLOYMENT_TYPES).optional().nullable(),
+  sourceOfFunds: optionalString(200),
   isPep: z.boolean().optional(),
   riskRating: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
   kycStatus: z.enum(KYC_STATUSES).optional(),
@@ -146,6 +151,7 @@ router.post(
       if (counts.toVerify !== req.body.expected) throw badRequest(`The number has changed: ${counts.toVerify} customers are now waiting. Check and confirm again.`);
       const ids = (await Customer.findAll({ where: eligible, attributes: ['id'], raw: true, transaction })).map((c) => c.id);
       if (ids.length) await Customer.update({ kycStatus: 'VERIFIED' }, { where: { id: ids }, transaction });
+      await setReviewDueFor(ids, transaction);
       await audit(req, 'customer.kyc_bulk_verify', 'Customer', null, { count: ids.length, reason: req.body.reason, leftOut: counts.leftOut, customerIds: ids }, transaction);
       return { verified: ids.length, leftOut: counts.leftOut };
     });
@@ -258,15 +264,17 @@ router.get(
 router.post(
   '/',
   requirePermission('customers.manage'),
-  validate({ body: customerBody.extend({ guarantors: z.array(guarantorBody).max(10).default([]), openSavings: z.boolean().default(false), confirmDuplicate: z.boolean().optional() }) }),
+  validate({ body: customerBody.extend({ guarantors: z.array(guarantorBody).max(10).default([]), openSavings: z.boolean().default(false), confirmDuplicate: z.boolean().optional(), consent: z.object({ kinds: z.array(z.enum(CONSENT_KINDS)).min(1), method: z.enum(CONSENT_METHODS) }).optional() }) }),
   asyncHandler(async (req, res) => {
-    const { guarantors, openSavings, confirmDuplicate, ...data } = req.body;
+    const { guarantors, openSavings, confirmDuplicate, consent, ...data } = req.body;
     if (portfolioOnly(req.user) && !data.officerId) data.officerId = req.user.id;
     enforceOwnership(req, data);
     const customer = await sequelize.transaction(async (transaction) => {
       await assertNotDuplicate(data, null, { confirm: confirmDuplicate, transaction }); // same Ghana Card: refused; same phone: asked
       const customerNo = await nextNumber('customer', { prefix: 'CUS', width: 6, transaction });
+      await setReviewDue(data, null, transaction);
       const c = await Customer.create({ ...data, customerNo, createdBy: req.user.id }, { transaction });
+      if (consent) await recordConsents(req, c, consent, transaction); // given on the registration form
       for (const g of guarantors) await Guarantor.create({ ...g, customerId: c.id }, { transaction });
       if (openSavings) await openAccount({ customer: c, type: 'SAVINGS', userId: req.user.id, openedDate: today() }, transaction);
       await audit(req, 'customer.create', 'Customer', c.id, { customerNo }, transaction);
@@ -314,6 +322,7 @@ router.put(
     enforceOwnership(req, req.body, c);
     await assertNotDuplicate(req.body, c, { confirm: confirmDuplicate });
     const renamed = ['firstName', 'lastName', 'otherNames'].some((k) => req.body[k] !== undefined && req.body[k] !== c[k]);
+    await setReviewDue(req.body, c);
     await c.update(req.body);
     if (renamed && (await complianceSettings()).screenOnSave) await screenCustomer(c);
     await audit(req, 'customer.update', 'Customer', c.id, req.body);
@@ -379,7 +388,7 @@ router.post(
       throw badRequest('Only PDF, PNG, JPEG or WebP files are accepted');
     }
     req.file.mimetype = realType;
-    const docType = z.enum(['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'CREDIT_REPORT', 'COLLATERAL', 'OTHER']).catch('OTHER').parse(req.body.docType);
+    const docType = z.enum(['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'CREDIT_REPORT', 'COLLATERAL', 'CONSENT_FORM', 'OTHER']).catch('OTHER').parse(req.body.docType);
     const doc = await CustomerDocument.create({
       customerId: c.id,
       docType,

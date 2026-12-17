@@ -41,7 +41,7 @@ const NAV = [
   { to: '/broadcast', keys: 'sms text bulk announcement', label: 'Broadcast SMS', icon: Megaphone, perm: 'sms.broadcast' },
   { to: '/performance', label: 'Staff performance', icon: Trophy, perm: 'performance.view' },
   { to: '/savings', keys: `${FEATURES.susu ? 'susu ' : ''}fixed deposits savings products`, label: 'Savings & deposits', icon: PiggyBank, anyPerm: ['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products'] },
-  { to: '/compliance', keys: 'aml sanctions pep collateral bureau suspicious', label: 'Compliance', icon: ShieldAlert, anyPerm: ['compliance.view', 'bureau.report', 'collateral.release'] },
+  { to: '/compliance', keys: 'aml sanctions pep collateral bureau suspicious kyc review consent', label: 'Compliance', icon: ShieldAlert, anyPerm: ['compliance.view', 'bureau.report', 'collateral.release', 'customers.verify'] },
   { section: 'Investments', anyPerm: ['investments.view'] },
   { to: '/investments/products', keys: 'rates terms withholding tax', label: 'Investment products', icon: Layers, perm: 'investments.view' },
   { to: '/investments/investors', label: 'Investors', icon: Contact, perm: 'investments.view' },

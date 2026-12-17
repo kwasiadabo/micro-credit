@@ -15,6 +15,7 @@ import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { sequelize, Customer, WatchlistEntry } from '../../models/index.js';
 import { parseFile } from '../migration/migration.service.js';
 import { complianceSettings } from './settings.js';
+import { kycCurrencyProblem } from './kyc.service.js';
 
 export const WATCHLIST_TEMPLATE = {
   title: 'Watchlist',
@@ -66,7 +67,12 @@ export async function screenCustomer(customer, transaction) {
 /** Customers waiting for a compliance decision can't take new loans. */
 /** Customer due diligence first: no loan is approved or paid out until the customer's KYC is verified (setting kycBeforeLoan). */
 export async function assertKycVerified(customer, transaction) {
-  if (customer.kycStatus === 'VERIFIED' || !(await complianceSettings(transaction)).kycBeforeLoan) return;
+  if (!(await complianceSettings(transaction)).kycBeforeLoan) return;
+  if (customer.kycStatus === 'VERIFIED') {
+    const problem = await kycCurrencyProblem(customer, transaction); // ID expired, review overdue, consent missing
+    if (problem) throw conflict(problem.message, problem.code);
+    return;
+  }
   const name = [customer.firstName, customer.lastName].filter(Boolean).join(' ');
   throw conflict(
     customer.kycStatus === 'REJECTED' ? `${name}'s KYC was rejected: no loan can be approved or paid out` : `${name}'s KYC is not verified yet. A manager must verify their identity before the loan can be approved or paid out.`,

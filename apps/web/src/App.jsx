@@ -179,7 +179,7 @@ export default function App() {
         <Route path="field" element={<Guard perm="repayments.post"><FieldPage /></Guard>} />
         <Route path="admin/operations" element={<Guard perm="ops.settings"><OpsSettingsPage /></Guard>} />
         <Route path="security" element={<SecurityPage />} />
-        <Route path="compliance" element={<AnyGuard perms={['compliance.view', 'bureau.report', 'collateral.release']}><CompliancePage /></AnyGuard>} />
+        <Route path="compliance" element={<AnyGuard perms={['compliance.view', 'bureau.report', 'collateral.release', 'customers.verify']}><CompliancePage /></AnyGuard>} />
         <Route path="admin/vendor" element={<Guard perm="vendor.billing"><VendorPage /></Guard>} />
         <Route path="savings" element={<AnyGuard perms={['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products']}><SavingsPage /></AnyGuard>} />
         <Route path="*" element={<Navigate to="/" replace />} />

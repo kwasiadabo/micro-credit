@@ -19,6 +19,7 @@ perms: customers.manage
 | Alternative phone | |
 | Email | |
 | ID type / ID number | Ghana Card numbers must look like **GHA-123456789-0**. |
+| ID expiry date | As printed on the card. An expired ID stops new loans and shows on Compliance → KYC reviews due. |
 | Residential address / City / town | Where to find them. |
 
 ## Livelihood
@@ -26,10 +27,16 @@ perms: customers.manage
 | Field | Notes |
 |---|---|
 | Occupation | |
+| Employment / Employer | Self-employed, salaried, casual, farmer…; the employer when salaried or casual. |
+| Source of funds | Where the money to repay comes from. Required for high-risk customers. |
 | Monthly income (GH₵) | Used in the affordability check on every loan. |
 | Monthly living & business expenses (GH₵) | Also used in the affordability check. |
 | Business name / Business location | |
 | Notes | |
+
+## Consent and declaration
+
+When registering: tick only what the customer has signed or thumbprinted — the use of their personal data, the declaration that the information is true, credit bureau checks and text messages — and **How** (signed form, thumbprint, verbal, electronic). A loan is approved only once the first two are recorded; they can also be recorded later on the customer page.
 
 ## Guarantors
 

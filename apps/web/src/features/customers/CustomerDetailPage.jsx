@@ -9,7 +9,7 @@ import { date, dateTime, fullName, humanize, money } from '../../lib/format.js';
 import { Badge, Button, Card, DescList, Field, Input, Loading, Modal, PageHeader, Select, StatusBadge, Table, ErrorBox } from '../../components/ui.jsx';
 import { FEATURES } from '@mc/shared';
 import PhotoCapture from '../../components/PhotoCapture.jsx';
-import { CollateralCard, CreditChecksCard, IdentityCard } from '../compliance/CustomerRisk.jsx';
+import { CollateralCard, ConsentCard, CreditChecksCard, IdentityCard } from '../compliance/CustomerRisk.jsx';
 import CustomerAvatar from './CustomerAvatar.jsx';
 import GuarantorModal from './GuarantorModal.jsx';
 import TextMessagesCard from './CustomerSms.jsx';
@@ -151,6 +151,8 @@ export default function CustomerDetailPage() {
                 [humanize(c.idType), c.idNumber],
                 ['Address', [c.address, c.city].filter(Boolean).join(', ')],
                 ['Occupation', c.occupation],
+                ['Employment', [humanize(c.employmentType), c.employer].filter(Boolean).join(' · ')],
+                ['Source of funds', c.sourceOfFunds],
                 ['Business', [c.businessName, c.businessAddress].filter(Boolean).join(' — ')],
                 ['Monthly income', c.monthlyIncome == null ? '—' : money(c.monthlyIncome)],
                 ['Monthly expenses', c.monthlyExpenses == null ? '—' : money(c.monthlyExpenses)],
@@ -232,6 +234,7 @@ export default function CustomerDetailPage() {
 
         <div className="space-y-4">
           <IdentityCard customer={c} />
+          <ConsentCard customer={c} />
           <TextMessagesCard customer={c} />
           <CreditChecksCard customer={c} />
           <CollateralCard customerId={c.id} loans={c.loans} />
@@ -282,7 +285,7 @@ export default function CustomerDetailPage() {
                     className="w-32 py-1 text-xs"
                     defaultValue="ID_CARD"
                     onChange={(e) => (fileRef.current.dataset.type = e.target.value)}
-                    options={['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'OTHER'].map((v) => ({ value: v, label: humanize(v) }))}
+                    options={['PHOTO', 'ID_CARD', 'PROOF_OF_ADDRESS', 'BUSINESS', 'CONSENT_FORM', 'OTHER'].map((v) => ({ value: v, label: humanize(v) }))}
                   />
                   <Button size="sm" variant="secondary" icon={Upload} loading={upload.isPending} onClick={() => { fileRef.current.dataset.type ||= 'ID_CARD'; fileRef.current.click(); }}>Upload</Button>
                 </>

@@ -10,7 +10,7 @@ summary: The controls built into SikaDesk — what is refused, and why.
 |---|---|
 | One person, one record | A Ghana Card number can belong to one customer only, on registration, editing and data import. A phone already used by another customer needs confirming. |
 | Four eyes | Whoever captures a loan, voucher, journal, supplier bill, payroll, waiver, commission, investment, early closing or maturity change cannot approve it. Whoever registers a customer cannot verify their identity. |
-| KYC before a loan | A loan (individual or every member of a group loan) is approved and paid out only once the customer's KYC is **Verified**. The application can be taken before. Switch off in Compliance settings. |
+| KYC before a loan | A loan (individual or every member of a group loan) is approved and paid out only once the customer's KYC is **Verified**. The application can be taken before. Switch off in Compliance settings. It also waits while the customer's ID has expired, their periodic KYC review is overdue, or their consent to the use of personal data and declaration aren't recorded. |
 | Fees before approval | The registration fee and (if the product requires it) cash collateral must be recorded before a loan can be approved. |
 | A loan officer for every borrower | No loan can be applied for until the customer has a loan officer. |
 | Approval limits | Each role approves loans up to its limit (branch manager GH₵10,000 by default); above it, head office. From the credit committee amount (GH₵50,000) two different people must approve. A role with no limit can't approve. |

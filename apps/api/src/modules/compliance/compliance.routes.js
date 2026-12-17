@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, can } from '@mc/shared';
+import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_METHODS, can } from '@mc/shared';
 import { assertInScope, requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -16,6 +16,7 @@ import { loadLoanDetail } from '../loans/loans.routes.js';
 import { complianceSettings, updateComplianceSettings } from './settings.js';
 import { listSummary, removeList, reviewMatch, screenCustomer, uploadList, WATCHLIST_TEMPLATE } from './screening.service.js';
 import { bureauFile, cashTransactionReport, creditChecks, decideSuspicion, guarantorExposure, raiseSuspicion, recordCreditCheck, toCsv, verifyId } from './compliance.service.js';
+import { customerConsents, kycDue, kycReviews, recordConsents, reviewKyc } from './kyc.service.js';
 import { addCollateral, closeCollateral, listCollateral, loanCoverage, updateCollateral, listCashCollateral } from './collateral.service.js';
 
 const router = Router();
@@ -43,6 +44,8 @@ router.put(
       twoFactorRoles: z.array(z.string().trim().toUpperCase().max(20)).max(50).optional(),
       screenOnSave: z.boolean().optional(),
       kycBeforeLoan: z.boolean().optional(),
+      consentBeforeLoan: z.boolean().optional(),
+      kycReviewMonths: z.object({ LOW: z.coerce.number().int().min(1).max(120), MEDIUM: z.coerce.number().int().min(1).max(120), HIGH: z.coerce.number().int().min(1).max(120) }).optional(),
     }),
   }),
   asyncHandler(async (req, res) => ok(res, await updateComplianceSettings(req, req.body))),
@@ -54,6 +57,29 @@ router.post(
   requirePermission('customers.verify'),
   validate({ params: idParam, body: z.object({ method: z.enum(['IN_PERSON', 'NIA_ONLINE', 'NIA_VERIFIER']), result: z.enum(['MATCH', 'MISMATCH']), reference: optionalString(80), nameOnId: optionalString(150), notes: optionalString(500) }) }),
   asyncHandler(async (req, res) => ok(res, await verifyId(req, req.params.id, req.body))),
+);
+
+// --- Ongoing due diligence: periodic KYC reviews, ID expiry, consents -----------------------------------
+router.get('/kyc-due', requirePermission('customers.verify'), validate({ query: z.object({ within: z.coerce.number().int().min(0).max(365).default(30), branchId: id.optional() }) }), asyncHandler(async (req, res) => ok(res, await kycDue(req, req.validatedQuery))));
+router.get('/customers/:id/kyc-reviews', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await kycReviews(req, req.params.id))));
+router.post(
+  '/customers/:id/kyc-review',
+  requirePermission('customers.verify'),
+  validate({ params: idParam, body: z.object({ outcome: z.enum(['CONFIRMED', 'UPDATED', 'REJECTED']), riskRating: z.enum(['LOW', 'MEDIUM', 'HIGH']), idExpiryDate: isoDate.optional().nullable(), notes: z.string().trim().min(5, 'Say what was checked').max(1000) }) }),
+  asyncHandler(async (req, res) => created(res, await reviewKyc(req, req.params.id, req.body))),
+);
+router.get('/customers/:id/consents', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await customerConsents(req, req.params.id))));
+router.post(
+  '/customers/:id/consents',
+  requirePermission('customers.manage'),
+  validate({ params: idParam, body: z.object({ kinds: z.array(z.enum(CONSENT_KINDS)).min(1), given: z.boolean().default(true), method: z.enum(CONSENT_METHODS), documentId: id.optional().nullable(), notes: optionalString(300) }) }),
+  asyncHandler(async (req, res) => {
+    const c = await Customer.findByPk(req.params.id);
+    if (!c) throw notFound('Customer');
+    assertInScope(req.user, c);
+    await recordConsents(req, c, req.body);
+    ok(res, await customerConsents(req, c.id));
+  }),
 );
 
 router.post('/customers/:id/screen', requirePermission('customers.manage'), validate({ params: idParam }), asyncHandler(async (req, res) => {
