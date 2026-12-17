@@ -78,6 +78,7 @@ x-api-env: &api-env
   BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
   BACKUP_S3_FORCE_PATH_STYLE: ${BACKUP_S3_FORCE_PATH_STYLE:-false}
   BACKUP_S3_KEEP_DAYS: ${BACKUP_S3_KEEP_DAYS:-90}
+  BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
 
 services:
   # One-shot: SQL Server (uid 10001) writes backups into ./backups and the worker (uid 1000) reads them. The

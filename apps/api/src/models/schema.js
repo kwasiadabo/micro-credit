@@ -144,6 +144,9 @@ export function defineSchema(DataTypes) {
         totpRecoveryCodes: { ...json('totpRecoveryCodes'), addedIn: 14 },
         // v16: a password set by someone else must be replaced by the user's own at their next sign-in
         mustChangePassword: { ...bool(false), addedIn: 16 },
+        // v57 why and when the account was switched off (e.g. INACTIVE: not used for the inactivity period)
+        deactivatedAt: { ...ts(), addedIn: 57 },
+        deactivatedReason: { ...str(20), addedIn: 57 },
       },
       indexes: [{ unique: true, fields: ['email'] }],
     },
@@ -1432,6 +1435,10 @@ export function defineSchema(DataTypes) {
         offsite: str(10, false, { defaultValue: 'OFF' }), // OFF (not set up) | PENDING | OK | FAILED
         offsiteDetail: str(500),
         error: str(1000),
+        // v57 files encrypted (AES-256-GCM with BACKUP_ENCRYPTION_KEY) and their SHA-256, to prove a copy is intact
+        encrypted: { ...bool(false), addedIn: 57 },
+        dbSha256: { ...str(64), addedIn: 57 },
+        uploadsSha256: { ...str(64), addedIn: 57 },
       },
       indexes: [{ fields: ['startedAt'], name: 'ix_backups_started' }, { fields: ['status'], name: 'ix_backups_status' }],
     },
@@ -1839,6 +1846,46 @@ export function defineSchema(DataTypes) {
         createdBy: fk('Users', true),
       },
       indexes: [{ fields: ['customerId'], name: 'ix_overpayments_customer' }, { fields: ['status'], name: 'ix_overpayments_status' }],
+    },
+    {
+      // v57 each signed-in session (one per sign-in on a device): listed for the user and administrators, who can
+      // end any of them; one left unused for the idle timeout ends by itself.
+      model: 'UserSession',
+      table: 'UserSessions',
+      addedIn: 57,
+      attributes: {
+        id,
+        sid: str(36, false), // random id carried in the token
+        userId: fk('Users'),
+        sv: int(0), // the user's session version when it began: bumping it ends every session
+        device: str(160),
+        userAgent: str(400),
+        ip: str(64),
+        lastSeenAt: ts(false),
+        endedAt: ts(),
+        endedReason: str(20), // SIGNED_OUT | REVOKED | IDLE | SIGNED_OUT_ALL
+        endedBy: fk('Users', true),
+      },
+      indexes: [{ unique: true, fields: ['sid'], name: 'ux_user_sessions_sid' }, { fields: ['userId'], name: 'ix_user_sessions_user' }],
+    },
+    {
+      // v57 a restore of a backup onto a test server, to prove the backups can be used (BoG business continuity).
+      model: 'RestoreTest',
+      table: 'RestoreTests',
+      addedIn: 57,
+      attributes: {
+        id,
+        backupId: fk('Backups', true),
+        backupStamp: str(20), // when the backup tested was taken, if not one listed
+        testedOn: date(false),
+        result: str(10, false), // PASSED | FAILED
+        environment: str(150), // where it was restored
+        minutes: int(null, true), // how long the restore took
+        checks: str(1000), // what was compared (record counts, trial balance, a sample of documents)
+        notes: str(1000),
+        recordedBy: fk('Users'),
+      },
+      indexes: [{ fields: ['testedOn'], name: 'ix_restore_tests_date' }],
     },
   ];
 }

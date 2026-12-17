@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Plus, Users } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { ClipboardCheck, Plus, Users } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import SessionsCard from '../security/SessionsCard.jsx';
 import { PASSWORD_HINT, ROLE_SCOPE_LABELS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -17,9 +18,13 @@ export default function UsersPage() {
   // Loan officers (portfolio roles) can hand their customers to someone else: open Customers filtered to them, all ticked.
   const isPortfolio = (code) => roles.data?.find((r) => r.code === code)?.scope === 'PORTFOLIO';
   const [edit, setEdit] = useState(null);
+  const [sessionsOf, setSessionsOf] = useState(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewNotes, setReviewNotes] = useState('');
+  const review = useAction(() => api.post('/users/access-review', { notes: reviewNotes }), { success: 'Access review recorded', onSuccess: () => { setReviewing(false); setReviewNotes(''); } });
   return (
     <>
-      <PageHeader title="Users" subtitle="Staff accounts and roles" actions={<Button icon={Plus} onClick={() => setEdit({ name: '', email: '', phone: '', role: 'LOAN_OFFICER', branchId: '', active: true })}>New user</Button>} />
+      <PageHeader title="Users" subtitle="Staff accounts and roles" actions={<><Button variant="secondary" icon={ClipboardCheck} onClick={() => setReviewing(true)}>Record access review</Button><Button icon={Plus} onClick={() => setEdit({ name: '', email: '', phone: '', role: 'LOAN_OFFICER', branchId: '', active: true })}>New user</Button></>} />
       {data?.some((u) => u.active && !u.canSignIn) && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Apart from administrators, only active employees of the company can use the app. Accounts marked <b>Can't sign in</b> are not linked to an active employee: open each one and choose the employee it is for.
@@ -62,7 +67,7 @@ export default function UsersPage() {
               label: 'Status',
               render: (u) => (
                 <span className="flex gap-1">
-                  <Badge tone={u.active ? 'green' : 'slate'}>{u.active ? 'Active' : 'Disabled'}</Badge>
+                  <Badge tone={u.active ? 'green' : 'slate'}>{u.active ? 'Active' : u.deactivatedReason === 'INACTIVE' ? 'Disabled: unused' : 'Disabled'}</Badge>
                   {u.active && !u.canSignIn && <Badge tone="red">{u.employee ? 'Employee has left' : 'Not an employee'} — can't sign in</Badge>}
                   {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <Badge tone="red">Locked</Badge>}
                   {u.totpEnabled && <Badge tone="blue">Two-step</Badge>}
@@ -78,6 +83,7 @@ export default function UsersPage() {
                 <span className="inline-flex gap-1">
                   {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <UnlockButton user={u} />}
                   {u.totpEnabled && <ResetTwoStepButton user={u} />}
+                  {u.active && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setSessionsOf(u); }}>Sessions</Button>}
 
                 </span>
               ),
@@ -86,6 +92,13 @@ export default function UsersPage() {
         />
       </Card>
       {edit && <UserModal user={edit} onClose={() => setEdit(null)} />}
+      <Modal open={!!sessionsOf} onClose={() => setSessionsOf(null)} title={`${sessionsOf?.name ?? ''}: sessions`} footer={<Button variant="secondary" onClick={() => setSessionsOf(null)}>Close</Button>}>
+        {sessionsOf && <SessionsCard userId={sessionsOf.id} />}
+      </Modal>
+      <Modal open={reviewing} onClose={() => setReviewing(false)} title="Record an access review" footer={<><Button variant="secondary" onClick={() => setReviewing(false)}>Cancel</Button><Button loading={review.isPending} disabled={reviewNotes.trim().length < 5} onClick={() => review.mutate()}>Record</Button></>}>
+        <p className="mb-3 text-sm text-slate-600">Check every login on the <Link to="/reports/user-access-review" className="font-medium text-brand-600 hover:underline">user access review report</Link> against the staff list: switch off leavers, correct roles and branches, and look at each flag. Then record what was done.</p>
+        <Field label="What was checked and changed"><Input value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} placeholder="e.g. All 24 logins checked; switched off 2 leavers; moved Ama to Kumasi" /></Field>
+      </Modal>
     </>
   );
 }

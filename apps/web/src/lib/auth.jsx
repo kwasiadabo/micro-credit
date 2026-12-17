@@ -24,7 +24,7 @@ export function AuthProvider({ children }) {
     qc.clear();
   }, [qc]);
 
-  /** Sign out: revoke the session on the server (all devices), then clear it locally. */
+  /** Sign out of this device: end the session on the server, then clear it locally. */
   const logout = useCallback(async () => {
     try {
       await api.post('/auth/logout');
@@ -74,7 +74,7 @@ export function AuthProvider({ children }) {
     return u;
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, begin, refresh, logout, can: (p) => !!user && (user.permissions ?? []).includes(p) }), [user, loading, login, begin, refresh, logout]);
+  const value = useMemo(() => ({ user, loading, login, begin, refresh, logout, clearSession, can: (p) => !!user && (user.permissions ?? []).includes(p) }), [user, loading, login, begin, refresh, logout, clearSession]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

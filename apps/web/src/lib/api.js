@@ -90,7 +90,10 @@ async function request(method, path, { body, params, raw, signal } = {}) {
   const res = await fetch(`/api/v1${path}${qs(params)}`, { method, headers, body: payload, signal });
   if (raw && res.ok) return res;
   const json = await res.json().catch(() => null);
-  if (res.status === 401 && !path.startsWith('/auth/login')) onUnauthorized();
+  if (res.status === 401 && !path.startsWith('/auth/login')) {
+    if (json?.error?.code === 'SESSION_IDLE') try { sessionStorage.setItem('mc.signedOut', 'idle'); } catch { /* storage blocked */ }
+    onUnauthorized();
+  }
   if (res.status === 428) requestLocation(); // field role without a recent position: try again for one
   if (!res.ok) throw new ApiError(res.status, json);
   return params?.withMeta ? json : json.data;

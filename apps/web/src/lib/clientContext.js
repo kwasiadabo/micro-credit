@@ -59,8 +59,14 @@ export function startClientContext() {
   navigator.permissions?.query({ name: 'geolocation' }).then((p) => { p.onchange = () => requestLocation(); }).catch(() => {});
 }
 
+// The last time the person pressed a key, clicked, touched or scrolled: sent as X-Idle-Ms so the server's idle
+// timeout counts only real use, not screens that refresh themselves.
+let lastActivity = Date.now();
+const ACTIVITY = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+if (typeof window !== 'undefined') for (const e of ACTIVITY) window.addEventListener(e, () => { lastActivity = Date.now(); }, { passive: true, capture: true });
+
 export function clientHeaders() {
-  const h = {};
+  const h = { 'X-Idle-Ms': String(Math.max(0, Date.now() - lastActivity)) };
   if (device) h['X-Client-Device'] = device;
   if (fix) h['X-Client-Location'] = `${fix.lat.toFixed(6)},${fix.lng.toFixed(6)},${Math.round(fix.acc)},${Math.max(0, Math.round((Date.now() - fix.at) / 1000))}`;
   return h;

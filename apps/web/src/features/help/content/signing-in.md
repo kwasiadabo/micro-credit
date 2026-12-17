@@ -76,7 +76,15 @@ Your name and role at the top right open:
 
 - **Change password** — your current password, then the new one twice.
 - **Two-step sign-in** — as above.
-- **Sign out** — ends your sessions on every device you are signed in on.
+- **Sign out** — signs you out of this device only.
+
+## Where you are signed in
+
+**Two-step sign-in** also lists every device you are signed in on, with when it signed in and was last used. **End** one you don't recognise or no longer use (a lost phone, a shared computer), or **Sign out everywhere**.
+
+## Signed out when idle
+
+If you don't press a key, click or touch the screen for 15 minutes (set in [Compliance settings](help:compliance)), you are signed out and the sign-in page says why. Screens that refresh themselves don't count as use. Anything not yet saved is lost, so save before you step away.
 
 > [!tip]
 > Always sign out on a shared computer. On your own phone, staying signed in is fine.

@@ -97,6 +97,7 @@ const schema = z.object({
   BACKUP_S3_ACCESS_KEY_ID: z.string().optional(),
   BACKUP_S3_SECRET_ACCESS_KEY: z.string().optional(),
   BACKUP_S3_FORCE_PATH_STYLE: bool(false), // true for MinIO and most self-hosted S3
+  BACKUP_ENCRYPTION_KEY: z.string().min(32).optional(), // copies off the server are encrypted with it (AES-256-GCM); keep it safe and apart from the backups
   BACKUP_S3_KEEP_DAYS: z.coerce.number().int().min(0).max(3650).default(90), // off the server; 0 = never delete
 });
 

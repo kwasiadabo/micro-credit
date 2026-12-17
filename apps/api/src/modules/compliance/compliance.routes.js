@@ -47,6 +47,8 @@ router.put(
       ctrThreshold: positiveMoney.optional(),
       twoFactorRoles: z.array(z.string().trim().toUpperCase().max(20)).max(50).optional(),
       screenOnSave: z.boolean().optional(),
+      idleTimeoutMinutes: z.coerce.number().int().min(0).max(480).optional(),
+      inactiveDisableDays: z.coerce.number().int().min(0).max(730).optional(),
       kycBeforeLoan: z.boolean().optional(),
       consentBeforeLoan: z.boolean().optional(),
       relatedPartyHeadOffice: z.boolean().optional(),

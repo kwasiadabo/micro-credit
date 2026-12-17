@@ -7,6 +7,7 @@ import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
+import { endSessions, openSessions } from '../../lib/sessions.js';
 import { idParam, optionalString } from '../../lib/schemas.js';
 import { today } from '../../lib/time.js';
 import { loadRoles, portfolioRoleCodes, roleOf } from '../../lib/roles.js';
@@ -154,6 +155,8 @@ router.put(
       Object.assign(data, { passwordHash: await argon2.hash(password), passwordChangedAt: new Date(), failedLoginCount: 0, lockedUntil: null, mustChangePassword: data.mustChangePassword ?? true });
     }
     // Anything that changes who the person is or what they may do signs them out everywhere.
+    if (data.active === false && user.active) Object.assign(data, { deactivatedAt: new Date(), deactivatedReason: 'MANUAL' });
+    if (data.active === true && !user.active) Object.assign(data, { deactivatedAt: null, deactivatedReason: null });
     const revoke = !!password || (data.role && data.role !== user.role) || (data.active === false && user.active) || (data.branchId !== undefined && data.branchId !== user.branchId) || (data.email && data.email !== user.email);
     await sequelize.transaction(async (transaction) => {
       await user.update(data, { transaction });
@@ -177,6 +180,47 @@ router.post(
     await user.update({ failedLoginCount: 0, lockedUntil: null });
     await audit(req, 'user.unlock', 'User', user.id);
     ok(res, withStatus(await User.findByPk(user.id, { include })));
+  }),
+);
+
+/** Record that the access review was done: who has which logins and roles was checked and corrected. */
+router.post(
+  '/access-review',
+  requirePermission('users.manage'),
+  validate({ body: z.object({ notes: z.string().trim().min(5, 'Say what was checked and changed').max(1000) }) }),
+  asyncHandler(async (req, res) => {
+    const active = await User.count({ where: { active: true } });
+    const log = await audit(req, 'access.review', 'User', null, { notes: req.body.notes, activeUsers: active });
+    ok(res, { reviewedAt: log.createdAt, activeUsers: active });
+  }),
+);
+
+/** Where the user is signed in now. */
+router.get(
+  '/:id/sessions',
+  requirePermission('users.manage'),
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const user = await User.scope('withSession').findByPk(req.params.id);
+    if (!user) throw notFound('User');
+    ok(res, await openSessions(user.id, user.sessionVersion, req.user.id === user.id ? req.sessionId : null));
+  }),
+);
+
+/** End one of the user's sessions, or (no session id) all of them. */
+router.delete(
+  '/:id/sessions/:sessionId?',
+  requirePermission('users.manage'),
+  validate({ params: z.object({ id: z.coerce.number().int().positive(), sessionId: z.coerce.number().int().positive().optional() }) }),
+  asyncHandler(async (req, res) => {
+    const user = await User.scope('withSession').findByPk(req.params.id);
+    if (!user) throw notFound('User');
+    const { sessionId } = req.params;
+    if (!sessionId) await User.increment('sessionVersion', { where: { id: user.id } });
+    const n = await endSessions({ userId: user.id, id: sessionId ? Number(sessionId) : undefined, reason: sessionId ? 'REVOKED' : 'SIGNED_OUT_ALL', by: req.user.id });
+    if (sessionId && !n) throw notFound('Session');
+    await audit(req, 'user.sessions_end', 'User', user.id, { sessionId: sessionId ?? 'all', ended: n });
+    ok(res, { ended: n });
   }),
 );
 

@@ -12,6 +12,7 @@ export async function updateComplianceSettings(req, patch) {
   const s = await bookSettings();
   const next = { ...(await complianceSettings()), ...patch };
   await s.update({ complianceSettings: next });
+  (await import('../../lib/sessions.js')).forgetIdleSetting();
   await audit(req, 'compliance.settings', 'Setting', 1, patch);
   return next;
 }

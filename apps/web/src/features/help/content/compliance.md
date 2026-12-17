@@ -105,6 +105,8 @@ A customer who disputes what a bureau shows is handled as a [bureau dispute](hel
 | Most of a customer's income repayments may take (%) | The debt-to-income limit (50% by default). Above it, approving needs a written reason. |
 | Credit bureau check needed for loans from (GH₵) | Blank = never required. From this amount a check from the last 90 days is needed to approve. |
 | Cash transaction report threshold (GH₵) | For the cash transactions list. |
+| Sign out after this many idle minutes | 15 by default. A session with no key press, click or touch for this long ends; 0 = never. |
+| Switch off accounts unused for (days) | 90 by default. Staff accounts not signed into for this long are switched off at end of day (administrators are only flagged). See [Users](help:users). |
 | Approve and pay out loans only to customers whose KYC is verified | On by default. Until a manager sets the customer's KYC to **Verified**, **Approve** and **Disburse** stay greyed out; a rejected KYC blocks the loan. |
 | …and only once the customer's consent and declaration are recorded | On by default (Data Protection Act). A loan is approved and paid out only once the customer's consent to the use of their personal data and their declaration are recorded (Customer page → **Consent & declaration**). |
 | …and, for high-risk and politically exposed customers, only once enhanced due diligence is approved | On by default. Their loans wait until the source of wealth is recorded and a compliance manager approves (customer page → **Approve EDD**). |

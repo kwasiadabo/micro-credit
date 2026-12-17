@@ -6,10 +6,11 @@ import { useAction } from '../../lib/hooks.js';
 import { date } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Modal, PageHeader } from '../../components/ui.jsx';
 import { CodeInput, RecoveryCodes, TwoStepSetup } from './TwoStep.jsx';
+import SessionsCard from './SessionsCard.jsx';
 
 /** Two-step sign-in for the signed-in user: turn on, new recovery codes, turn off. */
 export default function SecurityPage() {
-  const { user, refresh } = useAuth();
+  const { user, refresh, clearSession } = useAuth();
   const [mode, setMode] = useState(null); // setup | codes | disable
   const [codes, setCodes] = useState(null);
   const [code, setCode] = useState('');
@@ -45,6 +46,7 @@ export default function SecurityPage() {
         <Card title="Lost your phone?">
           <p className="text-sm text-slate-600">Sign in with one of your recovery codes, then turn two-step sign-in off and on again with the new phone. No codes left? An administrator can reset it for you under <b>Users</b>.</p>
         </Card>
+        <div className="lg:col-span-3"><SessionsCard onSignedOutEverywhere={clearSession} /></div>
       </div>
       <Modal open={mode === 'codes'} onClose={() => setMode(null)} title="New recovery codes" footer={<><Button variant="secondary" onClick={() => setMode(null)}>Cancel</Button><Button loading={newCodes.isPending} disabled={code.length !== 6} onClick={() => newCodes.mutate()}>Make new codes</Button></>}>
         <Field label="Code from the app"><CodeInput value={code} onChange={setCode} /></Field>
