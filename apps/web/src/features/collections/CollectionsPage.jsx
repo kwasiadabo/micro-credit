@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FileSpreadsheet, HandCoins, Printer, Search } from 'lucide-react';
+import { FileSpreadsheet, FileText, HandCoins, Printer, Search } from 'lucide-react';
 import { PAYMENT_METHODS, companyWide, portfolioOnly } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -124,7 +124,12 @@ export default function CollectionsPage() {
                   key: 'a',
                   label: '',
                   align: 'right',
-                  render: (r) => isToday && r.remaining > 0 && can('repayments.post') && <Button size="sm" icon={HandCoins} onClick={() => setCollect(r)}>Collect</Button>,
+                  render: (r) => (
+                    <span className="inline-flex items-center justify-end gap-1">
+                      <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/loans/${r.loanId}/statement`, undefined, { title: `Loan statement ${r.loanNo}` })} title={`Loan statement ${r.loanNo}: every payment and the balance`} aria-label={`Loan statement ${r.loanNo}`} />
+                      {isToday && r.remaining > 0 && can('repayments.post') && <Button size="sm" icon={HandCoins} onClick={() => setCollect(r)}>Collect</Button>}
+                    </span>
+                  ),
                 },
               ].filter(Boolean)}
               empty={<p className="py-10 text-center text-sm text-slate-500">{f.show === 'pending' ? 'Nothing left to collect. ' : ''}No customers match.</p>}
