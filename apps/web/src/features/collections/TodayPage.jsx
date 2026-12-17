@@ -5,7 +5,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ClipboardCheck, Search } from 'lucide-react';
+import { ClipboardCheck, FileText, Search } from 'lucide-react';
+import { api } from '../../lib/api.js';
 import { FEATURES, companyWide } from '@mc/shared';
 import { useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -13,6 +14,16 @@ import { useBranches, useOfficers, toOptions } from '../../lib/lookups.js';
 import { date, humanize, money, pct, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, PageHeader, Select, Stat, Table } from '../../components/ui.jsx';
 import { AccountBadge } from './DailyAccountsPage.jsx';
+
+/** Opens the loan's statement from a row (rows without a loan, e.g. savings deposits, have none). */
+const statementColumn = {
+  key: 'statement',
+  label: '',
+  align: 'right',
+  render: (r) => (r.loanId ? (
+    <Button size="sm" variant="ghost" icon={FileText} onClick={(e) => { e.stopPropagation(); api.file(`/loans/${r.loanId}/statement`, undefined, { title: `Loan statement ${r.loanNo}` }); }} title={`Loan statement ${r.loanNo}`} aria-label={`Loan statement ${r.loanNo}`} />
+  ) : null),
+};
 
 const METHODS = [['CASH', 'Cash'], ['MOBILE_MONEY', 'Mobile money'], ['BANK_TRANSFER', 'Bank transfer'], ['CHEQUE', 'Cheque']];
 const SHOWN = 25;
@@ -135,6 +146,7 @@ export default function TodayPage() {
                 { key: 'dueToday', label: 'Due', align: 'right', render: (r) => amount(r.dueToday) },
                 { key: 'arrears', label: 'Arrears b/f', align: 'right', render: (r) => (r.arrears ? <span className="text-rose-600">{money(r.arrears)} <span className="text-xs">({r.daysPastDue}d)</span></span> : '—') },
                 { key: 'remaining', label: 'Still to pay', align: 'right', emphasis: true, render: (r) => <span className="font-semibold">{money(r.remaining)}</span> },
+                statementColumn,
               ]}
             />
             {data.unpaidCount > data.unpaid.length && <p className="border-t border-slate-100 px-4 py-2.5 text-sm text-slate-600">The {data.unpaid.length} largest of {data.unpaidCount}.</p>}
@@ -227,6 +239,7 @@ function Payments({ rows }) {
           byBranch.length > 1 && { key: 'branch', label: 'Branch', render: (r) => <span className="text-xs">{r.branch ?? '—'}</span> },
           { key: 'by', label: 'Entered by', render: (r) => <span className="text-xs">{r.recordedBy ?? '—'}{!r.byOfficer && <span className="block text-slate-500">Office</span>}</span> },
           { key: 'amount', label: 'Amount', align: 'right', emphasis: true, render: (r) => <span className="font-semibold">{money(r.amount)}</span> },
+          statementColumn,
         ].filter(Boolean)}
       />
       {list.length > 0 && (
