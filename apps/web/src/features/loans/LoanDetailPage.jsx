@@ -71,7 +71,7 @@ export default function LoanDetailPage() {
             {l.status === 'ACTIVE' && can('repayments.post') && (onlyWhenDue && firstDue(schedule.data) > todayIso()
               ? <Button icon={Receipt} disabled title={`Repayments start on the first due date, ${dateDay(firstDue(schedule.data))}. To pay off the loan early, use Settle early.`}>Post repayment</Button>
               : <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>)}
-            <LoanOpsActions loan={l} />
+            <LoanOpsActions loan={l} firstDue={firstDue(schedule.data)} />
             <CorrectLoanButton loan={l} />
             {l.status !== 'REJECTED' && (
               <Button

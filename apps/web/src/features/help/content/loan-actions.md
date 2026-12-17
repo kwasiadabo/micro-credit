@@ -67,6 +67,8 @@ Log a call, visit or promise. See [Arrears follow-up](help:follow-up).
 
 Sends a payment prompt to the customer's **MTN mobile money number**: they approve it on their phone and the repayment posts by itself. **Check status** refreshes it. The history shows each request and any error.
 
+It is greyed out until the loan's **first due date** (no payment is asked for before then; an administrator can turn this rule off under *Operations settings → Money → Repayments*). A payment MTN has already confirmed is always posted.
+
 ## Pay out by MoMo
 
 Pays an approved loan out to the customer's MTN mobile money number — check the number with the customer first. The request's progress shows in the loan's MoMo history; **Check status** refreshes it.

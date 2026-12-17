@@ -69,6 +69,19 @@ export async function applyAllocations(repayment, rows, result, transaction) {
 
 /** `groupRepaymentId` (set by the group repayment flow) links the member's share to the group receipt. */
 /** `byHand`: entered by a person (the repayment form or the field app), so a likely duplicate is refused unless confirmed. */
+/**
+ * No repayment before the first due date: refused (NOT_DUE_YET) while instalment 1 is due after `paymentDate`, unless
+ * Operations settings turn the rule off. `rows`: the loan's schedule in instalment order, or its id to load it.
+ */
+export async function assertFirstDueReached(rows, paymentDate = today(), transaction) {
+  if (!(await opsSettings(transaction)).repayments.onlyWhenDue) return;
+  const schedule = Array.isArray(rows) ? rows : await loadSchedule(rows, transaction);
+  const first = schedule[0]; // instalment 1
+  if (first && first.dueDate > paymentDate) {
+    throw conflict(`Repayments start on the first due date: the first payment of GH₵${ghs(instalmentOutstanding(toEngine(first)))} is due on ${displayDay(first.dueDate)}. Take the payment from that day. To pay off the whole loan early, use Settle early on the loan’s page.`, 'NOT_DUE_YET', { firstDueDate: first.dueDate });
+  }
+}
+
 /** `onlyWhenDue`: the repayment form and the field app; refused before the first instalment's due date (Operations settings can turn this off). After it, any day. */
 export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null, byHand = false, onlyWhenDue = false } = {}) {
   return withTx(outer, async (transaction) => {
@@ -96,12 +109,7 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
     assertBackdateAllowed(req.user, paymentDate, today(), 'A repayment dated');
 
     const rows = await loadSchedule(loan.id, transaction);
-    if (onlyWhenDue && (await opsSettings(transaction)).repayments.onlyWhenDue) {
-      const first = rows[0]; // instalment 1 (rows are in instalment order)
-      if (first && first.dueDate > paymentDate) {
-        throw conflict(`Repayments start on the first due date: the first payment of GH₵${ghs(instalmentOutstanding(toEngine(first)))} is due on ${displayDay(first.dueDate)}. Take the payment from that day. To pay off the whole loan early, use Settle early on the loan’s page.`, 'NOT_DUE_YET', { firstDueDate: first.dueDate });
-      }
-    }
+    if (onlyWhenDue) await assertFirstDueReached(rows, paymentDate, transaction);
     const outstanding = sum(rows.map((r) => instalmentOutstanding(toEngine(r))));
     if (input.amount > outstanding) {
       throw badRequest(`Amount exceeds the outstanding balance of ${(outstanding / 100).toFixed(2)}`, { outstanding });
