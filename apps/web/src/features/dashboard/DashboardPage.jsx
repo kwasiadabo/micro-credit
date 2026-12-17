@@ -19,6 +19,26 @@ const short = (minor) => {
 const monthLabel = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
 
 export default function DashboardPage() {
+  const { can } = useAuth();
+  // Running the system only (IT administrator): no customer or money figures.
+  if (!can('business.view')) return <SystemHome />;
+  return <BusinessDashboard />;
+}
+
+function SystemHome() {
+  const { user, can } = useAuth();
+  const links = [['/admin/users', 'Users', 'users.manage'], ['/admin/roles', 'Roles', 'roles.manage'], ['/admin/branches', 'Branches', 'branches.manage'], ['/admin/backups', 'Backups', 'backups.manage'], ['/admin/eod', 'End of day', 'eod.run'], ['/admin/audit', 'Audit log', 'audit.view']].filter(([, , p]) => can(p));
+  return (
+    <>
+      <PageHeader title={`Welcome, ${user.name.split(' ')[0]}`} subtitle="Your role runs the system. Customer and money records are not part of it." />
+      <div className="grid gap-3 sm:grid-cols-3">
+        {links.map(([to, label]) => <Link key={to} to={to} className="rounded-xl bg-white p-4 font-semibold text-brand-700 ring-1 ring-slate-200 hover:ring-brand-300">{label}</Link>)}
+      </div>
+    </>
+  );
+}
+
+function BusinessDashboard() {
   const { user, can } = useAuth();
   const { data, isLoading, error } = useApi('dashboard', '/dashboard');
   const today = useApi('collections', '/collections');

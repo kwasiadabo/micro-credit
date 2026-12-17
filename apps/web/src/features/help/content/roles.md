@@ -40,7 +40,7 @@ A role that may approve loans needs an **approval limit** in [Operations setting
 
 | Group | Responsibilities |
 |---|---|
-| Customers | Register and edit customers; verify customers (KYC); solidarity groups; record credit bureau checks. |
+| Customers | See customers, loans and money (every role but the IT administrator); register and edit customers; verify customers (KYC); solidarity groups; record credit bureau checks. |
 | Loans | Apply; approve or reject (within the limit); disburse; restructure, top up, settle, request waivers; approve waivers; write off; correct disbursement dates (correct loans); record and release collateral. |
 | Cash and collections | Post repayments; reverse repayments; take officers' daily accounts; clear and cancel cheques; backdate transactions; log follow-up; assign recovery officers; MTN MoMo; text messages; broadcasts. |
 | Savings | Open accounts; deposits and withdrawals; fixed deposits; interest runs; savings products. |

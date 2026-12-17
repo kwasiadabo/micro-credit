@@ -7,7 +7,8 @@ import { Employee } from '../models/index.js';
 import { today } from './time.js';
 
 /** The one role that may use the app without being an employee (e.g. the software vendor's or IT's account). */
-export const needsEmployment = (role) => role !== 'ADMIN';
+// Administrators and IT administrators may be outside staff (the vendor, an IT firm), so they need no employee record.
+export const needsEmployment = (role) => role !== 'ADMIN' && role !== 'IT_ADMIN';
 
 /** An employee still working for the company: active, and the end date (last day) not yet passed. */
 export const employedWhere = () => ({ active: true, [Op.or]: [{ endDate: null }, { endDate: { [Op.gte]: today() } }] });

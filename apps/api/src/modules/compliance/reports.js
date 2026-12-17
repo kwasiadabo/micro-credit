@@ -3,7 +3,8 @@
  * `compliance.view` see them: they include suspicious reports, which other staff must not learn of.
  */
 import { Op } from 'sequelize';
-import { addDays, companyWide, displayDate, MONITORING_RULES, MONITORING_RULE_LABELS } from '@mc/shared';
+import { addDays, companyWide, displayDate, MONITORING_RULES, MONITORING_RULE_LABELS, PERMISSION_GROUPS, ROLE_SCOPE_LABELS } from '@mc/shared';
+import { loadRoles } from '../../lib/roles.js';
 import { badRequest } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { AuditLog, Branch, Customer, KycReview, MonitoringAlert, SuspiciousReport, User, UserSession } from '../../models/index.js';
@@ -118,6 +119,7 @@ export const COMPLIANCE_REPORTS = {
         if (u.active && days && idle >= days) flags.push(u.role === 'ADMIN' ? `Unused ${idle} days` : 'Unused: will be switched off');
         if (u.active && !last) flags.push('Never signed in');
         if (u.active && u.role === 'ADMIN' && !u.totpEnabled) flags.push('Administrator without two-step sign-in');
+        if (u.active && u.role === 'ADMIN') flags.push('Administrator: system and business powers together (consider IT administrator)');
         return {
           name: u.name, email: u.email, role: u.role, branch: u.branch?.name ?? 'Head office', status: u.active ? 'Active' : `Off${u.deactivatedReason === 'INACTIVE' ? ' (unused)' : ''}`,
           twoStep: u.totpEnabled ? 'Yes' : 'No', lastLogin: last ? displayDate(new Date(last).toISOString().slice(0, 10)) : 'Never', daysUnused: idle, sessions: open.get(u.id) ?? 0, flags: flags.join('; '),
@@ -145,6 +147,29 @@ export const COMPLIANCE_REPORTS = {
           { label: 'Last review', value: r ? `${displayDate(r.createdAt.toISOString().slice(0, 10))} by ${r.user?.name ?? '—'}` : 'Never recorded', type: 'text' },
         ],
       };
+    },
+  },
+
+  'role-permission-matrix': {
+    title: 'Roles and permissions',
+    description: 'What each role may do, permission by permission, with its reach and how many people hold it: the segregation of duties on one page, for the board, the auditors and the Bank of Ghana.',
+    filters: [],
+    permissions: ['roles.manage', 'audit.view', 'compliance.view'],
+    category: 'Compliance',
+    numbered: false,
+    async run() {
+      const roles = [...(await loadRoles({ force: true })).values()].filter((r) => r.active);
+      const holders = new Map((await User.findAll({ where: { active: true }, attributes: ['role'] })).reduce((m, u) => m.set(u.role, (m.get(u.role) ?? 0) + 1), new Map()));
+      const columns = [{ key: 'permission', label: 'Permission', type: 'text', width: 2.6 }, ...roles.map((r) => ({ key: `r_${r.code}`, label: r.name, type: 'text', width: 0.7, align: 'center' }))];
+      const rows = [
+        { permission: 'Reach', ...Object.fromEntries(roles.map((r) => [`r_${r.code}`, ROLE_SCOPE_LABELS[r.scope] ?? r.scope])) },
+        { permission: 'People on the role', ...Object.fromEntries(roles.map((r) => [`r_${r.code}`, String(holders.get(r.code) ?? 0)])) },
+      ];
+      for (const [group, list] of PERMISSION_GROUPS) {
+        rows.push({ permission: group, _bold: true });
+        for (const [key, label] of list) rows.push({ permission: label, ...Object.fromEntries(roles.map((r) => [`r_${r.code}`, r.permissions.includes(key) ? 'Yes' : ''])) });
+      }
+      return { columns, rows, summary: [{ label: 'Roles', value: roles.length, type: 'int' }, { label: 'People', value: [...holders.values()].reduce((a, b) => a + b, 0), type: 'int' }] };
     },
   },
 };

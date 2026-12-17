@@ -1,4 +1,5 @@
 import express from 'express';
+import { buildOpenApi } from './lib/openapi.js';
 import cors from 'cors';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
@@ -6,7 +7,7 @@ import rateLimit from 'express-rate-limit';
 import crypto from 'node:crypto';
 import env from './config/env.js';
 import logger from './lib/logger.js';
-import { authenticate } from './middleware/auth.js';
+import { authenticate, requirePermission } from './middleware/auth.js';
 import { idempotency } from './middleware/idempotency.js';
 import { sequelize } from './config/database.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
@@ -85,42 +86,46 @@ export function createApp() {
   v1.use(authenticate);
   v1.use(idempotency); // a save sent twice (Idempotency-Key) is done once
   v1.use(reportLog); // reports viewed and exported go to the audit log
+  const business = requirePermission('business.view'); // customers, loans and money: not the IT administrator
   v1.use('/users', userRoutes);
   v1.use('/branches', branchRoutes);
   v1.use('/calendar', calendarRoutes);
   v1.use('/products', productRoutes);
-  v1.use('/customers', customerRoutes);
-  v1.use('/accounts', accountRoutes);
-  v1.use('/loans', loanRoutes);
-  v1.use('/repayments', repaymentRoutes);
-  v1.use('/approval-requests', approvalRequestRoutes); // reversals, restructures and write-offs waiting for a second person
-  v1.use('/receipts', receiptRoutes);
+  v1.use('/customers', business, customerRoutes);
+  v1.use('/accounts', business, accountRoutes);
+  v1.use('/loans', business, loanRoutes);
+  v1.use('/repayments', business, repaymentRoutes);
+  v1.use('/approval-requests', business, approvalRequestRoutes); // reversals, restructures and write-offs waiting for a second person
+  v1.use('/receipts', business, receiptRoutes);
   v1.use('/reports', reportRoutes);
-  v1.use('/dashboard', dashboardRoutes);
+  v1.use('/dashboard', business, dashboardRoutes);
   v1.use('/audit', auditRoutes);
   v1.use('/eod', eodRoutes);
   v1.use('/bank-accounts', bankAccountRoutes);
-  v1.use('/cheques', chequeRoutes);
-  v1.use('/collections', collectionRoutes);
-  v1.use('/arrears', arrearsRoutes);
+  v1.use('/cheques', business, chequeRoutes);
+  v1.use('/collections', business, collectionRoutes);
+  v1.use('/arrears', business, arrearsRoutes);
   v1.use('/insights', insightRoutes);
-  v1.use('/groups', groupsRouter);
-  v1.use('/group-loans', groupLoansRouter);
+  v1.use('/groups', business, groupsRouter);
+  v1.use('/group-loans', business, groupLoansRouter);
   v1.use('/accounting', accountingRoutes);
   v1.use('/expenses', expenseRoutes); // spending recorded by branch staff and the accountant (payment vouchers)
   v1.use('/finance', financeRoutes);
   v1.use('/migration', migrationRoutes);
   v1.use('/ops', opsRoutes);
   v1.use('/compliance', complianceRoutes);
-  v1.use('/overpayments', overpaymentRoutes); // money received beyond what was owed, until refunded
-  v1.use('/cases', caseRoutes); // complaints, credit bureau disputes, data protection requests, data breaches
-  v1.use('/savings', savingsRoutes);
+  v1.use('/overpayments', business, overpaymentRoutes); // money received beyond what was owed, until refunded
+  v1.use('/cases', business, caseRoutes); // complaints, credit bureau disputes, data protection requests, data breaches
+  v1.use('/savings', business, savingsRoutes);
   v1.use('/vendor', vendorRoutes);
   v1.use('/roles', rolesRoutes);
   v1.use('/backups', backupRoutes);
-  v1.use('/investments', investmentRoutes);
+  v1.use('/investments', business, investmentRoutes);
   v1.use('/help', helpRoutes); // the manual to download
   v1.use('/sikaba', sikabaRoutes); // the guide to using the app, for everyone signed in
+  // The API description, built from the routes above (method, path, validated input, permission).
+  let openapi = null;
+  v1.get('/openapi.json', (_req, res) => res.json((openapi ??= buildOpenApi(v1))));
   app.use('/api/v1', v1);
 
   app.use(notFoundHandler);

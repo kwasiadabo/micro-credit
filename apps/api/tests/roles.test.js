@@ -13,9 +13,9 @@ beforeAll(async () => {
 });
 
 describe('roles', () => {
-  it('lists the six built-in roles with their users and responsibilities', async () => {
+  it('lists the built-in roles with their users and responsibilities', async () => {
     const r = (await admin.get('/roles')).body.data;
-    expect(r.filter((x) => x.isSystem).map((x) => x.code).sort()).toEqual(['ACCOUNTANT', 'ADMIN', 'AUDITOR', 'BRANCH_MANAGER', 'CASHIER', 'LOAN_OFFICER']);
+    expect(r.filter((x) => x.isSystem).map((x) => x.code).sort()).toEqual(['ACCOUNTANT', 'ADMIN', 'AUDITOR', 'BRANCH_MANAGER', 'CASHIER', 'COLLECTIONS_OFFICER', 'COMPLIANCE_OFFICER', 'IT_ADMIN', 'LOAN_OFFICER', 'MANAGING_DIRECTOR', 'REPORTING_OFFICER', 'RISK_MANAGER']);
     expect(r.find((x) => x.code === 'ADMIN').permissions).toContain('roles.manage');
     expect(r.find((x) => x.code === 'ADMIN').users).toBeGreaterThan(0);
   });
@@ -30,7 +30,7 @@ describe('roles', () => {
     let analyst = await loginAs('r.analyst@test.local');
     const me = (await analyst.get('/auth/me')).body.data;
     expect(me).toMatchObject({ roleName: 'Credit Analyst', scope: 'BRANCH' });
-    expect(me.permissions).toEqual(['reports.view', 'customers.manage', 'creditcheck.record']);
+    expect(me.permissions).toEqual(['reports.view', 'customers.manage', 'creditcheck.record', 'business.view']); // a role with business duties sees the records
     const cust = (await analyst.post('/customers', { branchId, firstName: 'Role', lastName: 'Customer', phone: '0244556670' })).body.data;
     expect(cust.id).toBeTruthy();
     const lo = (await admin.post('/users', { mustChangePassword: false, name: 'Role Officer', email: 'r.role-officer@test.local', role: 'LOAN_OFFICER', branchId, password: PASS })).body.data;

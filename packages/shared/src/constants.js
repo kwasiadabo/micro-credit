@@ -10,7 +10,11 @@ export const BRAND = Object.freeze({
 });
 
 /** The built-in roles. More can be created under Administration → Roles; these six can be edited but not removed. */
-export const ROLES = ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR'];
+export const ROLES = ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR', 'IT_ADMIN', 'MANAGING_DIRECTOR', 'COMPLIANCE_OFFICER', 'RISK_MANAGER', 'COLLECTIONS_OFFICER', 'REPORTING_OFFICER'];
+/**
+ * IT_ADMIN runs the system (users, roles, branches, backups, end of day) without any business power: it cannot see
+ * customers' money or approve, pay or post anything. Give the Administrator role only to those who need both.
+ */
 
 /**
  * How far a role reaches: COMPANY = every branch; BRANCH = the user's branch; PORTFOLIO = the customers and loans
@@ -18,14 +22,14 @@ export const ROLES = ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACC
  */
 export const ROLE_SCOPES = ['COMPANY', 'BRANCH', 'PORTFOLIO'];
 export const ROLE_SCOPE_LABELS = { COMPANY: 'Whole company', BRANCH: 'Their branch', PORTFOLIO: 'Their own customers' };
-export const DEFAULT_ROLE_SCOPE = { ADMIN: 'COMPANY', ACCOUNTANT: 'COMPANY', AUDITOR: 'COMPANY', BRANCH_MANAGER: 'BRANCH', CASHIER: 'BRANCH', LOAN_OFFICER: 'PORTFOLIO' };
+export const DEFAULT_ROLE_SCOPE = { ADMIN: 'COMPANY', ACCOUNTANT: 'COMPANY', AUDITOR: 'COMPANY', BRANCH_MANAGER: 'BRANCH', CASHIER: 'BRANCH', LOAN_OFFICER: 'PORTFOLIO', IT_ADMIN: 'COMPANY', MANAGING_DIRECTOR: 'COMPANY', COMPLIANCE_OFFICER: 'COMPANY', RISK_MANAGER: 'COMPANY', COLLECTIONS_OFFICER: 'BRANCH', REPORTING_OFFICER: 'COMPANY' };
 const scopeOf = (user) => user?.scope ?? DEFAULT_ROLE_SCOPE[user?.role] ?? 'BRANCH';
 /** Sees every branch. */
 export const companyWide = (user) => scopeOf(user) === 'COMPANY';
 /** Works only their own customers (loan-officer style). */
 export const portfolioOnly = (user) => scopeOf(user) === 'PORTFOLIO';
 /** Roles that see every branch (everyone else is limited to their branch or portfolio). */
-export const COMPANY_WIDE_ROLES = ['ADMIN', 'ACCOUNTANT', 'AUDITOR'];
+export const COMPANY_WIDE_ROLES = ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'IT_ADMIN', 'MANAGING_DIRECTOR', 'COMPLIANCE_OFFICER', 'RISK_MANAGER', 'REPORTING_OFFICER'];
 
 export const ROLE_LABELS = {
   ADMIN: 'Administrator',
@@ -34,6 +38,12 @@ export const ROLE_LABELS = {
   CASHIER: 'Cashier',
   ACCOUNTANT: 'Accountant',
   AUDITOR: 'Auditor',
+  IT_ADMIN: 'IT administrator',
+  MANAGING_DIRECTOR: 'Managing director',
+  COMPLIANCE_OFFICER: 'Compliance officer',
+  RISK_MANAGER: 'Risk manager',
+  COLLECTIONS_OFFICER: 'Collections officer',
+  REPORTING_OFFICER: 'Regulatory reporting officer',
 };
 
 export const LOAN_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'ACTIVE', 'CLOSED', 'WRITTEN_OFF', 'RESTRUCTURED'];
@@ -56,34 +66,37 @@ export const KYC_STATUSES = ['PENDING', 'VERIFIED', 'REJECTED'];
 
 /** What each role can do. Checked by the API (`requirePermission`) and used by the web app to hide actions. */
 export const PERMISSIONS = {
-  'users.manage': ['ADMIN'],
-  'roles.manage': ['ADMIN'], // create roles and change what each role may do
+  // Read customers, loans, savings and the money behind them. Every role that serves the business has it; the IT
+  // administrator does not, so running the system never means seeing customers' affairs.
+  'business.view': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR', 'MANAGING_DIRECTOR', 'COMPLIANCE_OFFICER', 'RISK_MANAGER', 'COLLECTIONS_OFFICER', 'REPORTING_OFFICER'],
+  'users.manage': ['ADMIN', 'IT_ADMIN'],
+  'roles.manage': ['ADMIN', 'IT_ADMIN'], // create roles and change what each role may do
   'transactions.backdate': ['ADMIN', 'BRANCH_MANAGER'], // record transactions more than 3 days in the past
   'accounting.reopen': ['ADMIN'], // re-open a closed accounting period
-  'branches.manage': ['ADMIN'],
-  'calendar.manage': ['ADMIN'],
-  'company.manage': ['ADMIN'],
+  'branches.manage': ['ADMIN', 'IT_ADMIN'],
+  'calendar.manage': ['ADMIN', 'IT_ADMIN'],
+  'company.manage': ['ADMIN', 'IT_ADMIN'],
   'bankaccounts.manage': ['ADMIN'],
   'products.manage': ['ADMIN'],
   'customers.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
-  'customers.verify': ['ADMIN', 'BRANCH_MANAGER'], // KYC decisions and blacklisting: not the officer who onboarded
+  'customers.verify': ['ADMIN', 'BRANCH_MANAGER', 'COMPLIANCE_OFFICER'], // KYC decisions and blacklisting: not the officer who onboarded
   'accounts.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
   'savings.transact': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
   'loans.apply': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
-  'loans.approve': ['ADMIN', 'BRANCH_MANAGER'],
+  'loans.approve': ['ADMIN', 'BRANCH_MANAGER', 'MANAGING_DIRECTOR'],
   'loans.disburse': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
   'loans.writeoff': ['ADMIN', 'BRANCH_MANAGER'],
   'loans.correct': ['ADMIN'], // correct a running loan's disbursement date (schedule, penalties and ledger dates follow)
   'cheques.clear': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
   'cheques.cancel': ['ADMIN', 'BRANCH_MANAGER'],
-  'repayments.post': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
+  'repayments.post': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'COLLECTIONS_OFFICER'],
   'repayments.reverse': ['ADMIN', 'BRANCH_MANAGER'],
   'refunds.manage': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'], // refund overpayments, or move them to savings
-  'reports.view': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR'],
+  'reports.view': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR', 'MANAGING_DIRECTOR', 'COMPLIANCE_OFFICER', 'RISK_MANAGER', 'COLLECTIONS_OFFICER', 'REPORTING_OFFICER'],
   'collections.account': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'], // take each loan officer's account of the day's collections
-  'audit.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR'],
+  'audit.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'IT_ADMIN', 'MANAGING_DIRECTOR', 'COMPLIANCE_OFFICER', 'RISK_MANAGER'],
   // Accounting (general ledger). Branch managers see their branch's books and approve its vouchers.
-  'accounting.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'BRANCH_MANAGER'],
+  'accounting.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'BRANCH_MANAGER', 'MANAGING_DIRECTOR', 'RISK_MANAGER', 'REPORTING_OFFICER'],
   'accounting.post': ['ADMIN', 'ACCOUNTANT'], // vouchers, journals, transfers, bank statements
   'accounting.approve': ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER'], // someone other than the preparer; limits apply
   'accounting.cashcount': ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER', 'CASHIER'],
@@ -91,38 +104,38 @@ export const PERMISSIONS = {
   'expenses.record': ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER', 'CASHIER'],
   'accounting.manage': ['ADMIN', 'ACCOUNTANT'], // chart of accounts, opening balances, provisioning, period close
   // Payroll is confidential: not visible to branch managers.
-  'payroll.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR'],
+  'payroll.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'MANAGING_DIRECTOR'],
   'payroll.manage': ['ADMIN', 'ACCOUNTANT'], // employees, payroll runs; approval by a second person
   'data.import': ['ADMIN'], // bring customers, savings and loans in progress over from a previous system
   // Arrears follow-up: officers work their own portfolio; managers assign recovery staff.
-  'followup.log': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
+  'followup.log': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'COLLECTIONS_OFFICER'],
   'followup.assign': ['ADMIN', 'BRANCH_MANAGER'],
   // Restructure, top-up, early settlement and waivers: requested by staff, approved by a manager.
   'loans.modify': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
-  'waivers.approve': ['ADMIN', 'BRANCH_MANAGER'],
+  'waivers.approve': ['ADMIN', 'BRANCH_MANAGER', 'MANAGING_DIRECTOR'],
   'sms.manage': ['ADMIN', 'BRANCH_MANAGER'], // send messages, see the outbox; settings: admin
   'sms.broadcast': ['ADMIN', 'BRANCH_MANAGER'], // one message to many customers and/or staff (a manager: their branch)
-  'momo.use': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
+  'momo.use': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'COLLECTIONS_OFFICER'],
   'ops.settings': ['ADMIN'],
   'commission.manage': ['ADMIN', 'ACCOUNTANT'],
-  'performance.view': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT', 'AUDITOR'],
-  'eod.run': ['ADMIN'],
-  'backups.manage': ['ADMIN'],
+  'performance.view': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT', 'AUDITOR', 'MANAGING_DIRECTOR', 'RISK_MANAGER', 'REPORTING_OFFICER'],
+  'eod.run': ['ADMIN', 'IT_ADMIN'],
+  'backups.manage': ['ADMIN', 'IT_ADMIN'],
   'sikaba.history': ['ADMIN'], // read everyone's conversations with Sikaba
   'groups.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'], // form groups, add and remove members
-  'insights.ask': ['ADMIN', 'BRANCH_MANAGER'], // "Ask SikaDesk" analytics assistant; managers see their branch only
+  'insights.ask': ['ADMIN', 'BRANCH_MANAGER', 'MANAGING_DIRECTOR', 'RISK_MANAGER'], // "Ask SikaDesk" analytics assistant; managers see their branch only
   // Collateral register: officers record what is pledged; a manager releases it.
   'collateral.manage': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
   'collateral.release': ['ADMIN', 'BRANCH_MANAGER'],
   'creditcheck.record': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER'],
-  'bureau.report': ['ADMIN', 'ACCOUNTANT'], // monthly loan data file for the credit bureaus
+  'bureau.report': ['ADMIN', 'ACCOUNTANT', 'COMPLIANCE_OFFICER', 'REPORTING_OFFICER'], // monthly loan data file for the credit bureaus
   // Anti-money laundering: anyone who serves customers can raise a suspicion; only compliance sees the reports.
-  'aml.raise': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT'],
-  'compliance.view': ['ADMIN', 'AUDITOR'],
-  'compliance.manage': ['ADMIN'], // watchlists, match decisions, suspicious reports, compliance settings
+  'aml.raise': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'COMPLIANCE_OFFICER', 'COLLECTIONS_OFFICER'],
+  'compliance.view': ['ADMIN', 'AUDITOR', 'MANAGING_DIRECTOR', 'COMPLIANCE_OFFICER', 'RISK_MANAGER'],
+  'compliance.manage': ['ADMIN', 'COMPLIANCE_OFFICER'], // watchlists, match decisions, suspicious reports, compliance settings
   // Cases register: anyone who serves customers logs a complaint, dispute or data request; managers own and resolve them.
-  'cases.record': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT'],
-  'cases.manage': ['ADMIN', 'BRANCH_MANAGER'],
+  'cases.record': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'COMPLIANCE_OFFICER', 'COLLECTIONS_OFFICER'],
+  'cases.manage': ['ADMIN', 'BRANCH_MANAGER', 'MANAGING_DIRECTOR', 'COMPLIANCE_OFFICER'],
   // Savings products, fixed deposits, susu, interest and commission runs.
   'savings.products': ['ADMIN'],
   'deposits.manage': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
@@ -130,12 +143,12 @@ export const PERMISSIONS = {
   // The software vendor's monthly bill: accountants see it, administrators pay it.
   'vendor.billing': ['ADMIN', 'ACCOUNTANT'],
   'vendor.pay': ['ADMIN'],
-  'vendor.due': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'], // the amount owed to the vendor this month, on the dashboard
+  'vendor.due': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT', 'MANAGING_DIRECTOR'], // the amount owed to the vendor this month, on the dashboard
   'susu.collect': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'], // daily susu collection by field agents
   // Investments: investors' money placed for a term. Branch staff see their branch; head office sees all.
-  'investments.view': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR'],
+  'investments.view': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR', 'MANAGING_DIRECTOR', 'REPORTING_OFFICER'],
   'investments.capture': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'], // register investors, capture investments, request early closing
-  'investments.approve': ['ADMIN', 'BRANCH_MANAGER'], // approve investments and early closings (never their own)
+  'investments.approve': ['ADMIN', 'BRANCH_MANAGER', 'MANAGING_DIRECTOR'], // approve investments and early closings (never their own)
   'investments.pay': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'], // pay interest and payouts from the due list
   'investments.products': ['ADMIN'], // investment products and the withholding tax rate
 };
@@ -155,6 +168,7 @@ export const defaultPermissions = (role) => Object.keys(PERMISSIONS).filter((p) 
 /** Every permission, grouped and explained for the roles page. Keys must match PERMISSIONS. */
 const ALL_PERMISSION_GROUPS = [
   ['Customers', [
+    ['business.view', 'See customers, loans and money', 'Customer, loan, savings and payment records, the dashboard and collections (within the role\'s reach)'],
     ['customers.manage', 'Register and edit customers', 'Add customers, guarantors, photos and documents'],
     ['customers.verify', 'Verify customers (KYC)', 'Ghana Card check, KYC status, risk rating, blacklisting'],
     ['groups.manage', 'Solidarity groups', 'Form groups and add or remove members'],
@@ -246,6 +260,11 @@ const ALL_PERMISSION_GROUPS = [
 ];
 /** The permissions the role editor offers, grouped (those of a part that is switched off are left out). */
 export const PERMISSION_GROUPS = ALL_PERMISSION_GROUPS.map(([group, list]) => [group, list.filter(Boolean)]);
+
+/** Running the system: the permissions that carry no business duty (the IT administrator's). */
+export const SYSTEM_ONLY_PERMISSIONS = ['users.manage', 'roles.manage', 'branches.manage', 'calendar.manage', 'company.manage', 'eod.run', 'backups.manage', 'audit.view'];
+/** A new role with any business duty also sees the business's records (business.view). */
+export const withBusinessView = (permissions) => (permissions.some((p) => p !== 'business.view' && !SYSTEM_ONLY_PERMISSIONS.includes(p)) && !permissions.includes('business.view') ? [...permissions, 'business.view'] : permissions);
 
 /** Permissions a role must keep so nobody can lock the company out of user and role management. */
 export const ADMIN_LOCKED_PERMISSIONS = ['users.manage', 'roles.manage'];

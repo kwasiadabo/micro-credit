@@ -6,7 +6,7 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { ADMIN_LOCKED_PERMISSIONS, PERMISSIONS, ROLE_SCOPES, uniqueCode, codeFromName } from '@mc/shared';
+import { ADMIN_LOCKED_PERMISSIONS, PERMISSIONS, ROLE_SCOPES, uniqueCode, codeFromName, withBusinessView } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -48,7 +48,7 @@ router.post('/', requirePermission('roles.manage'), validate({ body }), asyncHan
   const taken = (await Role.findAll({ attributes: ['code'], raw: true })).map((r) => r.code);
   const code = req.body.code || uniqueCode(codeFromName(req.body.name, { max: 12 }) || 'ROLE', taken);
   if (taken.includes(code)) throw conflict(`Role code ${code} is already used`, 'DUPLICATE_CODE');
-  const role = await Role.create({ ...req.body, code, isSystem: false, active: req.body.active ?? true });
+  const role = await Role.create({ ...req.body, permissions: withBusinessView(req.body.permissions), code, isSystem: false, active: req.body.active ?? true });
   invalidateRoles();
   await audit(req, 'role.create', 'Role', role.id, { code, permissions: role.permissions, scope: role.scope });
   created(res, role);
@@ -59,6 +59,7 @@ router.put('/:id', requirePermission('roles.manage'), validate({ params: idParam
     const role = await Role.findByPk(req.params.id, { transaction });
     if (!role) throw notFound('Role');
     const { code, ...patch } = req.body; // the code is stored on users and never changes
+    if (patch.permissions) patch.permissions = withBusinessView(patch.permissions); // business duties come with seeing the records
     if (role.isSystem && patch.active === false) throw badRequest('Built-in roles can be changed but not switched off');
     if (patch.active === false && (await User.count({ where: { role: role.code, active: true }, transaction }))) throw conflict('Move the users on this role to another role first', 'IN_USE');
     // You can't take user and role management away from your own role.

@@ -33,8 +33,10 @@ async function grantNewPermissions() {
   }
   const fresh = all.filter((p) => !known.includes(p));
   if (!fresh.length) return;
-  for (const role of await Role.findAll({ where: { isSystem: true } })) {
-    const add = fresh.filter((p) => PERMISSIONS[p].includes(role.code) && !(role.permissions ?? []).includes(p));
+  for (const role of await Role.findAll()) {
+    // Built-in roles get a new permission by their defaults; a permission that only splits up what everyone could
+    // already do (EVERYONE_HAD) goes to every role, custom ones included, so nobody loses access by an upgrade.
+    const add = fresh.filter((p) => (role.isSystem ? PERMISSIONS[p].includes(role.code) : EVERYONE_HAD.includes(p)) && !(role.permissions ?? []).includes(p));
     if (add.length) await role.update({ permissions: [...(role.permissions ?? []), ...add] });
   }
   await settings.update({ knownPermissions: all });
@@ -42,6 +44,8 @@ async function grantNewPermissions() {
 
 /** Permissions introduced after roles moved into the database (v15); newest last. */
 const LATER_PERMISSIONS = ['loans.correct', 'sms.broadcast', 'collections.account', 'expenses.record', 'vendor.due'];
+/** Permissions over things every signed-in user could do before they existed. */
+const EVERYONE_HAD = ['business.view'];
 
 export async function loadRoles({ force = false } = {}) {
   if (cache && !force && Date.now() - loadedAt < TTL) return cache;

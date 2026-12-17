@@ -100,8 +100,10 @@ For staff who record expenses or read the books; branch staff see their own bran
 
 ## Compliance
 
-Only roles that can view compliance see these.
+Roles that can view compliance see these; the user access review and the roles matrix also need user management or the audit log.
 
 | Report | What it shows |
 |---|---|
 | AML/CFT activity | For a period: customers taken on and screened, name matches decided and waiting, PEPs and high-risk customers, enhanced due diligence, KYC reviews done and overdue, monitoring alerts by rule, suspicious transaction reports and reportable cash transactions. Use it for the compliance officer's report to the board. |
+| User access review | Every login: role, branch, two-step sign-in, last sign-in, open sessions, and what to look at (unused, never signed in, administrators). See [Users](help:users). |
+| Roles and permissions | Every permission against every role, with reach and how many people hold each: the segregation of duties, to print. |
