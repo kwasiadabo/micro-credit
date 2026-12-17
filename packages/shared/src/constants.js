@@ -119,6 +119,9 @@ export const PERMISSIONS = {
   'aml.raise': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT'],
   'compliance.view': ['ADMIN', 'AUDITOR'],
   'compliance.manage': ['ADMIN'], // watchlists, match decisions, suspicious reports, compliance settings
+  // Cases register: anyone who serves customers logs a complaint, dispute or data request; managers own and resolve them.
+  'cases.record': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT'],
+  'cases.manage': ['ADMIN', 'BRANCH_MANAGER'],
   // Savings products, fixed deposits, susu, interest and commission runs.
   'savings.products': ['ADMIN'],
   'deposits.manage': ['ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
@@ -221,6 +224,8 @@ const ALL_PERMISSION_GROUPS = [
     ['compliance.view', 'View compliance', 'Name matches, suspicious reports, cash transaction report'],
     ['compliance.manage', 'Manage compliance', 'Watchlists, match decisions, compliance settings'],
     ['bureau.report', 'Credit bureau data file', ''],
+    ['cases.record', 'Log complaints and requests', 'Complaints, bureau disputes, data protection requests, data breaches'],
+    ['cases.manage', 'Handle complaints and requests', 'Assign, resolve and close cases; the monthly report'],
   ]],
   ['Administration', [
     ['users.manage', 'Users', 'Create staff accounts, reset passwords and two-step sign-in'],

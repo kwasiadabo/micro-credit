@@ -15,6 +15,8 @@ export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   kycBeforeLoan: true, // a loan is approved and paid out only once the customer's KYC is verified (customer due diligence)
   kycReviewMonths: { LOW: 36, MEDIUM: 24, HIGH: 12 }, // periodic KYC review, by risk rating
   consentBeforeLoan: true, // a loan is approved and paid out only once the customer's data-processing consent and declaration are recorded
+  // Days to resolve a case, from the day it is received (complaints, bureau disputes, data requests, breaches).
+  caseDays: { COMPLAINT: 10, BUREAU_DISPUTE: 10, DATA_REQUEST: 21, DATA_BREACH: 3 },
 });
 
 export const EMPLOYMENT_TYPES = ['SELF_EMPLOYED', 'SALARIED', 'CASUAL', 'FARMER', 'RETIRED', 'STUDENT', 'UNEMPLOYED', 'OTHER'];
@@ -43,6 +45,18 @@ export function currentConsents(rows = []) {
   for (const r of [...rows].sort((a, b) => a.id - b.id)) out[r.kind] = r;
   return out;
 }
+
+/** Cases register: kinds, and the categories of each. */
+export const CASE_KINDS = ['COMPLAINT', 'BUREAU_DISPUTE', 'DATA_REQUEST', 'DATA_BREACH'];
+export const CASE_KIND_LABELS = { COMPLAINT: 'Complaint', BUREAU_DISPUTE: 'Credit bureau dispute', DATA_REQUEST: 'Data protection request', DATA_BREACH: 'Data breach' };
+export const CASE_CATEGORIES = {
+  COMPLAINT: ['CHARGES_INTEREST', 'REPAYMENT_POSTING', 'LOAN_TERMS', 'STAFF_CONDUCT', 'DEBT_COLLECTION', 'SERVICE_DELAY', 'SAVINGS', 'FRAUD', 'OTHER'],
+  BUREAU_DISPUTE: ['WRONG_BALANCE', 'WRONG_STATUS', 'NOT_MINE', 'WRONG_PERSONAL_DETAILS', 'OTHER'],
+  DATA_REQUEST: ['ACCESS', 'CORRECTION', 'DELETION', 'OBJECTION', 'OTHER'],
+  DATA_BREACH: ['LOST_DEVICE', 'UNAUTHORISED_ACCESS', 'WRONG_RECIPIENT', 'SYSTEM_ATTACK', 'LOST_PAPERS', 'OTHER'],
+};
+export const CASE_CHANNELS = ['WALK_IN', 'PHONE', 'SMS', 'EMAIL', 'LETTER', 'BUREAU', 'REGULATOR', 'STAFF', 'OTHER'];
+export const CASE_STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 
 export const COLLATERAL_TYPES = ['VEHICLE', 'LAND', 'BUILDING', 'EQUIPMENT', 'STOCK', 'HOUSEHOLD', 'SAVINGS_BOOK', 'OTHER'];
 export const BUREAUS = ['XDS', 'HUDSON_PRICE', 'DNB', 'OTHER'];

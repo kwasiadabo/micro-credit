@@ -4,7 +4,7 @@ import {
   AlertTriangle, ArrowLeftRight, Banknote, DatabaseBackup, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, ReceiptText, Tags, SlidersHorizontal, Truck,
-  MessageSquare, MessagesSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, KeyRound, Search, BookOpen, CircleHelp, TrendingUp, Contact, CircleDollarSign, Layers,
+  MessageSquare, MessagesSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, MessageSquareWarning, KeyRound, Search, BookOpen, CircleHelp, TrendingUp, Contact, CircleDollarSign, Layers,
 } from 'lucide-react';
 import { BRAND, FEATURES, portfolioOnly } from '@mc/shared';
 import { useAuth } from '../lib/auth.jsx';
@@ -41,6 +41,7 @@ const NAV = [
   { to: '/broadcast', keys: 'sms text bulk announcement', label: 'Broadcast SMS', icon: Megaphone, perm: 'sms.broadcast' },
   { to: '/performance', label: 'Staff performance', icon: Trophy, perm: 'performance.view' },
   { to: '/savings', keys: `${FEATURES.susu ? 'susu ' : ''}fixed deposits savings products`, label: 'Savings & deposits', icon: PiggyBank, anyPerm: ['deposits.manage', 'susu.collect', 'savings.runs', 'savings.products'] },
+  { to: '/cases', keys: 'complaints disputes bureau data protection requests breach', label: 'Complaints & requests', icon: MessageSquareWarning, anyPerm: ['cases.record', 'cases.manage', 'compliance.view'] },
   { to: '/compliance', keys: 'aml sanctions pep collateral bureau suspicious kyc review consent', label: 'Compliance', icon: ShieldAlert, anyPerm: ['compliance.view', 'bureau.report', 'collateral.release', 'customers.verify'] },
   { section: 'Investments', anyPerm: ['investments.view'] },
   { to: '/investments/products', keys: 'rates terms withholding tax', label: 'Investment products', icon: Layers, perm: 'investments.view' },
