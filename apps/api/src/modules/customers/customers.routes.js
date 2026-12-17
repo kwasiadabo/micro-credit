@@ -6,6 +6,7 @@ import multer from 'multer';
 import { Op } from 'sequelize';
 import { z } from 'zod';
 import { can, ghanaCardProblem, KYC_STATUSES, portfolioOnly, companyWide } from '@mc/shared';
+import { assertNotDuplicate } from './duplicates.js';
 import { complianceSettings } from '../compliance/settings.js';
 import { screenCustomer } from '../compliance/screening.service.js';
 import env from '../../config/env.js';
@@ -257,12 +258,13 @@ router.get(
 router.post(
   '/',
   requirePermission('customers.manage'),
-  validate({ body: customerBody.extend({ guarantors: z.array(guarantorBody).max(10).default([]), openSavings: z.boolean().default(false) }) }),
+  validate({ body: customerBody.extend({ guarantors: z.array(guarantorBody).max(10).default([]), openSavings: z.boolean().default(false), confirmDuplicate: z.boolean().optional() }) }),
   asyncHandler(async (req, res) => {
-    const { guarantors, openSavings, ...data } = req.body;
+    const { guarantors, openSavings, confirmDuplicate, ...data } = req.body;
     if (portfolioOnly(req.user) && !data.officerId) data.officerId = req.user.id;
     enforceOwnership(req, data);
     const customer = await sequelize.transaction(async (transaction) => {
+      await assertNotDuplicate(data, null, { confirm: confirmDuplicate, transaction }); // same Ghana Card: refused; same phone: asked
       const customerNo = await nextNumber('customer', { prefix: 'CUS', width: 6, transaction });
       const c = await Customer.create({ ...data, customerNo, createdBy: req.user.id }, { transaction });
       for (const g of guarantors) await Guarantor.create({ ...g, customerId: c.id }, { transaction });
@@ -304,10 +306,13 @@ router.get(
 router.put(
   '/:id',
   requirePermission('customers.manage'),
-  validate({ params: idParam, body: customerBody.partial() }),
+  validate({ params: idParam, body: customerBody.partial().extend({ confirmDuplicate: z.boolean().optional() }) }),
   asyncHandler(async (req, res) => {
     const c = await loadCustomer(req, req.params.id);
+    const { confirmDuplicate } = req.body;
+    delete req.body.confirmDuplicate;
     enforceOwnership(req, req.body, c);
+    await assertNotDuplicate(req.body, c, { confirm: confirmDuplicate });
     const renamed = ['firstName', 'lastName', 'otherNames'].some((k) => req.body[k] !== undefined && req.body[k] !== c[k]);
     await c.update(req.body);
     if (renamed && (await complianceSettings()).screenOnSave) await screenCustomer(c);

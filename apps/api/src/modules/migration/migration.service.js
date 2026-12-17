@@ -24,6 +24,7 @@ import { nextNumber } from '../../lib/numbering.js';
 import { today } from '../../lib/time.js';
 import { sequelize, Account, Branch, CreditProduct, Customer, Loan, LoanSchedule, PriorPayment, ProductCharge, User } from '../../models/index.js';
 import { customerBody } from '../customers/customers.routes.js';
+import { customerWithId } from '../customers/duplicates.js';
 import { openAccount } from '../accounts/accounts.service.js';
 import { collateralHeld, post } from '../accounts/ledger.service.js';
 import { engineTerms, refreshLoan, snapshotProduct } from '../loans/loans.service.js';
@@ -209,6 +210,7 @@ async function importCustomers(req, rows, t, out) {
   const branches = new Map((await Branch.findAll({ transaction: t })).map((b) => [b.code.toUpperCase(), b]));
   const officers = new Map((await User.findAll({ where: { role: await portfolioRoleCodes() }, transaction: t })).map((u) => [u.email.toLowerCase(), u]));
   const seen = new Set();
+  const seenIds = new Set();
   for (const r of rows) {
     const errors = [];
     const ref = r.externalRef?.trim();
@@ -232,6 +234,18 @@ async function importCustomers(req, rows, t, out) {
       occupation: r.occupation || null, businessName: r.businessName || null,
     });
     if (!parsed.success) for (const i of parsed.error.issues) errors.push(`${i.path.join('.') || 'value'}: ${i.message}`);
+    // One person, one customer: an ID number already registered, or twice in the file, is refused.
+    const idNo = parsed.success && parsed.data.idNumber ? parsed.data.idNumber.trim().toUpperCase() : null;
+    if (idNo) {
+      const key = `${parsed.data.idType}:${idNo}`;
+      if (seenIds.has(key)) errors.push(`ID number ${idNo} appears twice in the file`);
+      else {
+        const other = await customerWithId(parsed.data.idType, idNo, null, t);
+        if (other) errors.push(`ID number ${idNo} is already registered to ${other.firstName} ${other.lastName} (${other.customerNo})`);
+      }
+      seenIds.add(key);
+      parsed.data.idNumber = idNo;
+    }
     if (errors.length) { out.push({ row: r._row, ref, errors }); continue; }
     const customerNo = await nextNumber('customer', { prefix: 'CUS', width: 6, transaction: t });
     const c = await Customer.create({ ...parsed.data, customerNo, externalRef: ref, kycStatus: yes(r.kycVerified) ? 'VERIFIED' : 'PENDING', status: 'ACTIVE', createdBy: req.user.id, notes: 'Imported from the previous system' }, { transaction: t });

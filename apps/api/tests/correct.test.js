@@ -194,7 +194,7 @@ it('a charge that should not be on the loan: removed, the loan comes to 6,400 an
 });
 
 it('instalments edited one by one: one removed, one moved; principal must still add up; payments and the books follow', async () => {
-  const c = (await officer.post('/customers', { branchId, firstName: 'Edit', lastName: 'Schedule', phone: '0244112299' })).body.data;
+  const c = (await officer.post('/customers', { branchId, firstName: 'Edit', lastName: 'Schedule', phone: '0244112288' })).body.data;
   const loan = (await officer.post('/loans', { customerId: c.id, productId, principal: '1200', instalments: 4, frequency: 'WEEKLY' })).body.data;
   const { Loan } = await import('../src/models/index.js');
   await Loan.update({ applicationDate: addDays(T, -12) }, { where: { id: loan.id } });

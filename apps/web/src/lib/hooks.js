@@ -56,8 +56,9 @@ export function useAction(fn, { success, invalidate = [], onSuccess, onError } =
       if (err.code === 'ALREADY_PROCESSING') return; // the first one is still being saved and will answer
       if (err.code === 'POSSIBLE_DUPLICATE') {
         // Looks like money already recorded: say so, and record it only if the person confirms it is another payment.
-        askRecordAgain(err.message).then((yes) => {
-          if (!yes) return toast.info('Not recorded again.');
+        const dialog = err.details?.dialog; // the server may word the question for what it is (e.g. a customer's phone)
+        askRecordAgain(err.message, dialog).then((yes) => {
+          if (!yes) return toast.info(dialog?.declined ?? 'Not recorded again.');
           confirm.current = true;
           self.current.mutate(vars);
         });

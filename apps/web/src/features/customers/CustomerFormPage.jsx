@@ -37,6 +37,7 @@ export default function CustomerFormPage() {
 
   const [photo, setPhoto] = useState(null); // { file, url } captured during registration
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [sameId, setSameId] = useState(null); // the customer who already has this Ghana Card number
   useEffect(() => () => photo && URL.revokeObjectURL(photo.url), [photo]);
   const save = useAction(async (body) => {
     if (id) return api.put(`/customers/${id}`, body);
@@ -52,6 +53,7 @@ export default function CustomerFormPage() {
     success: id ? 'Customer updated' : 'Customer registered',
     invalidate: ['customers', 'customer'],
     onSuccess: (c) => nav(`/customers/${c.id}`),
+    onError: (err) => setSameId(err.code === 'DUPLICATE_ID' ? err.details?.customer ?? null : null),
   });
 
   const submit = (v) => {
@@ -85,6 +87,12 @@ export default function CustomerFormPage() {
         title={id ? `Edit ${existing.data?.customerNo}` : 'Register customer'}
         actions={<Button type="submit" loading={save.isPending}>{id ? 'Save changes' : 'Register customer'}</Button>}
       />
+      {sameId && (
+        <p className="mb-4 rounded-lg bg-rose-50 px-4 py-2.5 text-sm text-rose-900 ring-1 ring-rose-200">
+          <strong>Already registered.</strong> This ID number belongs to {sameId.name} ({sameId.customerNo}). One person has one customer record:{' '}
+          <Link to={`/customers/${sameId.id}`} className="font-medium underline">open {sameId.name}</Link> instead, or correct the ID number.
+        </p>
+      )}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card title="Personal details">
