@@ -63,7 +63,9 @@ Every cash transaction at or above the **cash transaction report threshold** (GH
 
 ## Credit bureau file
 
-Licensed lenders send their loan data to the credit bureaus every month. Choose the **Month** and download (CSV or Excel): every loan running in the month with the borrower's identity, balances, arrears and Bank of Ghana classification. Map the columns to each bureau's template when uploading. Balances are as at download time, so **download at month end**.
+Licensed lenders send their loan data to the credit bureaus every month. Choose the **Month** and download (CSV or Excel): every loan running in the month with the borrower's identity, balances, arrears and Bank of Ghana classification. Balances are as at download time, so **download at month end**.
+
+**Layout**: *Standard* has every column. Choose a bureau to get the file in that bureau's layout, ready to upload. The first time, click **Columns for this bureau** (*Credit bureau reporting*): tick the columns its template has, put them in its order (↑ ↓), type its heading for each, and choose how it wants **dates** (2026-12-31, 31/12/2026, 31-12-2026 or 20261231) and **amounts** (cedis or pesewas). **Use standard columns** removes the layout.
 
 ### Submissions to the bureaus
 

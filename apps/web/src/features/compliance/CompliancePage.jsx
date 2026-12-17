@@ -248,18 +248,66 @@ function CashReport() {
 }
 
 function BureauFile() {
+  const { can } = useAuth();
   const [month, setMonth] = useState(lastMonth());
-  const { data, isLoading } = useApi('bureau-file', '/compliance/bureau-file', { month });
+  const [bureau, setBureau] = useState('');
+  const [editing, setEditing] = useState(false);
+  const { data, isLoading } = useApi('bureau-file', '/compliance/bureau-file', { month, bureau: bureau || undefined });
+  const params = { month, bureau: bureau || undefined };
   return (
     <Card title="Monthly data for the credit bureaus">
-      <p className="mb-3 text-sm text-slate-600">Licensed lenders send their loan data to the credit bureaus every month. The file lists every loan that was running in the month with the borrower&apos;s identity, balances, arrears and Bank of Ghana classification. Map the columns to each bureau&apos;s template when uploading. Balances are as at the time you download, so download it at month end.</p>
+      <p className="mb-3 text-sm text-slate-600">Licensed lenders send their loan data to the credit bureaus every month. The file lists every loan that was running in the month with the borrower&apos;s identity, balances, arrears and Bank of Ghana classification. Choose a bureau to get the file in its own layout (set once with <b>Columns for this bureau</b>); <b>Standard</b> has every column. Balances are as at the time you download, so download it at month end.</p>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Month"><Input type="month" max={todayIso().slice(0, 7)} value={month} onChange={(e) => setMonth(e.target.value)} /></Field>
-        <Button icon={Download} onClick={() => api.file('/compliance/bureau-file', { month, format: 'csv' }, { download: true })}>CSV</Button>
-        <Button variant="secondary" icon={FileSpreadsheet} onClick={() => api.file('/compliance/bureau-file', { month, format: 'xlsx' })}>Excel</Button>
-        {isLoading ? null : <p className="text-sm text-slate-600">{data.rows.length} loans{data.summary[1].value ? <span className="text-amber-700"> · {data.summary[1].value} without an ID number</span> : ''}</p>}
+        <Field label="Layout"><Select value={bureau} onChange={(e) => setBureau(e.target.value)} options={[{ value: '', label: 'Standard (all columns)' }, ...BUREAUS.map((b) => ({ value: b, label: BUREAU_LABELS[b] }))]} /></Field>
+        <Button icon={Download} onClick={() => api.file('/compliance/bureau-file', { ...params, format: 'csv' }, { download: true })}>CSV</Button>
+        <Button variant="secondary" icon={FileSpreadsheet} onClick={() => api.file('/compliance/bureau-file', { ...params, format: 'xlsx' })}>Excel</Button>
+        {bureau && can('bureau.report') && <Button variant="ghost" onClick={() => setEditing(true)}>Columns for this bureau</Button>}
+        {isLoading || !data ? null : <p className="text-sm text-slate-600">{data.rows.length} loans{data.summary[1].value ? <span className="text-amber-700"> · {data.summary[1].value} without an ID number</span> : ''}{bureau && <span className="text-slate-500"> · {data.layout ? `${data.columns.length} columns in ${BUREAU_LABELS[bureau]}'s layout` : 'no layout set for this bureau yet: standard columns'}</span>}</p>}
       </div>
+      {editing && data && <BureauLayoutModal bureau={bureau} standard={data.standardColumns} layout={data.layout} onClose={() => setEditing(false)} />}
     </Card>
+  );
+}
+
+const DATE_FORMATS = [['YYYY-MM-DD', '2026-12-31'], ['DD/MM/YYYY', '31/12/2026'], ['DD-MM-YYYY', '31-12-2026'], ['YYYYMMDD', '20261231']];
+
+/** Which standard columns a bureau takes, in its order and under its own headings; its date and amount formats. */
+function BureauLayoutModal({ bureau, standard, layout, onClose }) {
+  const start = layout?.columns?.length
+    ? [...layout.columns.map((c) => ({ ...c, on: true })), ...standard.filter((s) => !layout.columns.some((c) => c.key === s.key)).map((s) => ({ key: s.key, header: s.label, on: false }))]
+    : standard.map((s) => ({ key: s.key, header: s.label, on: true }));
+  const [cols, setCols] = useState(start);
+  const [dateFormat, setDateFormat] = useState(layout?.dateFormat ?? 'YYYY-MM-DD');
+  const [amounts, setAmounts] = useState(layout?.amounts ?? 'CEDIS');
+  const label = Object.fromEntries(standard.map((s) => [s.key, s.label]));
+  const save = useAction(() => api.put(`/compliance/bureau-layouts/${bureau}`, { columns: cols.filter((c) => c.on).map(({ key, header }) => ({ key, header: header.trim() || label[key] })), dateFormat, amounts }), { success: 'Layout saved', invalidate: ['bureau-file'], onSuccess: onClose });
+  const reset = useAction(() => api.put(`/compliance/bureau-layouts/${bureau}`, { columns: null }), { success: 'Back to the standard columns', invalidate: ['bureau-file'], onSuccess: onClose });
+  const move = (i, d) => setCols((x) => { const y = [...x]; const j = i + d; if (j < 0 || j >= y.length) return x; [y[i], y[j]] = [y[j], y[i]]; return y; });
+  const set = (i, patch) => setCols((x) => x.map((c, k) => (k === i ? { ...c, ...patch } : c)));
+  return (
+    <Modal open wide onClose={onClose} title={`Columns for ${BUREAU_LABELS[bureau]}`} footer={<>{layout && <Button variant="ghost" loading={reset.isPending} onClick={() => reset.mutate()}>Use standard columns</Button>}<Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!cols.some((c) => c.on)} onClick={() => save.mutate()}>Save layout</Button></>}>
+      <p className="mb-3 text-sm text-slate-600">Tick the columns the bureau&apos;s template has, put them in its order and type its heading for each. The file for this bureau then comes out ready to upload.</p>
+      <div className="mb-3 grid gap-3 sm:grid-cols-2">
+        <Field label="Dates as"><Select value={dateFormat} onChange={(e) => setDateFormat(e.target.value)} options={DATE_FORMATS.map(([v, ex]) => ({ value: v, label: `${v} (${ex})` }))} /></Field>
+        <Field label="Amounts in"><Select value={amounts} onChange={(e) => setAmounts(e.target.value)} options={[{ value: 'CEDIS', label: 'Cedis (1234.50)' }, { value: 'PESEWAS', label: 'Pesewas (123450)' }]} /></Field>
+      </div>
+      <div className="max-h-[50vh] overflow-y-auto rounded-lg ring-1 ring-slate-200">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-2">Use</th><th className="px-3 py-2">Our column</th><th className="px-3 py-2">Bureau&apos;s heading</th><th className="px-3 py-2" /></tr></thead>
+          <tbody>
+            {cols.map((c, i) => (
+              <tr key={c.key} className={`border-t border-slate-100 ${c.on ? '' : 'opacity-50'}`}>
+                <td className="px-3 py-1.5"><input type="checkbox" className="size-4 accent-brand-700" checked={c.on} onChange={(e) => set(i, { on: e.target.checked })} /></td>
+                <td className="px-3 py-1.5 text-slate-600">{label[c.key]}</td>
+                <td className="px-3 py-1.5"><Input value={c.header} disabled={!c.on} onChange={(e) => set(i, { header: e.target.value })} /></td>
+                <td className="whitespace-nowrap px-3 py-1.5 text-right"><Button size="sm" variant="ghost" onClick={() => move(i, -1)} disabled={i === 0}>↑</Button><Button size="sm" variant="ghost" onClick={() => move(i, 1)} disabled={i === cols.length - 1}>↓</Button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Modal>
   );
 }
 

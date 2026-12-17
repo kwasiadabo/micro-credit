@@ -30,7 +30,17 @@ export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   scorecard: { weights: { history: 40, affordability: 25, bureau: 15, identity: 10, savings: 10 }, grades: { A: 80, B: 65, C: 50 }, minGrade: null },
   maxExposure: null, // the most one customer may owe us in loan principal (active, approved and applied for); null = no limit
   recommendationBeforeApproval: false, // a loan officer's recommendation is needed on an individual loan before it is approved
+  // Each credit bureau's file layout: { [bureau]: { columns: [{ key, header }], dateFormat, amounts } }; none = standard.
+  bureauLayouts: {},
 });
+
+export const BUREAU_DATE_FORMATS = ['YYYY-MM-DD', 'DD/MM/YYYY', 'DD-MM-YYYY', 'YYYYMMDD'];
+/** A YYYY-MM-DD date in one of the bureau date formats. */
+export function formatBureauDate(iso, format = 'YYYY-MM-DD') {
+  if (!iso) return null;
+  const [y, m, d] = String(iso).slice(0, 10).split('-');
+  return { 'YYYY-MM-DD': `${y}-${m}-${d}`, 'DD/MM/YYYY': `${d}/${m}/${y}`, 'DD-MM-YYYY': `${d}-${m}-${y}`, YYYYMMDD: `${y}${m}${d}` }[format] ?? `${y}-${m}-${d}`;
+}
 
 export const SCORE_FACTORS = ['history', 'affordability', 'bureau', 'identity', 'savings'];
 export const SCORE_FACTOR_LABELS = { history: 'Repayment history', affordability: 'Affordability', bureau: 'Credit bureau', identity: 'Identity', savings: 'Savings' };
