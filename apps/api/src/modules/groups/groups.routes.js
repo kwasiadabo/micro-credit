@@ -62,12 +62,20 @@ groupsRouter.get(
     const ids = rows.map((g) => g.id);
     const counts = ids.length ? await GroupMember.findAll({ where: { groupId: ids, active: true }, attributes: ['groupId', [fn('COUNT', col('id')), 'n']], group: ['groupId'], raw: true }) : [];
     const loans = ids.length ? await GroupLoan.findAll({ where: { groupId: ids, status: OPEN }, attributes: ['id', 'groupId', 'groupLoanNo', 'status', 'principal'] }) : [];
+    // The group loan a statement opens for: the running one, otherwise the one paid out last.
+    const paidOut = ids.length ? await GroupLoan.findAll({ where: { groupId: ids, disbursementDate: { [Op.ne]: null } }, attributes: ['id', 'groupId', 'groupLoanNo', 'status', 'disbursementDate'], order: [['disbursementDate', 'DESC'], ['id', 'DESC']], raw: true }) : [];
+    const statementLoan = (gid) => {
+      const mine = paidOut.filter((l) => l.groupId === gid);
+      const l = mine.find((x) => x.status === 'ACTIVE') ?? mine[0];
+      return l ? { id: l.id, groupLoanNo: l.groupLoanNo, status: l.status } : null;
+    };
     ok(
       res,
       rows.map((g) => ({
         ...g.get({ plain: true }),
         memberCount: Number(counts.find((c) => c.groupId === g.id)?.n ?? 0),
         currentLoan: loans.find((l) => l.groupId === g.id) ?? null,
+        statementLoan: statementLoan(g.id),
       })),
       pageMeta(q, count),
     );

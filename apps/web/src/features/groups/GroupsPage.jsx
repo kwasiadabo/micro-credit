@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search } from 'lucide-react';
+import { FileText, Plus, Search } from 'lucide-react';
 import { MEETING_DAYS, MEETING_FREQUENCIES, companyWide, portfolioOnly } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useList } from '../../lib/hooks.js';
@@ -113,6 +113,21 @@ export default function GroupsPage() {
             { key: 'officer', label: 'Officer', render: (g) => g.officer?.name ?? '—' },
             { key: 'branch', label: 'Branch', hideOnMobile: true, render: (g) => g.branch?.name },
             { key: 'status', label: 'Status', render: (g) => (g.status === 'ACTIVE' ? <StatusBadge status="ACTIVE" /> : <Badge>Inactive</Badge>) },
+            {
+              key: 'statement',
+              label: '',
+              align: 'right',
+              render: (g) => (g.statementLoan ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={FileText}
+                  onClick={(e) => { e.stopPropagation(); api.file(`/group-loans/${g.statementLoan.id}/statement`, undefined, { title: `Group loan statement ${g.statementLoan.groupLoanNo}` }); }}
+                  title={`Group statement ${g.statementLoan.groupLoanNo}${g.statementLoan.status === 'ACTIVE' ? '' : ' (last loan)'}`}
+                  aria-label={`Group statement for ${g.name}`}
+                />
+              ) : null),
+            },
           ]}
           empty={<p className="py-12 text-center text-sm text-slate-500">{isFetching ? 'Loading…' : 'No groups yet.'}</p>}
         />
