@@ -131,6 +131,7 @@ export function Badge({ tone = 'slate', children, className }) {
 }
 
 const STATUS_TONE = {
+  IN_PROGRESS: 'blue', RESOLVED: 'green',
   PENDING: 'amber', APPROVED: 'blue', ACTIVE: 'green', CLOSED: 'slate', REJECTED: 'red', WRITTEN_OFF: 'red',
   PAID: 'green', PARTIAL: 'blue', OVERDUE: 'red', VERIFIED: 'green', INACTIVE: 'slate', BLACKLISTED: 'red',
   COMPLETED: 'green', RUNNING: 'blue', FAILED: 'red', POSTED: 'green', RESTRUCTURED: 'violet', SUCCESSFUL: 'green', QUEUED: 'amber', SENT: 'green', SKIPPED: 'slate', KEPT: 'green', BROKEN: 'red', OPEN: 'amber',

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, FileSpreadsheet, Printer, Trash2, Upload } from 'lucide-react';
-import { ROLE_LABELS, RECOMMENDED_TWO_FACTOR_ROLES } from '@mc/shared';
+import { CASE_KIND_LABELS, ROLE_LABELS, RECOMMENDED_TWO_FACTOR_ROLES } from '@mc/shared';
 import { useRoles } from '../../lib/lookups.js';
 import { CASH_STATE } from './CustomerRisk.jsx';
 import { api } from '../../lib/api.js';
@@ -283,7 +283,7 @@ function Settings() {
   const roles = useRoles();
   const [f, setF] = useState(null);
   useEffect(() => {
-    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])) });
+    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])), caseDays: Object.fromEntries(Object.entries(data.caseDays).map(([k, v]) => [k, String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/compliance/settings', { ...f, maxDtiPct: Number(f.maxDtiPct), creditCheckFrom: f.creditCheckFrom || null }), { success: 'Compliance settings saved', invalidate: ['compliance-settings'] });
   if (!f) return <Loading />;
@@ -303,7 +303,11 @@ function Settings() {
             <div className="grid grid-cols-3 gap-2">
               {['LOW', 'MEDIUM', 'HIGH'].map((k) => <Field key={k} label={humanize(k)}><Input inputMode="numeric" value={f.kycReviewMonths[k]} onChange={(e) => setF({ ...f, kycReviewMonths: { ...f.kycReviewMonths, [k]: e.target.value } })} /></Field>)}
             </div>
-            <p className="mt-1 text-xs text-slate-500">Set when KYC is verified, and from each review. With KYC before a loan, a loan waits while the review is overdue or the ID has expired.</p>
+            <p className="mb-1 mt-3 text-sm text-slate-700">Days to resolve complaints and requests</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {Object.keys(f.caseDays).map((k) => <Field key={k} label={CASE_KIND_LABELS[k]}><Input inputMode="numeric" value={f.caseDays[k]} onChange={(e) => setF({ ...f, caseDays: { ...f.caseDays, [k]: e.target.value } })} /></Field>)}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">KYC reviews: set when KYC is verified, and from each review. With KYC before a loan, a loan waits while the review is overdue or the ID has expired.</p>
           </div>
         </div>
       </Card>

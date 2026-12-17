@@ -28,7 +28,7 @@ const {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
-  KycReview, CustomerConsent,
+  KycReview, CustomerConsent, Case, CaseNote,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -194,6 +194,14 @@ CustomerConsent.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' }
 CustomerConsent.belongsTo(User, { as: 'recorder', foreignKey: 'recordedBy' });
 CustomerConsent.belongsTo(CustomerDocument, { as: 'document', foreignKey: 'documentId' });
 Customer.hasMany(CustomerConsent, { as: 'consents', foreignKey: 'customerId' });
+Case.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+Case.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+Case.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+Case.belongsTo(User, { as: 'assignee', foreignKey: 'assignedTo' });
+Case.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
+Case.belongsTo(User, { as: 'resolver', foreignKey: 'resolvedBy' });
+Case.hasMany(CaseNote, { as: 'notes', foreignKey: 'caseId' });
+CaseNote.belongsTo(User, { as: 'author', foreignKey: 'createdBy' });
 Waiver.belongsTo(User, { as: 'requester', foreignKey: 'requestedBy' });
 Waiver.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
 CommissionRun.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
@@ -237,5 +245,5 @@ export {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
-  KycReview, CustomerConsent,
+  KycReview, CustomerConsent, Case, CaseNote,
 };

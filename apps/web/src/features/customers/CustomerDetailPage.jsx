@@ -13,6 +13,7 @@ import { CollateralCard, ConsentCard, CreditChecksCard, IdentityCard } from '../
 import CustomerAvatar from './CustomerAvatar.jsx';
 import GuarantorModal from './GuarantorModal.jsx';
 import TextMessagesCard from './CustomerSms.jsx';
+import { CustomerCasesCard } from '../cases/CasesPage.jsx';
 
 /** "One day's contribution kept as commission every 31 days" */
 const susuTerms = (p) => {
@@ -235,6 +236,7 @@ export default function CustomerDetailPage() {
         <div className="space-y-4">
           <IdentityCard customer={c} />
           <ConsentCard customer={c} />
+          <CustomerCasesCard customer={c} />
           <TextMessagesCard customer={c} />
           <CreditChecksCard customer={c} />
           <CollateralCard customerId={c.id} loans={c.loans} />

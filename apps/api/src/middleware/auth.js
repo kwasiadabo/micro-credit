@@ -68,6 +68,8 @@ export async function authenticate(req, _res, next) {
 
 export const requirePermission = (permission) => (req, _res, next) =>
   can(req.user, permission) ? next() : next(forbidden());
+export const requireAnyPermission = (permissions) => (req, _res, next) =>
+  permissions.some((p) => can(req.user, p)) ? next() : next(forbidden());
 
 /**
  * Data scope for the current user, from their role's reach:

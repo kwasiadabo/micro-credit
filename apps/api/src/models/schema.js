@@ -1643,5 +1643,52 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ fields: ['customerId', 'kind'], name: 'ix_customer_consents_customer' }],
     },
+    {
+      // v44: cases register — customer complaints, credit bureau disputes and corrections, data protection requests
+      // (access, correction ...) and the data breach log. Each has an owner, a deadline (Compliance settings) and
+      // a resolution, with when and how the customer was told. See modules/cases.
+      model: 'Case',
+      table: 'Cases',
+      addedIn: 44,
+      attributes: {
+        id,
+        caseNo: str(20, false),
+        kind: str(20, false), // CASE_KINDS
+        category: str(40, false),
+        channel: str(20, false), // CASE_CHANNELS
+        subject: str(200, false),
+        details: str(2000, false),
+        customerId: fk('Customers', true),
+        loanId: fk('Loans', true),
+        branchId: fk('Branches'),
+        officerId: fk('Users', true), // the customer's loan officer (or whoever logged it), for reach
+        receivedDate: date(false),
+        dueDate: date(false),
+        assignedTo: fk('Users', true),
+        status: str(12, false, { defaultValue: 'OPEN' }), // OPEN | IN_PROGRESS | RESOLVED | CLOSED
+        resolution: str(2000),
+        resolvedAt: ts(),
+        resolvedBy: fk('Users', true),
+        customerInformedAt: date(),
+        customerInformedHow: str(20),
+        extra: json('extra'), // by kind: bureau, bureauReference, bureauUpdatedAt; recordsAffected, reportedToDpcAt, peopleNotifiedAt
+        createdBy: fk('Users'),
+      },
+      indexes: [{ unique: true, fields: ['caseNo'], name: 'ux_cases_no' }, { fields: ['kind', 'status'], name: 'ix_cases_kind_status' }, { fields: ['customerId'], name: 'ix_cases_customer' }],
+    },
+    {
+      // v44: what was done on a case, in order (notes, assignment, status changes).
+      model: 'CaseNote',
+      table: 'CaseNotes',
+      addedIn: 44,
+      attributes: {
+        id,
+        caseId: fk('Cases'),
+        action: str(20, false), // NOTE | ASSIGNED | STARTED | RESOLVED | CLOSED | REOPENED
+        note: str(2000),
+        createdBy: fk('Users'),
+      },
+      indexes: [{ fields: ['caseId'], name: 'ix_case_notes_case' }],
+    },
   ];
 }

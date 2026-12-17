@@ -38,6 +38,7 @@ import financeRoutes from './modules/finance/finance.routes.js';
 import migrationRoutes from './modules/migration/migration.routes.js';
 import opsRoutes, { momoCallbackRouter, smsDeliveryRouter } from './modules/ops/ops.routes.js';
 import complianceRoutes from './modules/compliance/compliance.routes.js';
+import caseRoutes from './modules/cases/cases.routes.js';
 import savingsRoutes from './modules/savings/savings.routes.js';
 import vendorRoutes from './modules/vendor/vendor.routes.js';
 import rolesRoutes from './modules/roles/roles.routes.js';
@@ -108,6 +109,7 @@ export function createApp() {
   v1.use('/migration', migrationRoutes);
   v1.use('/ops', opsRoutes);
   v1.use('/compliance', complianceRoutes);
+  v1.use('/cases', caseRoutes); // complaints, credit bureau disputes, data protection requests, data breaches
   v1.use('/savings', savingsRoutes);
   v1.use('/vendor', vendorRoutes);
   v1.use('/roles', rolesRoutes);
