@@ -7,7 +7,7 @@ import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { date, dateTime, fullName, humanize, money } from '../../lib/format.js';
 import { Badge, Button, Card, DescList, Field, Input, Loading, Modal, PageHeader, Select, StatusBadge, Table, ErrorBox } from '../../components/ui.jsx';
-import { FEATURES } from '@mc/shared';
+import { FEATURES, SECTOR_LABELS } from '@mc/shared';
 import PhotoCapture from '../../components/PhotoCapture.jsx';
 import { CollateralCard, ConsentCard, CreditChecksCard, IdentityCard } from '../compliance/CustomerRisk.jsx';
 import CustomerAvatar from './CustomerAvatar.jsx';
@@ -153,6 +153,7 @@ export default function CustomerDetailPage() {
                 [humanize(c.idType), c.idNumber],
                 ['Address', [c.address, c.city].filter(Boolean).join(', ')],
                 ['Occupation', c.occupation],
+                ['Sector', SECTOR_LABELS[c.sector]],
                 ['Employment', [humanize(c.employmentType), c.employer].filter(Boolean).join(' · ')],
                 ['Source of funds', c.sourceOfFunds],
                 c.sourceOfWealth && ['Source of wealth', c.sourceOfWealth],

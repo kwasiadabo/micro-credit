@@ -8,7 +8,7 @@
  * micro-credit enterprise: its Excel download has the same sheets as the MCAG workbook.
  */
 import { Op, fn, col } from 'sequelize';
-import { classifyDpd, displayDate, loanClasses, percentOf, companyWide } from '@mc/shared';
+import { classifyDpd, displayDate, loanClasses, percentOf, companyWide, BUSINESS_SECTORS, SECTOR_LABELS } from '@mc/shared';
 import { badRequest } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { Account, Bill, Branch, Customer, Employee, FixedAsset, GlAccount, Loan, PayrollRun, Payslip, Supplier, SupplierPayment } from '../../models/index.js';
@@ -428,6 +428,60 @@ export const FINANCE_REPORTS = {
         { key: 'flag', label: '', type: 'text', width: 1 },
       ];
       return { columns, rows, totals: { customerNo: 'Top 20', loans: sumBy(rows, 'loans'), principal: sumBy(rows, 'principal') }, summary: [{ label: 'Shareholders\' funds', value: equity, type: 'money' }, { label: `Single-obligor limit (${prudential.largeExposurePct}%)`, value: limit, type: 'money' }] };
+    },
+  },
+
+  'sector-concentration': {
+    title: 'Loans by sector (concentration)',
+    description: 'The loan portfolio by economic sector: borrowers, principal outstanding, share of the portfolio and loans in arrears, flagging any sector above the concentration limit in the finance settings.',
+    filters: ['branchId'],
+    permission: 'accounting.view',
+    category: 'Bank of Ghana',
+    numbered: false,
+    async run(user, f0) {
+      const f = scoped(user, f0);
+      const { prudential } = await financeSettings();
+      const limitPct = Number(prudential.sectorConcentrationPct ?? 25);
+      const loans = await Loan.findAll({
+        where: { status: 'ACTIVE', ...(f.branchId && { branchId: f.branchId }) },
+        attributes: ['customerId', 'sector', 'principalOutstanding', 'daysPastDue', 'principal', 'disbursementDate'],
+        include: [{ model: Customer, as: 'customer', attributes: ['sector'] }],
+      });
+      const by = new Map([...BUSINESS_SECTORS, null].map((k) => [k, { sector: k ? SECTOR_LABELS[k] : 'Not recorded', loans: 0, borrowers: new Set(), principal: 0, par30: 0, disbursed: 0 }]));
+      for (const l of loans) {
+        const r = by.get(l.sector ?? l.customer?.sector ?? null) ?? by.get(null);
+        r.loans += 1; r.borrowers.add(l.customerId); r.principal += l.principalOutstanding; r.disbursed += l.principal;
+        if (l.daysPastDue > 30) r.par30 += l.principalOutstanding;
+      }
+      const total = sumBy([...by.values()], 'principal');
+      const share = (n, d) => (d > 0 ? Math.round((n / d) * 10000) / 100 : 0);
+      const rows = [...by.values()]
+        .filter((r) => r.loans)
+        .sort((a, b) => b.principal - a.principal)
+        .map((r) => ({ ...r, borrowers: r.borrowers.size, ofPortfolio: share(r.principal, total), parPct: share(r.par30, r.principal), flag: share(r.principal, total) > limitPct ? 'Above the limit' : '' }));
+      const columns = [
+        { key: 'sector', label: 'Sector', type: 'text', width: 2.4 },
+        { key: 'borrowers', label: 'Borrowers', type: 'int', sum: true },
+        { key: 'loans', label: 'Loans', type: 'int', sum: true },
+        { key: 'disbursed', label: 'Amount lent', type: 'money' },
+        { key: 'principal', label: 'Principal outstanding', type: 'money' },
+        { key: 'ofPortfolio', label: '% of portfolio', type: 'pct' },
+        { key: 'par30', label: 'Over 30 days past due', type: 'money' },
+        { key: 'parPct', label: 'PAR 30 %', type: 'pct' },
+        { key: 'flag', label: '', type: 'text', width: 1 },
+      ];
+      const largest = rows[0];
+      return {
+        columns,
+        rows,
+        totals: { sector: 'Total', borrowers: sumBy(rows, 'borrowers'), loans: sumBy(rows, 'loans'), disbursed: sumBy(rows, 'disbursed'), principal: total, ofPortfolio: total ? 100 : 0, par30: sumBy(rows, 'par30'), parPct: share(sumBy(rows, 'par30'), total) },
+        summary: [
+          { label: 'Concentration limit', value: `${limitPct}% of the portfolio`, type: 'text' },
+          { label: 'Largest sector', value: largest ? `${largest.sector} (${largest.ofPortfolio}%)` : '—', type: 'text' },
+          { label: 'Sectors above the limit', value: rows.filter((r) => r.flag).length, type: 'int' },
+          { label: 'Loans with no sector', value: by.get(null).loans, type: 'int' },
+        ],
+      };
     },
   },
 };

@@ -48,6 +48,22 @@ export const SCORE_FACTOR_LABELS = { history: 'Repayment history', affordability
 export const RECOMMENDATIONS = ['RECOMMEND', 'RECOMMEND_REDUCED', 'NOT_RECOMMENDED'];
 export const RECOMMENDATION_LABELS = { RECOMMEND: 'Recommended', RECOMMEND_REDUCED: 'Recommended for a smaller amount', NOT_RECOMMENDED: 'Not recommended' };
 
+/** Economic sector of the customer's business and of each loan (Bank of Ghana sector classification). */
+export const BUSINESS_SECTORS = ['AGRICULTURE', 'MINING', 'MANUFACTURING', 'CONSTRUCTION', 'UTILITIES', 'COMMERCE', 'IMPORT_TRADE', 'EXPORT_TRADE', 'TRANSPORT', 'SERVICES', 'MISCELLANEOUS'];
+export const SECTOR_LABELS = {
+  AGRICULTURE: 'Agriculture, forestry and fishing',
+  MINING: 'Mining and quarrying',
+  MANUFACTURING: 'Manufacturing',
+  CONSTRUCTION: 'Construction',
+  UTILITIES: 'Electricity, gas and water',
+  COMMERCE: 'Commerce and finance (trading)',
+  IMPORT_TRADE: 'Import trade',
+  EXPORT_TRADE: 'Export trade',
+  TRANSPORT: 'Transport, storage and communication',
+  SERVICES: 'Services',
+  MISCELLANEOUS: 'Miscellaneous (personal and consumer)',
+};
+
 export const EMPLOYMENT_TYPES = ['SELF_EMPLOYED', 'SALARIED', 'CASUAL', 'FARMER', 'RETIRED', 'STUDENT', 'UNEMPLOYED', 'OTHER'];
 /** What the customer agrees to. The first two are needed before a loan (consentBeforeLoan). */
 export const CONSENT_KINDS = ['DATA_PROCESSING', 'DECLARATION', 'CREDIT_BUREAU', 'SMS'];

@@ -5,7 +5,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { can, RELATED_PARTY_TYPES, CONSENT_KINDS, CONSENT_METHODS, EMPLOYMENT_TYPES, ghanaCardProblem, KYC_STATUSES, kycStage, portfolioOnly, companyWide } from '@mc/shared';
+import { can, RELATED_PARTY_TYPES, CONSENT_KINDS, CONSENT_METHODS, EMPLOYMENT_TYPES, BUSINESS_SECTORS, ghanaCardProblem, KYC_STATUSES, kycStage, portfolioOnly, companyWide } from '@mc/shared';
 import { assertNotDuplicate } from './duplicates.js';
 import { complianceSettings } from '../compliance/settings.js';
 import { screenCustomer } from '../compliance/screening.service.js';
@@ -70,6 +70,7 @@ export const customerBody = z.object({
   idExpiryDate: isoDate.optional().nullable(),
   employer: optionalString(150),
   employmentType: z.enum(EMPLOYMENT_TYPES).optional().nullable(),
+  sector: z.enum(BUSINESS_SECTORS).optional().nullable(),
   sourceOfFunds: optionalString(200),
   sourceOfWealth: optionalString(500), // enhanced due diligence: how the customer came by their wealth
   relatedParty: z.enum(RELATED_PARTY_TYPES).optional().nullable(),

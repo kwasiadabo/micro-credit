@@ -4,6 +4,7 @@ import { FINANCE_REPORTS } from '../finance/reports.js';
 import { INVESTMENT_REPORTS } from '../investments/reports.js';
 import { SAVINGS_REPORTS } from './savings-reports.js';
 import { EXPENSE_REPORTS } from '../expenses/expense-reports.js';
+import { COMPLIANCE_REPORTS } from '../compliance/reports.js';
 import { addDays, can, FEATURES, displayDate, formatMoney, PAR_BUCKETS, sum, displayTime } from '@mc/shared';
 import { badRequest, forbidden } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
@@ -1321,7 +1322,7 @@ export const REPORTS = {
   },
 };
 
-Object.assign(REPORTS, SAVINGS_REPORTS, ACCOUNTING_REPORTS, FINANCE_REPORTS, EXPENSE_REPORTS, INVESTMENT_REPORTS);
+Object.assign(REPORTS, SAVINGS_REPORTS, ACCOUNTING_REPORTS, FINANCE_REPORTS, EXPENSE_REPORTS, INVESTMENT_REPORTS, COMPLIANCE_REPORTS);
 
 /** May this user run the report? `permission`: needs it; `permissions`: needs any one of them. */
 const allowed = (user, r) => (!r.permission || can(user, r.permission)) && (!r.permissions || r.permissions.some((p) => can(user, p)));

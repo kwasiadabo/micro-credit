@@ -27,6 +27,7 @@ perms: customers.manage
 | Field | Notes |
 |---|---|
 | Occupation | |
+| Sector | The economic sector of the customer's business. Each new loan takes it unless the loan form names another. Used by the loans by sector report. |
 | Employment / Employer | Self-employed, salaried, casual, farmer…; the employer when salaried or casual. |
 | Source of funds | Where the money to repay comes from. Required for high-risk customers. |
 | Source of wealth | How they came by what they own (inheritance, years of trading, property…). Needed for PEPs and high-risk customers: enhanced due diligence. |

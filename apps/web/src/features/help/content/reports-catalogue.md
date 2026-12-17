@@ -96,3 +96,12 @@ For staff who record expenses or read the books; branch staff see their own bran
 | BoG: loan classification and provisioning | The portfolio in BoG classes (current, OLEM, substandard, doubtful, loss) with provision required and held. |
 | BoG: prudential summary | Capital adequacy, liquidity, portfolio quality and deposits on a date, against the minimums in [Tax & payroll settings](help:tax-payroll-settings). |
 | BoG: large exposures and top borrowers | The 20 largest borrowers, flagging any above the single-obligor limit. |
+| Loans by sector (concentration) | Active loans by economic sector: borrowers, amount lent, principal outstanding, share of the portfolio and loans over 30 days past due. Any sector above the limit in [Tax & payroll settings](help:tax-payroll-settings) is flagged. |
+
+## Compliance
+
+Only roles that can view compliance see these.
+
+| Report | What it shows |
+|---|---|
+| AML/CFT activity | For a period: customers taken on and screened, name matches decided and waiting, PEPs and high-risk customers, enhanced due diligence, KYC reviews done and overdue, monitoring alerts by rule, suspicious transaction reports and reportable cash transactions. Use it for the compliance officer's report to the board. |

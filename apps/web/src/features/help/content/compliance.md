@@ -61,6 +61,10 @@ Staff who raise a report see only its number. **Never discuss it with the custom
 
 Every cash transaction at or above the **cash transaction report threshold** (GH₵50,000 by default) in a period — **Date**, customer, **In / out**, **Transactions**, **Amount** — for the FIC cash transaction report. Choose **From** / **To**.
 
+## Activity report
+
+**Reports → AML/CFT activity** sums up a period's work in one table: screening and name-match decisions, PEPs and high-risk customers, enhanced due diligence, KYC reviews, monitoring alerts, suspicious reports and reportable cash transactions. Download it as PDF or Excel for the board or the FIC.
+
 ## Credit bureau file
 
 Licensed lenders send their loan data to the credit bureaus every month. Choose the **Month** and download (CSV or Excel): every loan running in the month with the borrower's identity, balances, arrears and Bank of Ghana classification. Balances are as at download time, so **download at month end**.

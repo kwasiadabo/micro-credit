@@ -293,6 +293,7 @@ export function defineSchema(DataTypes) {
         eddApprovedAt: { ...ts(), addedIn: 51 },
         eddApprovedBy: { ...fk('Users', true), addedIn: 51 },
         eddNotes: { ...str(1000), addedIn: 51 },
+        sector: { ...str(20), addedIn: 55 }, // BUSINESS_SECTORS: what the customer's business does
       },
       indexes: [{ unique: true, fields: ['customerNo'] }, { fields: ['branchId'] }, { fields: ['officerId'] }, { fields: ['phone'] }, { fields: ['externalRef'], addedIn: 12, name: 'ix_customers_external_ref' }],
     },
@@ -572,6 +573,7 @@ export function defineSchema(DataTypes) {
         recommendedBy: { ...fk('Users', true), addedIn: 50 },
         recommendedAt: { ...ts(), addedIn: 50 },
         productVersion: { ...int(null, true), addedIn: 52 }, // the product's version when the loan was applied for
+        sector: { ...str(20), addedIn: 55 }, // BUSINESS_SECTORS: what the loan is for (the customer's sector unless chosen)
       },
       indexes: [
         { unique: true, fields: ['loanNo'] },

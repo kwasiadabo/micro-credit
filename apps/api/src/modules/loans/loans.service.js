@@ -197,6 +197,7 @@ export async function applyForLoan(req, input, { transaction: outer } = {}) {
         groupLoanId: input.groupLoanId ?? null,
         topUpOfLoanId: input.topUpOfLoanId ?? null,
         purpose: input.purpose ?? null,
+        sector: input.sector ?? customer.sector ?? null,
         productVersion: product.currentVersion ?? null,
         ...(input.recommendation && { recommendation: input.recommendation, recommendationNotes: input.recommendationNotes ?? null, recommendedBy: req.user.id, recommendedAt: new Date() }),
         applicationDate: today(),

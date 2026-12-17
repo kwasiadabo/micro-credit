@@ -17,7 +17,7 @@ const ICONS = {
   'officer-collections': HandCoins,
   collections: Receipt, 'expected-vs-actual': Scale, portfolio: Wallet, income: CircleDollarSign,
   'upcoming-dues': CalendarClock, maturing: BarChart3, 'written-off': FileText, 'loan-statement': FileText,
-  'trial-balance': ScaleIcon, 'income-statement': Calculator, 'balance-sheet': FileSpreadsheet, 'cash-flow': FileSpreadsheet, 'general-ledger': BookOpen, 'day-book': ListOrdered,
+  'trial-balance': ScaleIcon, 'income-statement': Calculator, 'balance-sheet': FileSpreadsheet, 'cash-flow': FileSpreadsheet, 'sector-concentration': FileSpreadsheet, 'aml-activity': FileSpreadsheet, 'general-ledger': BookOpen, 'day-book': ListOrdered,
 };
 
 function ReportCard({ r }) {

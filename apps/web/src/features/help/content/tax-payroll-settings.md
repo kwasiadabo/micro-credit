@@ -36,7 +36,7 @@ The width of each band in GH₵ a month, then its rate. GRA 2026 table: 588 at 0
 
 ## Bank of Ghana minimums
 
-**Capital adequacy %**, **Liquidity %**, **Single borrower % of equity** — set to your licence tier's requirements. Used by the BoG prudential summary and large exposures reports.
+**Capital adequacy %**, **Liquidity %**, **Single borrower % of equity**, **One sector % of loans** — set to your licence tier's requirements. Used by the BoG prudential summary, large exposures and loans by sector reports.
 
 The people and company details named in the return are in [BoG return profiles](help:bog-return-profiles).
 

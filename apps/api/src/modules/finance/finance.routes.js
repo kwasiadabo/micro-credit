@@ -67,7 +67,7 @@ router.put(
         payDay: z.coerce.number().int().min(1).max(31).optional(),
         remindStatutoryDay: z.coerce.number().int().min(1).max(14).optional(),
       }).optional(),
-      prudential: z.object({ minCapitalAdequacyPct: pct.optional(), minLiquidityPct: pct.optional(), largeExposurePct: pct.optional() }).optional(),
+      prudential: z.object({ minCapitalAdequacyPct: pct.optional(), minLiquidityPct: pct.optional(), largeExposurePct: pct.optional(), sectorConcentrationPct: pct.optional() }).optional(),
       bog: z.object({
         proprietor: z.string().trim().max(150).optional(),
         membershipNo: z.string().trim().max(40).optional(),
