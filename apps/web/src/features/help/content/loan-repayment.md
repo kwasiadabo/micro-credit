@@ -27,7 +27,7 @@ What the customer owes **now**, worked out from the schedule as of today. Its co
 ## Taking a payment
 
 1. Type part of the name, phone, customer number or loan number to find the customer.
-2. Click **Take payment**.
+2. Click **Take payment**. (The statement icon beside it opens the customer's **Loan statement** — every payment so far and the balance — to check before taking the money.)
 3. Tap **Arrears** or **Full settlement** to fill in the amount, or type it.
 4. Choose the **Method** (cash, mobile money, bank transfer, cheque, savings), add the **Reference** if there is one, and the **Payment date** (today; more than three days back needs *Backdate transactions*).
 5. **Post repayment**.

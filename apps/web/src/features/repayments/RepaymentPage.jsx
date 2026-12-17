@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Receipt, Search } from 'lucide-react';
+import { FileText, Receipt, Search } from 'lucide-react';
+import { api } from '../../lib/api.js';
 import { portfolioOnly } from '@mc/shared';
 import { useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -72,9 +73,19 @@ export default function RepaymentPage() {
             { key: 'loanNo', label: 'Loan', render: (l) => <Link to={`/loans/${l.id}`} className="text-brand-700 hover:underline">{l.loanNo}</Link> },
             { key: 'due', label: 'Amt due', align: 'right', render: (l) => <AmountDue due={l.due} /> },
             { key: 'totalOutstanding', label: 'Balance', align: 'right', emphasis: true, render: (l) => <span className="font-medium">{money(l.totalOutstanding)}</span> },
-            { key: 'pay', label: '', align: 'right', render: (l) => (onlyWhenDue && l.due?.firstDate > todayIso()
-              ? <span className="text-xs text-slate-500">First payment {dateDay(l.due.firstDate)}</span>
-              : <Button size="sm" icon={Receipt} onClick={() => setLoan(l)}>Take payment</Button>) },
+            {
+              key: 'pay',
+              label: '',
+              align: 'right',
+              render: (l) => (
+                <span className="inline-flex items-center justify-end gap-1">
+                  <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/loans/${l.id}/statement`, undefined, { title: `Loan statement ${l.loanNo}` })} title={`Loan statement ${l.loanNo}: every payment and the balance`} aria-label={`Loan statement ${l.loanNo}`} />
+                  {onlyWhenDue && l.due?.firstDate > todayIso()
+                    ? <span className="text-xs text-slate-500">First payment {dateDay(l.due.firstDate)}</span>
+                    : <Button size="sm" icon={Receipt} onClick={() => setLoan(l)}>Take payment</Button>}
+                </span>
+              ),
+            },
           ]}
         />
         <Pagination meta={data?.meta} onPage={(page) => setP((x) => ({ ...x, page }))} />
