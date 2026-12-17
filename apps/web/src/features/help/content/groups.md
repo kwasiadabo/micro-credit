@@ -20,6 +20,7 @@ Groups within your reach: **No.**, **Group**, **Members**, **Current loan**, mee
 - **Add member**: an active customer of the group's branch, and their **Role in the group**. A member with a loan in progress can't be removed.
 - **Edit** changes the group's details.
 - **Group loans** and **Former members**.
+- **Group statement**: the statement for a whole group loan (every member's loan, every payment with the group's balance after it, and what is owed now). With one paid-out group loan it opens straight away; with several, choose the loan (running first). Each paid-out loan under **Group loans** also has a statement icon.
 
 ## Applying for a group loan
 
