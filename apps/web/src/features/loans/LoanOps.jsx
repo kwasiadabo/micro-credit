@@ -7,6 +7,7 @@ import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { date, dateDay, dateTime, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
 import { useRoles } from '../../lib/lookups.js';
+import { SecondNote, doneOrAsked, useSecondApprover } from './Requests.jsx';
 import { Button, Card, Field, Input, Loading, Modal, Select, StatusBadge, Table, Textarea } from '../../components/ui.jsx';
 
 const inv = ['loan', 'loans', 'schedule', 'repayments', 'ledger', 'dashboard', 'customer', 'loan-actions', 'followup', 'waivers', 'momo'];
@@ -84,11 +85,13 @@ function WaiverModal({ loan, onClose }) {
 function RestructureModal({ loan, onClose }) {
   const nav = useNavigate();
   const [f, setF] = useState({ instalments: String(loan.instalments), frequency: loan.frequency, firstRepaymentDate: '', ratePct: String(Number(loan.ratePct)), reason: '' });
-  const act = useAction(() => api.post(`/loans/${loan.id}/restructure`, { ...f, instalments: Number(f.instalments), firstRepaymentDate: f.firstRepaymentDate || null, ratePct: f.ratePct || null }), { success: (l) => `Restructured into ${l.loanNo}`, invalidate: inv, onSuccess: (l) => { onClose(); nav(`/loans/${l.id}`); } });
+  const act = useAction(() => api.post(`/loans/${loan.id}/restructure`, { ...f, instalments: Number(f.instalments), firstRepaymentDate: f.firstRepaymentDate || null, ratePct: f.ratePct || null }), { success: doneOrAsked((l) => `Restructured into ${l.loanNo}`), invalidate: [...inv, 'approval-requests'], onSuccess: (l) => { onClose(); if (!l?.requested) nav(`/loans/${l.id}`); } });
+  const ask = useSecondApprover();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
-    <Modal open onClose={onClose} title={`Restructure ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={f.reason.trim().length < 5} loading={act.isPending} onClick={() => act.mutate()}>Restructure</Button></>}>
+    <Modal open onClose={onClose} title={`Restructure ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={f.reason.trim().length < 5} loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to restructure' : 'Restructure'}</Button></>}>
       <p className="mb-3 text-sm text-slate-600">The {money(loan.principalOutstanding)} of principal still owed becomes a new loan on the terms below. Interest, charges and penalties already overdue are carried into it and spread over the new instalments. This loan is closed as restructured.</p>
+      {ask && <SecondNote />}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Instalments"><Input type="number" min={1} value={f.instalments} onChange={set('instalments')} /></Field>
         <Field label="Frequency"><Select value={f.frequency} onChange={set('frequency')} options={['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY'].map((v) => ({ value: v, label: humanize(v) }))} /></Field>

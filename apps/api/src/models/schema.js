@@ -1573,5 +1573,31 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ unique: true, fields: ['userId', 'idemKey'], name: 'ux_idempotency_user_key' }, { fields: ['createdAt'], name: 'ix_idempotency_created' }],
     },
+    {
+      // v42: four eyes on reversals, restructures and write-offs. One person asks (with the reason); someone else
+      // who may do the same thing approves, and only then is it done, in the approver's name. See modules/requests.
+      model: 'ApprovalRequest',
+      table: 'ApprovalRequests',
+      addedIn: 42,
+      attributes: {
+        id,
+        kind: str(30, false), // REPAYMENT_REVERSAL | GROUP_REPAYMENT_REVERSAL | PRIOR_PAYMENT_REVERSAL | COLLATERAL_REVERSAL | RESTRUCTURE | WRITE_OFF
+        status: str(12, false, { defaultValue: 'PENDING' }), // PENDING | APPROVED | REJECTED | CANCELLED
+        loanId: fk('Loans', true),
+        groupLoanId: fk('GroupLoans', true),
+        branchId: fk('Branches', true),
+        officerId: fk('Users', true),
+        target: str(40, false), // what it acts on: repayment id, group repayment id, prior payment id, receipt no or loan id
+        summary: str(300, false), // e.g. "Reverse receipt RC0000012 (GH¢200.00) on LN0000004"
+        amount: money('amount', { allowNull: true, defaultValue: null }),
+        reason: str(500, false),
+        payload: json('payload'), // the rest of what was asked (restructure terms)
+        requestedBy: fk('Users'),
+        decidedBy: fk('Users', true),
+        decidedAt: ts(),
+        decisionNotes: str(500),
+      },
+      indexes: [{ fields: ['status'], name: 'ix_approval_requests_status' }, { fields: ['loanId'], name: 'ix_approval_requests_loan' }, { fields: ['groupLoanId'], name: 'ix_approval_requests_group_loan' }],
+    },
   ];
 }

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requestApproval, secondApproverNeeded } from '../requests/requests.service.js';
 import { Op } from 'sequelize';
 import { z } from 'zod';
 import { requirePermission, scopeWhere, assertInScope } from '../../middleware/auth.js';
@@ -74,6 +75,8 @@ router.post(
   requirePermission('repayments.reverse'),
   validate({ params: idParam, body: z.object({ reason: z.string().trim().min(5).max(500) }) }),
   asyncHandler(async (req, res) => {
+    // Four eyes: asked now, done when someone else approves (Approvals → Reversals & write-offs).
+    if (await secondApproverNeeded()) return ok(res, { requested: await requestApproval(req, { kind: 'REPAYMENT_REVERSAL', target: req.params.id, reason: req.body.reason }) }, undefined, 202);
     await reverseRepayment(req, req.params.id, req.body);
     ok(res, await loadRepayment(req, req.params.id));
   }),

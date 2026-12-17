@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requestApproval, secondApproverNeeded } from '../requests/requests.service.js';
 import { Op, fn, col } from 'sequelize';
 import { z } from 'zod';
 import { UPFRONT_PAYMENT_METHODS, FREQUENCIES, GROUP_PAYMENT_METHODS, GROUP_ROLES, MEETING_DAYS, MEETING_FREQUENCIES, DISBURSEMENT_METHODS, loanPosition, sum } from '@mc/shared';
@@ -325,6 +326,7 @@ groupLoansRouter.post(
   requirePermission('repayments.reverse'),
   validate({ params: repParam, body: z.object({ reason: z.string().trim().min(5).max(500) }) }),
   asyncHandler(async (req, res) => {
+    if (await secondApproverNeeded()) return ok(res, { requested: await requestApproval(req, { kind: 'GROUP_REPAYMENT_REVERSAL', target: req.params.repaymentId, reason: req.body.reason }) }, undefined, 202);
     const gr = await reverseGroupRepayment(req, req.params.repaymentId, req.body);
     ok(res, await loadGroupLoan(req, gr.groupLoanId));
   }),

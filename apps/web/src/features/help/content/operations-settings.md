@@ -42,6 +42,8 @@ The largest loan (or group loan total) each role may approve alone; blank = no l
 
 **Credit committee from (GH₵)** — loans at or above it need **two different approvers** (GH₵50,000 by default).
 
+**Second approver for reversals, restructures and write-offs** — on by default. Reversing a repayment, group payment, previous-system payment or collateral payment, restructuring a loan and writing one off are sent for approval instead of done at once; someone else who may do the same approves or rejects it on [Approvals → Reversals & write-offs](help:approvals#reversals-restructures-and-write-offs). Untick to let them be done at once.
+
 ## Settlement & commission
 
 - **Rebate on interest and charges not yet due (%)** — for early settlement and top-ups. 100 = the customer pays no interest for the remaining term.
