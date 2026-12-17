@@ -69,7 +69,7 @@ export async function applyAllocations(repayment, rows, result, transaction) {
 
 /** `groupRepaymentId` (set by the group repayment flow) links the member's share to the group receipt. */
 /** `byHand`: entered by a person (the repayment form or the field app), so a likely duplicate is refused unless confirmed. */
-/** `onlyWhenDue`: the repayment form; refused before the first instalment's due date (Operations settings can turn this off). After it, any day. */
+/** `onlyWhenDue`: the repayment form and the field app; refused before the first instalment's due date (Operations settings can turn this off). After it, any day. */
 export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null, byHand = false, onlyWhenDue = false } = {}) {
   return withTx(outer, async (transaction) => {
     // Sent again by the field app or MTN: the first one counts, the rest return it.

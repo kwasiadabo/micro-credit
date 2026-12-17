@@ -20,6 +20,8 @@ const toMinor = (v) => Math.round(Number(String(v).replace(/,/g, '')) * 100);
 /** One send at a time (a save, the online event and the Send button can all start one); a call meanwhile runs after it. */
 let sending = null;
 let sendAgain = false;
+/** Refused by the office in a way sending again won't change: they wait for the officer, never resent on their own. */
+const HELD = new Set(['POSSIBLE_DUPLICATE', 'NOT_DUE_YET']);
 
 /** Best-effort position (a few seconds at most); null if refused or unavailable. */
 const position = () =>
@@ -83,8 +85,7 @@ export default function FieldPage() {
   }, []);
 
   const sendOnce = useCallback(async () => {
-    // Refused as a likely duplicate: waits here until the officer chooses (below), never resent on its own.
-    const pending = read(QUEUE, []).filter((i) => !i.done && i.code !== 'POSSIBLE_DUPLICATE');
+    const pending = read(QUEUE, []).filter((i) => !i.done && !HELD.has(i.code));
     if (!pending.length) return;
     setBusy(true);
     try {
@@ -146,8 +147,8 @@ export default function FieldPage() {
     if (navigator.onLine) sync();
   };
 
-  /** An item the office refused as a likely duplicate: record it as well, or take it off the phone. */
-  const resolveDuplicate = (clientRef, yes) => {
+  /** An item the office refused (likely duplicate, or before the first due date): record it as well, or take it off the phone. */
+  const resolveHeld = (clientRef, yes) => {
     const next = read(QUEUE, []).flatMap((i) => (i.clientRef !== clientRef ? [i] : yes ? [{ ...i, confirmDuplicate: true, code: null, error: null }] : []));
     saveQueue(next);
     if (yes && navigator.onLine) sync();
@@ -159,7 +160,7 @@ export default function FieldPage() {
     return m;
   }, [queue]);
   const rows = (bundle?.rows ?? []).filter((r) => !q || `${r.customer} ${r.loanNo} ${r.phone} ${r.location}`.toLowerCase().includes(q.toLowerCase()));
-  const pending = queue.filter((i) => !i.done && i.code !== 'POSSIBLE_DUPLICATE');
+  const pending = queue.filter((i) => !i.done && !HELD.has(i.code));
   const total = queue.filter((i) => i.type === 'PAYMENT' && (bundle ? i.capturedAt.slice(0, 10) === bundle.date : true)).reduce((a, i) => a + toMinor(i.amount), 0);
 
   return (
@@ -221,8 +222,13 @@ export default function FieldPage() {
                 <span>{i.type === 'PAYMENT' ? `${money(toMinor(i.amount))} ${i.method === 'CASH' ? 'cash' : 'MoMo'}` : `${i.action.type === 'VISIT' ? 'Visit' : 'Call'}: ${i.action.outcome.toLowerCase().replace('_', ' ')}`}<span className="block text-xs text-slate-500">{i.label} · {dateTime(i.capturedAt)}</span>{i.error && <span className="block text-xs text-rose-600">{i.error}</span>}
                   {i.code === 'POSSIBLE_DUPLICATE' && !i.done && (
                     <span className="mt-1 flex gap-2">
-                      <Button size="sm" onClick={() => resolveDuplicate(i.clientRef, false)}>Don't record it</Button>
-                      <Button size="sm" variant="secondary" onClick={() => resolveDuplicate(i.clientRef, true)}>Record it as well</Button>
+                      <Button size="sm" onClick={() => resolveHeld(i.clientRef, false)}>Don't record it</Button>
+                      <Button size="sm" variant="secondary" onClick={() => resolveHeld(i.clientRef, true)}>Record it as well</Button>
+                    </span>
+                  )}
+                  {i.code === 'NOT_DUE_YET' && !i.done && (
+                    <span className="mt-1 flex gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => resolveHeld(i.clientRef, false)}>Remove</Button>
                     </span>
                   )}
                 </span>

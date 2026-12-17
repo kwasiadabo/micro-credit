@@ -240,7 +240,7 @@ router.post('/field/sync', requirePermission('repayments.post'), validate({ body
       const day = item.capturedAt ? new Intl.DateTimeFormat('en-CA', { timeZone: env.TZ_BUSINESS }).format(new Date(item.capturedAt)) : today();
       if (item.type === 'PAYMENT') {
         if (!item.amount) throw badRequest('Amount missing');
-        const r = await postRepayment(req, item.loanId, { amount: item.amount, method: item.method ?? 'CASH', paymentDate: day > today() ? today() : day, reference: item.reference ?? null, notes: 'Collected in the field (offline app)', clientRef: item.clientRef, confirmDuplicate: item.confirmDuplicate === true }, { byHand: true });
+        const r = await postRepayment(req, item.loanId, { amount: item.amount, method: item.method ?? 'CASH', paymentDate: day > today() ? today() : day, reference: item.reference ?? null, notes: 'Collected in the field (offline app)', clientRef: item.clientRef, confirmDuplicate: item.confirmDuplicate === true }, { byHand: true, onlyWhenDue: true });
         results.push({ clientRef: item.clientRef, ok: true, receiptNo: r.receiptNo });
       } else {
         if (!can(req.user, 'followup.log')) throw forbidden();
