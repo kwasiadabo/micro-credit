@@ -35,5 +35,7 @@ Loans with instalments past due and unpaid, oldest first. Figures are live from 
 
 Click a loan to open it; act from there ([Loan actions](help:loan-actions)) or log contact in [Follow-up](help:follow-up).
 
+At the end of each row, the statement icon opens the customer's **Loan statement** (every payment so far, the balance after each and what is overdue), to have in hand when calling or visiting them; **Collect** takes a payment.
+
 > [!note]
 > The **Arrears list** report has the same figures as a PDF or Excel, with the arrears split into principal, interest, charges and penalty ([Reports](help:reports-catalogue)).
