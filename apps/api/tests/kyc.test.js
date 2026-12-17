@@ -149,3 +149,27 @@ describe('a loan waits for current KYC', () => {
     await admin.put('/compliance/settings', { kycReviewMonths: { LOW: 36, MEDIUM: 24, HIGH: 12 } });
   });
 });
+
+describe('retention and secure disposal', () => {
+  it('lists customers past the retention period and anonymises them, keeping the customer number', async () => {
+    const { sequelize } = await import('../src/models/index.js');
+    const old = await register('Kwabena', { consent: { kinds: ['DATA_PROCESSING'], method: 'SIGNED_FORM' }, idNumber: 'GHA-123456780-1', address: 'Plot 4, Market Road' });
+    const recent = await register('Kakra');
+    await sequelize.query('UPDATE [Customers] SET [createdAt] = DATEADD(year, -8, [createdAt]) WHERE [id] IN (:ids)', { replacements: { ids: [old.id, recent.id] } });
+    await apply(recent.id); // an open application: kept
+    expect((await manager.get('/compliance/retention')).status, 'compliance only').toBe(403);
+    const due = (await admin.get('/compliance/retention')).body.data;
+    expect(due.retentionYears).toBe(6);
+    expect(due.customers.map((c) => c.id)).toContain(old.id);
+    expect(due.customers.map((c) => c.id)).not.toContain(recent.id);
+
+    expect((await admin.post(`/compliance/customers/${old.id}/anonymise`, { reason: 'Retention period ended', confirmCustomerNo: 'X' })).status).toBe(400);
+    expect((await admin.post(`/compliance/customers/${recent.id}/anonymise`, { reason: 'Retention period ended', confirmCustomerNo: recent.customerNo })).body.error).toMatchObject({ code: 'STILL_ACTIVE' });
+    const r = await admin.post(`/compliance/customers/${old.id}/anonymise`, { reason: 'Retention period ended', confirmCustomerNo: old.customerNo });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const after = (await admin.get(`/customers/${old.id}`)).body.data;
+    expect(after).toMatchObject({ customerNo: old.customerNo, firstName: 'Removed', idNumber: null, address: null, phone: 'REMOVED', status: 'INACTIVE', anonymisedAt: expect.any(String) });
+    expect((await admin.get('/compliance/retention')).body.data.customers.map((c) => c.id)).not.toContain(old.id);
+    expect((await admin.put('/compliance/settings', { retentionYears: 3 })).status, 'at least 5 years').toBe(422);
+  });
+});

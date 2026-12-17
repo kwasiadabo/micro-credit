@@ -17,6 +17,7 @@ import { complianceSettings, updateComplianceSettings } from './settings.js';
 import { listSummary, removeList, reviewMatch, screenCustomer, uploadList, WATCHLIST_TEMPLATE } from './screening.service.js';
 import { bureauFile, cashTransactionReport, creditChecks, decideSuspicion, guarantorExposure, raiseSuspicion, recordCreditCheck, toCsv, verifyId } from './compliance.service.js';
 import { relatedPartyExposure } from './related.service.js';
+import { anonymiseCustomer, retentionDue } from './retention.service.js';
 import { listAlerts, reviewAlert, runMonitoring } from './monitoring.service.js';
 import { recordAcknowledgement, recordSubmission, submissionsOverview } from './bureau-log.service.js';
 import { customerConsents, kycDue, kycReviews, recordConsents, reviewKyc } from './kyc.service.js';
@@ -50,6 +51,7 @@ router.put(
       consentBeforeLoan: z.boolean().optional(),
       relatedPartyHeadOffice: z.boolean().optional(),
       acceptanceBeforePayout: z.boolean().optional(),
+      retentionYears: z.coerce.number().int().min(5, 'Records are kept at least 5 years (Anti-Money Laundering Act)').max(30).optional(),
       monitoring: z.object({
         windowDays: z.coerce.number().int().min(1).max(31),
         largeRepaymentPct: z.coerce.number().min(1).max(100),
@@ -236,6 +238,15 @@ router.get(
     if (q.from > q.to) throw badRequest('The start date is after the end date');
     await sendReport(res, await cashTransactionReport(req, q), q.format, `${q.from} to ${q.to}`);
   }),
+);
+
+// --- Data retention and secure disposal ------------------------------------------------------------
+router.get('/retention', requirePermission('compliance.manage'), asyncHandler(async (req, res) => ok(res, await retentionDue(req))));
+router.post(
+  '/customers/:id/anonymise',
+  requirePermission('compliance.manage'),
+  validate({ params: idParam, body: z.object({ reason: z.string().trim().min(10).max(500), confirmCustomerNo: z.string().trim().max(20) }) }),
+  asyncHandler(async (req, res) => ok(res, await anonymiseCustomer(req, req.params.id, req.body))),
 );
 
 // --- Transaction monitoring ------------------------------------------------------------------------

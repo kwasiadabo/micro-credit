@@ -119,6 +119,35 @@ function MonitoringAlerts() {
   );
 }
 
+/** Customers past the retention period: anonymised for good (personal data and files), financial records kept. */
+function Retention() {
+  const { data, isLoading } = useApi('retention', '/compliance/retention');
+  const [open, setOpen] = useState(null);
+  const [f, setF] = useState({ reason: 'Retention period ended', confirmCustomerNo: '' });
+  const act = useAction(() => api.post(`/compliance/customers/${open.id}/anonymise`, f), { success: (r) => `${r.customerNo} anonymised${r.documentsRemoved ? `; ${r.documentsRemoved} document(s) deleted` : ''}`, invalidate: ['retention', 'customers', 'customer'], onSuccess: () => { setOpen(null); setF({ reason: 'Retention period ended', confirmCustomerNo: '' }); } });
+  if (isLoading || !data) return <Loading />;
+  return (
+    <Card bodyClassName="p-0" title={`Past the retention period (${data.customers.length})`}>
+      <p className="border-b border-slate-100 p-4 text-sm text-slate-600">Customer records are kept {data.retentionYears} years after the last activity (Compliance settings; the Anti-Money Laundering Act requires at least 5). Listed: customers with no activity since before {date(data.cutoff)}, no open loan, no money held and no open case. <b>Anonymise</b> removes their personal data, documents and photos for good; the customer number and every financial record stay.</p>
+      <Table
+        rows={data.customers}
+        columns={[
+          { key: 'c', label: 'Customer', primary: true, render: (c) => <Link to={`/customers/${c.id}`} className="font-medium text-brand-700">{c.name}<span className="block text-xs font-normal text-slate-500">{c.customerNo} · {c.branch}</span></Link> },
+          { key: 's', label: 'Status', render: (c) => <StatusBadge status={c.status} /> },
+          { key: 'l', label: 'Last activity', render: (c) => date(c.lastActivity) },
+          { key: 'a', label: '', align: 'right', render: (c) => <Button size="sm" variant="danger" onClick={() => setOpen(c)}>Anonymise</Button> },
+        ]}
+        empty={<p className="py-10 text-center text-sm text-slate-500">No customer is past the retention period.</p>}
+      />
+      <Modal open={!!open} onClose={() => setOpen(null)} title={`Anonymise ${open?.name ?? ''}`} footer={<><Button variant="secondary" onClick={() => setOpen(null)}>Cancel</Button><Button variant="danger" loading={act.isPending} disabled={f.confirmCustomerNo !== open?.customerNo || f.reason.trim().length < 10} onClick={() => act.mutate()}>Anonymise for good</Button></>}>
+        <p className="mb-3 rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-900 ring-1 ring-rose-200">Their name, ID, phone, address, business, income, notes, documents and photos are removed and can&apos;t be brought back. Loans, payments and the books keep the customer number {open?.customerNo}.</p>
+        <Field label="Reason *"><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
+        <Field label={`Type ${open?.customerNo ?? ''} to confirm`} className="mt-3"><Input value={f.confirmCustomerNo} onChange={(e) => setF({ ...f, confirmCustomerNo: e.target.value.trim().toUpperCase() })} /></Field>
+      </Modal>
+    </Card>
+  );
+}
+
 /** Related parties (insiders and people close to them) and what they owe. */
 function RelatedParties() {
   const { data, isLoading } = useApi('related-parties', '/compliance/related-parties');
@@ -439,7 +468,7 @@ function Settings() {
   const roles = useRoles();
   const [f, setF] = useState(null);
   useEffect(() => {
-    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, relatedPartyHeadOffice: data.relatedPartyHeadOffice !== false, acceptanceBeforePayout: data.acceptanceBeforePayout !== false, kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])), caseDays: Object.fromEntries(Object.entries(data.caseDays).map(([k, v]) => [k, String(v)])), monitoring: Object.fromEntries(Object.entries(data.monitoring).map(([k, v]) => [k, k === 'largeRepaymentFrom' ? moneyPlain(v) : String(v)])) });
+    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, relatedPartyHeadOffice: data.relatedPartyHeadOffice !== false, acceptanceBeforePayout: data.acceptanceBeforePayout !== false, retentionYears: String(data.retentionYears), kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])), caseDays: Object.fromEntries(Object.entries(data.caseDays).map(([k, v]) => [k, String(v)])), monitoring: Object.fromEntries(Object.entries(data.monitoring).map(([k, v]) => [k, k === 'largeRepaymentFrom' ? moneyPlain(v) : String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/compliance/settings', { ...f, maxDtiPct: Number(f.maxDtiPct), creditCheckFrom: f.creditCheckFrom || null }), { success: 'Compliance settings saved', invalidate: ['compliance-settings'] });
   if (!f) return <Loading />;
@@ -465,6 +494,7 @@ function Settings() {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {Object.keys(f.caseDays).map((k) => <Field key={k} label={CASE_KIND_LABELS[k]}><Input inputMode="numeric" value={f.caseDays[k]} onChange={(e) => setF({ ...f, caseDays: { ...f.caseDays, [k]: e.target.value } })} /></Field>)}
             </div>
+            <Field label="Keep customer records for (years after the last activity)" hint="At least 5 (Anti-Money Laundering Act); then they can be anonymised (Data retention tab)" className="mt-3 max-w-xs"><Input inputMode="numeric" value={f.retentionYears} onChange={(e) => setF({ ...f, retentionYears: e.target.value })} /></Field>
             <p className="mb-1 mt-3 text-sm text-slate-700">Transaction monitoring</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[['windowDays', 'Look back (days)'], ['largeRepaymentPct', 'Large repayment: % of the loan'], ['largeRepaymentFrom', 'Large repayment from (GH₵)'], ['earlyPayoffPct', 'Paid off within % of the term'], ['reversalsPerStaff', 'Reversals by one person in 30 days'], ['sharedPhone', 'Customers on one phone'], ['sharedAddress', 'Customers at one address']].map(([k, label]) => (
@@ -497,6 +527,7 @@ export default function CompliancePage() {
     (can('bureau.report') || can('compliance.view')) && { value: 'bureau', label: 'Credit bureau file' },
     can('compliance.view') && { value: 'lists', label: 'Watchlists' },
     (can('compliance.view') || can('collateral.release')) && { value: 'collateral', label: 'Collateral' },
+    can('compliance.manage') && { value: 'retention', label: 'Data retention' },
     can('compliance.manage') && { value: 'settings', label: 'Settings' },
   ].filter(Boolean);
   const [tab, setTab] = useState(tabs[0]?.value);
@@ -513,6 +544,7 @@ export default function CompliancePage() {
       {tab === 'bureau' && <div className="space-y-5">{can('bureau.report') && <BureauFile />}<BureauSubmissions /></div>}
       {tab === 'lists' && <Watchlists />}
       {tab === 'collateral' && <CollateralRegister />}
+      {tab === 'retention' && <Retention />}
       {tab === 'settings' && <Settings />}
     </>
   );
