@@ -33,5 +33,12 @@ The location is recorded if you allow it.
 
 **Recorded on this phone** lists what is waiting. When the signal returns they are sent automatically; each shows when it has been sent. Receipts are issued at the office for each payment (find them under [Receipts](help:receipts)), and the customer is texted then.
 
+### When the office refuses a payment
+
+- **The same amount on the same loan again**: saving it on the phone asks first; choose **Record it as well** only if it is a separate payment. If the office already has the same payment (for example taken at the counter), the item shows **Not saved** with **Don't record it** and **Record it as well**.
+- **Before the loan's first due date**: no payment is taken until the first instalment is due. The item shows **Not saved**; tap **Remove** to take it off the phone.
+
+Refused items are not sent again on their own.
+
 > [!warning]
 > Don't clear the browser's data or uninstall it before everything is sent — items still on the phone would be lost.

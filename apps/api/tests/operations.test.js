@@ -241,7 +241,7 @@ describe('MTN MoMo (mock)', () => {
 });
 
 describe('no repayments before the first due date', () => {
-  it('the repayment form refuses a payment before the first due date; after it, any day', async () => {
+  it('the repayment form and the field app refuse a payment before the first due date; after it, any day', async () => {
     expect((await admin.put('/ops/settings', { repayments: { onlyWhenDue: true } })).status).toBe(200);
     try {
       const fresh = await activeLoan('500', 4);
@@ -249,6 +249,9 @@ describe('no repayments before the first due date', () => {
       expect(early.status).toBe(409);
       expect(early.body.error.code).toBe('NOT_DUE_YET');
       expect(early.body.error.message).toMatch(/first payment/);
+      // The field app too.
+      const field = (await cashier.post('/ops/field/sync', { items: [{ clientRef: `field-${Date.now()}-early`, type: 'PAYMENT', loanId: fresh.id, amount: '20', method: 'CASH', capturedAt: new Date().toISOString() }] })).body.data.results[0];
+      expect(field).toMatchObject({ ok: false, code: 'NOT_DUE_YET' });
       const late = await loanInArrears(21, '0');
       expect((await cashier.post(`/loans/${late.id}/repayments`, { amount: '20', method: 'CASH' })).status).toBe(201);
       // First instalment due 3 days ago and paid, the second not due for 4 days: still taken.

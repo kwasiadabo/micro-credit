@@ -184,7 +184,7 @@ export function OpsSettingsPage() {
       {tab === 'money' && (
         <div className="grid gap-5 lg:grid-cols-2">
           <Card title="Repayments">
-            <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.repayments.onlyWhenDue} onChange={(e) => set('repayments.onlyWhenDue', e.target.checked)} /><span>No repayments before the first due date<span className="block text-xs text-slate-500">Until a loan's first instalment is due, Take payment and Post repayment are off; after that, payments are taken any day. Paying off a whole loan early is still done with Settle early.</span></span></label>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.repayments.onlyWhenDue} onChange={(e) => set('repayments.onlyWhenDue', e.target.checked)} /><span>No repayments before the first due date<span className="block text-xs text-slate-500">Until a loan's first instalment is due, Take payment and Post repayment are off and field payments are refused; after that, payments are taken any day. Paying off a whole loan early is still done with Settle early.</span></span></label>
           </Card>
           <Card title="Early settlement">
             <Field label="Rebate on interest and charges not yet due (%)" hint="100 = the customer pays no interest for the remaining term"><Input inputMode="decimal" value={f.settlement.rebatePct} onChange={(e) => set('settlement.rebatePct', e.target.value)} /></Field>
