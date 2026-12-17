@@ -55,6 +55,7 @@ export default function CustomerDetailPage() {
   const groups = useApi('groups', '/groups', { customerId: id });
   const [txn, setTxn] = useState(null); // { account, kind }
   const [statement, setStatement] = useState(null);
+  const [pickStatement, setPickStatement] = useState(false);
   const [addGuarantor, setAddGuarantor] = useState(false);
   const fileRef = useRef(null);
 
@@ -85,6 +86,9 @@ export default function CustomerDetailPage() {
   // While susu is switched off it is never offered: as if the customer already had one.
   const hasSusu = !FEATURES.susu || c.accounts.some((a) => a.type === 'SUSU' && a.status === 'ACTIVE');
   const repaying = c.loans.filter((l) => l.status === 'ACTIVE').map((l) => l.loanNo); // savings stay put while a loan runs
+  // Loans with a statement (paid out), running ones first, then newest.
+  const paidOut = c.loans.filter((l) => l.disbursementDate).sort((a, b) => (a.status === 'ACTIVE' ? 0 : 1) - (b.status === 'ACTIVE' ? 0 : 1) || String(b.disbursementDate).localeCompare(String(a.disbursementDate)));
+  const openStatement = (l) => api.file(`/loans/${l.id}/statement`, undefined, { title: `Loan statement ${l.loanNo}` });
 
   return (
     <>
@@ -118,6 +122,16 @@ export default function CustomerDetailPage() {
           <>
             {can('reports.view') && <Button variant="secondary" icon={FileText} onClick={() => nav(`/reports/customer-statement?customerId=${id}`)} title="All of this customer's accounts for a period, to print or download">Account statement</Button>}
             {can('reports.view') && <Button variant="secondary" icon={FileText} onClick={() => nav(`/reports/customer-loan-payments?customerId=${id}`)} title="Each loan with every payment and the balance left, to print or download">Loans &amp; payments</Button>}
+            {paidOut.length > 0 && (
+              <Button
+                variant="secondary"
+                icon={FileText}
+                title={paidOut.length === 1 ? `Statement for loan ${paidOut[0].loanNo}: customer, loan, every payment and the balance` : 'Choose a loan for its statement: customer, loan, every payment and the balance'}
+                onClick={() => (paidOut.length === 1 ? openStatement(paidOut[0]) : setPickStatement(true))}
+              >
+                Loan statement
+              </Button>
+            )}
             {can('customers.manage') && <Button variant="secondary" icon={Pencil} onClick={() => nav(`/customers/${id}/edit`)}>Edit</Button>}
             {can('loans.apply') && c.status === 'ACTIVE' && <Button icon={HandCoins} onClick={() => nav(`/loans/new?customerId=${id}`)}>New loan</Button>}
           </>
@@ -159,6 +173,7 @@ export default function CustomerDetailPage() {
                 { key: 'arr', label: 'Arrears', align: 'right', render: (l) => (l.arrearsAmount ? <span className="text-rose-600">{money(l.arrearsAmount)}</span> : '—') },
                 { key: 'dpd', label: 'Days late', align: 'right', render: (l) => l.daysPastDue || '—' },
                 { key: 'status', label: 'Status', render: (l) => <span className="flex gap-1"><StatusBadge status={l.status} />{l.isDefaulted && l.status === 'ACTIVE' && <Badge tone="red">Defaulter</Badge>}</span> },
+                { key: 'statement', label: '', align: 'right', render: (l) => (l.disbursementDate ? <Button size="sm" variant="ghost" icon={FileText} onClick={(e) => { e.stopPropagation(); openStatement(l); }} title={`Loan statement ${l.loanNo}`} aria-label={`Loan statement ${l.loanNo}`} /> : null) },
               ]}
               empty={<p className="py-8 text-center text-sm text-slate-500">No loans yet.</p>}
             />
@@ -296,6 +311,23 @@ export default function CustomerDetailPage() {
       <PhotoCapture open={photoOpen} onClose={() => setPhotoOpen(false)} saving={savePhoto.isPending} onCapture={(file) => savePhoto.mutate(file)} title={`Photo of ${fullName(c)}`} />
       <SavingsTxnModal txn={txn} onClose={() => setTxn(null)} />
       <StatementModal account={statement} onClose={() => setStatement(null)} />
+      {pickStatement && (
+        <Modal open onClose={() => setPickStatement(false)} title="Loan statement — choose a loan">
+          <ul className="divide-y divide-slate-100">
+            {paidOut.map((l) => (
+              <li key={l.id}>
+                <button type="button" className="flex w-full items-center justify-between gap-3 px-1 py-2.5 text-left hover:bg-slate-50" onClick={() => { setPickStatement(false); openStatement(l); }}>
+                  <span>
+                    <span className="font-mono text-sm">{l.loanNo}</span> <span className="text-sm text-slate-600">{l.product?.name}</span>
+                    <span className="block text-xs text-slate-500">Paid out {date(l.disbursementDate)} · {money(l.principal)} · balance {money(l.totalOutstanding)}</span>
+                  </span>
+                  <StatusBadge status={l.status} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
       <GuarantorModal open={addGuarantor} customerId={id} onClose={() => setAddGuarantor(false)} />
       {openAcct && <OpenAccountModal open customer={c} hasSavings={hasSavings} hasSusu={hasSusu} onClose={() => setOpenAcct(false)} />}
     </>
