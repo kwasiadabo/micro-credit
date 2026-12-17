@@ -61,7 +61,8 @@ function RecordModal({ row, kind, onSave, onClose }) {
 export default function FieldPage() {
   const { user } = useAuth();
   const [online, setOnline] = useState(navigator.onLine);
-  const [bundle, setBundle] = useState(() => read(BUNDLE, null));
+  // A list downloaded by someone else on this phone is not this officer's list.
+  const [bundle, setBundle] = useState(() => { const b = read(BUNDLE, null); return b && b.userId === user.id ? b : null; });
   const [queue, setQueue] = useState(() => read(QUEUE, []));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
@@ -73,7 +74,7 @@ export default function FieldPage() {
   const download = useCallback(async () => {
     setBusy(true);
     try {
-      const b = await api.get('/ops/field/bundle');
+      const b = { ...(await api.get('/ops/field/bundle')), userId: user.id };
       setBundle(b);
       write(BUNDLE, b);
       setMessage({ ok: true, text: `Downloaded ${b.rows.length} customers to collect from.` });
@@ -82,7 +83,7 @@ export default function FieldPage() {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [user.id]);
 
   const sendOnce = useCallback(async () => {
     const pending = read(QUEUE, []).filter((i) => !i.done && !HELD.has(i.code));
@@ -114,14 +115,13 @@ export default function FieldPage() {
   }, [sendOnce]);
 
   useEffect(() => {
-    const on = () => { setOnline(true); sync(); };
+    const on = () => { setOnline(true); sync().finally(download); };
     const off = () => setOnline(false);
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
-    if (navigator.onLine) {
-      if (!bundle || bundle.date !== todayIso()) download();
-      sync();
-    }
+    // With signal the list is always fetched afresh, so loans paid off, moved or deleted at the office drop off;
+    // the copy on the phone is only for working without signal.
+    if (navigator.onLine) sync().finally(download);
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
