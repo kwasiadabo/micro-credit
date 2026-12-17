@@ -60,6 +60,16 @@ export default function GroupLoanDetailPage() {
             {gl.status === 'ACTIVE' && can('repayments.post') && (notStarted
               ? <Button icon={Receipt} disabled title={`Repayments start on the first due date, ${dateDay(gl.firstRepaymentDate)}.`}>Record group payment</Button>
               : <Button icon={Receipt} onClick={() => setModal('repay')}>Record group payment</Button>)}
+            {gl.disbursementDate && (
+              <Button
+                variant="secondary"
+                icon={FileText}
+                title="The whole group: every member's loan, every payment with the group's balance after it, and what is owed now"
+                onClick={() => api.file(`/group-loans/${gl.id}/statement`, undefined, { title: `Group loan statement ${gl.groupLoanNo}` })}
+              >
+                Group statement
+              </Button>
+            )}
             {withStatement.length > 0 && (
               <Button
                 variant="secondary"

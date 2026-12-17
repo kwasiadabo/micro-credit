@@ -117,6 +117,7 @@ describe('group loan', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.data.status).toBe('APPROVED');
     expect(r.body.data.members.every((m) => m.status === 'APPROVED')).toBe(true);
+    expect((await manager.get(`/group-loans/${groupLoanId}/statement`)).status).toBe(400); // not paid out: no statement yet
   });
 
   it('disburses every member together, one cheque each', async () => {
@@ -192,6 +193,14 @@ describe('group repayments', () => {
     const ok = await cashier.post(`/group-loans/${groupLoanId}/repayments`, { amount: '50', method: 'MOBILE_MONEY', split: [{ loanId: memberLoans[1], amount: '50' }] });
     expect(ok.status).toBe(201);
     expect(ok.body.data.groupLoan.repayments[0].memberRepayments.map((m) => [m.loanId, m.amount])).toEqual([[memberLoans[1], 5_000]]);
+  });
+
+  it('prints a statement for the whole group, in scope', async () => {
+    const pdf = await api().get(`/api/v1/group-loans/${groupLoanId}/statement`).set('Authorization', cashier.token);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-type']).toMatch(/pdf/);
+    expect(pdf.headers['content-disposition']).toMatch(/group-statement-/);
+    expect((await officer2.get(`/group-loans/${groupLoanId}/statement`)).status).toBe(403); // an officer whose portfolio this group is not in
   });
 
   it('prints a group receipt', async () => {

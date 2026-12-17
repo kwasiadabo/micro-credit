@@ -17,6 +17,7 @@ import { photoIdAttr } from '../customers/customers.routes.js';
 import { replacementBody } from '../cheques/cheques.routes.js';
 import { RECEIPT_PAGE, sendPdf } from '../reports/export.js';
 import { loanStatementPdf, schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
+import { balancesAfterPayments } from './statement-balances.js';
 import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
 import { loanDisclosure } from './disclosure.service.js';
 import { correctDisbursementDate, correctLoan } from './correct.service.js';
@@ -248,12 +249,8 @@ router.get(
       listPriorPayments(loan),
       LoanSchedule.findAll({ where: { loanId: loan.id }, order: [['instalmentNo', 'ASC']] }),
     ]);
-    // The loan account's balance straight after each payment was posted.
-    const balanceAfter = new Map();
-    if (repayments.length && loan.accountId) {
-      const txns = await AccountTransaction.findAll({ where: { accountId: loan.accountId, repaymentId: repayments.map((r) => r.id) }, attributes: ['repaymentId', 'balanceAfter'], order: [['id', 'ASC']] });
-      for (const t of txns) balanceAfter.set(t.repaymentId, t.balanceAfter);
-    }
+    // What was still owed straight after each payment (reversed payments left out).
+    const after = await balancesAfterPayments([loan.accountId]);
     const split = (p) => ({ principal: p.principalPaid ?? 0, interest: p.interestPaid ?? 0, other: (p.chargesPaid ?? 0) + (p.penaltyPaid ?? 0) });
     const earlier = [
       ...prior.rows.filter((p) => !p.reversed).map((p) => ({ date: p.paymentDate, receipt: p.reference ?? '', method: word(p.method), note: 'Previous system', paid: p.amount, ...split(p), balance: null, _id: 0 })),
@@ -261,7 +258,7 @@ router.get(
     ];
     const payments = [
       ...earlier,
-      ...repayments.map((r) => ({ date: r.paymentDate, receipt: r.receiptNo, method: word(r.method), note: r.isRecovery ? 'Recovery' : r.groupRepaymentId ? 'Group payment' : '', paid: r.amount, ...split(r), balance: balanceAfter.get(r.id) ?? null, _id: r.id })),
+      ...repayments.map((r) => ({ date: r.paymentDate, receipt: r.receiptNo, method: word(r.method), note: r.isRecovery ? 'Recovery' : r.groupRepaymentId ? 'Group payment' : '', paid: r.amount, ...split(r), balance: after.get(r.id)?.total ?? null, _id: after.get(r.id)?.seq ?? Number.MAX_SAFE_INTEGER })),
     ].sort((a, b) => String(a.date).localeCompare(String(b.date)) || a._id - b._id).map(({ _id, ...p }) => p);
     const pos = loanPosition(schedule.map(toEngine), asOf);
     const position = {
