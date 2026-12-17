@@ -240,7 +240,7 @@ export default function ReportViewPage() {
           {has('q') && <Field label="Search"><Input className="w-56" value={filters.q ?? ''} onChange={set('q')} onKeyDown={(e) => { if (e.key === 'Enter') run(); }} placeholder={meta.category === 'Expenses' ? 'Details, paid to, ref., voucher' : 'Name, customer no., phone, loan no.'} /></Field>}
           {has('bucket') && (
             <Field label="Days late">
-              <Select className="w-36" value={filters.bucket ?? ''} onChange={set('bucket')} placeholder="Any" options={[{ value: 'PAR_1_30', label: '1–30 days' }, { value: 'PAR_31_60', label: '31–60 days' }, { value: 'PAR_61_90', label: '61–90 days' }, { value: 'PAR_90_PLUS', label: 'Over 90 days' }]} />
+              <Select className="w-36" value={filters.bucket ?? ''} onChange={set('bucket')} placeholder="Any" options={[{ value: 'PAR_1_30', label: '1–30 days' }, { value: 'PAR_31_60', label: '31–60 days' }, { value: 'PAR_61_90', label: '61–90 days' }, { value: 'PAR_90_PLUS', label: 'Over 90 days' }, { value: 'PAR_91_180', label: '91–180 days' }, { value: 'PAR_180_PLUS', label: 'Over 180 days' }]} />
             </Field>
           )}
           {has('minDpd') && <Field label="Min days late"><Input type="number" min={0} className="w-24" value={filters.minDpd ?? ''} onChange={set('minDpd')} placeholder="auto" /></Field>}

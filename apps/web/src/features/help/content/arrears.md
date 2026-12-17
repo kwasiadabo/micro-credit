@@ -14,7 +14,7 @@ Loans with instalments past due and unpaid, oldest first. Figures are live from 
 
 ## Totals at the top
 
-**Loans in arrears**, **Total arrears**, **Principal in arrears**, and the **Balance on these loans**. The buckets (1–30, 31–60, 61–90, over 90 days late) filter the list when clicked; **All** shows every one.
+**Loans in arrears**, **Total arrears**, **Principal in arrears**, and the **Balance on these loans**. The buckets (1–30, 31–60, 61–90, 91–180 and over 180 days late) filter the list when clicked; **All** shows every one.
 
 ## Filters
 

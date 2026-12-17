@@ -10,7 +10,7 @@ import { date, money } from '../../lib/format.js';
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, PageHeader, Select, Stat, Table, Tabs, cx } from '../../components/ui.jsx';
 import { CollectModal } from '../collections/CollectionsPage.jsx';
 
-const BUCKET_TONE = { PAR_1_30: 'amber', PAR_31_60: 'amber', PAR_61_90: 'red', PAR_90_PLUS: 'red' };
+const BUCKET_TONE = { PAR_1_30: 'amber', PAR_31_60: 'amber', PAR_61_90: 'red', PAR_90_PLUS: 'red', PAR_91_180: 'red', PAR_180_PLUS: 'red' };
 
 export default function ArrearsPage() {
   const { user, can } = useAuth();

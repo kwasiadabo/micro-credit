@@ -18,6 +18,7 @@ Customer messages, loan approval limits, early settlement and officer commission
 - **Sender ID** — the name customers see as the sender, e.g. *ACME-Loans*. It must be exactly the name the SMS provider approved for the company: 3 to 11 letters, digits, spaces, dashes, dots or &, matching the approved name character for character. A name the provider hasn't approved is still accepted when sent, but the networks drop the messages (they show as *Not delivered* on [Messages](help:messages)). Leave it empty to use the server's default. The **SMS check** on Messages shows which sender ID is in use.
 - **Remind this many days before a payment is due**.
 - **Arrears notices on these days late** — e.g. 1, 7, 14, 30.
+- **Quiet hours** — on by default, 20:00 to 07:00 (Ghana time): reminders, arrears notices, promise reminders and broadcasts wait and go out when the quiet hours end. Receipts and payout notices always go at once.
 - The wording of each message (receipts, payout notices, reminders, arrears notices, promise reminders) with placeholders such as {name}, {loanNo}, {amount}, {instalment}, {dueDate}, {balance}, {arrears}, {days}, {receiptNo} and {company}, filled in for each customer.
 - Texts are sent through the SMS provider under the sender ID above.
 

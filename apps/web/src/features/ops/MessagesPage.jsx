@@ -116,7 +116,7 @@ export function OpsSettingsPage() {
     if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { secondApprover: data.approvals.secondApprover !== false, committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])), productLimits: Object.fromEntries(Object.entries(data.approvals.productLimits ?? {}).map(([k, v]) => [k, cedi(v)])), branchLimits: Object.fromEntries(Object.entries(data.approvals.branchLimits ?? {}).map(([k, v]) => [k, cedi(v)])), approverCannotDisburse: !!data.approvals.approverCannotDisburse, restructureHeadOfficeFrom: cedi(data.approvals.restructureHeadOfficeFrom) }, repayments: { onlyWhenDue: data.repayments?.onlyWhenDue !== false }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
-    sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
+    sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, quietHours: f.sms.quietHours, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
     approvals: {
       secondApprover: f.approvals.secondApprover,
       committeeFrom: f.approvals.committeeFrom || null,
@@ -166,6 +166,17 @@ export function OpsSettingsPage() {
             <div className="hidden sm:block" />
             <Field label="Remind this many days before a payment is due"><Input type="number" min={0} max={7} value={f.sms.reminderDaysBefore} onChange={(e) => set('sms.reminderDaysBefore', e.target.value)} /></Field>
             <Field label="Arrears notices on these days late"><Input value={f.sms.arrearsDays} onChange={(e) => set('sms.arrearsDays', e.target.value)} placeholder="1, 7, 30" /></Field>
+            {f.sms.quietHours && (
+              <div className="sm:col-span-2">
+                <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.sms.quietHours.enabled} onChange={(e) => set('sms.quietHours.enabled', e.target.checked)} /><span>Quiet hours<span className="block text-xs text-slate-500">Reminders, arrears notices, promise reminders and broadcasts are not sent between these times; they go out when the quiet hours end. Receipts and payout notices always go at once.</span></span></label>
+                {f.sms.quietHours.enabled && (
+                  <div className="mt-2 grid max-w-sm grid-cols-2 gap-3">
+                    <Field label="From"><Input type="time" value={f.sms.quietHours.from} onChange={(e) => set('sms.quietHours.from', e.target.value)} /></Field>
+                    <Field label="Until"><Input type="time" value={f.sms.quietHours.to} onChange={(e) => set('sms.quietHours.to', e.target.value)} /></Field>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <div className="space-y-3">
             {Object.keys(TEMPLATE_LABEL).map((k) => (

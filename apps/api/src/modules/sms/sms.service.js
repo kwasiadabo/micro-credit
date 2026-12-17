@@ -9,7 +9,7 @@
  *   arkesel  POST https://sms.arkesel.com/api/v2/sms/send  header api-key   { sender, message, recipients: [..] }
  */
 import { Op, fn, col } from 'sequelize';
-import { addDays, fillTemplate, msisdn, smsParts, SMS_TYPES } from '@mc/shared';
+import { addDays, fillTemplate, inQuietHours, msisdn, QUIET_EVENTS, smsParts, SMS_TYPES } from '@mc/shared';
 import env from '../../config/env.js';
 import logger from '../../lib/logger.js';
 import { deliveryUrl, deliveryUrlShown } from './delivery.js';
@@ -217,8 +217,14 @@ async function send(msg) {
 
 let running = false;
 let again = false; // asked to send while already sending: the running pass goes round once more
-/** Send queued messages (up to `limit`); failures are retried up to three times. */
-export async function dispatch({ limit = 100 } = {}) {
+/** Ghana time (GMT, no daylight saving) as HH:MM. */
+const ghanaTime = (now = new Date()) => now.toISOString().slice(11, 16);
+
+/**
+ * Send queued messages (up to `limit`); failures are retried up to three times. During the quiet hours
+ * (Operations settings) reminders, arrears notices and broadcasts wait; receipts and payout notices still go.
+ */
+export async function dispatch({ limit = 100, now = new Date() } = {}) {
   if (running) {
     again = true;
     return { sent: 0, failed: 0, busy: true };
@@ -228,7 +234,8 @@ export async function dispatch({ limit = 100 } = {}) {
   let sent = 0;
   let failed = 0;
   try {
-    const batch = await SmsMessage.findAll({ where: { status: 'QUEUED', attempts: { [Op.lt]: 3 } }, order: [['id', 'ASC']], limit });
+    const quiet = inQuietHours(ghanaTime(now), (await opsSettings()).sms?.quietHours);
+    const batch = await SmsMessage.findAll({ where: { status: 'QUEUED', attempts: { [Op.lt]: 3 }, ...(quiet && { event: { [Op.notIn]: QUIET_EVENTS } }) }, order: [['id', 'ASC']], limit });
     for (const m of batch) {
       // How many texts it takes (a long message is two or more), for the company's monthly allowance.
       const parts = Math.max(smsParts(m.body).parts, 1);

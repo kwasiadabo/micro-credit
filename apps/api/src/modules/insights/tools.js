@@ -181,7 +181,7 @@ const reportInput = z.object({
   minDpd: z.number().int().min(0).optional(),
   maxDpd: z.number().int().min(0).optional(),
   days: z.number().int().min(1).max(365).optional(),
-  bucket: z.enum(['PAR_1_30', 'PAR_31_60', 'PAR_61_90', 'PAR_90_PLUS']).optional(),
+  bucket: z.enum(['PAR_1_30', 'PAR_31_60', 'PAR_61_90', 'PAR_90_PLUS', 'PAR_91_180', 'PAR_180_PLUS']).optional(),
   chequeStatus: z.enum(['ISSUED', 'CLEARED', 'CANCELLED']).optional(),
   limit: z.number().int().min(1).max(100).optional().describe('max rows returned (default 30); totals always cover all rows'),
 });

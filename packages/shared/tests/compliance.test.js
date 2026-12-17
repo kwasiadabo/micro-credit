@@ -82,3 +82,24 @@ describe('configurable scorecard', () => {
     expect(creditScore(input, { grades: { A: 99, B: 98, C: 97 } }).grade).toBe('D');
   });
 });
+
+describe('arrears ageing, loan classes and quiet hours', () => {
+  it('splits over 90 days into 91–180 and over 180', async () => {
+    const { ageingBucket } = await import('../src/index.js');
+    expect([0, 30, 90, 91, 180, 181].map(ageingBucket)).toEqual(['CURRENT', 'PAR_1_30', 'PAR_61_90', 'PAR_91_180', 'PAR_91_180', 'PAR_180_PLUS']);
+  });
+  it('classifies by the configured first day of each class', async () => {
+    const { classifyDpd, loanClasses } = await import('../src/index.js');
+    expect([0, 1, 31, 61, 91].map((d) => classifyDpd(d))).toEqual(['CURRENT', 'PAR_1_30', 'PAR_31_60', 'PAR_61_90', 'PAR_90_PLUS']);
+    const starts = { PAR_1_30: 31, PAR_31_60: 91, PAR_61_90: 181, PAR_90_PLUS: 361 };
+    expect([30, 31, 100, 200, 400].map((d) => classifyDpd(d, starts))).toEqual(['CURRENT', 'PAR_1_30', 'PAR_31_60', 'PAR_61_90', 'PAR_90_PLUS']);
+    expect(loanClasses(starts).map((c) => c.label)).toEqual(['Current (under 31 days)', 'OLEM (31–90 days)', 'Substandard (91–180 days)', 'Doubtful (181–360 days)', 'Loss (over 360 days)']);
+  });
+  it('knows quiet hours, also over midnight', async () => {
+    const { inQuietHours } = await import('../src/index.js');
+    const q = { enabled: true, from: '20:00', to: '07:00' };
+    expect(['19:59', '20:00', '23:30', '06:59', '07:00'].map((t) => inQuietHours(t, q))).toEqual([false, true, true, true, false]);
+    expect(inQuietHours('13:00', { enabled: true, from: '12:00', to: '14:00' })).toBe(true);
+    expect(inQuietHours('23:00', { ...q, enabled: false })).toBe(false);
+  });
+});

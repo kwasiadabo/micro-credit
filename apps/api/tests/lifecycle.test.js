@@ -513,7 +513,7 @@ describe('management overview', () => {
     expect(d.collections.series.length).toBeGreaterThan(0);
     expect(d.collections.series.reduce((a, x) => a + x.collected, 0)).toBe(d.collections.cash);
     expect(d.officers.map((o) => o.officer)).toContain('Kofi Officer');
-    expect(d.arrears.buckets).toHaveLength(4);
+    expect(d.arrears.buckets).toHaveLength(5); // 1–30, 31–60, 61–90, 91–180, over 180
     expect(d.defaulters.count).toBe(d.defaulters.top.length > 0 ? d.defaulters.count : 0);
     const officer = as(await login('officer2@test.local', 'Passw0rd!123'));
     const mine = (await officer.get('/dashboard/overview')).body.data;

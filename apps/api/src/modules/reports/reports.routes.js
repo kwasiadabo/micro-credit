@@ -32,7 +32,7 @@ const filters = z.object({
   days: z.coerce.number().int().min(1).max(365).optional(),
   groupBy: z.enum(['branch', 'product', 'officer']).optional(), // each report has its own default
   date: isoDate.optional(),
-  bucket: z.enum(['PAR_1_30', 'PAR_31_60', 'PAR_61_90', 'PAR_90_PLUS']).optional(),
+  bucket: z.enum(['PAR_1_30', 'PAR_31_60', 'PAR_61_90', 'PAR_90_PLUS', 'PAR_91_180', 'PAR_180_PLUS']).optional(),
   customerStatus: z.enum(['ACTIVE', 'INACTIVE', 'BLACKLISTED']).optional(),
   kycStatus: z.enum(['PENDING', 'VERIFIED', 'REJECTED']).optional(),
   collateralState: z.enum(['AWAITING', 'HELD', 'APPLIED', 'RELEASED']).optional(),
