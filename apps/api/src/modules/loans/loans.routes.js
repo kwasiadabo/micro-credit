@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requestApproval, secondApproverNeeded, writeOffLoan } from '../requests/requests.service.js';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { ACCEPTANCE_METHODS, DISBURSEMENT_METHODS, RECOMMENDATIONS, FREQUENCIES, can, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition } from '@mc/shared';
+import { ACCEPTANCE_METHODS, DISBURSEMENT_METHODS, RECOMMENDATIONS, FREQUENCIES, can, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition, BUSINESS_SECTORS } from '@mc/shared';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -54,6 +54,7 @@ const applyBody = z.object({
   guarantorId: z.coerce.number().int().positive().optional().nullable(),
   officerId: z.coerce.number().int().positive().optional().nullable(),
   purpose: optionalString(255),
+  sector: z.enum(BUSINESS_SECTORS).optional().nullable(), // the customer's sector when left out
   topUpOfLoanId: z.coerce.number().int().positive().optional().nullable(),
   // Affordability, a month (GH₵). Saved on the customer as their latest declared figures.
   monthlyIncome: moneyInput.optional().nullable(),
@@ -184,7 +185,7 @@ router.post('/waivers/:id/approve', requirePermission('waivers.approve'), valida
 router.post('/waivers/:id/reject', requirePermission('waivers.approve'), validate({ params: idParam, body: z.object({ notes: optionalString(255) }) }), asyncHandler(async (req, res) => ok(res, await decideWaiver(req, req.params.id, { approve: false, notes: req.body.notes }))));
 router.post(
   '/preview-schedule',
-  validate({ body: applyBody.omit({ customerId: true, guarantorId: true, officerId: true, purpose: true, recommendation: true, recommendationNotes: true }).extend({ disbursementDate: isoDate.optional() }) }),
+  validate({ body: applyBody.omit({ customerId: true, guarantorId: true, officerId: true, purpose: true, sector: true, recommendation: true, recommendationNotes: true }).extend({ disbursementDate: isoDate.optional() }) }),
   asyncHandler(async (req, res) => ok(res, await previewSchedule(req.body))),
 );
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Ban, Banknote, Check, FileDown, FileText, Lock, Printer, Receipt, RotateCcw, ShieldCheck, Wallet, X } from 'lucide-react';
-import { BANK_DISBURSEMENT_METHODS, DISBURSEMENT_METHODS, PAYMENT_METHODS, UPFRONT_PAYMENT_METHODS } from '@mc/shared';
+import { SECTOR_LABELS, BANK_DISBURSEMENT_METHODS, DISBURSEMENT_METHODS, PAYMENT_METHODS, UPFRONT_PAYMENT_METHODS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -531,6 +531,7 @@ function DetailsTab({ loan: l }) {
             ['Captured by', l.creator?.name],
             ['Loan officer', l.officer?.name ?? 'Unassigned'],
             ['Purpose', l.purpose],
+            ['Sector', SECTOR_LABELS[l.sector]],
             l.productVersion && ['Product version', `${l.product?.name ?? 'Product'} v${l.productVersion}`],
             ['Guarantor', l.guarantor ? `${l.guarantor.name} (${l.guarantor.phone})` : 'None'],
             ['Approved', l.approvedAt ? `${dateTime(l.approvedAt)} by ${l.approver?.name}` : null],

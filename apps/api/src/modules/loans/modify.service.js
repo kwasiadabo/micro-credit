@@ -174,7 +174,7 @@ export async function restructure(req, loanId, { instalments, frequency, firstRe
     const loan = await Loan.create(
       {
         ...draft, loanNo, customerId: old.customerId, productId: old.productId, branchId: old.branchId, officerId: old.officerId, guarantorId: old.guarantorId, accountId: account.id,
-        purpose: `Restructure of ${old.loanNo}`, applicationDate: asOf, status: 'ACTIVE', approvedAt: new Date(), approvedBy: req.user.id, approvalNotes: reason,
+        purpose: `Restructure of ${old.loanNo}`, sector: old.sector, applicationDate: asOf, status: 'ACTIVE', approvedAt: new Date(), approvedBy: req.user.id, approvalNotes: reason,
         disbursementDate: asOf, disbursedBy: req.user.id, disbursementMethod: 'RESTRUCTURE', netDisbursement: 0, graceEndDate: schedule.graceEndDate, firstRepaymentDate: schedule.firstDueDate, maturityDate: schedule.maturityDate,
         totalInterest: schedule.totals.interest, totalCharges: schedule.totals.instalmentCharges, upfrontCharges: 0, totalRepayable: schedule.totals.repayable, createdBy: req.user.id, restructuredFromId: old.id,
         // The cash collateral stays locked, now against the new loan.

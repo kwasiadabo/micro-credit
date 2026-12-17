@@ -85,10 +85,11 @@ export default function FinanceSettingsPage() {
           <p className="mt-2 text-xs text-slate-500">Width of each band in GH₵ a month, then its rate. GRA 2026 table: 588 at 0%, 80 at 5%, 100 at 10%, 2,900 at 17.5%, 16,000 at 25%, 30,332 at 30%, the rest at 35%.</p>
         </Card>
         <Card title="Bank of Ghana minimums">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Field label="Capital adequacy %">{inp('prudential.minCapitalAdequacyPct')}</Field>
             <Field label="Liquidity %">{inp('prudential.minLiquidityPct')}</Field>
             <Field label="Single borrower % of equity">{inp('prudential.largeExposurePct')}</Field>
+            <Field label="One sector % of loans">{inp('prudential.sectorConcentrationPct')}</Field>
           </div>
           <p className="mt-2 text-xs text-slate-500">Set these to the requirements of your licence tier. The company, staff and committee named in the return are under <Link to="/finance/bog-profile" className="font-medium text-brand-600 hover:underline">BoG return profiles</Link>.</p>
         </Card>

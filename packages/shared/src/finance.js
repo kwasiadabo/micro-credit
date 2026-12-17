@@ -46,6 +46,7 @@ export const DEFAULT_FINANCE_SETTINGS = Object.freeze({
     minCapitalAdequacyPct: 10,
     minLiquidityPct: 10,
     largeExposurePct: 10, // a single borrower above this % of equity is a large exposure
+    sectorConcentrationPct: 25, // one sector above this % of the loan portfolio is a concentration
   },
   // What the Bank of Ghana return asks about the company and is not recorded anywhere else.
   bog: {

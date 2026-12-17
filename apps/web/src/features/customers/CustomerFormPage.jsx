@@ -1,4 +1,4 @@
-import { CONSENT_KINDS, CONSENT_LABELS, CONSENT_METHODS, EMPLOYMENT_TYPES, RELATED_PARTY_TYPES, portfolioOnly, companyWide } from '@mc/shared';
+import { BUSINESS_SECTORS, SECTOR_LABELS, CONSENT_KINDS, CONSENT_LABELS, CONSENT_METHODS, EMPLOYMENT_TYPES, RELATED_PARTY_TYPES, portfolioOnly, companyWide } from '@mc/shared';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -32,7 +32,7 @@ export default function CustomerFormPage() {
   useEffect(() => {
     if (existing.data) {
       const c = existing.data;
-      reset({ ...c, monthlyIncome: c.monthlyIncome == null ? '' : moneyPlain(c.monthlyIncome), monthlyExpenses: c.monthlyExpenses == null ? '' : moneyPlain(c.monthlyExpenses), officerId: c.officerId ?? '', gender: c.gender ?? '', dateOfBirth: c.dateOfBirth ?? '', idExpiryDate: c.idExpiryDate ?? '', employmentType: c.employmentType ?? '', relatedParty: c.relatedParty ?? '', relatedUserId: c.relatedUserId ?? '' });
+      reset({ ...c, monthlyIncome: c.monthlyIncome == null ? '' : moneyPlain(c.monthlyIncome), monthlyExpenses: c.monthlyExpenses == null ? '' : moneyPlain(c.monthlyExpenses), officerId: c.officerId ?? '', gender: c.gender ?? '', dateOfBirth: c.dateOfBirth ?? '', idExpiryDate: c.idExpiryDate ?? '', employmentType: c.employmentType ?? '', sector: c.sector ?? '', relatedParty: c.relatedParty ?? '', relatedUserId: c.relatedUserId ?? '' });
     }
   }, [existing.data, reset]);
 
@@ -69,6 +69,7 @@ export default function CustomerFormPage() {
       monthlyExpenses: v.monthlyExpenses === '' || v.monthlyExpenses == null ? null : v.monthlyExpenses,
       idExpiryDate: v.idExpiryDate || null,
       employmentType: v.employmentType || null,
+      sector: v.sector || null,
       relatedParty: v.relatedParty || null,
       relatedUserId: v.relatedParty && v.relatedUserId ? Number(v.relatedUserId) : null,
       relatedTo: v.relatedParty ? v.relatedTo || null : null,
@@ -126,6 +127,7 @@ export default function CustomerFormPage() {
           <Card title="Livelihood">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Occupation"><Input {...register('occupation')} /></Field>
+              <Field label="Business sector" hint="For the Bank of Ghana sector analysis of loans"><Select {...register('sector')} placeholder="—" options={BUSINESS_SECTORS.map((v) => ({ value: v, label: SECTOR_LABELS[v] }))} /></Field>
               <Field label="Employment"><Select {...register('employmentType')} placeholder="—" options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: humanize(v) }))} /></Field>
               <Field label="Employer" hint="When salaried or casual"><Input {...register('employer')} /></Field>
               <Field label="Source of funds" hint="Where the money to repay comes from; required for high-risk customers"><Input {...register('sourceOfFunds')} placeholder="e.g. Profits from provisions shop" /></Field>

@@ -1,0 +1,100 @@
+/**
+ * Compliance reports registered with the reports module (screen + PDF + Excel). Only roles with
+ * `compliance.view` see them: they include suspicious reports, which other staff must not learn of.
+ */
+import { Op } from 'sequelize';
+import { addDays, companyWide, displayDate, MONITORING_RULES, MONITORING_RULE_LABELS } from '@mc/shared';
+import { badRequest } from '../../lib/errors.js';
+import { today } from '../../lib/time.js';
+import { AuditLog, Customer, KycReview, MonitoringAlert, SuspiciousReport } from '../../models/index.js';
+import { cashTransactionReport } from './compliance.service.js';
+
+const scoped = (user, f) => ({ ...f, branchId: companyWide(user) ? f.branchId : user.branchId });
+
+export const COMPLIANCE_REPORTS = {
+  'aml-activity': {
+    title: 'AML/CFT activity',
+    description: 'What the anti-money-laundering controls did in a period: customers screened and name matches decided, PEPs and high-risk customers, enhanced due diligence, KYC reviews, monitoring alerts, suspicious transaction reports and reportable cash transactions. For the compliance officer\'s report to the board and the Financial Intelligence Centre.',
+    filters: ['from', 'to', 'branchId'],
+    permission: 'compliance.view',
+    category: 'Compliance',
+    numbered: false,
+    async run(user, f0) {
+      const f = scoped(user, f0);
+      const to = f.to ?? today();
+      const from = f.from ?? `${to.slice(0, 7)}-01`;
+      if (from > to) throw badRequest('"From" must be on or before "to"');
+      const when = { [Op.gte]: new Date(`${from}T00:00:00Z`), [Op.lt]: new Date(`${addDays(to, 1)}T00:00:00Z`) };
+      const days = { [Op.gte]: from, [Op.lte]: to };
+      const branch = f.branchId ? { branchId: f.branchId } : {};
+      const customers = (where) => Customer.count({ where: { ...branch, ...where } });
+
+      // Name screening and match decisions (the decision is in the audit trail).
+      const decisions = await AuditLog.findAll({ where: { action: 'compliance.match_review', createdAt: when }, attributes: ['entityId', 'details'] });
+      let decided = decisions;
+      if (f.branchId) {
+        const mine = new Set((await Customer.findAll({ where: { id: decisions.map((d) => Number(d.entityId)), branchId: f.branchId }, attributes: ['id'] })).map((c) => String(c.id)));
+        decided = decisions.filter((d) => mine.has(d.entityId));
+      }
+      const falsePositive = decided.filter((d) => d.details?.decision === 'FALSE_POSITIVE').length;
+
+      const reviews = await KycReview.findAll({ where: { createdAt: when }, attributes: ['outcome'], include: [{ model: Customer, as: 'customer', attributes: [], where: branch, required: true }] });
+      const alerts = await MonitoringAlert.findAll({ where: { ...branch, alertDate: days }, attributes: ['rule', 'status', 'amount'] });
+      const reviewed = await MonitoringAlert.findAll({ where: { ...branch, reviewedAt: when }, attributes: ['status'] });
+      const strs = await SuspiciousReport.findAll({ where: { ...branch, createdAt: when }, attributes: ['status', 'amount'] });
+      const submitted = await SuspiciousReport.findAll({ where: { ...branch, submittedAt: when }, attributes: ['amount'] });
+      const ctr = await cashTransactionReport({ user }, { from, to, branchId: f.branchId });
+      const sumAmt = (xs) => xs.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+
+      const section = (name) => ({ measure: name, _bold: true });
+      const row = (measure, count, amount = null) => ({ measure, count, amount });
+      const rows = [
+        section('Customer due diligence'),
+        row('New customers taken on', await customers({ createdAt: when })),
+        row('Customers screened against sanctions and PEP lists', await customers({ amlCheckedAt: when })),
+        row('Name matches decided', decided.length),
+        row('  of which false matches cleared', falsePositive),
+        row('  of which confirmed (PEP or sanction)', decided.length - falsePositive),
+        row('Possible matches still waiting for a decision', await customers({ amlStatus: 'POSSIBLE_MATCH' })),
+        row('Customers on a sanctions list (blocked)', await customers({ amlStatus: 'CONFIRMED_MATCH' })),
+        section('Higher-risk customers'),
+        row('Politically exposed persons', await customers({ isPep: true, anonymisedAt: null })),
+        row('High-risk customers', await customers({ riskRating: 'HIGH', anonymisedAt: null })),
+        row('Enhanced due diligence approved in the period', await customers({ eddApprovedAt: when })),
+        row('PEPs and high-risk customers waiting for enhanced due diligence', await customers({ [Op.or]: [{ isPep: true }, { riskRating: 'HIGH' }], eddApprovedAt: null, anonymisedAt: null, status: { [Op.ne]: 'BLACKLISTED' } })),
+        section('Periodic KYC reviews'),
+        row('KYC reviews done', reviews.length),
+        row('  of which details or risk updated', reviews.filter((r) => r.outcome === 'UPDATED').length),
+        row('  of which KYC rejected', reviews.filter((r) => r.outcome === 'REJECTED').length),
+        row('Reviews overdue at the end of the period', await customers({ kycReviewDue: { [Op.lt]: to }, kycStatus: 'VERIFIED', anonymisedAt: null })),
+        section('Transaction monitoring'),
+        row('Alerts raised', alerts.length, sumAmt(alerts)),
+        ...MONITORING_RULES.map((r) => ({ r, n: alerts.filter((a) => a.rule === r) })).filter(({ n }) => n.length).map(({ r, n }) => row(`  ${MONITORING_RULE_LABELS[r] ?? r}`, n.length, sumAmt(n))),
+        row('Alerts cleared', reviewed.filter((a) => a.status === 'CLEARED').length),
+        row('Alerts escalated to a suspicious report', reviewed.filter((a) => a.status === 'ESCALATED').length),
+        row('Alerts still open', await MonitoringAlert.count({ where: { ...branch, status: 'OPEN' } })),
+        section('Reports to the Financial Intelligence Centre'),
+        row('Suspicious transaction reports raised', strs.length, sumAmt(strs)),
+        row('Suspicious transaction reports submitted to the FIC', submitted.length, sumAmt(submitted)),
+        row('Suspicious transaction reports still open', await SuspiciousReport.count({ where: { ...branch, status: 'OPEN' } })),
+        row('Reportable cash transactions (customer-days)', ctr.rows.length, ctr.rows.reduce((a, r) => a + r.amount, 0)),
+      ];
+      return {
+        title: `AML/CFT activity — ${displayDate(from)} to ${displayDate(to)}`,
+        columns: [
+          { key: 'measure', label: 'Measure', type: 'text', width: 4 },
+          { key: 'count', label: 'Number', type: 'int' },
+          { key: 'amount', label: 'Amount', type: 'money' },
+        ],
+        rows,
+        filtersApplied: { from, to },
+        summary: [
+          { label: 'Screened', value: rows[2].count, type: 'int' },
+          { label: 'Alerts raised', value: alerts.length, type: 'int' },
+          { label: 'Suspicious reports', value: strs.length, type: 'int' },
+          { label: 'Reportable cash transactions', value: ctr.rows.length, type: 'int' },
+        ],
+      };
+    },
+  },
+};
