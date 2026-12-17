@@ -32,11 +32,15 @@ export default function LoanDetailPage() {
   const repayments = useApi('repayments', `/loans/${id}/repayments`, undefined, { enabled: !!loan.data?.disbursementDate });
   const prior = useApi('prior-payments', `/loans/${id}/prior-payments`, undefined, { enabled: !!loan.data?.migratedAt });
   const ledger = useApi('ledger', `/loans/${id}/ledger`, undefined, { enabled: tab === 'ledger' && !!loan.data?.accountId });
+  const compliance = useApi('compliance-settings', '/compliance/settings');
 
   if (loan.isLoading) return <Loading />;
   if (loan.error) return <ErrorBox error={loan.error} />;
   const l = loan.data;
   const close = () => setModal(null);
+  // Customer due diligence first (Compliance settings): no approval or payout until the customer's KYC is verified.
+  const kycBlock = compliance.data?.kycBeforeLoan !== false && ['PENDING', 'APPROVED'].includes(l.status) && l.customer.kycStatus !== 'VERIFIED';
+  const kycWhy = l.customer.kycStatus === 'REJECTED' ? "The customer's KYC was rejected" : "The customer's KYC must be verified first";
 
   return (
     <>
@@ -63,10 +67,10 @@ export default function LoanDetailPage() {
             ) : (
               <>
                 <Button variant="secondary" icon={X} onClick={() => setModal('reject')}>Reject</Button>
-                <Button variant="success" icon={Check} disabled={l.upfront.required && !l.upfront.paid} title={l.upfront.required && !l.upfront.paid ? 'The registration fee and collateral must be paid first' : undefined} onClick={() => setModal('approve')}>Approve</Button>
+                <Button variant="success" icon={Check} disabled={(l.upfront.required && !l.upfront.paid) || kycBlock} title={kycBlock ? kycWhy : l.upfront.required && !l.upfront.paid ? 'The registration fee and collateral must be paid first' : undefined} onClick={() => setModal('approve')}>Approve</Button>
               </>
             ))}
-            {l.status === 'APPROVED' && can('loans.disburse') && !l.groupLoan && <Button icon={Banknote} onClick={() => setModal('disburse')}>Disburse</Button>}
+            {l.status === 'APPROVED' && can('loans.disburse') && !l.groupLoan && <Button icon={Banknote} disabled={kycBlock} title={kycBlock ? kycWhy : undefined} onClick={() => setModal('disburse')}>Disburse</Button>}
             {l.status === 'ACTIVE' && can('loans.writeoff') && <Button variant="secondary" icon={Ban} onClick={() => setModal('writeoff')}>Write off</Button>}
             {l.status === 'ACTIVE' && can('repayments.post') && (onlyWhenDue && firstDue(schedule.data) > todayIso()
               ? <Button icon={Receipt} disabled title={`Repayments start on the first due date, ${dateDay(firstDue(schedule.data))}. To pay off the loan early, use Settle early.`}>Post repayment</Button>
@@ -98,6 +102,17 @@ export default function LoanDetailPage() {
       />
 
       <LoanDates loan={l} />
+      {kycBlock && (
+        <p className="mb-4 flex gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {l.customer.kycStatus === 'REJECTED'
+              ? <><strong>KYC rejected.</strong> {fullName(l.customer)}'s KYC was rejected, so this loan can't be {l.status === 'PENDING' ? 'approved' : 'paid out'}. Reject it, or have a manager review the customer.</>
+              : <><strong>KYC not verified.</strong> A manager must verify {fullName(l.customer)}'s identity (Ghana Card check, then KYC status <b>Verified</b>) before this loan can be {l.status === 'PENDING' ? 'approved' : 'paid out'}.</>}
+            {' '}<Link to={`/customers/${l.customerId}`} className="font-medium underline">Open the customer</Link>
+          </span>
+        </p>
+      )}
       {l.groupLoan && (
         <p className="mb-4 rounded-lg bg-brand-50 px-4 py-2.5 text-sm text-brand-900 ring-1 ring-brand-100">
           Part of group loan <Link to={`/group-loans/${l.groupLoan.id}`} className="font-semibold underline">{l.groupLoan.groupLoanNo}</Link> to <Link to={`/groups/${l.groupLoan.group.id}`} className="font-semibold underline">{l.groupLoan.group.name}</Link>.

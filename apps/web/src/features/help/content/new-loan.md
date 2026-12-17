@@ -64,6 +64,9 @@ If you can take payments and a fee or collateral applies, a **Fee & collateral**
 
 ## Submit
 
+If the customer's KYC isn't verified yet, an amber note says so: you can still submit, but the loan can't be approved or paid out until a manager verifies their identity.
+
+
 Click **Submit for approval**. The loan is created as **Pending** with a loan number. Then:
 
 1. Print the **key facts statement**, **offer letter** and **loan agreement** from the loan's **Cost & documents** tab and have the customer sign.

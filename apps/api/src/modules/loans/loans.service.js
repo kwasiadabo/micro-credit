@@ -20,7 +20,7 @@ import { recordApproval } from '../ops/settings.js';
 import { dmy, ghs, loanValues, queueSms } from '../sms/sms.service.js';
 import { assertApprovable, assess } from '../risk/risk.service.js';
 import { portfolioRoleCodes } from '../../lib/roles.js';
-import { assertNotUnderReview } from '../compliance/screening.service.js';
+import { assertKycVerified, assertNotUnderReview } from '../compliance/screening.service.js';
 
 /** Terms frozen onto the loan at application so later product edits never change an existing loan. */
 export function snapshotProduct(product) {
@@ -227,7 +227,9 @@ export async function decide(req, id, { approve, notes }, { transaction: outer, 
     if (loan.createdBy === req.user.id) throw forbidden('A loan must be approved or rejected by someone other than the person who captured it');
     if (approve) assertUpfrontPaid(loan, await getSettings(transaction)); // registration fee + collateral first, whatever the product
     if (approve) {
-      assertNotUnderReview(await Customer.findByPk(loan.customerId, { transaction }));
+      const customer = await Customer.findByPk(loan.customerId, { transaction });
+      assertNotUnderReview(customer);
+      await assertKycVerified(customer, transaction);
       await reassess(loan, transaction); // up-to-date score (a bureau check or ID verification may have been added)
       await assertApprovable(loan, notes, transaction); // credit check for larger loans; affordability limit
     }
@@ -256,6 +258,7 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
   return withTx(outer, async (transaction) => {
     const loan = await lockLoan(req, id, transaction, { fromGroup });
     if (loan.status !== 'APPROVED') throw conflict(`Loan is ${loan.status}; only approved loans can be disbursed`, 'INVALID_STATUS');
+    await assertKycVerified(await Customer.findByPk(loan.customerId, { transaction }), transaction); // e.g. KYC rejected after approval
     const disbursementDate = toIso(input.disbursementDate ?? today());
     if (disbursementDate > today()) throw badRequest('Disbursement date cannot be in the future');
     if (disbursementDate < loan.applicationDate) throw badRequest('Disbursement date cannot be before the application date');

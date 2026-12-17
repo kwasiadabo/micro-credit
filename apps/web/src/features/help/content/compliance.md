@@ -52,4 +52,5 @@ Licensed lenders send their loan data to the credit bureaus every month. Choose 
 | Most of a customer's income repayments may take (%) | The debt-to-income limit (50% by default). Above it, approving needs a written reason. |
 | Credit bureau check needed for loans from (GH₵) | Blank = never required. From this amount a check from the last 90 days is needed to approve. |
 | Cash transaction report threshold (GH₵) | For the cash transactions list. |
+| Approve and pay out loans only to customers whose KYC is verified | On by default. Until a manager sets the customer's KYC to **Verified**, **Approve** and **Disburse** stay greyed out; a rejected KYC blocks the loan. |
 | Two-step sign-in | Roles ticked must confirm every sign-in with a code from an authenticator app; they're taken through set-up at their next sign-in. Recommended: administrator, accountant, branch manager. |

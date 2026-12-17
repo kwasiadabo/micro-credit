@@ -11,6 +11,7 @@
  * group action either completes for every member or for none.
  */
 import { Op } from 'sequelize';
+import { complianceSettings } from '../compliance/settings.js';
 import { GROUP_MAX_MEMBERS, GROUP_MIN_LOAN_MEMBERS, GROUP_MIN_MEMBERS, GROUP_OFFICER_ROLES, displayDay, instalmentOutstanding, splitGroupPayment, sum, toIso, can, companyWide, portfolioOnly } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
@@ -236,6 +237,7 @@ export async function decideGroupLoan(req, id, { approve, notes }) {
     if (gl.status !== 'PENDING') throw conflict(`Group loan is ${gl.status}, not pending`, 'INVALID_STATUS');
     if (gl.createdBy === req.user.id) throw forbidden('A loan must be approved or rejected by someone other than the person who captured it');
     const pending = await memberLoans(gl.id, transaction, { status: 'PENDING' });
+    if (approve) await assertMembersKycVerified(pending, transaction);
     if (approve) {
       // Every member pays their registration fee and collateral before the group loan can be approved.
       const settings = await getSettings(transaction);
@@ -261,6 +263,13 @@ export async function decideGroupLoan(req, id, { approve, notes }) {
     await audit(req, approve ? 'group_loan.approve' : 'group_loan.reject', 'GroupLoan', gl.id, { notes }, transaction);
     return gl;
   });
+}
+
+/** Every member's KYC verified before the group loan is approved or paid out (setting kycBeforeLoan); names them all. */
+async function assertMembersKycVerified(loans, transaction) {
+  if (!(await complianceSettings(transaction)).kycBeforeLoan) return;
+  const unverified = await Customer.findAll({ where: { id: loans.map((l) => l.customerId), kycStatus: { [Op.ne]: 'VERIFIED' } }, attributes: ['firstName', 'lastName'], transaction });
+  if (unverified.length) throw conflict(`KYC is not verified yet for ${unverified.map(customerName).join(', ')}. A manager must verify each member's identity first.`, 'KYC_NOT_VERIFIED');
 }
 
 /** Pay every unpaid member's fee and collateral (one receipt each). `orNone`: nobody owes anything is fine. */
@@ -300,6 +309,7 @@ export async function disburseGroupLoan(req, id, input) {
     const gl = await lockGroupLoan(req, id, transaction);
     if (gl.status !== 'APPROVED') throw conflict(`Group loan is ${gl.status}; only approved loans can be disbursed`, 'INVALID_STATUS');
     const loans = await memberLoans(gl.id, transaction, { status: 'APPROVED' });
+    await assertMembersKycVerified(loans, transaction);
     const cheques = new Map((input.cheques ?? []).map((c) => [c.loanId, c]));
     if (input.method === 'CHEQUE') {
       const missing = loans.filter((l) => !cheques.get(l.id)?.number);

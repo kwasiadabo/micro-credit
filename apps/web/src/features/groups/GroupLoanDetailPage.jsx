@@ -2,7 +2,7 @@ import LoanDates from '../../components/LoanDates.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Banknote, Check, FileDown, FileText, Receipt, RotateCcw, Wallet, X } from 'lucide-react';
+import { ArrowLeft, Banknote, Check, FileDown, FileText, Receipt, RotateCcw, ShieldCheck, Wallet, X } from 'lucide-react';
 import { BANK_DISBURSEMENT_METHODS, DISBURSEMENT_METHODS, GROUP_PAYMENT_METHODS, UPFRONT_PAYMENT_METHODS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
@@ -26,10 +26,14 @@ export default function GroupLoanDetailPage() {
   const [modal, setModal] = useState(null);
   const { data: gl, isLoading, error } = useApi('group-loan', `/group-loans/${id}`);
   const ops = useOpsSettings();
+  const compliance = useApi('compliance-settings', '/compliance/settings');
   if (isLoading) return <Loading />;
   if (error) return <ErrorBox error={error} />;
   const t = gl.totals;
   const close = () => setModal(null);
+  // Every member's KYC verified before approval or payout (Compliance settings).
+  const unverified = compliance.data?.kycBeforeLoan !== false && ['PENDING', 'APPROVED'].includes(gl.status) ? gl.members.filter((m) => ['PENDING', 'APPROVED'].includes(m.status) && m.customer.kycStatus !== 'VERIFIED') : [];
+  const kycWhy = unverified.length ? `KYC not verified for ${unverified.map((m) => fullName(m.customer)).join(', ')}` : undefined;
   const started = ['ACTIVE', 'CLOSED', 'WRITTEN_OFF'].includes(gl.status);
   // Members whose loan has been paid out have a loan statement.
   const withStatement = gl.members.filter((m) => PAID_OUT.has(m.status));
@@ -53,10 +57,10 @@ export default function GroupLoanDetailPage() {
             ) : (
               <>
                 <Button variant="secondary" icon={X} onClick={() => setModal('reject')}>Reject</Button>
-                <Button variant="success" icon={Check} disabled={gl.upfront.unpaid > 0} title={gl.upfront.unpaid ? 'Every member must pay the registration fee and collateral first' : undefined} onClick={() => setModal('approve')}>Approve all</Button>
+                <Button variant="success" icon={Check} disabled={gl.upfront.unpaid > 0 || unverified.length > 0} title={kycWhy ?? (gl.upfront.unpaid ? 'Every member must pay the registration fee and collateral first' : undefined)} onClick={() => setModal('approve')}>Approve all</Button>
               </>
             ))}
-            {gl.status === 'APPROVED' && can('loans.disburse') && <Button icon={Banknote} onClick={() => setModal('disburse')}>Disburse to members</Button>}
+            {gl.status === 'APPROVED' && can('loans.disburse') && <Button icon={Banknote} disabled={unverified.length > 0} title={kycWhy} onClick={() => setModal('disburse')}>Disburse to members</Button>}
             {gl.status === 'ACTIVE' && can('repayments.post') && (notStarted
               ? <Button icon={Receipt} disabled title={`Repayments start on the first due date, ${dateDay(gl.firstRepaymentDate)}.`}>Record group payment</Button>
               : <Button icon={Receipt} onClick={() => setModal('repay')}>Record group payment</Button>)}
@@ -84,6 +88,15 @@ export default function GroupLoanDetailPage() {
         }
       />
       <LoanDates loan={gl} />
+      {unverified.length > 0 && (
+        <p className="mb-4 flex gap-2.5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <strong>KYC not verified</strong> for {unverified.map((m, i) => <span key={m.loanId}>{i > 0 && ', '}<Link to={`/customers/${m.customer.id}`} className="font-medium underline">{fullName(m.customer)}</Link></span>)}.
+            {' '}A manager must verify each member's identity before the group loan can be {gl.status === 'PENDING' ? 'approved' : 'paid out'}.
+          </span>
+        </p>
+      )}
 
       {gl.status === 'PENDING' && gl.upfront.unpaid > 0 && (
         <div className="mb-4 flex flex-col gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 sm:flex-row sm:items-center sm:justify-between">
