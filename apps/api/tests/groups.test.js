@@ -201,6 +201,10 @@ describe('group repayments', () => {
     expect(pdf.headers['content-type']).toMatch(/pdf/);
     expect(pdf.headers['content-disposition']).toMatch(/group-statement-/);
     expect((await officer2.get(`/group-loans/${groupLoanId}/statement`)).status).toBe(403); // an officer whose portfolio this group is not in
+    // The groups list names the loan its statement opens for.
+    const row = (await manager.get('/groups?q=Asafo')).body.data.find((g) => g.id === groupId);
+    expect(row.statementLoan).toMatchObject({ id: groupLoanId, status: 'ACTIVE' });
+    expect((await manager.get('/groups?q=Second')).body.data.find((g) => g.id === group2Id).statementLoan).toBeNull();
   });
 
   it('prints a group receipt', async () => {

@@ -10,7 +10,7 @@ perms: reports.view
 
 ## Groups list
 
-Groups within your reach: **No.**, **Group**, **Members**, **Current loan**, meeting **Place**, **Officer**, **Branch**. Search by name or number; filter **Active** / **Inactive**.
+Groups within your reach: **No.**, **Group**, **Members**, **Current loan**, meeting **Place**, **Officer**, **Branch**. Search by name or number; filter **Active** / **Inactive**. The statement icon at the end of a row opens the **Group statement** for the group's running loan, or its last loan if none is running; for an older loan, open the group.
 
 **New group**: **Group name** (e.g. *Asafo Market Women*), **Branch**, **Loan officer**, how often it **Meets**, the **Meeting day** and **Meeting place**, the date **Formed on**, **Status**, **Notes**.
 
