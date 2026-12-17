@@ -69,7 +69,7 @@ export async function applyAllocations(repayment, rows, result, transaction) {
 
 /** `groupRepaymentId` (set by the group repayment flow) links the member's share to the group receipt. */
 /** `byHand`: entered by a person (the repayment form or the field app), so a likely duplicate is refused unless confirmed. */
-/** `onlyWhenDue`: the repayment form; refused while no instalment has fallen due by the payment date (Operations settings can turn this off). */
+/** `onlyWhenDue`: the repayment form; refused before the first instalment's due date (Operations settings can turn this off). After it, any day. */
 export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null, byHand = false, onlyWhenDue = false } = {}) {
   return withTx(outer, async (transaction) => {
     // Sent again by the field app or MTN: the first one counts, the rest return it.
@@ -97,9 +97,9 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
 
     const rows = await loadSchedule(loan.id, transaction);
     if (onlyWhenDue && (await opsSettings(transaction)).repayments.onlyWhenDue) {
-      const next = rows.find((r) => instalmentOutstanding(toEngine(r)) > 0);
-      if (next && next.dueDate > paymentDate) {
-        throw conflict(`Nothing is due yet on this loan: the next payment of GH₵${ghs(instalmentOutstanding(toEngine(next)))} is due on ${displayDay(next.dueDate)}. Take the payment from that day. To pay off the whole loan early, use Settle early on the loan’s page.`, 'NOT_DUE_YET', { nextDueDate: next.dueDate });
+      const first = rows[0]; // instalment 1 (rows are in instalment order)
+      if (first && first.dueDate > paymentDate) {
+        throw conflict(`Repayments start on the first due date: the first payment of GH₵${ghs(instalmentOutstanding(toEngine(first)))} is due on ${displayDay(first.dueDate)}. Take the payment from that day. To pay off the whole loan early, use Settle early on the loan’s page.`, 'NOT_DUE_YET', { firstDueDate: first.dueDate });
       }
     }
     const outstanding = sum(rows.map((r) => instalmentOutstanding(toEngine(r))));

@@ -4,15 +4,15 @@ import { Receipt, Search } from 'lucide-react';
 import { portfolioOnly } from '@mc/shared';
 import { useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { date, dateDay, fullName, money } from '../../lib/format.js';
+import { date, dateDay, fullName, money, todayIso } from '../../lib/format.js';
 import { Button, Card, Input, PageHeader, Pagination, Table, pageStart } from '../../components/ui.jsx';
 import { RepayModal } from '../loans/LoanDetailPage.jsx';
 import { useOpsSettings } from '../loans/LoanOps.jsx';
 
 /**
  * Loan repayment: running loans only, within the user's reach (a loan officer sees only their own customers,
- * a branch's staff their branch). Find the customer, then Take payment: only once an instalment has fallen due
- * (the server refuses it too); paying off a loan early is Settle early on the loan's page.
+ * a branch's staff their branch). Find the customer, then Take payment: from the first due date on (the server
+ * refuses it before then too); paying off a loan early is Settle early on the loan's page.
  */
 /** Red when overdue, amber when due today, green when the next instalment is not yet due. */
 const DUE_STYLE = {
@@ -72,8 +72,8 @@ export default function RepaymentPage() {
             { key: 'loanNo', label: 'Loan', render: (l) => <Link to={`/loans/${l.id}`} className="text-brand-700 hover:underline">{l.loanNo}</Link> },
             { key: 'due', label: 'Amt due', align: 'right', render: (l) => <AmountDue due={l.due} /> },
             { key: 'totalOutstanding', label: 'Balance', align: 'right', emphasis: true, render: (l) => <span className="font-medium">{money(l.totalOutstanding)}</span> },
-            { key: 'pay', label: '', align: 'right', render: (l) => (onlyWhenDue && l.due?.state === 'UPCOMING'
-              ? <span className="text-xs text-slate-500">{l.due.date ? `Not due until ${dateDay(l.due.date)}` : 'Nothing due'}</span>
+            { key: 'pay', label: '', align: 'right', render: (l) => (onlyWhenDue && l.due?.firstDate > todayIso()
+              ? <span className="text-xs text-slate-500">First payment {dateDay(l.due.firstDate)}</span>
               : <Button size="sm" icon={Receipt} onClick={() => setLoan(l)}>Take payment</Button>) },
           ]}
         />
