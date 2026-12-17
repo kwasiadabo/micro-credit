@@ -5,7 +5,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { can, CONSENT_KINDS, CONSENT_METHODS, EMPLOYMENT_TYPES, ghanaCardProblem, KYC_STATUSES, portfolioOnly, companyWide } from '@mc/shared';
+import { can, RELATED_PARTY_TYPES, CONSENT_KINDS, CONSENT_METHODS, EMPLOYMENT_TYPES, ghanaCardProblem, KYC_STATUSES, portfolioOnly, companyWide } from '@mc/shared';
 import { assertNotDuplicate } from './duplicates.js';
 import { complianceSettings } from '../compliance/settings.js';
 import { screenCustomer } from '../compliance/screening.service.js';
@@ -71,6 +71,9 @@ export const customerBody = z.object({
   employer: optionalString(150),
   employmentType: z.enum(EMPLOYMENT_TYPES).optional().nullable(),
   sourceOfFunds: optionalString(200),
+  relatedParty: z.enum(RELATED_PARTY_TYPES).optional().nullable(),
+  relatedTo: optionalString(150),
+  relatedUserId: z.coerce.number().int().positive().optional().nullable(),
   isPep: z.boolean().optional(),
   riskRating: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
   kycStatus: z.enum(KYC_STATUSES).optional(),
@@ -103,11 +106,15 @@ async function loadCustomer(req, id, include = listInclude) {
 function enforceOwnership(req, data, existing) {
   // Segregation of duties: the officer who onboards a customer may not verify KYC or change their standing.
   // Only an actual change counts — resubmitting the current value with other edits is fine.
-  const DEFAULTS = { kycStatus: 'PENDING', status: 'ACTIVE', isPep: false, riskRating: 'LOW' };
-  const changes = (k) => data[k] !== undefined && data[k] !== (existing ? existing[k] : DEFAULTS[k]);
+  const DEFAULTS = { kycStatus: 'PENDING', status: 'ACTIVE', isPep: false, riskRating: 'LOW', relatedParty: null, relatedTo: null, relatedUserId: null };
+  const changes = (k) => data[k] !== undefined && (data[k] ?? null) !== ((existing ? existing[k] : DEFAULTS[k]) ?? null);
   if ((changes('kycStatus') || changes('status') || changes('isPep') || changes('riskRating')) && !can(req.user, 'customers.verify')) {
     throw forbidden('Only a branch manager or administrator can change KYC status, risk rating, PEP status or customer standing');
   }
+  if ((changes('relatedParty') || changes('relatedTo') || changes('relatedUserId')) && !can(req.user, 'customers.verify')) {
+    throw forbidden('Only a branch manager or administrator can mark a customer as a related party');
+  }
+  if (data.relatedParty === null) Object.assign(data, { relatedTo: null, relatedUserId: null });
   if (data.idNumber && (data.idType ?? existing?.idType ?? 'GHANA_CARD') === 'GHANA_CARD') {
     data.idNumber = data.idNumber.toUpperCase();
     const problem = ghanaCardProblem(data.idNumber);

@@ -27,6 +27,12 @@ Every customer is screened against the uploaded watchlists when registered, when
 
 Choose **Due within** (today, 30, 60 or 90 days). Open the customer and click **Review KYC** (see [Customer page](help:customer-page#identity-screening)). With *KYC before a loan* on, a loan waits while the customer's ID has expired or their review is overdue.
 
+## Related parties
+
+*Administrators, auditors, branch managers.* Customers marked as a **related party** — a director, shareholder or member of staff, or someone close to one — with their loans: **Applied / approved**, **Outstanding**, **Arrears** and **Days late**. The summary gives how many there are, what they owe, and their **share of the principal outstanding** of the whole loan book. **PDF** or **Excel** for the board.
+
+Mark a customer on the [customer form](help:customer-form#related-party). Their loans are approved by head office only, and the insider they are linked to never approves, rejects or pays out their loans.
+
 ## Suspicious reports
 
 Raised by staff from a customer page (**Report suspicion**). Each: **Report** number, customer, **Grounds**, **Raised by**, **Status**. Open one and decide:
@@ -64,6 +70,7 @@ Licensed lenders send their loan data to the credit bureaus every month. Choose 
 | Cash transaction report threshold (GH₵) | For the cash transactions list. |
 | Approve and pay out loans only to customers whose KYC is verified | On by default. Until a manager sets the customer's KYC to **Verified**, **Approve** and **Disburse** stay greyed out; a rejected KYC blocks the loan. |
 | …and only once the customer's consent and declaration are recorded | On by default (Data Protection Act). A loan is approved and paid out only once the customer's consent to the use of their personal data and their declaration are recorded (Customer page → **Consent & declaration**). |
+| Loans to related parties are approved by head office only | On by default. A branch manager can't approve a related party's loan; an administrator (or another company-wide approver) does. |
 | KYC review every (months), by risk rating | Low 36, Medium 24, High 12 by default. The next review is set when KYC is verified and from each review. |
 | Days to resolve complaints and requests | Complaint 10, bureau dispute 10, data request 21, data breach 3 by default: the deadline of each new [case](help:cases). |
 | Two-step sign-in | Roles ticked must confirm every sign-in with a code from an authenticator app; they're taken through set-up at their next sign-in. Recommended: administrator, accountant, branch manager. |
