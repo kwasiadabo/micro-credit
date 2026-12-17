@@ -1,4 +1,4 @@
-import { CONSENT_KINDS, CONSENT_LABELS, CONSENT_METHODS, EMPLOYMENT_TYPES, portfolioOnly, companyWide } from '@mc/shared';
+import { CONSENT_KINDS, CONSENT_LABELS, CONSENT_METHODS, EMPLOYMENT_TYPES, RELATED_PARTY_TYPES, portfolioOnly, companyWide } from '@mc/shared';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -27,11 +27,12 @@ export default function CustomerFormPage() {
   });
   const guarantors = useFieldArray({ control, name: 'guarantors' });
   const officers = useOfficers(watch('branchId') || undefined);
+  const staff = useApi('users', '/users', { active: 'true' }, { enabled: can('customers.verify') });
 
   useEffect(() => {
     if (existing.data) {
       const c = existing.data;
-      reset({ ...c, monthlyIncome: c.monthlyIncome == null ? '' : moneyPlain(c.monthlyIncome), monthlyExpenses: c.monthlyExpenses == null ? '' : moneyPlain(c.monthlyExpenses), officerId: c.officerId ?? '', gender: c.gender ?? '', dateOfBirth: c.dateOfBirth ?? '', idExpiryDate: c.idExpiryDate ?? '', employmentType: c.employmentType ?? '' });
+      reset({ ...c, monthlyIncome: c.monthlyIncome == null ? '' : moneyPlain(c.monthlyIncome), monthlyExpenses: c.monthlyExpenses == null ? '' : moneyPlain(c.monthlyExpenses), officerId: c.officerId ?? '', gender: c.gender ?? '', dateOfBirth: c.dateOfBirth ?? '', idExpiryDate: c.idExpiryDate ?? '', employmentType: c.employmentType ?? '', relatedParty: c.relatedParty ?? '', relatedUserId: c.relatedUserId ?? '' });
     }
   }, [existing.data, reset]);
 
@@ -68,7 +69,11 @@ export default function CustomerFormPage() {
       monthlyExpenses: v.monthlyExpenses === '' || v.monthlyExpenses == null ? null : v.monthlyExpenses,
       idExpiryDate: v.idExpiryDate || null,
       employmentType: v.employmentType || null,
+      relatedParty: v.relatedParty || null,
+      relatedUserId: v.relatedParty && v.relatedUserId ? Number(v.relatedUserId) : null,
+      relatedTo: v.relatedParty ? v.relatedTo || null : null,
     };
+    if (!can('customers.verify')) for (const k of ['relatedParty', 'relatedUserId', 'relatedTo']) delete body[k];
     const kinds = Array.isArray(v.consentKinds) ? v.consentKinds : v.consentKinds ? [v.consentKinds] : [];
     delete body.consentKinds;
     delete body.consentMethod;
@@ -160,6 +165,20 @@ export default function CustomerFormPage() {
         </div>
         <div className="space-y-4">
           {id && existing.data && <EditPhotoCard customer={existing.data} />}
+          {can('customers.verify') && (
+            <Card title="Related party" hint="A director, shareholder or member of staff, or someone close to one">
+              <div className="space-y-3">
+                <Field label="Related as"><Select {...register('relatedParty')} placeholder="Not related" options={RELATED_PARTY_TYPES.map((v) => ({ value: v, label: humanize(v) }))} /></Field>
+                {watch('relatedParty') && (
+                  <>
+                    <Field label="Related to" hint="Name, and how (e.g. brother of the branch manager)"><Input {...register('relatedTo')} /></Field>
+                    <Field label="That person's login" hint="They will never approve, reject or pay out this customer's loans"><Select {...register('relatedUserId')} placeholder="None" options={toOptions(staff.data)} /></Field>
+                    <p className="text-xs text-slate-500">Loans to related parties are approved by head office (Compliance settings).</p>
+                  </>
+                )}
+              </div>
+            </Card>
+          )}
           {!id && (
             <Card title="Photo">
               <div className="flex items-center gap-4">

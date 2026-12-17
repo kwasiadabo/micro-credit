@@ -279,6 +279,10 @@ export function defineSchema(DataTypes) {
         kycReviewDue: { ...date(), addedIn: 43 }, // next periodic KYC review (set when verified and at each review)
         kycReviewedAt: { ...ts(), addedIn: 43 },
         kycReviewedBy: { ...fk('Users', true), addedIn: 43 },
+        // v45 related parties (staff, directors, shareholders and their relatives): loans approved by head office
+        relatedParty: { ...str(20), addedIn: 45 }, // RELATED_PARTY_TYPES; null = not related
+        relatedTo: { ...str(150), addedIn: 45 }, // the staff member, director or shareholder they are, or are related to
+        relatedUserId: { ...fk('Users', true), addedIn: 45 }, // that person's login, when they have one: never handles this customer's loans
       },
       indexes: [{ unique: true, fields: ['customerNo'] }, { fields: ['branchId'] }, { fields: ['officerId'] }, { fields: ['phone'] }, { fields: ['externalRef'], addedIn: 12, name: 'ix_customers_external_ref' }],
     },

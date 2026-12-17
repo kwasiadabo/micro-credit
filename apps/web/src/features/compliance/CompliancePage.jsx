@@ -78,6 +78,40 @@ function KycDue() {
   );
 }
 
+/** Related parties (insiders and people close to them) and what they owe. */
+function RelatedParties() {
+  const { data, isLoading } = useApi('related-parties', '/compliance/related-parties');
+  return (
+    <Card
+      bodyClassName="p-0"
+      title="Related-party exposure"
+      actions={<span className="flex gap-1"><Button size="sm" variant="secondary" icon={Printer} onClick={() => api.file('/compliance/related-parties', { format: 'pdf' }, { title: 'Related-party exposure' })}>PDF</Button><Button size="sm" variant="secondary" icon={FileSpreadsheet} onClick={() => api.file('/compliance/related-parties', { format: 'xlsx' }, { download: true })}>Excel</Button></span>}
+    >
+      {isLoading || !data ? <Loading /> : (
+        <>
+          <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
+            {data.summary.map((s) => <div key={s.label}><p className="text-xs text-slate-500">{s.label}</p><p className="text-lg font-semibold">{s.type === 'money' ? money(s.value) : s.type === 'pct' ? `${s.value}%` : s.value}</p></div>)}
+          </div>
+          <Table
+            rows={data.rows}
+            rowKey="customerId"
+            columns={[
+              { key: 'customer', label: 'Customer', primary: true, render: (r) => <Link to={`/customers/${r.customerId}`} className="font-medium text-brand-700">{r.customer}<span className="block text-xs font-normal text-slate-500">{r.customerNo} · {r.branch}</span></Link> },
+              { key: 'rel', label: 'Related as', render: (r) => <span className="text-sm">{humanize(r.relation)}<span className="block text-xs text-slate-500">{r.relatedTo}</span></span> },
+              { key: 'loans', label: 'Loans', hideOnMobile: true, render: (r) => <span className="font-mono text-xs">{r.loans || '—'}</span> },
+              { key: 'pending', label: 'Applied / approved', align: 'right', render: (r) => (r.pending ? money(r.pending) : '—') },
+              { key: 'out', label: 'Outstanding', align: 'right', emphasis: true, render: (r) => money(r.outstanding) },
+              { key: 'arr', label: 'Arrears', align: 'right', render: (r) => (r.arrears ? <span className="text-rose-700">{money(r.arrears)}</span> : '—') },
+              { key: 'dpd', label: 'Days late', align: 'right', render: (r) => r.dpd || '—' },
+            ]}
+            empty={<p className="py-10 text-center text-sm text-slate-500">No customer is marked as a related party. Mark one when editing the customer (Related party).</p>}
+          />
+        </>
+      )}
+    </Card>
+  );
+}
+
 function Suspicious() {
   const { can } = useAuth();
   const [status, setStatus] = useState('OPEN');
@@ -283,7 +317,7 @@ function Settings() {
   const roles = useRoles();
   const [f, setF] = useState(null);
   useEffect(() => {
-    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])), caseDays: Object.fromEntries(Object.entries(data.caseDays).map(([k, v]) => [k, String(v)])) });
+    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, relatedPartyHeadOffice: data.relatedPartyHeadOffice !== false, kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])), caseDays: Object.fromEntries(Object.entries(data.caseDays).map(([k, v]) => [k, String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/compliance/settings', { ...f, maxDtiPct: Number(f.maxDtiPct), creditCheckFrom: f.creditCheckFrom || null }), { success: 'Compliance settings saved', invalidate: ['compliance-settings'] });
   if (!f) return <Loading />;
@@ -298,6 +332,7 @@ function Settings() {
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.screenOnSave} onChange={(e) => setF({ ...f, screenOnSave: e.target.checked })} />Screen customers against the lists when they are registered or renamed</label>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.kycBeforeLoan} onChange={(e) => setF({ ...f, kycBeforeLoan: e.target.checked })} /><span>Approve and pay out loans only to customers whose KYC is verified <span className="text-slate-500">(customer due diligence; recommended)</span></span></label>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.consentBeforeLoan} onChange={(e) => setF({ ...f, consentBeforeLoan: e.target.checked })} /><span>…and only once the customer&apos;s consent to the use of their personal data and their declaration are recorded <span className="text-slate-500">(Data Protection Act; recommended)</span></span></label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.relatedPartyHeadOffice} onChange={(e) => setF({ ...f, relatedPartyHeadOffice: e.target.checked })} /><span>Loans to related parties (directors, shareholders, staff and people close to them) are approved by head office only <span className="text-slate-500">(recommended)</span></span></label>
           <div>
             <p className="mb-1 text-sm text-slate-700">KYC review every (months), by risk rating</p>
             <div className="grid grid-cols-3 gap-2">
@@ -326,6 +361,7 @@ export default function CompliancePage() {
   const tabs = [
     can('compliance.view') && { value: 'review', label: 'Name matches' },
     can('customers.verify') && { value: 'kyc', label: 'KYC reviews due' },
+    (can('compliance.view') || can('customers.verify')) && { value: 'related', label: 'Related parties' },
     can('compliance.view') && { value: 'str', label: 'Suspicious reports' },
     can('compliance.view') && { value: 'ctr', label: 'Cash transactions' },
     can('bureau.report') && { value: 'bureau', label: 'Credit bureau file' },
@@ -340,6 +376,7 @@ export default function CompliancePage() {
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
       {tab === 'review' && <ReviewQueue />}
       {tab === 'kyc' && <KycDue />}
+      {tab === 'related' && <RelatedParties />}
       {tab === 'str' && <Suspicious />}
       {tab === 'ctr' && <CashReport />}
       {tab === 'bureau' && <BureauFile />}

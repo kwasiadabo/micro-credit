@@ -38,6 +38,10 @@ perms: customers.manage
 
 When registering: tick only what the customer has signed or thumbprinted — the use of their personal data, the declaration that the information is true, credit bureau checks and text messages — and **How** (signed form, thumbprint, verbal, electronic). A loan is approved only once the first two are recorded; they can also be recorded later on the customer page.
 
+## Related party
+
+*Branch managers and administrators.* For a customer who is a director, shareholder or member of staff, or close to one (a relative): **Related as**, **Related to** (name and how) and **That person's login** if they have one. Their loans are then approved by head office, and the linked person never approves, rejects or pays them out. See [Compliance → Related parties](help:compliance#related-parties).
+
 ## Guarantors
 
 Add each guarantor's **Name**, **Phone**, **Relationship**. Some products require one before a loan can be applied for. They can also be added later on the customer page (with ID number and address). **Remove guarantor** takes one off.

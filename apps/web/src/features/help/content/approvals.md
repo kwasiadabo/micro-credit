@@ -39,6 +39,8 @@ The **Awaiting approval** and **Approved — awaiting disbursement** tabs each h
 - the customer's KYC isn't **Verified** (for a group loan, any member's) — an amber note names who; or
 - you captured the loan yourself.
 
+A **related party**'s loan (a director, shareholder or staff member, or someone close to one) is approved by head office only, and never by the insider they are linked to.
+
 The system also asks first:
 
 - **Over the debt-to-income limit** → a written reason.

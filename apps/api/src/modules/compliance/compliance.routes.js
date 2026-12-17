@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_METHODS, can } from '@mc/shared';
-import { assertInScope, requirePermission } from '../../middleware/auth.js';
+import { assertInScope, requireAnyPermission, requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, notFound } from '../../lib/errors.js';
@@ -16,6 +16,7 @@ import { loadLoanDetail } from '../loans/loans.routes.js';
 import { complianceSettings, updateComplianceSettings } from './settings.js';
 import { listSummary, removeList, reviewMatch, screenCustomer, uploadList, WATCHLIST_TEMPLATE } from './screening.service.js';
 import { bureauFile, cashTransactionReport, creditChecks, decideSuspicion, guarantorExposure, raiseSuspicion, recordCreditCheck, toCsv, verifyId } from './compliance.service.js';
+import { relatedPartyExposure } from './related.service.js';
 import { customerConsents, kycDue, kycReviews, recordConsents, reviewKyc } from './kyc.service.js';
 import { addCollateral, closeCollateral, listCollateral, loanCoverage, updateCollateral, listCashCollateral } from './collateral.service.js';
 
@@ -45,6 +46,7 @@ router.put(
       screenOnSave: z.boolean().optional(),
       kycBeforeLoan: z.boolean().optional(),
       consentBeforeLoan: z.boolean().optional(),
+      relatedPartyHeadOffice: z.boolean().optional(),
       caseDays: z.object({ COMPLAINT: z.coerce.number().int().min(1).max(90), BUREAU_DISPUTE: z.coerce.number().int().min(1).max(90), DATA_REQUEST: z.coerce.number().int().min(1).max(90), DATA_BREACH: z.coerce.number().int().min(1).max(30) }).optional(),
       kycReviewMonths: z.object({ LOW: z.coerce.number().int().min(1).max(120), MEDIUM: z.coerce.number().int().min(1).max(120), HIGH: z.coerce.number().int().min(1).max(120) }).optional(),
     }),
@@ -206,6 +208,13 @@ router.delete('/watchlists/:listName', requirePermission('compliance.manage'), v
 router.get('/review-queue', requirePermission('compliance.view'), asyncHandler(async (_req, res) => ok(res, await Customer.findAll({ where: { amlStatus: 'POSSIBLE_MATCH' }, attributes: ['id', 'customerNo', 'firstName', 'otherNames', 'lastName', 'dateOfBirth', 'idNumber', 'phone', 'amlMatches', 'amlCheckedAt', 'branchId'], order: [['amlCheckedAt', 'ASC']] }))));
 
 // --- Reports -----------------------------------------------------------------------------------------
+router.get(
+  '/related-parties',
+  requireAnyPermission(['compliance.view', 'customers.verify']),
+  validate({ query: z.object({ format }) }),
+  asyncHandler(async (req, res) => sendReport(res, await relatedPartyExposure(req), req.validatedQuery.format)),
+);
+
 router.get(
   '/cash-transactions',
   requirePermission('compliance.view'),

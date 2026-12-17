@@ -51,6 +51,12 @@ export function IdentityCard({ customer: c }) {
           <dt className="text-slate-600">Risk rating</dt>
           <dd className="flex gap-1"><Badge tone={c.riskRating === 'HIGH' ? 'red' : c.riskRating === 'MEDIUM' ? 'amber' : 'slate'}>{humanize(c.riskRating)}</Badge>{c.isPep && <Badge tone="violet">PEP</Badge>}</dd>
         </div>
+        {c.relatedParty && (
+          <div className="flex items-start justify-between gap-3">
+            <dt className="text-slate-600">Related party</dt>
+            <dd className="text-right"><Badge tone="violet">{humanize(c.relatedParty)}</Badge>{c.relatedTo && <span className="mt-0.5 block text-xs text-slate-500">{c.relatedTo}</span>}<span className="mt-0.5 block text-xs text-slate-500">Loans approved by head office</span></dd>
+          </div>
+        )}
       </dl>
       {c.amlStatus === 'POSSIBLE_MATCH' && <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200"><ShieldAlert className="size-4 shrink-0" />The name is similar to one on a sanctions or PEP list. No loan can be given until compliance reviews it.</p>}
       <div className="mt-4 flex flex-wrap gap-2">
