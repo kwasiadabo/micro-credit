@@ -10,7 +10,7 @@ perms: reports.view
 
 ## What it shows
 
-Every loan within your reach: applications, approved loans, running loans and history. Click a row to open the [loan page](help:loan-page).
+Every loan within your reach: applications, approved loans, running loans and history. Click a row to open the [loan page](help:loan-page). The statement icon at the end of a paid-out loan's row opens its **Loan statement** (customer, loan, every payment with the balance after it, and what is owed now) without leaving the list.
 
 ## Tabs
 
