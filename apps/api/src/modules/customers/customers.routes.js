@@ -5,7 +5,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { can, RELATED_PARTY_TYPES, CONSENT_KINDS, CONSENT_METHODS, EMPLOYMENT_TYPES, ghanaCardProblem, KYC_STATUSES, portfolioOnly, companyWide } from '@mc/shared';
+import { can, RELATED_PARTY_TYPES, CONSENT_KINDS, CONSENT_METHODS, EMPLOYMENT_TYPES, ghanaCardProblem, KYC_STATUSES, kycStage, portfolioOnly, companyWide } from '@mc/shared';
 import { assertNotDuplicate } from './duplicates.js';
 import { complianceSettings } from '../compliance/settings.js';
 import { screenCustomer } from '../compliance/screening.service.js';
@@ -71,6 +71,7 @@ export const customerBody = z.object({
   employer: optionalString(150),
   employmentType: z.enum(EMPLOYMENT_TYPES).optional().nullable(),
   sourceOfFunds: optionalString(200),
+  sourceOfWealth: optionalString(500), // enhanced due diligence: how the customer came by their wealth
   relatedParty: z.enum(RELATED_PARTY_TYPES).optional().nullable(),
   relatedTo: optionalString(150),
   relatedUserId: z.coerce.number().int().positive().optional().nullable(),
@@ -299,6 +300,7 @@ router.get(
     const c = await loadCustomer(req, req.params.id, [
       ...listInclude,
       { model: Guarantor, as: 'guarantors' },
+      { model: User, as: 'eddApprover', attributes: ['id', 'name'] },
       { model: CustomerDocument, as: 'documents' },
       { model: Account, as: 'accounts' },
       {
@@ -314,6 +316,7 @@ router.get(
       a.dataValues.collateralHeld = a.status === 'ACTIVE' ? held : 0;
       a.dataValues.available = Math.max(0, a.balance - a.dataValues.collateralHeld);
     }
+    c.dataValues.kycStage = kycStage(c);
     ok(res, c);
   }),
 );

@@ -155,6 +155,7 @@ export default function CustomerDetailPage() {
                 ['Occupation', c.occupation],
                 ['Employment', [humanize(c.employmentType), c.employer].filter(Boolean).join(' · ')],
                 ['Source of funds', c.sourceOfFunds],
+                c.sourceOfWealth && ['Source of wealth', c.sourceOfWealth],
                 ['Business', [c.businessName, c.businessAddress].filter(Boolean).join(' — ')],
                 ['Monthly income', c.monthlyIncome == null ? '—' : money(c.monthlyIncome)],
                 ['Monthly expenses', c.monthlyExpenses == null ? '—' : money(c.monthlyExpenses)],

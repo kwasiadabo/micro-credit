@@ -173,3 +173,42 @@ describe('retention and secure disposal', () => {
     expect((await admin.put('/compliance/settings', { retentionYears: 3 })).status, 'at least 5 years').toBe(422);
   });
 });
+
+describe('enhanced due diligence and KYC stages', () => {
+  it('a PEP\'s loan waits for source of wealth and a compliance manager\'s approval', async () => {
+    const c = await register('Afua', { idNumber: 'GHA-123456789-1', dateOfBirth: '1980-02-01', address: 'Hse 4, Adum' });
+    expect((await manager.get(`/customers/${c.id}`)).body.data.kycStage).toBe('PENDING');
+    await manager.put(`/customers/${c.id}`, { kycStatus: 'VERIFIED', isPep: true });
+    await officer.post(`/compliance/customers/${c.id}/consents`, { kinds: ['DATA_PROCESSING', 'DECLARATION'], method: 'SIGNED_FORM' });
+    expect((await manager.get(`/customers/${c.id}`)).body.data.kycStage).toBe('ENHANCED_REVIEW');
+    const loan = await apply(c.id);
+    let r = await manager.post(`/loans/${loan.id}/approve`);
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe('EDD_REQUIRED');
+    const due = await manager.get('/compliance/kyc-due');
+    expect(due.body.data.find((x) => x.id === c.id).reasons).toContain('EDD_PENDING');
+
+    const body = { notes: 'Met the customer; checked land title and business records' };
+    expect((await manager.post(`/compliance/customers/${c.id}/edd`, { ...body, sourceOfWealth: 'Inheritance' })).status, 'senior: compliance managers').toBe(403);
+    expect((await admin.post(`/compliance/customers/${c.id}/edd`, body)).status, 'source of wealth needed').toBe(400);
+    r = await admin.post(`/compliance/customers/${c.id}/edd`, { ...body, sourceOfWealth: 'Family cocoa farms (inherited)' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const after = (await manager.get(`/customers/${c.id}`)).body.data;
+    expect(after).toMatchObject({ kycStage: 'VERIFIED', sourceOfWealth: 'Family cocoa farms (inherited)', eddApprover: { name: expect.any(String) } });
+    expect((await manager.post(`/loans/${loan.id}/approve`)).status).toBe(200);
+
+    // Becoming high risk later needs a fresh approval.
+    await manager.put(`/customers/${c.id}`, { isPep: false });
+    expect((await manager.get(`/customers/${c.id}`)).body.data.eddApprovedAt).not.toBeNull();
+    await manager.put(`/customers/${c.id}`, { riskRating: 'HIGH' });
+    expect((await manager.get(`/customers/${c.id}`)).body.data).toMatchObject({ eddApprovedAt: null, kycStage: 'ENHANCED_REVIEW' });
+  });
+
+  it('stages: incomplete details, and restricted when KYC is rejected', async () => {
+    const c = await register('Yaa');
+    expect((await manager.get(`/customers/${c.id}`)).body.data.kycStage).toBe('INCOMPLETE');
+    await manager.put(`/customers/${c.id}`, { kycStatus: 'REJECTED' });
+    expect((await manager.get(`/customers/${c.id}`)).body.data.kycStage).toBe('RESTRICTED');
+    expect((await admin.post(`/compliance/customers/${c.id}/edd`, { notes: 'Not needed at all here', sourceOfWealth: 'Salary' })).status).toBe(400);
+  });
+});

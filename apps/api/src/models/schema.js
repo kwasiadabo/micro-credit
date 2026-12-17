@@ -286,6 +286,11 @@ export function defineSchema(DataTypes) {
         // v49 secure disposal after the retention period: personal data removed, financial records kept
         anonymisedAt: { ...ts(), addedIn: 49 },
         anonymisedBy: { ...fk('Users', true), addedIn: 49 },
+        // v51 enhanced due diligence (high risk and PEPs): source of wealth and a senior officer's approval
+        sourceOfWealth: { ...str(500), addedIn: 51 },
+        eddApprovedAt: { ...ts(), addedIn: 51 },
+        eddApprovedBy: { ...fk('Users', true), addedIn: 51 },
+        eddNotes: { ...str(1000), addedIn: 51 },
       },
       indexes: [{ unique: true, fields: ['customerNo'] }, { fields: ['branchId'] }, { fields: ['officerId'] }, { fields: ['phone'] }, { fields: ['externalRef'], addedIn: 12, name: 'ix_customers_external_ref' }],
     },

@@ -192,6 +192,7 @@ KycReview.belongsTo(User, { as: 'reviewer', foreignKey: 'reviewedBy' });
 Customer.hasMany(KycReview, { as: 'kycReviews', foreignKey: 'customerId' });
 Customer.belongsTo(User, { as: 'kycReviewer', foreignKey: 'kycReviewedBy' });
 Customer.belongsTo(User, { as: 'relatedUser', foreignKey: 'relatedUserId' });
+Customer.belongsTo(User, { as: 'eddApprover', foreignKey: 'eddApprovedBy' });
 CustomerConsent.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
 CustomerConsent.belongsTo(User, { as: 'recorder', foreignKey: 'recordedBy' });
 CustomerConsent.belongsTo(CustomerDocument, { as: 'document', foreignKey: 'documentId' });

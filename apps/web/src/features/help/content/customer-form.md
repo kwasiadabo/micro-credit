@@ -29,6 +29,7 @@ perms: customers.manage
 | Occupation | |
 | Employment / Employer | Self-employed, salaried, casual, farmer…; the employer when salaried or casual. |
 | Source of funds | Where the money to repay comes from. Required for high-risk customers. |
+| Source of wealth | How they came by what they own (inheritance, years of trading, property…). Needed for PEPs and high-risk customers: enhanced due diligence. |
 | Monthly income (GH₵) | Used in the affordability check on every loan. |
 | Monthly living & business expenses (GH₵) | Also used in the affordability check. |
 | Business name / Business location | |

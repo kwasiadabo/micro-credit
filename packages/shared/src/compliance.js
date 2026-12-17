@@ -14,7 +14,10 @@ export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   screenOnSave: true, // screen customers against the watchlists when they are created or renamed
   kycBeforeLoan: true, // a loan is approved and paid out only once the customer's KYC is verified (customer due diligence)
   kycReviewMonths: { LOW: 36, MEDIUM: 24, HIGH: 12 }, // periodic KYC review, by risk rating
-  consentBeforeLoan: true, // a loan is approved and paid out only once the customer's data-processing consent and declaration are recorded
+  consentBeforeLoan: true,
+  // Enhanced due diligence: high-risk and politically exposed customers get a loan approved or paid out only once
+  // their source of wealth is recorded and a senior officer (compliance managers) has approved the relationship.
+  eddBeforeLoan: true, // a loan is approved and paid out only once the customer's data-processing consent and declaration are recorded
   acceptanceBeforePayout: true, // a loan is paid out only once the customer has accepted the key facts and agreement issued to them
   relatedPartyHeadOffice: true, // loans to related parties are approved only by head office (a company-wide approver)
   // Transaction monitoring rules (checked at end of day and on demand). Amounts in minor units.
@@ -53,6 +56,29 @@ export function kycReviewDate(from, riskRating, months = DEFAULT_COMPLIANCE_SETT
   const [y, mo, d] = String(from).slice(0, 10).split('-').map(Number);
   const last = new Date(Date.UTC(y, mo - 1 + m + 1, 0)).getUTCDate(); // stay inside the month (31 Jan + 1 → 28/29 Feb)
   return new Date(Date.UTC(y, mo - 1 + m, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+/** High-risk and politically exposed customers need enhanced due diligence. */
+export const needsEdd = (c) => !!c && (!!c.isPep || c.riskRating === 'HIGH');
+
+/**
+ * Where the customer's KYC stands, worked out from their record:
+ *   RESTRICTED       – KYC rejected, on a sanctions list or awaiting a name-match review, blacklisted, ID expired
+ *                      or review overdue: no new loans
+ *   INCOMPLETE       – not verified yet and the ID, date of birth or address is missing
+ *   PENDING          – complete, waiting to be verified
+ *   ENHANCED_REVIEW  – verified, but high risk or PEP and enhanced due diligence not approved yet
+ *   VERIFIED
+ */
+export const KYC_STAGES = ['INCOMPLETE', 'PENDING', 'ENHANCED_REVIEW', 'RESTRICTED', 'VERIFIED'];
+export const KYC_STAGE_LABELS = { INCOMPLETE: 'Incomplete', PENDING: 'Awaiting verification', ENHANCED_REVIEW: 'Enhanced review', RESTRICTED: 'Restricted', VERIFIED: 'Verified' };
+export function kycStage(c, asOf) {
+  const t = asOf ?? new Date().toISOString().slice(0, 10);
+  if (c.kycStatus === 'REJECTED' || c.status === 'BLACKLISTED' || ['POSSIBLE_MATCH', 'CONFIRMED_MATCH'].includes(c.amlStatus)) return 'RESTRICTED';
+  if (c.kycStatus === 'VERIFIED' && ((c.idExpiryDate && String(c.idExpiryDate).slice(0, 10) < t) || (c.kycReviewDue && String(c.kycReviewDue).slice(0, 10) < t))) return 'RESTRICTED';
+  if (c.kycStatus !== 'VERIFIED') return !c.idNumber || !c.dateOfBirth || !c.address ? 'INCOMPLETE' : 'PENDING';
+  if (needsEdd(c) && !c.eddApprovedAt) return 'ENHANCED_REVIEW';
+  return 'VERIFIED';
 }
 
 /** The customer's current consents from their consent rows (latest per kind wins). */

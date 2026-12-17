@@ -129,6 +129,7 @@ export default function CustomerFormPage() {
               <Field label="Employment"><Select {...register('employmentType')} placeholder="—" options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: humanize(v) }))} /></Field>
               <Field label="Employer" hint="When salaried or casual"><Input {...register('employer')} /></Field>
               <Field label="Source of funds" hint="Where the money to repay comes from; required for high-risk customers"><Input {...register('sourceOfFunds')} placeholder="e.g. Profits from provisions shop" /></Field>
+              <Field label="Source of wealth" hint="How they came by what they own; needed for high-risk customers and PEPs (enhanced due diligence)"><Input {...register('sourceOfWealth')} placeholder="e.g. Inherited farmland; 20 years of trading" /></Field>
               <Field label="Monthly income (GH₵)"><Input inputMode="decimal" {...register('monthlyIncome')} /></Field>
               <Field label="Monthly living & business expenses (GH₵)" hint="Used in the affordability check"><Input inputMode="decimal" {...register('monthlyExpenses')} /></Field>
               <Field label="Business name"><Input {...register('businessName')} /></Field>
