@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, FileSpreadsheet, Printer, Trash2, Upload } from 'lucide-react';
-import { BUREAU_LABELS, BUREAUS, CASE_KIND_LABELS, ROLE_LABELS, RECOMMENDED_TWO_FACTOR_ROLES } from '@mc/shared';
+import { BUREAU_LABELS, BUREAUS, CASE_KIND_LABELS, MONITORING_RULE_LABELS, MONITORING_RULES, ROLE_LABELS, RECOMMENDED_TWO_FACTOR_ROLES } from '@mc/shared';
 import { useRoles } from '../../lib/lookups.js';
 import { CASH_STATE } from './CustomerRisk.jsx';
 import { api } from '../../lib/api.js';
@@ -74,6 +74,47 @@ function KycDue() {
           empty={<p className="py-10 text-center text-sm text-slate-500">Every customer's KYC is up to date.</p>}
         />
       )}
+    </Card>
+  );
+}
+
+/** Transaction monitoring alerts: clear with reasons, or escalate to a suspicious transaction report. */
+function MonitoringAlerts() {
+  const { can } = useAuth();
+  const [status, setStatus] = useState('OPEN');
+  const [rule, setRule] = useState('');
+  const { data, isLoading } = useApi('monitoring-alerts', '/compliance/monitoring/alerts', { status: status || undefined, rule: rule || undefined });
+  const [open, setOpen] = useState(null);
+  const [notes, setNotes] = useState('');
+  const run = useAction(() => api.post('/compliance/monitoring/run'), { success: (r) => (r.total ? `${r.total} new alert(s)` : 'Checks run: nothing new'), invalidate: ['monitoring-alerts'] });
+  const decide = useAction((decision) => api.post(`/compliance/monitoring/alerts/${open.id}/review`, { decision, notes }), { success: (r) => (r.reportNo ? `Escalated: suspicious report ${r.reportNo}` : 'Alert cleared'), invalidate: ['monitoring-alerts', 'suspicious'], onSuccess: () => { setOpen(null); setNotes(''); } });
+  return (
+    <Card bodyClassName="p-0">
+      <div className="filter-bar flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
+        <Select className="w-40" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="Any status" options={['OPEN', 'CLEARED', 'ESCALATED'].map((v) => ({ value: v, label: humanize(v) }))} />
+        <Select className="w-72" value={rule} onChange={(e) => setRule(e.target.value)} placeholder="Every rule" options={MONITORING_RULES.map((v) => ({ value: v, label: MONITORING_RULE_LABELS[v] }))} />
+        <span className="flex-1 text-xs text-slate-500">The checks run every end of day.</span>
+        {can('compliance.manage') && <Button size="sm" variant="secondary" loading={run.isPending} onClick={() => run.mutate()}>Run checks now</Button>}
+      </div>
+      {isLoading ? <Loading /> : (
+        <Table
+          rows={data}
+          columns={[
+            { key: 'd', label: 'Raised', render: (a) => <span className="text-xs">{date(a.alertDate)}<span className="block text-slate-500">{a.branch?.name}</span></span> },
+            { key: 'r', label: 'Pattern', primary: true, render: (a) => <span><span className="font-medium">{a.ruleLabel}</span><span className="block text-xs text-slate-600">{a.details}</span></span> },
+            { key: 'who', label: 'Who', render: (a) => (a.customer ? <Link to={`/customers/${a.customer.id}`} className="text-brand-700">{fullName(a.customer)}</Link> : a.staff ? <span>{a.staff.name} <span className="text-xs text-slate-500">(staff)</span></span> : '—') },
+            { key: 'amt', label: 'Amount', align: 'right', render: (a) => (a.amount == null ? '—' : money(a.amount)) },
+            { key: 's', label: 'Status', render: (a) => <span><Badge tone={a.status === 'OPEN' ? 'amber' : a.status === 'ESCALATED' ? 'red' : 'green'}>{humanize(a.status)}</Badge>{a.reviewer && <span className="block text-xs text-slate-500">{a.reviewer.name}: {a.reviewNotes}</span>}</span> },
+            { key: 'a', label: '', align: 'right', render: (a) => a.status === 'OPEN' && can('compliance.manage') && <Button size="sm" onClick={() => setOpen(a)}>Review</Button> },
+          ]}
+          empty={<p className="py-10 text-center text-sm text-slate-500">No alerts.</p>}
+        />
+      )}
+      <Modal open={!!open} onClose={() => setOpen(null)} title={open?.ruleLabel ?? ''} footer={<><Button variant="secondary" loading={decide.isPending} disabled={notes.trim().length < 10} onClick={() => decide.mutate('CLEARED')}>Clear: explained</Button>{open?.customerId && <Button variant="danger" loading={decide.isPending} disabled={notes.trim().length < 10} onClick={() => decide.mutate('ESCALATED')}>Escalate to a suspicious report</Button>}</>}>
+        <p className="mb-3 text-sm text-slate-700">{open?.details}</p>
+        <Field label="What was checked and found *"><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Called the customer: proceeds of a land sale, saw the sale agreement" /></Field>
+        <p className="mt-2 text-xs text-slate-500">Escalating opens a suspicious transaction report for the FIC (Suspicious reports tab). Never tell the customer.</p>
+      </Modal>
     </Card>
   );
 }
@@ -398,7 +439,7 @@ function Settings() {
   const roles = useRoles();
   const [f, setF] = useState(null);
   useEffect(() => {
-    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, relatedPartyHeadOffice: data.relatedPartyHeadOffice !== false, acceptanceBeforePayout: data.acceptanceBeforePayout !== false, kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])), caseDays: Object.fromEntries(Object.entries(data.caseDays).map(([k, v]) => [k, String(v)])) });
+    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false, consentBeforeLoan: data.consentBeforeLoan !== false, relatedPartyHeadOffice: data.relatedPartyHeadOffice !== false, acceptanceBeforePayout: data.acceptanceBeforePayout !== false, kycReviewMonths: Object.fromEntries(Object.entries(data.kycReviewMonths).map(([k, v]) => [k, String(v)])), caseDays: Object.fromEntries(Object.entries(data.caseDays).map(([k, v]) => [k, String(v)])), monitoring: Object.fromEntries(Object.entries(data.monitoring).map(([k, v]) => [k, k === 'largeRepaymentFrom' ? moneyPlain(v) : String(v)])) });
   }, [data]);
   const save = useAction(() => api.put('/compliance/settings', { ...f, maxDtiPct: Number(f.maxDtiPct), creditCheckFrom: f.creditCheckFrom || null }), { success: 'Compliance settings saved', invalidate: ['compliance-settings'] });
   if (!f) return <Loading />;
@@ -424,6 +465,12 @@ function Settings() {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {Object.keys(f.caseDays).map((k) => <Field key={k} label={CASE_KIND_LABELS[k]}><Input inputMode="numeric" value={f.caseDays[k]} onChange={(e) => setF({ ...f, caseDays: { ...f.caseDays, [k]: e.target.value } })} /></Field>)}
             </div>
+            <p className="mb-1 mt-3 text-sm text-slate-700">Transaction monitoring</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[['windowDays', 'Look back (days)'], ['largeRepaymentPct', 'Large repayment: % of the loan'], ['largeRepaymentFrom', 'Large repayment from (GH₵)'], ['earlyPayoffPct', 'Paid off within % of the term'], ['reversalsPerStaff', 'Reversals by one person in 30 days'], ['sharedPhone', 'Customers on one phone'], ['sharedAddress', 'Customers at one address']].map(([k, label]) => (
+                <Field key={k} label={label}><Input inputMode="decimal" value={f.monitoring[k]} onChange={(e) => setF({ ...f, monitoring: { ...f.monitoring, [k]: e.target.value } })} /></Field>
+              ))}
+            </div>
             <p className="mt-1 text-xs text-slate-500">KYC reviews: set when KYC is verified, and from each review. With KYC before a loan, a loan waits while the review is overdue or the ID has expired.</p>
           </div>
         </div>
@@ -444,6 +491,7 @@ export default function CompliancePage() {
     can('compliance.view') && { value: 'review', label: 'Name matches' },
     can('customers.verify') && { value: 'kyc', label: 'KYC reviews due' },
     (can('compliance.view') || can('customers.verify')) && { value: 'related', label: 'Related parties' },
+    can('compliance.view') && { value: 'alerts', label: 'Monitoring alerts' },
     can('compliance.view') && { value: 'str', label: 'Suspicious reports' },
     can('compliance.view') && { value: 'ctr', label: 'Cash transactions' },
     (can('bureau.report') || can('compliance.view')) && { value: 'bureau', label: 'Credit bureau file' },
@@ -459,6 +507,7 @@ export default function CompliancePage() {
       {tab === 'review' && <ReviewQueue />}
       {tab === 'kyc' && <KycDue />}
       {tab === 'related' && <RelatedParties />}
+      {tab === 'alerts' && <MonitoringAlerts />}
       {tab === 'str' && <Suspicious />}
       {tab === 'ctr' && <CashReport />}
       {tab === 'bureau' && <div className="space-y-5">{can('bureau.report') && <BureauFile />}<BureauSubmissions /></div>}

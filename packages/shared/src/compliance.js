@@ -17,6 +17,8 @@ export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   consentBeforeLoan: true, // a loan is approved and paid out only once the customer's data-processing consent and declaration are recorded
   acceptanceBeforePayout: true, // a loan is paid out only once the customer has accepted the key facts and agreement issued to them
   relatedPartyHeadOffice: true, // loans to related parties are approved only by head office (a company-wide approver)
+  // Transaction monitoring rules (checked at end of day and on demand). Amounts in minor units.
+  monitoring: { windowDays: 7, largeRepaymentPct: 50, largeRepaymentFrom: 200_000, earlyPayoffPct: 25, reversalsPerStaff: 5, sharedPhone: 3, sharedAddress: 3 },
   // Days to resolve a case, from the day it is received (complaints, bureau disputes, data requests, breaches).
   caseDays: { COMPLAINT: 10, BUREAU_DISPUTE: 10, DATA_REQUEST: 21, DATA_BREACH: 3 },
 });
@@ -64,6 +66,16 @@ export const CASE_STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 export const RELATED_PARTY_TYPES = ['DIRECTOR', 'SHAREHOLDER', 'STAFF', 'DIRECTOR_RELATIVE', 'SHAREHOLDER_RELATIVE', 'STAFF_RELATIVE', 'OTHER'];
 
 export const ACCEPTANCE_METHODS = ['SIGNED', 'THUMBPRINT', 'ELECTRONIC'];
+
+export const MONITORING_RULES = ['STRUCTURING', 'LARGE_REPAYMENT', 'EARLY_PAYOFF', 'FREQUENT_REVERSALS', 'SHARED_PHONE', 'SHARED_ADDRESS'];
+export const MONITORING_RULE_LABELS = {
+  STRUCTURING: 'Cash split under the reporting threshold',
+  LARGE_REPAYMENT: 'Unusually large repayment',
+  EARLY_PAYOFF: 'Loan paid off very early',
+  FREQUENT_REVERSALS: 'Frequent reversals by one staff member',
+  SHARED_PHONE: 'Phone shared by several customers',
+  SHARED_ADDRESS: 'Address shared by several customers',
+};
 
 export const COLLATERAL_TYPES = ['VEHICLE', 'LAND', 'BUILDING', 'EQUIPMENT', 'STOCK', 'HOUSEHOLD', 'SAVINGS_BOOK', 'OTHER'];
 export const BUREAUS = ['XDS', 'HUDSON_PRICE', 'DNB', 'OTHER'];

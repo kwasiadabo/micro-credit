@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_METHODS, can } from '@mc/shared';
+import { BUREAU_RESULTS, BUREAUS, COLLATERAL_TYPES, CONSENT_KINDS, CONSENT_METHODS, MONITORING_RULES, can } from '@mc/shared';
 import { assertInScope, requireAnyPermission, requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -17,6 +17,7 @@ import { complianceSettings, updateComplianceSettings } from './settings.js';
 import { listSummary, removeList, reviewMatch, screenCustomer, uploadList, WATCHLIST_TEMPLATE } from './screening.service.js';
 import { bureauFile, cashTransactionReport, creditChecks, decideSuspicion, guarantorExposure, raiseSuspicion, recordCreditCheck, toCsv, verifyId } from './compliance.service.js';
 import { relatedPartyExposure } from './related.service.js';
+import { listAlerts, reviewAlert, runMonitoring } from './monitoring.service.js';
 import { recordAcknowledgement, recordSubmission, submissionsOverview } from './bureau-log.service.js';
 import { customerConsents, kycDue, kycReviews, recordConsents, reviewKyc } from './kyc.service.js';
 import { addCollateral, closeCollateral, listCollateral, loanCoverage, updateCollateral, listCashCollateral } from './collateral.service.js';
@@ -49,6 +50,15 @@ router.put(
       consentBeforeLoan: z.boolean().optional(),
       relatedPartyHeadOffice: z.boolean().optional(),
       acceptanceBeforePayout: z.boolean().optional(),
+      monitoring: z.object({
+        windowDays: z.coerce.number().int().min(1).max(31),
+        largeRepaymentPct: z.coerce.number().min(1).max(100),
+        largeRepaymentFrom: moneyInput,
+        earlyPayoffPct: z.coerce.number().min(1).max(100),
+        reversalsPerStaff: z.coerce.number().int().min(1).max(100),
+        sharedPhone: z.coerce.number().int().min(2).max(50),
+        sharedAddress: z.coerce.number().int().min(2).max(50),
+      }).optional(),
       caseDays: z.object({ COMPLAINT: z.coerce.number().int().min(1).max(90), BUREAU_DISPUTE: z.coerce.number().int().min(1).max(90), DATA_REQUEST: z.coerce.number().int().min(1).max(90), DATA_BREACH: z.coerce.number().int().min(1).max(30) }).optional(),
       kycReviewMonths: z.object({ LOW: z.coerce.number().int().min(1).max(120), MEDIUM: z.coerce.number().int().min(1).max(120), HIGH: z.coerce.number().int().min(1).max(120) }).optional(),
     }),
@@ -226,6 +236,16 @@ router.get(
     if (q.from > q.to) throw badRequest('The start date is after the end date');
     await sendReport(res, await cashTransactionReport(req, q), q.format, `${q.from} to ${q.to}`);
   }),
+);
+
+// --- Transaction monitoring ------------------------------------------------------------------------
+router.get('/monitoring/alerts', requirePermission('compliance.view'), validate({ query: z.object({ status: z.enum(['OPEN', 'CLEARED', 'ESCALATED']).optional(), rule: z.enum(MONITORING_RULES).optional() }) }), asyncHandler(async (req, res) => ok(res, await listAlerts(req, req.validatedQuery))));
+router.post('/monitoring/run', requirePermission('compliance.manage'), asyncHandler(async (req, res) => ok(res, await runMonitoring())));
+router.post(
+  '/monitoring/alerts/:id/review',
+  requirePermission('compliance.manage'),
+  validate({ params: idParam, body: z.object({ decision: z.enum(['CLEARED', 'ESCALATED']), notes: z.string().trim().min(10, 'Say what was checked: at least 10 characters').max(1000) }) }),
+  asyncHandler(async (req, res) => ok(res, await reviewAlert(req, req.params.id, req.body))),
 );
 
 router.get('/bureau-submissions', requireAnyPermission(['bureau.report', 'compliance.view']), validate({ query: z.object({ months: z.coerce.number().int().min(1).max(24).default(6) }) }), asyncHandler(async (req, res) => ok(res, await submissionsOverview(req.validatedQuery))));
