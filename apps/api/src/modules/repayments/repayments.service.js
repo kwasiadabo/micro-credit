@@ -8,6 +8,7 @@ import { today } from '../../lib/time.js';
 import { assertBackdateAllowed, assertInScope } from '../../middleware/auth.js';
 import { sequelize, Account, Loan, LoanSchedule, Repayment, RepaymentAllocation } from '../../models/index.js';
 import { post } from '../accounts/ledger.service.js';
+import { holdOverpayment } from './overpayments.service.js';
 import { refreshLoan, toEngine } from '../loans/loans.service.js';
 import { postReallocation, postRepaymentJournal, postRepaymentReversal, repaymentSplit } from '../accounting/postings.js';
 import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
@@ -111,8 +112,14 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
     const rows = await loadSchedule(loan.id, transaction);
     if (onlyWhenDue) await assertFirstDueReached(rows, paymentDate, transaction);
     const outstanding = sum(rows.map((r) => instalmentOutstanding(toEngine(r))));
+    // More than is owed: refused, unless the extra is to be held for the customer (refunded or moved to savings later).
+    let excess = 0;
     if (input.amount > outstanding) {
-      throw badRequest(`Amount exceeds the outstanding balance of ${(outstanding / 100).toFixed(2)}`, { outstanding });
+      if (!input.holdExcess || outstanding <= 0 || !['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE'].includes(input.method)) {
+        throw badRequest(`Amount exceeds the outstanding balance of ${(outstanding / 100).toFixed(2)}`, { outstanding });
+      }
+      excess = input.amount - outstanding;
+      input = { ...input, amount: outstanding };
     }
 
     const result = allocatePayment(input.amount, rows.map(toEngine), loan.terms.allocationOrder);
@@ -151,7 +158,11 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
       const customer = await Customer.findByPk(loan.customerId, { transaction });
       await queueSms({ customer, loan, event: 'REPAYMENT', values: loanValues(loan, { amount: ghs(input.amount), receiptNo }), createdBy: req.user.id }, transaction);
     }
-    await audit(req, 'repayment.post', 'Loan', loan.id, { receiptNo, amount: input.amount, totals: result.totals }, transaction);
+    if (excess) {
+      const o = await holdOverpayment(req, { loan, amount: excess, method: input.method, reference: input.reference ?? receiptNo, source: input.clientRef?.startsWith('momo:') ? 'MOMO' : 'COUNTER', repaymentId: repayment.id, receivedDate: paymentDate }, transaction);
+      repayment.dataValues.overpayment = { id: o.id, overpaymentNo: o.overpaymentNo, amount: o.amount };
+    }
+    await audit(req, 'repayment.post', 'Loan', loan.id, { receiptNo, amount: input.amount, totals: result.totals, ...(excess && { overpaid: excess }) }, transaction);
     return repayment;
   });
 }

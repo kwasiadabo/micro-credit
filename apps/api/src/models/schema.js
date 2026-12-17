@@ -1800,5 +1800,37 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ fields: ['productId'], name: 'ix_product_versions_product' }],
     },
+    {
+      // Money received beyond what the customer owed (a MoMo payment larger than the balance, extra cash taken at
+      // the counter), held as a liability until refunded or moved to the customer's savings.
+      model: 'Overpayment',
+      table: 'Overpayments',
+      addedIn: 53,
+      attributes: {
+        id,
+        overpaymentNo: str(20, false),
+        customerId: fk('Customers'),
+        loanId: fk('Loans', true),
+        branchId: fk('Branches', true),
+        amount: money('amount'),
+        receivedDate: date(false),
+        method: str(20, false), // how it was received (PAYMENT_METHODS)
+        bankAccountId: fk('CompanyBankAccounts', true),
+        reference: str(100),
+        source: str(12, false), // MOMO | COUNTER | OTHER
+        repaymentId: fk('Repayments', true), // the repayment it came with, if any
+        notes: str(500),
+        status: str(12, false, { defaultValue: 'HELD' }), // HELD | REFUNDED | TO_SAVINGS
+        settledAt: ts(),
+        settledBy: fk('Users', true),
+        settleMethod: str(20),
+        settleBankAccountId: fk('CompanyBankAccounts', true),
+        settleReference: str(100),
+        savingsAccountId: fk('Accounts', true),
+        settleNotes: str(500),
+        createdBy: fk('Users', true),
+      },
+      indexes: [{ fields: ['customerId'], name: 'ix_overpayments_customer' }, { fields: ['status'], name: 'ix_overpayments_status' }],
+    },
   ];
 }

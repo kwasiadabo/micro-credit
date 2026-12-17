@@ -728,9 +728,9 @@ const firstDue = (rows) => (Array.isArray(rows) ? rows.find((r) => r.instalmentN
 
 export function RepayModal({ open, loan, onClose }) {
   const suggested = loan.arrearsAmount || null;
-  const [f, setF] = useState({ amount: suggested ? moneyPlain(suggested) : '', paymentDate: todayIso(), method: 'CASH', reference: '', notes: '' });
+  const [f, setF] = useState({ amount: suggested ? moneyPlain(suggested) : '', paymentDate: todayIso(), method: 'CASH', reference: '', notes: '', holdExcess: false });
   const act = useAction(() => api.post(`/loans/${loan.id}/repayments`, f), {
-    success: (r) => `Repayment posted. Receipt ${r.receiptNo} — kept under Receipts`,
+    success: (r) => (r.overpayment ? `Repayment posted (receipt ${r.receiptNo}). ${money(r.overpayment.amount)} above the balance is held for the customer: ${r.overpayment.overpaymentNo} under Overpayments` : `Repayment posted. Receipt ${r.receiptNo} — kept under Receipts`),
     invalidate: [...inv, 'receipts'],
     onSuccess: () => {
       onClose();
@@ -766,6 +766,9 @@ export function RepayModal({ open, loan, onClose }) {
         <Field label="Reference"><Input value={f.reference} onChange={set('reference')} /></Field>
         <Field label="Notes" className="sm:col-span-2"><Input value={f.notes} onChange={set('notes')} /></Field>
       </div>
+      {Number(f.amount) * 100 > loan.totalOutstanding && ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE'].includes(f.method) && (
+        <label className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.holdExcess} onChange={(e) => setF({ ...f, holdExcess: e.target.checked })} /><span>This is more than the {money(loan.totalOutstanding)} owed. The customer has paid it: settle the loan and hold the {money(Math.round(Number(f.amount) * 100) - loan.totalOutstanding)} extra for them (refunded or moved to savings from Overpayments).</span></label>
+      )}
       <p className="mt-3 text-xs text-slate-500">Allocated oldest instalment first{loan.terms?.allocationOrder ? `: ${loan.terms.allocationOrder.map(humanize).join(' → ')}` : ''}. Amounts above the current dues are applied to future instalments.</p>
     </Modal>
   );

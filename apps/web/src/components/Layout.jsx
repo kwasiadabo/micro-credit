@@ -35,6 +35,7 @@ const NAV = [
   { to: '/loans', keys: 'loan applications', label: 'Loans', icon: HandCoins, perm: 'reports.view', badge: 'activeLoans' },
   { to: '/approvals', keys: 'approve disburse payout pending', label: 'Approvals & disbursement', icon: ClipboardCheck, anyPerm: ['loans.approve', 'loans.disburse'] },
   { to: '/receipts', keys: 'receipt payments', label: 'Receipts', icon: Receipt, perm: 'reports.view' },
+  { to: '/overpayments', keys: 'overpaid refund excess paid too much', label: 'Overpayments', icon: HandCoins, anyPerm: ['repayments.post', 'refunds.manage'] },
   { to: '/cheques', label: 'Cheque register', icon: Landmark, perm: 'reports.view' },
   { to: '/reports', label: 'Reports', icon: BarChart3, perm: 'reports.view' },
   { to: '/messages', keys: 'sms text reminders outbox', label: 'Messages', icon: MessageSquare, perm: 'sms.manage', badge: 'smsReview' },

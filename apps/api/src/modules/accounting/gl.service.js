@@ -42,6 +42,7 @@ export const CHART = [
   { code: '2016', name: 'Investor funds', type: 'LIABILITY', systemKey: 'INVESTOR_FUNDS', description: 'Money placed by investors, until paid back' },
   { code: '2017', name: 'Investment interest payable', type: 'LIABILITY', systemKey: 'INVESTMENT_INTEREST_PAYABLE', description: 'Interest due to investors and not yet paid (net of withholding tax)' },
   { code: '2020', name: 'Cash collateral held', type: 'LIABILITY', systemKey: 'COLLATERAL_HELD', description: 'Customers\' cash collateral locked against their loans' },
+  { code: '2040', name: 'Customer overpayments (refunds due)', type: 'LIABILITY', systemKey: 'OVERPAYMENTS', description: 'Money received beyond what a customer owed, until refunded or moved to their savings' },
   { code: '2030', name: 'Disbursements payable', type: 'LIABILITY', systemKey: 'DISBURSEMENT_PAYABLE', description: 'Loans whose cheque was cancelled and not yet replaced' },
   { code: '2100', name: 'Borrowings', type: 'LIABILITY', description: 'Loans taken from banks and other lenders' },
   { code: '2200', name: 'Accounts payable', type: 'LIABILITY', systemKey: 'ACCOUNTS_PAYABLE', description: 'Unpaid supplier bills' },
@@ -157,7 +158,7 @@ export async function bookSettings(transaction) {
   return s;
 }
 
-const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY', 'SAVINGS_INTEREST', 'SUSU_COMMISSION', 'FIXED_DEPOSIT', 'VENDOR', 'LOAN_CORRECTION', 'INVESTMENT']);
+const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY', 'SAVINGS_INTEREST', 'SUSU_COMMISSION', 'FIXED_DEPOSIT', 'VENDOR', 'LOAN_CORRECTION', 'INVESTMENT', 'OVERPAYMENT']);
 
 /**
  * Post one journal. `lines`: [{ account (GlAccount) | accountId, debit?, credit?, memo?, branchId? }].

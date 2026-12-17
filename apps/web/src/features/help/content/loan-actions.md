@@ -29,6 +29,8 @@ Actions appear as buttons at the top of the [loan page](help:loan-page), only wh
 4. **Reference** (MoMo transaction ID, slip number) and **Notes**.
 5. **Post repayment**.
 
+More than the balance? Tick **hold the extra for them** (shown when the amount is above the balance): the loan is settled and the rest waits under [Overpayments](help:overpayments) to be refunded or moved to savings.
+
 It goes to the **oldest instalment first**, in the product's allocation order (penalty, charges, interest, then principal by default). A receipt (RC…) is issued — the confirmation gives its number; find it under [Receipts](help:receipts). The customer is texted. Paying in full closes the loan and releases its collateral.
 
 ## Reverse a repayment

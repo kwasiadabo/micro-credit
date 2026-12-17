@@ -78,6 +78,7 @@ export const PERMISSIONS = {
   'cheques.cancel': ['ADMIN', 'BRANCH_MANAGER'],
   'repayments.post': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER'],
   'repayments.reverse': ['ADMIN', 'BRANCH_MANAGER'],
+  'refunds.manage': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'], // refund overpayments, or move them to savings
   'reports.view': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'ACCOUNTANT', 'AUDITOR'],
   'collections.account': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'], // take each loan officer's account of the day's collections
   'audit.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR'],
@@ -173,6 +174,7 @@ const ALL_PERMISSION_GROUPS = [
   ['Cash and collections', [
     ['repayments.post', 'Post repayments', 'Also the offline field app'],
     ['repayments.reverse', 'Reverse repayments', 'With a reason'],
+    ['refunds.manage', 'Refund overpayments', 'Pay back money received beyond what was owed, or move it to savings'],
     ['collections.account', 'Take officers\' daily accounts', 'Check the money a loan officer hands over against what was recorded'],
     ['cheques.clear', 'Clear cheques', ''],
     ['cheques.cancel', 'Cancel cheques', ''],
