@@ -141,8 +141,6 @@ router.post(
   asyncHandler(async (req, res) => created(res, await openBooks(req, req.body))),
 );
 
-router.get('/control', asyncHandler(async (_req, res) => ok(res, await controlCheck())));
-
 // --- Journals ------------------------------------------------------------------------------------------
 router.get(
   '/journals',
@@ -289,9 +287,7 @@ router.get('/journals/:id/attachment', validate({ params: idParam }), asyncHandl
   res.sendFile(path.join(uploadDir, path.basename(j.attachmentFile)));
 }));
 
-// --- Cash position and cash counts -------------------------------------------------------------------
-router.get('/cash-position', validate({ query: z.object({ branchId: id.optional(), date: isoDate.optional() }) }), asyncHandler(async (req, res) => ok(res, await cashPosition(req.user, req.validatedQuery))));
-
+// --- Cash counts -------------------------------------------------------------------------------------
 router.get('/cash-counts', validate({ query: z.object({ ...pageQuery, status: z.enum(['PENDING', 'APPROVED', 'REJECTED']).optional() }) }), asyncHandler(async (req, res) => {
   const q = req.validatedQuery;
   const branchId = branchFor(req.user, null);

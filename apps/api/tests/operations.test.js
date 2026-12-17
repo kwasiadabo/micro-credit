@@ -143,7 +143,7 @@ describe('waivers, early settlement, restructure, top-up and recoveries', () => 
     const reps = (await cashier.get(`/loans/${old.id}/repayments`)).body.data;
     expect(reps[0]).toMatchObject({ method: 'TOP_UP', amount: 100_000 });
     expect((await manager.post(`/repayments/${reps[0].id}/reverse`, { reason: 'Testing the guard' })).body.error.code).toBe('TOP_UP_SETTLEMENT');
-    const c2 = (await admin.get('/accounting/control')).body.data;
+    const c2 = (await admin.get('/accounting/status')).body.data.control;
     if (c2.open) expect(c2.ok, JSON.stringify(c2.checks)).toBe(true);
   });
 
@@ -256,7 +256,8 @@ describe('no repayments before the first due date', () => {
       const momo = await cashier.post('/ops/momo/collect', { loanId: fresh.id, amount: '20', phone: '0241112229' });
       expect(momo.status).toBe(409);
       expect(momo.body.error.code).toBe('NOT_DUE_YET');
-      expect((await cashier.get(`/ops/momo?loanId=${fresh.id}`)).body.data).toHaveLength(0);
+      const { MomoTransaction } = await import('../src/models/index.js');
+      expect(await MomoTransaction.count({ where: { loanId: fresh.id } })).toBe(0);
       const late = await loanInArrears(21, '0');
       expect((await cashier.post(`/loans/${late.id}/repayments`, { amount: '20', method: 'CASH' })).status).toBe(201);
       // First instalment due 3 days ago and paid, the second not due for 4 days: still taken.

@@ -204,7 +204,6 @@ describe('authorization', () => {
       [offA2, `/loans/${loanId}/schedule?format=pdf`],
       [offA2, `/loans/${loanId}/statement`],
       [offA2, `/loans/${loanId}/ledger`],
-      [offA2, `/repayments/${repaymentId}`],
       [offA2, `/repayments/${repaymentId}/receipt`],
       [offA2, `/accounts/${savingsId}/statement`],
       [offA2, `/customers/${customerId}/documents/${docId}`],

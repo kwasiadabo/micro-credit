@@ -112,14 +112,6 @@ const assetBody = z.object({
   notes: optionalString(500),
 });
 router.post('/assets', requirePermission('accounting.post'), validate({ body: assetBody }), asyncHandler(async (req, res) => created(res, await createAsset(req, req.body))));
-router.put('/assets/:id', requirePermission('accounting.post'), validate({ params: idParam, body: z.object({ name: z.string().trim().min(2).max(150).optional(), serialNo: optionalString(80), location: optionalString(150), custodian: optionalString(120), notes: optionalString(500) }) }), asyncHandler(async (req, res) => {
-  const a = await FixedAsset.findByPk(req.params.id);
-  if (!a) throw notFound('Asset');
-  const changed = changes(a, req.body);
-  await a.update(req.body);
-  await audit(req, 'asset.update', 'FixedAsset', a.id, { changes: changed });
-  ok(res, a);
-}));
 router.get('/assets/depreciation', view, validate({ query: z.object({ through: isoDate.optional() }) }), asyncHandler(async (req, res) => {
   const t = req.validatedQuery.through ?? today();
   const assets = await FixedAsset.findAll({ where: { status: 'ACTIVE' }, order: [['assetNo', 'ASC']] });

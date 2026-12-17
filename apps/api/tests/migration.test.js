@@ -16,7 +16,7 @@ const csv = (rows) => rows.map((r) => r.join(',')).join('\n');
 
 /** The ledger agrees with the loan and savings records (once the books are open). */
 const expectBooksAgree = async () => {
-  const c = (await admin.get('/accounting/control')).body.data;
+  const c = (await admin.get('/accounting/status')).body.data.control;
   if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
 };
 
@@ -141,7 +141,7 @@ describe('loans in progress', () => {
   });
 
   it('the ledger still matches the loan and savings records', async () => {
-    const c = (await admin.get('/accounting/control')).body.data;
+    const c = (await admin.get('/accounting/status')).body.data.control;
     if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
   });
 });
@@ -194,7 +194,7 @@ describe('payment history from the old system', () => {
     expect((await admin.post(`/loans/${loanId}/prior-payments/${wrong.id}/reverse`, { reason: 'Second time round' })).status).toBe(409);
     const audit = (await admin.get(`/audit?entityType=Loan&entityId=${loanId}`)).body.data;
     expect(audit.some((a) => a.action === 'loan.prior_payment_reverse')).toBe(true);
-    const c = (await admin.get('/accounting/control')).body.data;
+    const c = (await admin.get('/accounting/status')).body.data.control;
     if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
   });
 

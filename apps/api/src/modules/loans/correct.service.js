@@ -87,9 +87,6 @@ export async function correctLoan(req, loanId, input, { preview = false } = {}) 
   return { ...result, preview };
 }
 
-/** The original date-only correction (kept for the existing screen and API). */
-export const correctDisbursementDate = (req, loanId, input, opts) => correctLoan(req, loanId, input, opts);
-
 async function correct(req, loanId, input, transaction) {
   const loan = await findForUpdate(Loan, { id: loanId }, { transaction });
   if (!loan) throw notFound('Loan');

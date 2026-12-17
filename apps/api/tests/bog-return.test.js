@@ -77,7 +77,7 @@ describe('the workbook', () => {
     expect(at('SUMMARY INCOME STATEMENT', 'C24')).toBeCloseTo(is['Net profit'] / 100, 2);
     // Earlier suites close the books through today, so some postings are dated tomorrow: the return reports that gap.
     const gap = (await summary('bog-return'))['Loan portfolio in the ledger less the loans listed'] ?? 0;
-    const ledger = (await admin.get('/accounting/control')).body.data.checks.find((c) => c.key === 'portfolio');
+    const ledger = (await admin.get('/accounting/status')).body.data.control.checks.find((c) => c.key === 'portfolio');
     expect(at('SUMMARY BALANCE SHEET', 'C7')).toBeCloseTo(ledger.records / 100, 2);
     expect(at('SUMMARY BALANCE SHEET', 'C33')).toBeCloseTo(bs['Liabilities + equity'] / 100, 2);
     expect(at('SUMMARY BALANCE SHEET', 'C15')).toBeCloseTo((bs['Total assets'] - gap) / 100, 2);

@@ -35,7 +35,7 @@ const pay = async (paymentId, who = cashier, body = { method: 'MOBILE_MONEY', re
   return r.body.data;
 };
 const booksBalance = async () => {
-  const c = (await admin.get('/accounting/control')).body.data;
+  const c = (await admin.get('/accounting/status')).body.data.control;
   if (!c.open) return;
   // Only the investment checks: other suites (e.g. data import after the books open) can move the others.
   const mine = c.checks.filter((x) => ['investors', 'investmentInterest'].includes(x.key));

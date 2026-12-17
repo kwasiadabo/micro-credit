@@ -59,7 +59,8 @@ describe('a second person approves', () => {
     const q = asked.body.data.requested;
     expect(q).toMatchObject({ kind: 'REPAYMENT_REVERSAL', status: 'PENDING', loanId: loan.id, amount: 10_000, reason: 'Entered on the wrong loan' });
     expect(q.summary).toMatch(new RegExp(`Reverse receipt ${rep.receiptNo} \\(GH¢100\\.00\\) on ${loan.loanNo}`));
-    expect((await admin.get(`/repayments/${rep.id}`)).body.data.reversed, 'nothing changes yet').toBe(false);
+    const { Repayment } = await import('../src/models/index.js');
+    expect((await Repayment.findByPk(rep.id)).reversed, 'nothing changes yet').toBe(false);
     // Asked twice: refused. The asker, or someone without the permission, can't approve.
     expect((await managerB.post(`/repayments/${rep.id}/reverse`, { reason: 'Again please' })).body.error.code).toBe('ALREADY_REQUESTED');
     expect((await managerA.post(`/approval-requests/${q.id}/approve`)).status).toBe(403);
@@ -72,7 +73,7 @@ describe('a second person approves', () => {
 
     const ok = await managerB.post(`/approval-requests/${q.id}/approve`, { notes: 'Checked the till slip' });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
-    const after = (await admin.get(`/repayments/${rep.id}`)).body.data;
+    const after = (await Repayment.findByPk(rep.id)).get({ plain: true });
     expect(after).toMatchObject({ reversed: true, reversalReason: 'Entered on the wrong loan' });
     expect((await managerB.get('/approval-requests?status=APPROVED')).body.data.find((x) => x.id === q.id)).toMatchObject({ decider: { name: 'Ria Manager' }, decisionNotes: 'Checked the till slip' });
     expect((await managerB.post(`/approval-requests/${q.id}/approve`)).body.error.code).toBe('ALREADY_DECIDED');

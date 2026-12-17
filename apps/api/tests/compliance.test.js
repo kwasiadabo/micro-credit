@@ -151,12 +151,16 @@ describe('collateral register and guarantor exposure', () => {
 
   it('adds up everything a guarantor stands behind', async () => {
     const gPhone = '0209990001';
+    let loanId;
     for (const n of ['Akua', 'Esi']) {
       const c = (await officer.post('/customers', { branchId, firstName: n, lastName: 'Guaranteed', phone: phone(), guarantors: [{ name: 'Nana Guarantor', phone: gPhone }] })).body.data;
       const full = (await officer.get(`/customers/${c.id}`)).body.data;
-      expect((await officer.post('/loans', { customerId: c.id, productId: flatId, principal: '1000', instalments: 4, frequency: 'MONTHLY', guarantorId: full.guarantors[0].id })).status).toBe(201);
+      const l = await officer.post('/loans', { customerId: c.id, productId: flatId, principal: '1000', instalments: 4, frequency: 'MONTHLY', guarantorId: full.guarantors[0].id });
+      expect(l.status).toBe(201);
+      loanId = l.body.data.id;
     }
-    const e = (await officer.get(`/compliance/guarantor-exposure?phone=${gPhone}`)).body.data;
+    // Shown with a loan's security: everything its guarantor stands behind.
+    const e = (await officer.get(`/compliance/loans/${loanId}/security`)).body.data.guarantor.exposure;
     expect(e.guaranteed).toHaveLength(2);
     expect(e.guaranteedTotal).toBe(200_000);
   });
@@ -385,7 +389,7 @@ describe('savings products, fixed deposits and susu', () => {
     const run = await admin.post('/savings/interest', { period: last });
     expect(run.status, JSON.stringify(run.body)).toBe(201);
     expect((await admin.post('/savings/interest', { period: last })).status).toBe(409);
-    expect((await officer.get(`/accounts/${acct.body.data.id}`)).body.data.balance).toBe(101_000);
+    expect((await Account.findByPk(acct.body.data.id)).balance).toBe(101_000);
   });
 
   it('opens a fixed deposit from savings and pays it out early with the break penalty', async () => {
@@ -429,7 +433,7 @@ describe('savings products, fixed deposits and susu', () => {
     const { susuCommission } = await import('../src/modules/savings/savings.service.js');
     const r = await susuCommission(new Date().toISOString().slice(0, 10));
     expect(r.lines.find((l) => l.accountId === a.body.data.id)).toMatchObject({ commission: 2_000 });
-    const acct = (await officer.get(`/accounts/${a.body.data.id}`)).body.data;
+    const acct = (await Account.findByPk(a.body.data.id)).get({ plain: true });
     expect(acct.balance).toBe(2_000); // 2 × 20 contributed, 20 commission
     expect(acct.susuCycleStart > start).toBe(true);
     expect((await officer.post('/savings/products', { code: 'X', name: 'Nope', kind: 'SAVINGS' })).status).toBe(403);
@@ -438,7 +442,7 @@ describe('savings products, fixed deposits and susu', () => {
 
 describe('the SikaDesk plan and the vendor bill', () => {
   it('charges no software fee on loans and bills the price band for the active loans monthly', async () => {
-    const { vendorDaily, raiseInvoice } = await import('../src/modules/vendor/vendor.service.js');
+    const { vendorDaily, raiseInvoice, invoiceDetail } = await import('../src/modules/vendor/vendor.service.js');
     const { activeLoansNow } = await import('../src/modules/vendor/plan.js');
     const { bandFor } = await import('@mc/shared');
     const { GlAccount, Journal, JournalLine, SmsMessage, VendorInvoice } = await import('../src/models/index.js');
@@ -486,7 +490,7 @@ describe('the SikaDesk plan and the vendor bill', () => {
       expect(sms.body).toContain(`(${active} active loans)`);
 
       // The invoice: one plan line, no loans list.
-      const detail = (await admin.get(`/vendor/bills/${inv.id}`)).body.data;
+      const detail = await invoiceDetail(inv.id);
       expect(detail).toMatchObject({ invoiceNo: `VX-${period.replace('-', '')}`, vendor: { name: 'Variable-X Solutions', momoNumber: '0500008001' } });
       expect(detail.lines[0]).toMatchObject({ plan: true, band: { code: band.code }, activeLoans: active, amount: band.fee });
       expect(detail.bill).toMatchObject({ planBand: { code: band.code }, fees: 0, feeEach: null });
@@ -500,7 +504,7 @@ describe('the SikaDesk plan and the vendor bill', () => {
       await VendorInvoice.destroy({ where: { period } });
       const disc = await raiseInvoice(period);
       expect(disc).toMatchObject({ planListFee: band.fee, planDiscount: Math.round(band.fee / 10), planFee: band.fee - Math.round(band.fee / 10) });
-      expect((await admin.get(`/vendor/bills/${disc.id}`)).body.data.lines[1]).toMatchObject({ discount: true, amount: -Math.round(band.fee / 10) });
+      expect((await invoiceDetail(disc.id)).lines[1]).toMatchObject({ discount: true, amount: -Math.round(band.fee / 10) });
 
       const status = (await admin.get('/vendor')).body.data;
       expect(status.open.find((b) => b.period === period)).toMatchObject({ totalDue: disc.amount, overdue: false });
@@ -531,7 +535,7 @@ describe('the SikaDesk plan and the vendor bill', () => {
 
 describe('texts above the monthly allowance', () => {
   it('are added to the month\'s bill at the company\'s price and booked to Communication when paid', async () => {
-    const { raiseInvoice } = await import('../src/modules/vendor/vendor.service.js');
+    const { raiseInvoice, invoiceDetail } = await import('../src/modules/vendor/vendor.service.js');
     const { textsSent } = await import('../src/modules/sms/allowance.js');
     const { GlAccount, Journal, JournalLine, SmsMessage, VendorInvoice } = await import('../src/models/index.js');
     const env = (await import('../src/config/env.js')).default;
@@ -546,7 +550,7 @@ describe('texts above the monthly allowance', () => {
       await VendorInvoice.destroy({ where: { period } });
       const inv = await raiseInvoice(period);
       expect(inv).toMatchObject({ status: 'DUE', textsIncluded: used - 3, textsSent: used, extraTexts: 3, textRate: 5, textsAmount: 15 });
-      const detail = (await admin.get(`/vendor/bills/${inv.id}`)).body.data;
+      const detail = await invoiceDetail(inv.id);
       expect(detail.lines.at(-1)).toMatchObject({ texts: true, count: 3, fee: 5, amount: 15 });
       expect(detail.bill).toMatchObject({ amount: inv.amount });
       expect(inv.amount).toBe(inv.planFee + 15);
