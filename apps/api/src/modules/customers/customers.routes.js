@@ -15,7 +15,7 @@ import { assertInScope, requirePermission, scopeWhere } from '../../middleware/a
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, forbidden, notFound } from '../../lib/errors.js';
-import { audit } from '../../lib/audit.js';
+import { audit, changes } from '../../lib/audit.js';
 import { sniffType } from '../../lib/files.js';
 import { nextNumber } from '../../lib/numbering.js';
 import { today } from '../../lib/time.js';
@@ -334,9 +334,10 @@ router.put(
     await assertNotDuplicate(req.body, c, { confirm: confirmDuplicate });
     const renamed = ['firstName', 'lastName', 'otherNames'].some((k) => req.body[k] !== undefined && req.body[k] !== c[k]);
     await setReviewDue(req.body, c);
+    const changed = changes(c, req.body);
     await c.update(req.body);
     if (renamed && (await complianceSettings()).screenOnSave) await screenCustomer(c);
-    await audit(req, 'customer.update', 'Customer', c.id, req.body);
+    await audit(req, 'customer.update', 'Customer', c.id, { changes: changed });
     ok(res, await Customer.findByPk(c.id, { include: listInclude }));
   }),
 );

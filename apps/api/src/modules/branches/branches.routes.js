@@ -4,7 +4,7 @@ import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { conflict, notFound } from '../../lib/errors.js';
-import { audit } from '../../lib/audit.js';
+import { audit, changes } from '../../lib/audit.js';
 import { idParam, optionalString } from '../../lib/schemas.js';
 import { codeFor } from '../../lib/codes.js';
 import { Branch } from '../../models/index.js';
@@ -41,8 +41,9 @@ router.put(
     const branch = await Branch.findByPk(req.params.id);
     if (!branch) throw notFound('Branch');
     if (!req.body.code) delete req.body.code;
+    const changed = changes(branch, req.body);
     await branch.update(req.body);
-    await audit(req, 'branch.update', 'Branch', branch.id, req.body);
+    await audit(req, 'branch.update', 'Branch', branch.id, { changes: changed });
     ok(res, branch);
   }),
 );

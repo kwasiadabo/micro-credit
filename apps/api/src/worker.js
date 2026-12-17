@@ -16,6 +16,7 @@ import { vendorDaily } from './modules/vendor/vendor.service.js';
 import { purgeIdempotencyKeys } from './middleware/idempotency.js';
 import { runBackup } from './modules/backups/backup.service.js';
 import { BACKUP_QUEUE } from './lib/queue.js';
+import { sealAuditLog } from './lib/audit-chain.js';
 
 const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
 const queue = new Queue('eod', { connection });
@@ -35,7 +36,7 @@ if (hourNow >= 8 && hourNow < 20) await queue.add('holiday-greetings', {}, { job
 const worker = new Worker(
   'eod',
   async (job) => {
-    if (job.name === 'minute') return { sms: await dispatch(), momo: await pollPending() };
+    if (job.name === 'minute') return { sms: await dispatch(), momo: await pollPending(), audit: await sealAuditLog().catch((err) => logger.error({ err }, 'audit seal failed')) };
     if (job.name === 'holiday-greetings') return holidayGreetings();
     if (job.name === 'reminders') {
       const r = await dailyReminders();

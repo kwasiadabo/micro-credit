@@ -6,7 +6,7 @@ import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { notFound } from '../../lib/errors.js';
-import { audit } from '../../lib/audit.js';
+import { audit, changes } from '../../lib/audit.js';
 import { idParam, isoDate, moneyInput, optionalString } from '../../lib/schemas.js';
 import { Holiday } from '../../models/index.js';
 import { getSettings, loadCalendar } from './calendar.service.js';
@@ -39,8 +39,9 @@ router.put(
     const settings = await getSettings();
     const data = { ...req.body };
     if (data.weekendDays) data.weekendDays = [...new Set(data.weekendDays)].sort().join(',');
+    const changed = changes(settings, data);
     await settings.update(data);
-    await audit(req, 'settings.update', 'Setting', 1, data);
+    await audit(req, 'settings.update', 'Setting', 1, { changes: changed });
     ok(res, settings);
   }),
 );
@@ -75,8 +76,9 @@ router.put(
   asyncHandler(async (req, res) => {
     const h = await Holiday.findByPk(req.params.id);
     if (!h) throw notFound('Holiday');
+    const changed = changes(h, req.body);
     await h.update(req.body);
-    await audit(req, 'holiday.update', 'Holiday', h.id, req.body);
+    await audit(req, 'holiday.update', 'Holiday', h.id, { changes: changed });
     ok(res, h);
   }),
 );

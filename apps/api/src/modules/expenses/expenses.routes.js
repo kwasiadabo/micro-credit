@@ -23,7 +23,7 @@ import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
-import { audit } from '../../lib/audit.js';
+import { audit, changes } from '../../lib/audit.js';
 import { sniffType } from '../../lib/files.js';
 import { idParam, isoDate, optionalString, positiveMoney } from '../../lib/schemas.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
@@ -201,8 +201,9 @@ router.put(
       ...(req.body.description !== undefined && { description: req.body.description }),
       ...(req.body.offered !== undefined && { expenseCategory: req.body.offered }),
     };
+    const changed = changes(a, patch);
     await a.update(patch);
-    await audit(req, 'expense_category.update', 'GlAccount', a.id, req.body);
+    await audit(req, 'expense_category.update', 'GlAccount', a.id, { changes: changed });
     ok(res, a);
   }),
 );

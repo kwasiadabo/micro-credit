@@ -20,7 +20,7 @@ import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
-import { audit } from '../../lib/audit.js';
+import { audit, changes } from '../../lib/audit.js';
 import { idParam, isoDate, moneyInput, optionalString, positiveMoney, signedMoney } from '../../lib/schemas.js';
 import { pageMeta, pageOpts, pageQuery } from '../../lib/pagination.js';
 import { today } from '../../lib/time.js';
@@ -106,8 +106,9 @@ router.put(
       const t = (await accountTotals({ accountId: a.id })).get(a.id);
       if (t && t.debit !== t.credit) throw badRequest('Only an account with a zero balance can be deactivated');
     }
+    const changed = changes(a, req.body);
     await a.update(req.body);
-    await audit(req, 'gl_account.update', 'GlAccount', a.id, req.body);
+    await audit(req, 'gl_account.update', 'GlAccount', a.id, { changes: changed });
     ok(res, a);
   }),
 );

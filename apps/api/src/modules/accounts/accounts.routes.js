@@ -5,7 +5,7 @@ import { assertInScope, requirePermission, scopeWhere } from '../../middleware/a
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, notFound } from '../../lib/errors.js';
-import { audit } from '../../lib/audit.js';
+import { audit, changes } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { today } from '../../lib/time.js';
 import { idParam, isoDate, optionalString, positiveMoney } from '../../lib/schemas.js';
@@ -112,8 +112,9 @@ router.put(
     if (req.body.savingsProductId !== undefined) patch.savingsProductId = (await assertProduct(req.body.savingsProductId, account.type))?.id ?? null;
     if (account.type === 'SUSU' && req.body.susuDailyAmount) patch.susuDailyAmount = req.body.susuDailyAmount;
     if (account.type === 'SUSU' && req.body.agentId !== undefined) patch.agentId = req.body.agentId;
+    const changed = changes(account, patch);
     await account.update(patch);
-    await audit(req, 'account.update', 'Account', account.id, patch);
+    await audit(req, 'account.update', 'Account', account.id, { changes: changed });
     ok(res, await loadAccount(req, account.id));
   }),
 );
