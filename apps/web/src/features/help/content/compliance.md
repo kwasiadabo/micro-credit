@@ -50,6 +50,16 @@ Every cash transaction at or above the **cash transaction report threshold** (GH
 
 Licensed lenders send their loan data to the credit bureaus every month. Choose the **Month** and download (CSV or Excel): every loan running in the month with the borrower's identity, balances, arrears and Bank of Ghana classification. Map the columns to each bureau's template when uploading. Balances are as at download time, so **download at month end**.
 
+### Submissions to the bureaus
+
+*Accountants and administrators record; auditors see.* A table of the last six months against each bureau: **Accepted**, **Some records rejected**, **Rejected**, **Sent: no answer yet** or **Not sent**. Below, every submission:
+
+- **Record a submission** — the **Month of data**, the **Bureau**, the date **Sent on** and the file name. The number of loans in the month's file is counted and kept.
+- **Record answer** — the bureau's acknowledgement: **Accepted**, **Some records rejected** (how many) or **Rejected**, the date, the bureau's reference and the **Errors given**.
+- **Resubmit** — once the records are corrected and the file sent again: recorded against the first submission.
+
+A customer who disputes what a bureau shows is handled as a [bureau dispute](help:cases).
+
 ## Watchlists
 
 **Lists in use**: each **List** (e.g. UN, OFAC, GHANA PEP), its **Type** (**Sanctions** or **Politically exposed persons**), how many **Names**, when **Uploaded**; **Remove list**.

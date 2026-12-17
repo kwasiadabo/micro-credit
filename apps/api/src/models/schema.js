@@ -1715,5 +1715,29 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ fields: ['loanId'], name: 'ix_loan_documents_loan' }],
     },
+    {
+      // v47: each monthly loan data file sent to a credit bureau: when, how many records, the bureau's
+      // acknowledgement, records it rejected and why, and the resubmission that fixed them.
+      model: 'BureauSubmission',
+      table: 'BureauSubmissions',
+      addedIn: 47,
+      attributes: {
+        id,
+        month: str(7, false), // YYYY-MM the data is for
+        bureau: str(20, false), // BUREAUS
+        sentDate: date(false),
+        records: int(0),
+        fileName: str(150),
+        status: str(20, false, { defaultValue: 'SENT' }), // SENT | ACCEPTED | PARTLY_REJECTED | REJECTED
+        acknowledgedDate: date(),
+        acknowledgementRef: str(80),
+        rejectedRecords: int(0),
+        errors: str(2000),
+        resubmissionOfId: fk('BureauSubmissions', true),
+        notes: str(500),
+        recordedBy: fk('Users'),
+      },
+      indexes: [{ fields: ['month', 'bureau'], name: 'ix_bureau_submissions_month' }],
+    },
   ];
 }

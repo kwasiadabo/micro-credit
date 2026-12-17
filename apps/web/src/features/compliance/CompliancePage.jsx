@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, FileSpreadsheet, Printer, Trash2, Upload } from 'lucide-react';
-import { CASE_KIND_LABELS, ROLE_LABELS, RECOMMENDED_TWO_FACTOR_ROLES } from '@mc/shared';
+import { BUREAU_LABELS, BUREAUS, CASE_KIND_LABELS, ROLE_LABELS, RECOMMENDED_TWO_FACTOR_ROLES } from '@mc/shared';
 import { useRoles } from '../../lib/lookups.js';
 import { CASH_STATE } from './CustomerRisk.jsx';
 import { api } from '../../lib/api.js';
@@ -192,6 +192,87 @@ function BureauFile() {
   );
 }
 
+const SUB_TONE = { SENT: 'amber', ACCEPTED: 'green', PARTLY_REJECTED: 'red', REJECTED: 'red' };
+const SUB_LABEL = { SENT: 'Sent: no answer yet', ACCEPTED: 'Accepted', PARTLY_REJECTED: 'Some records rejected', REJECTED: 'Rejected' };
+
+/** Each month's file sent to each bureau, the bureau's answer, and resubmissions. */
+function BureauSubmissions() {
+  const { can } = useAuth();
+  const { data } = useApi('bureau-submissions', '/compliance/bureau-submissions', { months: 6 });
+  const [send, setSend] = useState(null); // { month, bureau, resubmissionOfId }
+  const [ack, setAck] = useState(null);
+  if (!data) return <Loading />;
+  const manage = can('bureau.report');
+  return (
+    <Card title="Submissions to the bureaus" bodyClassName="p-0" actions={manage && <Button size="sm" icon={Upload} onClick={() => setSend({ month: lastMonth(), bureau: data.bureaus[0]?.code ?? 'XDS' })}>Record a submission</Button>}>
+      <div className="overflow-x-auto p-4">
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-slate-500"><th className="py-1 pr-3">Month</th>{data.bureaus.map((b) => <th key={b.code} className="py-1 pr-3">{b.label}</th>)}</tr></thead>
+          <tbody>
+            {data.months.map((m) => (
+              <tr key={m.month} className="border-t border-slate-100">
+                <td className="py-1.5 pr-3 font-medium">{m.month}</td>
+                {data.bureaus.map((b) => {
+                  const x = m.byBureau[b.code];
+                  return <td key={b.code} className="py-1.5 pr-3">{x ? <Badge tone={SUB_TONE[x.status]}>{SUB_LABEL[x.status]}</Badge> : <span className="text-xs text-rose-700">Not sent</span>}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Table
+        rows={data.submissions}
+        columns={[
+          { key: 'm', label: 'Month', render: (x) => <span className="font-medium">{x.month}<span className="block text-xs text-slate-500">{x.bureau}</span></span> },
+          { key: 's', label: 'Sent', render: (x) => <span className="text-xs">{date(x.sentDate)} · {x.records} records{x.resubmissionOfId ? ' · resubmission' : ''}<span className="block text-slate-500">{x.recorder?.name}{x.fileName ? ` · ${x.fileName}` : ''}</span></span> },
+          { key: 'st', label: 'Answer', primary: true, render: (x) => <span><Badge tone={SUB_TONE[x.status]}>{SUB_LABEL[x.status]}</Badge>{x.acknowledgedDate && <span className="block text-xs text-slate-500">{date(x.acknowledgedDate)}{x.acknowledgementRef ? ` · ${x.acknowledgementRef}` : ''}</span>}{x.errors && <span className="block text-xs text-rose-700">{x.rejectedRecords} rejected: {x.errors}</span>}</span> },
+          { key: 'a', label: '', align: 'right', render: (x) => manage && <span className="flex justify-end gap-1">{x.status === 'SENT' && <Button size="sm" variant="secondary" onClick={() => setAck(x)}>Record answer</Button>}{['PARTLY_REJECTED', 'REJECTED'].includes(x.status) && <Button size="sm" variant="secondary" onClick={() => setSend({ month: x.month, bureau: x.bureau, resubmissionOfId: x.id })}>Resubmit</Button>}</span> },
+        ]}
+        empty={<p className="py-8 text-center text-sm text-slate-500">No submissions recorded yet.</p>}
+      />
+      {send && <SubmitModal initial={send} onClose={() => setSend(null)} />}
+      {ack && <AckModal submission={ack} onClose={() => setAck(null)} />}
+    </Card>
+  );
+}
+
+function SubmitModal({ initial, onClose }) {
+  const [f, setF] = useState({ sentDate: todayIso(), fileName: '', notes: '', ...initial });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const act = useAction(() => api.post('/compliance/bureau-submissions', { ...f, fileName: f.fileName || null, notes: f.notes || null }), { success: (s) => `Recorded: ${s.records} records sent to ${s.bureau}`, invalidate: ['bureau-submissions'], onSuccess: onClose });
+  return (
+    <Modal open onClose={onClose} title={initial.resubmissionOfId ? 'Record a resubmission' : 'Record a submission'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Month of data"><Input type="month" max={lastMonth()} value={f.month} disabled={!!initial.resubmissionOfId} onChange={set('month')} /></Field>
+        <Field label="Bureau"><Select value={f.bureau} disabled={!!initial.resubmissionOfId} onChange={set('bureau')} options={BUREAUS.map((b) => ({ value: b, label: BUREAU_LABELS[b] }))} /></Field>
+        <Field label="Sent on"><Input type="date" max={todayIso()} value={f.sentDate} onChange={set('sentDate')} /></Field>
+        <Field label="File name"><Input value={f.fileName} onChange={set('fileName')} /></Field>
+        <Field label="Notes" className="sm:col-span-2"><Input value={f.notes} onChange={set('notes')} /></Field>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">The number of loans in the month&apos;s file is counted and kept with the record.</p>
+    </Modal>
+  );
+}
+
+function AckModal({ submission: x, onClose }) {
+  const [f, setF] = useState({ status: 'ACCEPTED', acknowledgedDate: todayIso(), acknowledgementRef: '', rejectedRecords: '', errors: '' });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const act = useAction(() => api.put(`/compliance/bureau-submissions/${x.id}`, { ...f, acknowledgementRef: f.acknowledgementRef || null, rejectedRecords: f.rejectedRecords ? Number(f.rejectedRecords) : 0, errors: f.errors || null }), { success: 'Answer recorded', invalidate: ['bureau-submissions'], onSuccess: onClose });
+  return (
+    <Modal open onClose={onClose} title={`${x.bureau} answer for ${x.month}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Answer"><Select value={f.status} onChange={set('status')} options={['ACCEPTED', 'PARTLY_REJECTED', 'REJECTED'].map((v) => ({ value: v, label: SUB_LABEL[v] }))} /></Field>
+        <Field label="On"><Input type="date" max={todayIso()} min={x.sentDate} value={f.acknowledgedDate} onChange={set('acknowledgedDate')} /></Field>
+        <Field label="Bureau reference"><Input value={f.acknowledgementRef} onChange={set('acknowledgementRef')} /></Field>
+        {f.status === 'PARTLY_REJECTED' && <Field label="Records rejected"><Input inputMode="numeric" value={f.rejectedRecords} onChange={set('rejectedRecords')} /></Field>}
+        {f.status !== 'ACCEPTED' && <Field label="Errors given *" className="sm:col-span-2"><Textarea rows={3} value={f.errors} onChange={set('errors')} placeholder="e.g. 2 records: missing Ghana Card number (LN0000012, LN0000031)" /></Field>}
+      </div>
+      {f.status !== 'ACCEPTED' && <p className="mt-2 text-xs text-slate-500">Correct the records, then use <b>Resubmit</b> when the corrected file is sent.</p>}
+    </Modal>
+  );
+}
+
 function Watchlists() {
   const { can } = useAuth();
   const { data, isLoading } = useApi('watchlists', '/compliance/watchlists');
@@ -365,7 +446,7 @@ export default function CompliancePage() {
     (can('compliance.view') || can('customers.verify')) && { value: 'related', label: 'Related parties' },
     can('compliance.view') && { value: 'str', label: 'Suspicious reports' },
     can('compliance.view') && { value: 'ctr', label: 'Cash transactions' },
-    can('bureau.report') && { value: 'bureau', label: 'Credit bureau file' },
+    (can('bureau.report') || can('compliance.view')) && { value: 'bureau', label: 'Credit bureau file' },
     can('compliance.view') && { value: 'lists', label: 'Watchlists' },
     (can('compliance.view') || can('collateral.release')) && { value: 'collateral', label: 'Collateral' },
     can('compliance.manage') && { value: 'settings', label: 'Settings' },
@@ -380,7 +461,7 @@ export default function CompliancePage() {
       {tab === 'related' && <RelatedParties />}
       {tab === 'str' && <Suspicious />}
       {tab === 'ctr' && <CashReport />}
-      {tab === 'bureau' && <BureauFile />}
+      {tab === 'bureau' && <div className="space-y-5">{can('bureau.report') && <BureauFile />}<BureauSubmissions /></div>}
       {tab === 'lists' && <Watchlists />}
       {tab === 'collateral' && <CollateralRegister />}
       {tab === 'settings' && <Settings />}
