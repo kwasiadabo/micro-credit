@@ -37,7 +37,7 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
     committeeFrom: 5_000_000,
   },
   repayments: {
-    // The repayment form refuses a payment while no instalment has fallen due (paying off early is Settle early).
+    // The repayment form refuses a payment before the first instalment's due date (paying off early is Settle early).
     onlyWhenDue: true,
   },
   settlement: {

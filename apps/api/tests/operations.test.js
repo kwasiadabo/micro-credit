@@ -240,17 +240,23 @@ describe('MTN MoMo (mock)', () => {
   });
 });
 
-describe('repayments only once an instalment is due', () => {
-  it('the repayment form refuses a payment before the first due date; one in arrears is taken', async () => {
+describe('no repayments before the first due date', () => {
+  it('the repayment form refuses a payment before the first due date; after it, any day', async () => {
     expect((await admin.put('/ops/settings', { repayments: { onlyWhenDue: true } })).status).toBe(200);
     try {
       const fresh = await activeLoan('500', 4);
       const early = await cashier.post(`/loans/${fresh.id}/repayments`, { amount: '20', method: 'CASH' });
       expect(early.status).toBe(409);
       expect(early.body.error.code).toBe('NOT_DUE_YET');
-      expect(early.body.error.message).toMatch(/Nothing is due yet/);
+      expect(early.body.error.message).toMatch(/first payment/);
       const late = await loanInArrears(21, '0');
       expect((await cashier.post(`/loans/${late.id}/repayments`, { amount: '20', method: 'CASH' })).status).toBe(201);
+      // First instalment due 3 days ago and paid, the second not due for 4 days: still taken.
+      const ahead = await loanInArrears(10, '200');
+      expect(ahead.arrearsAmount).toBe(0);
+      expect(ahead.nextDueDate > T).toBe(true);
+      const r = await cashier.post(`/loans/${ahead.id}/repayments`, { amount: '20', method: 'CASH' });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
     } finally {
       await admin.put('/ops/settings', { repayments: { onlyWhenDue: false } });
     }

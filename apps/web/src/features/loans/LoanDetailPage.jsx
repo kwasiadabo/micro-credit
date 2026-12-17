@@ -68,8 +68,8 @@ export default function LoanDetailPage() {
             ))}
             {l.status === 'APPROVED' && can('loans.disburse') && !l.groupLoan && <Button icon={Banknote} onClick={() => setModal('disburse')}>Disburse</Button>}
             {l.status === 'ACTIVE' && can('loans.writeoff') && <Button variant="secondary" icon={Ban} onClick={() => setModal('writeoff')}>Write off</Button>}
-            {l.status === 'ACTIVE' && can('repayments.post') && (onlyWhenDue && notDueYet(l)
-              ? <Button icon={Receipt} disabled title={`Nothing due until ${dateDay(l.nextDueDate)}. To pay off the loan early, use Settle early.`}>Post repayment</Button>
+            {l.status === 'ACTIVE' && can('repayments.post') && (onlyWhenDue && firstDue(schedule.data) > todayIso()
+              ? <Button icon={Receipt} disabled title={`Repayments start on the first due date, ${dateDay(firstDue(schedule.data))}. To pay off the loan early, use Settle early.`}>Post repayment</Button>
               : <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>)}
             <LoanOpsActions loan={l} />
             <CorrectLoanButton loan={l} />
@@ -688,8 +688,8 @@ function DisburseModal({ open, loan, onClose }) {
 }
 
 /** Post a repayment on a running loan (also used by the Loan repayment page). */
-/** No instalment has fallen due yet (nothing late, next one after today): repayments wait until it does. */
-const notDueYet = (l) => !l.arrearsAmount && !!l.nextDueDate && l.nextDueDate > todayIso();
+/** Instalment 1's due date: no repayment is taken on the form before it. */
+const firstDue = (rows) => (Array.isArray(rows) ? rows.find((r) => r.instalmentNo === 1)?.dueDate ?? null : null);
 
 export function RepayModal({ open, loan, onClose }) {
   const suggested = loan.arrearsAmount || null;

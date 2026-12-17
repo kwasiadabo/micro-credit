@@ -22,7 +22,7 @@ What the customer owes **now**, worked out from the schedule as of today. Its co
 | Amber | Due today, nothing late | Today's instalment. |
 | Green | Nothing due yet | The next instalment and its date. |
 
-**Nothing due yet, no payment.** While an account is green, there is no **Take payment** button: it shows *Not due until* and the date (with its day) instead, and **Post repayment** on the loan's page is greyed out. From the due date the button comes back. To pay off a whole loan early, use **Settle early** on the loan's page. An administrator can turn this rule off under *Operations settings → Money → Repayments*.
+**No payment before the first due date.** Until a loan's first instalment is due, there is no **Take payment** button: it shows *First payment* and the date (with its day) instead, and **Post repayment** on the loan's page is greyed out. From the first due date on, payments are taken any day, also ahead of later instalments. To pay off a whole loan early, use **Settle early** on the loan's page. An administrator can turn this rule off under *Operations settings → Money → Repayments*.
 
 ## Taking a payment
 

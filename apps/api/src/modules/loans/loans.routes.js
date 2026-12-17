@@ -137,6 +137,7 @@ router.get(
  *   OVERDUE   - instalments past their due date still unpaid (plus anything due today);
  *   DUE_TODAY - nothing late, but today's instalment is unpaid;
  *   UPCOMING  - nothing due yet: the next instalment's amount and date.
+ * `firstDate`: instalment 1's due date (no repayment is taken on the repayment form before it).
  */
 async function addAmountDue(loans) {
   if (!loans.length) return;
@@ -155,6 +156,7 @@ async function addAmountDue(loans) {
       overdue,
       daysPastDue: pos.daysPastDue,
       date: state === 'OVERDUE' ? pos.oldestArrearsDate : (pos.nextDue?.dueDate ?? null),
+      firstDate: byLoan.get(l.id)?.[0]?.dueDate ?? null,
     };
   }
 }
