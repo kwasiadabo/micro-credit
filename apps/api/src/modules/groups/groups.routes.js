@@ -147,6 +147,8 @@ groupsRouter.post(
       firstRepaymentDate: isoDate.optional().nullable(),
       purpose: optionalString(255),
       members: z.array(z.object({ customerId: id, principal: positiveMoney, purpose: optionalString(255) })).min(1).max(100),
+      // Every member's registration fee and collateral taken with the application (optional), dated today.
+      upfrontPayment: z.object({ method: z.enum(UPFRONT_PAYMENT_METHODS), reference: optionalString(100) }).optional().nullable(),
     }),
   }),
   asyncHandler(async (req, res) => created(res, await loadGroupLoan(req, (await applyGroupLoan(req, req.params.id, req.body)).id))),

@@ -11,7 +11,7 @@
  * group action either completes for every member or for none.
  */
 import { Op } from 'sequelize';
-import { GROUP_MAX_MEMBERS, GROUP_MIN_LOAN_MEMBERS, GROUP_MIN_MEMBERS, GROUP_OFFICER_ROLES, displayDay, instalmentOutstanding, splitGroupPayment, sum, toIso, companyWide, portfolioOnly } from '@mc/shared';
+import { GROUP_MAX_MEMBERS, GROUP_MIN_LOAN_MEMBERS, GROUP_MIN_MEMBERS, GROUP_OFFICER_ROLES, displayDay, instalmentOutstanding, splitGroupPayment, sum, toIso, can, companyWide, portfolioOnly } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -221,6 +221,11 @@ export async function applyGroupLoan(req, groupId, input) {
       }
     }
     await audit(req, 'group_loan.apply', 'GroupLoan', gl.id, { groupLoanNo, groupId: group.id, principal: gl.principal, members: ids.length }, transaction);
+    // Fees and collateral taken with the application: saved together, or not at all.
+    if (input.upfrontPayment) {
+      if (!can(req.user, 'repayments.post')) throw forbidden('You can apply for the group loan, but not take the registration fees and collateral');
+      await payMembersUpfront(req, gl, input.upfrontPayment, transaction, { orNone: true });
+    }
     return gl;
   });
 }
@@ -258,27 +263,35 @@ export async function decideGroupLoan(req, id, { approve, notes }) {
   });
 }
 
+/** Pay every unpaid member's fee and collateral (one receipt each). `orNone`: nobody owes anything is fine. */
+async function payMembersUpfront(req, gl, input, transaction, { orNone = false } = {}) {
+  const settings = await getSettings(transaction);
+  const unpaid = (await memberLoans(gl.id, transaction, { status: 'PENDING' })).filter((l) => !l.upfrontPaidDate && requirementFor(l, settings).total > 0);
+  if (!unpaid.length) {
+    if (orNone) return [];
+    throw badRequest('Every member has already paid');
+  }
+  const receipts = [];
+  for (const loan of unpaid) {
+    try {
+      const paid = await payUpfront(req, loan.id, input, { transaction });
+      receipts.push({ loanId: loan.id, receiptNo: paid.upfrontReceiptNo, fee: paid.processingFee + (paid.supportFee ?? 0), collateral: paid.collateralAmount });
+    } catch (err) {
+      const c = await Customer.findByPk(loan.customerId, { attributes: ['firstName', 'lastName'], transaction });
+      if (err.expose && c) err.message = `${customerName(c)}: ${err.message}`;
+      throw err;
+    }
+  }
+  await audit(req, 'group_loan.upfront_paid', 'GroupLoan', gl.id, { members: receipts.length, method: input.method }, transaction);
+  return receipts;
+}
+
 /** Record the registration fee and collateral for every member who has not paid yet (one receipt each). */
 export async function payGroupUpfront(req, id, input) {
   return sequelize.transaction(async (transaction) => {
     const gl = await lockGroupLoan(req, id, transaction);
     if (gl.status !== 'PENDING') throw conflict(`Group loan is ${gl.status}; fees and collateral are paid while it is pending`, 'INVALID_STATUS');
-    const settings = await getSettings(transaction);
-    const unpaid = (await memberLoans(gl.id, transaction, { status: 'PENDING' })).filter((l) => !l.upfrontPaidDate && requirementFor(l, settings).total > 0);
-    if (!unpaid.length) throw badRequest('Every member has already paid');
-    const receipts = [];
-    for (const loan of unpaid) {
-      try {
-        const paid = await payUpfront(req, loan.id, input, { transaction });
-        receipts.push({ loanId: loan.id, receiptNo: paid.upfrontReceiptNo, fee: paid.processingFee + (paid.supportFee ?? 0), collateral: paid.collateralAmount });
-      } catch (err) {
-        const c = await Customer.findByPk(loan.customerId, { attributes: ['firstName', 'lastName'], transaction });
-        if (err.expose && c) err.message = `${customerName(c)}: ${err.message}`;
-        throw err;
-      }
-    }
-    await audit(req, 'group_loan.upfront_paid', 'GroupLoan', gl.id, { members: receipts.length, method: input.method }, transaction);
-    return receipts;
+    return payMembersUpfront(req, gl, input, transaction);
   });
 }
 

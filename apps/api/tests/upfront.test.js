@@ -204,6 +204,24 @@ describe('processing fee and collateral before approval', () => {
     expect((await manager.post(`/group-loans/${gl.id}/approve`)).status).toBe(200);
   });
 
+  it('a group loan can take every member\'s fee and collateral with the application, or none of it', async () => {
+    const ids = [await customer('Yaa'), await customer('Akua'), await customer('Abla')];
+    const g = (await officer.post('/groups', { name: 'Upfront Weavers' })).body.data;
+    for (const c of ids) expect((await officer.post(`/groups/${g.id}/members`, { customerId: c })).status).toBe(201);
+    const body = { productId, frequency: 'WEEKLY', instalments: 4, members: ids.map((customerId) => ({ customerId, principal: '500' })) };
+    // From savings with nothing saved: refused, naming the member, and no group loan is left behind.
+    const bad = await officer.post(`/groups/${g.id}/loans`, { ...body, upfrontPayment: { method: 'SAVINGS' } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.message).toMatch(/^Yaa Upfront: /);
+    expect((await manager.get(`/group-loans?groupId=${g.id}`)).body.data).toHaveLength(0);
+
+    const r = await officer.post(`/groups/${g.id}/loans`, { ...body, upfrontPayment: { method: 'CASH' } });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.data.upfront.unpaid).toBe(0);
+    expect(r.body.data.members.every((m) => m.upfront.paid && m.upfront.collateralHeld === 5_000)).toBe(true);
+    expect((await manager.post(`/group-loans/${r.body.data.id}/approve`)).status).toBe(200);
+  });
+
   it('with both rates at zero nothing is required', async () => {
     // Collateral is the product's: at 0% it is not required (and the registration fee is 0 here).
     await admin.put('/calendar/settings', { registrationFee: '0' });
