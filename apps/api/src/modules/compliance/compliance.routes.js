@@ -42,6 +42,7 @@ router.put(
       ctrThreshold: positiveMoney.optional(),
       twoFactorRoles: z.array(z.string().trim().toUpperCase().max(20)).max(50).optional(),
       screenOnSave: z.boolean().optional(),
+      kycBeforeLoan: z.boolean().optional(),
     }),
   }),
   asyncHandler(async (req, res) => ok(res, await updateComplianceSettings(req, req.body))),

@@ -9,6 +9,7 @@ summary: The controls built into SikaDesk — what is refused, and why.
 | Rule | What happens |
 |---|---|
 | Four eyes | Whoever captures a loan, voucher, journal, supplier bill, payroll, waiver, commission, investment, early closing or maturity change cannot approve it. Whoever registers a customer cannot verify their identity. |
+| KYC before a loan | A loan (individual or every member of a group loan) is approved and paid out only once the customer's KYC is **Verified**. The application can be taken before. Switch off in Compliance settings. |
 | Fees before approval | The registration fee and (if the product requires it) cash collateral must be recorded before a loan can be approved. |
 | A loan officer for every borrower | No loan can be applied for until the customer has a loan officer. |
 | Approval limits | Each role approves loans up to its limit (branch manager GH₵10,000 by default); above it, head office. From the credit committee amount (GH₵50,000) two different people must approve. A role with no limit can't approve. |

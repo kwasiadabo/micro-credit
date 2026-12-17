@@ -478,3 +478,51 @@ describe('collateral the customer already has is used for a new loan', () => {
     if (c.open) expect(c.ok, JSON.stringify(c.checks)).toBe(true);
   });
 });
+
+describe('KYC verified before a loan is approved or paid out', () => {
+  const kyc = (id, kycStatus) => manager.put(`/customers/${id}`, { kycStatus });
+  beforeAll(async () => expect((await admin.put('/compliance/settings', { kycBeforeLoan: true })).status).toBe(200));
+  afterAll(async () => { await admin.put('/compliance/settings', { kycBeforeLoan: false }); }); // other suites lend to unverified customers
+
+  it('an unverified customer can apply, but the loan is approved only once KYC is verified', async () => {
+    const id = await customer('Kweku');
+    const loan = await apply(id);
+    expect((await cashier.post(`/loans/${loan.id}/upfront-payment`, { method: 'CASH' })).status).toBe(201);
+    const r = await manager.post(`/loans/${loan.id}/approve`);
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatchObject({ code: 'KYC_NOT_VERIFIED' });
+    expect(r.body.error.message).toMatch(/Kweku Upfront's KYC is not verified yet/);
+
+    expect((await kyc(id, 'VERIFIED')).status).toBe(200);
+    expect((await manager.post(`/loans/${loan.id}/approve`)).status).toBe(200);
+    // KYC rejected after approval: it can't be paid out.
+    expect((await kyc(id, 'REJECTED')).status).toBe(200);
+    const d = await cashier.post(`/loans/${loan.id}/disburse`, { method: 'CASH' });
+    expect(d.status).toBe(409);
+    expect(d.body.error.message).toMatch(/KYC was rejected/);
+    expect((await kyc(id, 'VERIFIED')).status).toBe(200);
+    expect((await cashier.post(`/loans/${loan.id}/disburse`, { method: 'CASH' })).status, 'paid out once verified').toBe(200);
+  });
+
+  it('a group loan names every member still to be verified', async () => {
+    const ids = [await customer('Fiifi'), await customer('Ekow'), await customer('Esi')];
+    const g = (await officer.post('/groups', { name: 'KYC Traders' })).body.data;
+    for (const c of ids) expect((await officer.post(`/groups/${g.id}/members`, { customerId: c })).status).toBe(201);
+    const gl = (await officer.post(`/groups/${g.id}/loans`, { productId, frequency: 'WEEKLY', instalments: 4, members: ids.map((customerId) => ({ customerId, principal: '500' })), upfrontPayment: { method: 'CASH' } })).body.data;
+    await kyc(ids[1], 'VERIFIED');
+    const r = await manager.post(`/group-loans/${gl.id}/approve`);
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatchObject({ code: 'KYC_NOT_VERIFIED', message: expect.stringMatching(/for Fiifi Upfront, Esi Upfront\./) });
+    for (const c of [ids[0], ids[2]]) await kyc(c, 'VERIFIED');
+    expect((await manager.post(`/group-loans/${gl.id}/approve`)).status).toBe(200);
+  });
+
+  it('can be switched off in Compliance settings', async () => {
+    expect((await admin.put('/compliance/settings', { kycBeforeLoan: false })).body.data.kycBeforeLoan).toBe(false);
+    const id = await customer('Paa');
+    const loan = await apply(id);
+    await cashier.post(`/loans/${loan.id}/upfront-payment`, { method: 'CASH' });
+    expect((await manager.post(`/loans/${loan.id}/approve`)).status).toBe(200);
+    await admin.put('/compliance/settings', { kycBeforeLoan: true });
+  });
+});

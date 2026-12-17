@@ -245,7 +245,7 @@ function Settings() {
   const roles = useRoles();
   const [f, setF] = useState(null);
   useEffect(() => {
-    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave });
+    if (data) setF({ maxDtiPct: String(data.maxDtiPct), creditCheckFrom: data.creditCheckFrom == null ? '' : moneyPlain(data.creditCheckFrom), ctrThreshold: moneyPlain(data.ctrThreshold), twoFactorRoles: data.twoFactorRoles, screenOnSave: data.screenOnSave, kycBeforeLoan: data.kycBeforeLoan !== false });
   }, [data]);
   const save = useAction(() => api.put('/compliance/settings', { ...f, maxDtiPct: Number(f.maxDtiPct), creditCheckFrom: f.creditCheckFrom || null }), { success: 'Compliance settings saved', invalidate: ['compliance-settings'] });
   if (!f) return <Loading />;
@@ -258,6 +258,7 @@ function Settings() {
           <Field label="Credit bureau check needed for loans from (GH₵)" hint="Blank = never required"><Input inputMode="decimal" value={f.creditCheckFrom} onChange={(e) => setF({ ...f, creditCheckFrom: e.target.value })} placeholder="Never" /></Field>
           <Field label="Cash transaction report threshold (GH₵)"><Input inputMode="decimal" value={f.ctrThreshold} onChange={(e) => setF({ ...f, ctrThreshold: e.target.value })} /></Field>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.screenOnSave} onChange={(e) => setF({ ...f, screenOnSave: e.target.checked })} />Screen customers against the lists when they are registered or renamed</label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.kycBeforeLoan} onChange={(e) => setF({ ...f, kycBeforeLoan: e.target.checked })} /><span>Approve and pay out loans only to customers whose KYC is verified <span className="text-slate-500">(customer due diligence; recommended)</span></span></label>
         </div>
       </Card>
       <Card title="Two-step sign-in" actions={<Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}>

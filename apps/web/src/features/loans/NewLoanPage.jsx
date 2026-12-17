@@ -201,6 +201,11 @@ export default function NewLoanPage() {
         <div className="space-y-4 lg:col-span-2">
           <Card title="Borrower">
             <CustomerPicker value={customer} onChange={setCustomer} />
+            {customer && compliance.data?.kycBeforeLoan !== false && (detail.data ?? customer).kycStatus && (detail.data ?? customer).kycStatus !== 'VERIFIED' && (
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <strong>KYC {(detail.data ?? customer).kycStatus === 'REJECTED' ? 'rejected' : 'not verified'}.</strong> You can submit the application, but it can't be approved or paid out until a manager verifies {customer.firstName}'s identity.
+              </p>
+            )}
             {noOfficer && (
               <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 <strong>No loan officer.</strong> A loan can't be booked until this customer is assigned to a loan officer.{' '}

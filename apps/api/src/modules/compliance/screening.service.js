@@ -14,6 +14,7 @@ import { audit } from '../../lib/audit.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { sequelize, Customer, WatchlistEntry } from '../../models/index.js';
 import { parseFile } from '../migration/migration.service.js';
+import { complianceSettings } from './settings.js';
 
 export const WATCHLIST_TEMPLATE = {
   title: 'Watchlist',
@@ -63,6 +64,16 @@ export async function screenCustomer(customer, transaction) {
 }
 
 /** Customers waiting for a compliance decision can't take new loans. */
+/** Customer due diligence first: no loan is approved or paid out until the customer's KYC is verified (setting kycBeforeLoan). */
+export async function assertKycVerified(customer, transaction) {
+  if (customer.kycStatus === 'VERIFIED' || !(await complianceSettings(transaction)).kycBeforeLoan) return;
+  const name = [customer.firstName, customer.lastName].filter(Boolean).join(' ');
+  throw conflict(
+    customer.kycStatus === 'REJECTED' ? `${name}'s KYC was rejected: no loan can be approved or paid out` : `${name}'s KYC is not verified yet. A manager must verify their identity before the loan can be approved or paid out.`,
+    'KYC_NOT_VERIFIED',
+  );
+}
+
 export function assertNotUnderReview(customer) {
   if (customer.amlStatus === 'POSSIBLE_MATCH') throw conflict('This customer\'s name is similar to one on a sanctions or PEP list. Compliance must review it before a loan can be given.', 'COMPLIANCE_REVIEW');
   if (customer.amlStatus === 'CONFIRMED_MATCH') throw conflict('This customer is on a sanctions list: no loans may be given.', 'SANCTIONED');

@@ -12,6 +12,7 @@ export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   // locked out by an upgrade; recommended: ADMIN, ACCOUNTANT, BRANCH_MANAGER. Anyone may turn it on for themselves.
   twoFactorRoles: [],
   screenOnSave: true, // screen customers against the watchlists when they are created or renamed
+  kycBeforeLoan: true, // a loan is approved and paid out only once the customer's KYC is verified (customer due diligence)
 });
 
 export const COLLATERAL_TYPES = ['VEHICLE', 'LAND', 'BUILDING', 'EQUIPMENT', 'STOCK', 'HOUSEHOLD', 'SAVINGS_BOOK', 'OTHER'];
