@@ -18,7 +18,7 @@ Administrators manage roles under [Roles & responsibilities](help:roles); the bu
 
 ## The four-eyes rule
 
-Duties are split so that no single person can create, approve and pay out the same money. **The person who captures something is never the person who approves it.** This applies to loans, vouchers and journals, supplier bills, payroll, waivers, officer commission, investments, early closings and maturity changes, and customer identity verification.
+Duties are split so that no single person can create, approve and pay out the same money. **The person who captures something is never the person who approves it.** This applies to loans, vouchers and journals, supplier bills, payroll, waivers, reversals, restructures and write-offs (while *Second approver* is on in Operations settings), officer commission, investments, early closings and maturity changes, and customer identity verification.
 
 ## Built-in roles
 

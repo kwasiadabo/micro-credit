@@ -19,6 +19,7 @@ import customerRoutes from './modules/customers/customers.routes.js';
 import accountRoutes from './modules/accounts/accounts.routes.js';
 import loanRoutes from './modules/loans/loans.routes.js';
 import repaymentRoutes from './modules/repayments/repayments.routes.js';
+import approvalRequestRoutes from './modules/requests/requests.routes.js';
 import receiptRoutes from './modules/receipts/receipts.routes.js';
 import reportRoutes from './modules/reports/reports.routes.js';
 import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
@@ -88,6 +89,7 @@ export function createApp() {
   v1.use('/accounts', accountRoutes);
   v1.use('/loans', loanRoutes);
   v1.use('/repayments', repaymentRoutes);
+  v1.use('/approval-requests', approvalRequestRoutes); // reversals, restructures and write-offs waiting for a second person
   v1.use('/receipts', receiptRoutes);
   v1.use('/reports', reportRoutes);
   v1.use('/dashboard', dashboardRoutes);

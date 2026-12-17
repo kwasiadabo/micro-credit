@@ -35,6 +35,9 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
     limits: { BRANCH_MANAGER: 1_000_000, ADMIN: null },
     // At or above this amount two different approvers are needed (a credit committee).
     committeeFrom: 5_000_000,
+    // Reversals (repayments, group receipts, old-system payments, collateral), restructures and write-offs are asked
+    // for by one person and done only when someone else approves them.
+    secondApprover: true,
   },
   repayments: {
     // The repayment form refuses a payment before the first instalment's due date (paying off early is Settle early).

@@ -15,6 +15,7 @@ import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, 
 import { RoleBadge } from './GroupDetailPage.jsx';
 import { UpfrontBadge } from '../loans/ApprovalsPage.jsx';
 import { useOpsSettings } from '../loans/LoanOps.jsx';
+import { PendingRequests, SecondNote, doneOrAsked, useSecondApprover } from '../loans/Requests.jsx';
 
 const inv = ['group-loan', 'group-loans', 'group', 'groups', 'loans', 'loan', 'dashboard', 'cheques'];
 const toMinor = (v) => Math.round(Number(String(v ?? '').replace(/,/g, '')) * 100);
@@ -88,6 +89,7 @@ export default function GroupLoanDetailPage() {
         }
       />
       <LoanDates loan={gl} />
+      <PendingRequests groupLoanId={gl.id} />
       {unverified.length > 0 && (
         <p className="mb-4 flex gap-2.5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" />
@@ -491,10 +493,12 @@ function RepayModal({ gl, onClose }) {
 
 function ReverseModal({ receipt, onClose }) {
   const [reason, setReason] = useState('');
-  const act = useAction(() => api.post(`/group-loans/repayments/${receipt.id}/reverse`, { reason }), { success: 'Group payment reversed', invalidate: inv, onSuccess: () => { setReason(''); onClose(); } });
+  const ask = useSecondApprover();
+  const act = useAction(() => api.post(`/group-loans/repayments/${receipt.id}/reverse`, { reason }), { success: doneOrAsked('Group payment reversed'), invalidate: [...inv, 'approval-requests'], onSuccess: () => { setReason(''); onClose(); } });
   return (
-    <Modal open={!!receipt} onClose={onClose} title={receipt ? `Reverse ${receipt.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Reverse group payment</Button></>}>
+    <Modal open={!!receipt} onClose={onClose} title={receipt ? `Reverse ${receipt.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse group payment'}</Button></>}>
       {receipt && <p className="mb-3 text-sm text-slate-600">{money(receipt.amount)} received on {paidAt(receipt.paymentDate, receipt.createdAt)}. Every member's share is reversed and their schedules recalculated.</p>}
+      {ask && <SecondNote />}
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );

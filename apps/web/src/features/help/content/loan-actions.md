@@ -33,7 +33,7 @@ It goes to the **oldest instalment first**, in the product's allocation order (p
 
 ## Reverse a repayment
 
-*Branch managers and administrators.* Repayments tab → **Reverse** → reason → **Reverse payment**. The payment stays listed, struck through, with the reason. The remaining payments are applied again in date order, and arrears, penalties and the books follow. A top-up settlement can't be reversed this way.
+*Branch managers and administrators.* Repayments tab → **Reverse** → reason → **Reverse payment** (or **Ask to reverse**: while *Second approver* is on, someone else approves it on [Approvals](help:approvals#reversals-restructures-and-write-offs) before it is done). The payment stays listed, struck through, with the reason. The remaining payments are applied again in date order, and arrears, penalties and the books follow. A top-up settlement can't be reversed this way.
 
 ## Settle early
 
@@ -45,7 +45,7 @@ It goes to the **oldest instalment first**, in the product's allocation order (p
 
 ## Restructure
 
-A new loan for the balance on new terms: choose **Instalments**, **Frequency** and **First payment (optional)**, give a reason → **Restructure**. The old loan becomes *Restructured*; arrears are carried to the new one as a charge; any cash collateral stays locked against the new loan.
+A new loan for the balance on new terms: choose **Instalments**, **Frequency** and **First payment (optional)**, give a reason → **Restructure** (**Ask to restructure** while *Second approver* is on: it is done when someone else approves it). The old loan becomes *Restructured*; arrears are carried to the new one as a charge; any cash collateral stays locked against the new loan.
 
 ## Top up
 
@@ -53,7 +53,7 @@ Opens a [new loan application](help:new-loan) marked as a top-up of this loan. O
 
 ## Write off
 
-*Branch managers and administrators.* Give a reason. Any cash collateral still held is **applied to the loan first**; the rest of the principal is written off against the allowance for loan losses. The loan shows *Written off*.
+*Branch managers and administrators.* Give a reason → **Write off** (**Ask to write off** while *Second approver* is on: it is done when someone else approves it). Any cash collateral still held is **applied to the loan first**; the rest of the principal is written off against the allowance for loan losses. The loan shows *Written off*.
 
 ## Record recovery
 

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requestApproval, secondApproverNeeded, writeOffLoan } from '../requests/requests.service.js';
 import { Op } from 'sequelize';
 import { z } from 'zod';
 import { DISBURSEMENT_METHODS, FREQUENCIES, can, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition } from '@mc/shared';
@@ -369,6 +370,7 @@ router.post(
   requirePermission('repayments.reverse'),
   validate({ params: z.object({ id: z.coerce.number().int().positive(), priorId: z.coerce.number().int().positive() }), body: z.object({ reason: z.string().trim().min(5).max(500) }) }),
   asyncHandler(async (req, res) => {
+    if (await secondApproverNeeded()) return ok(res, { requested: await requestApproval(req, { kind: 'PRIOR_PAYMENT_REVERSAL', target: req.params.priorId, loanId: req.params.id, reason: req.body.reason }) }, undefined, 202);
     await reversePriorPayment(req, req.params.id, req.params.priorId, req.body);
     ok(res, await listPriorPayments(await loadLoanDetail(req, req.params.id)));
   }),
@@ -507,6 +509,7 @@ router.post(
   requirePermission('repayments.reverse'),
   validate({ params: z.object({ id: idParam.shape.id, receiptNo: z.string().trim().min(1).max(30) }), body: z.object({ reason: z.string().trim().min(5).max(500) }) }),
   asyncHandler(async (req, res) => {
+    if (await secondApproverNeeded()) return ok(res, { requested: await requestApproval(req, { kind: 'COLLATERAL_REVERSAL', target: req.params.receiptNo, loanId: req.params.id, reason: req.body.reason }) }, undefined, 202);
     await reverseCashCollateral(req, req.params.id, req.params.receiptNo, req.body);
     ok(res, await loadLoanDetail(req, req.params.id));
   }),
@@ -549,6 +552,10 @@ router.post(
   requirePermission('waivers.approve'),
   validate({ params: idParam, body: z.object({ instalments: z.coerce.number().int().min(1).max(1000), frequency: z.enum(FREQUENCIES), firstRepaymentDate: isoDate.optional().nullable(), ratePct: rateInput.optional().nullable(), reason: z.string().trim().min(5).max(500) }) }),
   asyncHandler(async (req, res) => {
+    if (await secondApproverNeeded()) {
+      const { reason, ...terms } = req.body;
+      return ok(res, { requested: await requestApproval(req, { kind: 'RESTRUCTURE', target: req.params.id, reason, payload: terms }) }, undefined, 202);
+    }
     const loan = await restructure(req, req.params.id, req.body);
     created(res, await loadLoanDetail(req, loan.id));
   }),
@@ -563,13 +570,8 @@ router.post(
 // Any collateral still held is applied to the balance first; only the rest is written off.
 router.post('/:id/write-off', requirePermission('loans.writeoff'), validate({ params: idParam, body: z.object({ reason: z.string().trim().min(5).max(500) }) }), asyncHandler(async (req, res) => {
   await loadLoanDetail(req, req.params.id);
-  await sequelize.transaction(async (transaction) => {
-    const loan = await findForUpdate(Loan, { id: req.params.id }, { transaction });
-    const use = loan.status === 'ACTIVE' ? Math.min(loan.collateralHeld, loan.totalOutstanding) : 0;
-    if (use > 0) await postRepayment(req, loan.id, { amount: use, method: 'COLLATERAL', notes: 'Cash collateral applied before write-off' }, { transaction });
-    // Collateral that covers the whole balance closes the loan: nothing is left to write off.
-    if ((await Loan.findByPk(loan.id, { transaction })).status === 'ACTIVE') await writeOff(req, loan.id, req.body, { transaction });
-  });
+  if (await secondApproverNeeded()) return ok(res, { requested: await requestApproval(req, { kind: 'WRITE_OFF', target: req.params.id, reason: req.body.reason }) }, undefined, 202);
+  await writeOffLoan(req, req.params.id, req.body);
   ok(res, await loadLoanDetail(req, req.params.id));
 }));
 

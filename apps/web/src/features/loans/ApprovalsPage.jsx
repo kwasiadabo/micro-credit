@@ -13,6 +13,7 @@ import { Badge, Card, Input, PageHeader, Pagination, Table, Tabs, pageStart } fr
 /** Registration fee + collateral: paid, unpaid, or not required. */
 export const UpfrontBadge = ({ u }) => (!u || !u.required ? <span className="text-xs text-slate-400">Not required</span> : u.paid ? <Badge tone="green">Paid</Badge> : <Badge tone="amber" title={`${money(u.total)} to pay before approval`}>Unpaid · {money(u.total)}</Badge>);
 import { LoanTable } from './LoanTable.jsx';
+import { RequestsTab } from './Requests.jsx';
 
 export default function ApprovalsPage() {
   const nav = useNavigate();
@@ -26,6 +27,7 @@ export default function ApprovalsPage() {
   const nGroupPending = gPending.data?.meta?.total;
   const nGroupApproved = gApproved.data?.meta?.total;
   const nWaivers = waivers.data?.length;
+  const nRequests = useApi('approval-requests', '/approval-requests', { status: 'PENDING' }).data?.length;
   const [sp, setSp] = useSearchParams();
   const tab = sp.get('tab') || 'pending';
   const tabs = [
@@ -35,6 +37,7 @@ export default function ApprovalsPage() {
     // Shown when there is something in them (or when opened from a link).
     ...(nGroupApproved > 0 || tab === 'group-approved' ? [{ value: 'group-approved', label: 'Group loans awaiting disbursement', count: nGroupApproved }] : []),
     ...(nWaivers > 0 || tab === 'waivers' ? [{ value: 'waivers', label: 'Waivers', count: nWaivers }] : []),
+    { value: 'requests', label: 'Reversals & write-offs', count: nRequests },
   ];
   const decide = useAction(({ id, ok }) => api.post(`/loans/waivers/${id}/${ok ? 'approve' : 'reject'}`), { success: 'Waiver decided', invalidate: ['waivers', 'loan', 'loans'] });
   const groupTable = (rows) => (
@@ -80,6 +83,11 @@ export default function ApprovalsPage() {
                 { key: 'a', label: '', align: 'right', render: (w) => <span className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="ghost" onClick={() => decide.mutate({ id: w.id, ok: false })}>Reject</Button><Button size="sm" variant="success" onClick={() => decide.mutate({ id: w.id, ok: true })}>Approve</Button></span> },
               ]}
             />
+          </Card>
+        )}
+        {tab === 'requests' && (
+          <Card title="Reversals, restructures & write-offs" hint="Asked by one person, done only when someone else approves." bodyClassName="p-4">
+            <RequestsTab />
           </Card>
         )}
         {tab === 'group-approved' && (

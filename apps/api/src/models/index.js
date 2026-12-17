@@ -27,7 +27,7 @@ const {
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
-  InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey,
+  InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -181,6 +181,10 @@ Loan.belongsTo(User, { as: 'recoveryOfficer', foreignKey: 'recoveryOfficerId' })
 Loan.belongsTo(Loan, { as: 'restructuredFrom', foreignKey: 'restructuredFromId' });
 Loan.belongsTo(Loan, { as: 'topUpOf', foreignKey: 'topUpOfLoanId' });
 Waiver.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+ApprovalRequest.belongsTo(Loan, { as: 'loan', foreignKey: 'loanId' });
+ApprovalRequest.belongsTo(GroupLoan, { as: 'groupLoan', foreignKey: 'groupLoanId' });
+ApprovalRequest.belongsTo(User, { as: 'requester', foreignKey: 'requestedBy' });
+ApprovalRequest.belongsTo(User, { as: 'decider', foreignKey: 'decidedBy' });
 Waiver.belongsTo(User, { as: 'requester', foreignKey: 'requestedBy' });
 Waiver.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
 CommissionRun.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
@@ -223,5 +227,5 @@ export {
   FixedAsset, Budget, Employee, PayrollRun, Payslip, Supplier, Bill, SupplierPayment,
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
-  InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey,
+  InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
 };

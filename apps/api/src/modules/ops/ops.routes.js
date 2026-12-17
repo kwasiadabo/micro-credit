@@ -47,7 +47,7 @@ router.put(
         arrearsDays: z.array(z.coerce.number().int().min(1).max(365)).max(10).optional(),
         holidayGreetings: z.object({ enabled: z.boolean().optional(), staff: z.boolean().optional(), template: z.string().trim().min(5).max(480).optional() }).optional(),
       }).optional(),
-      approvals: z.object({ limits: z.record(z.string(), moneyInput.nullable()).optional(), committeeFrom: moneyInput.nullable().optional() }).optional(),
+      approvals: z.object({ limits: z.record(z.string(), moneyInput.nullable()).optional(), committeeFrom: moneyInput.nullable().optional(), secondApprover: z.boolean().optional() }).optional(),
       repayments: z.object({ onlyWhenDue: z.boolean() }).optional(),
       settlement: z.object({ rebatePct: z.coerce.number().min(0).max(100) }).optional(),
       commission: z.object({ ratePct: z.coerce.number().min(0).max(100).optional(), par30FullUpTo: z.coerce.number().min(0).max(100).optional(), par30ZeroFrom: z.coerce.number().min(0).max(100).optional() }).optional(),

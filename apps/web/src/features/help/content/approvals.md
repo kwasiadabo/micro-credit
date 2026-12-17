@@ -4,7 +4,7 @@ section: Lending
 order: 8
 routes: /approvals
 who: Branch managers and administrators approve; cashiers disburse
-summary: Applications to decide, approved loans to pay out, group loans, and waivers to approve.
+summary: Applications to decide, approved loans to pay out, group loans, waivers, and reversals, restructures and write-offs to approve.
 perms: loans.approve, loans.disburse
 ---
 
@@ -17,6 +17,7 @@ One tab per list, within your reach, each with the number waiting:
 - **Approved — awaiting disbursement** — individual loans.
 - **Group loans awaiting disbursement** — shown when there are any.
 - **Waivers** — penalties, interest or charges staff asked to waive; shown when there are any.
+- **Reversals & write-offs** — reversals, restructures and write-offs waiting for a second person.
 
 The tab you are on is kept when you open a loan and come back.
 
@@ -58,3 +59,19 @@ Your role's limit (Operations settings) is the largest loan you approve alone �
 ## Waivers
 
 Each waiver shows what is waived (**Waive**: penalties, interest or charges), the **Amount**, the **Reason** and who **Asked by**. Approve or reject; you can't decide your own.
+
+## Reversals, restructures and write-offs
+
+While **Second approver** is on (Operations settings → Approvals, on by default), these are not done at once but **sent for approval**:
+
+- reversing a repayment, a group payment, a previous-system payment or a collateral payment;
+- restructuring a loan;
+- writing a loan off.
+
+The button reads **Ask to reverse**, **Ask to restructure** or **Ask to write off**. The request shows in an amber box on the loan (or group loan) page and on this tab: what, the amount, the reason and who asked. Only one request at a time for the same thing.
+
+- **Approve** — someone else who may do the same thing (the same permission, within reach) approves it; it is done at once, in the approver's name, exactly as asked. If the loan changed meanwhile so it can no longer be done (say the payment was already reversed), nothing happens and the request stays waiting: reject or withdraw it.
+- **Reject** — with a reason; nothing changes.
+- **Withdraw** — the person who asked takes it back.
+
+Filter the tab by **Waiting**, **Approved**, **Rejected** or **Withdrawn**. Every step is in the audit log.

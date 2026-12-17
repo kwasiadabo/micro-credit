@@ -10,6 +10,7 @@
  * All member actions reuse the individual loan and repayment services inside one transaction, so a
  * group action either completes for every member or for none.
  */
+import { withTx } from '../../lib/tx.js';
 import { Op } from 'sequelize';
 import { complianceSettings } from '../compliance/settings.js';
 import { GROUP_MAX_MEMBERS, GROUP_MIN_LOAN_MEMBERS, GROUP_MIN_MEMBERS, GROUP_OFFICER_ROLES, displayDay, instalmentOutstanding, splitGroupPayment, sum, toIso, can, companyWide, portfolioOnly } from '@mc/shared';
@@ -427,8 +428,8 @@ export async function postGroupRepayment(req, id, input) {
   });
 }
 
-export async function reverseGroupRepayment(req, id, { reason }) {
-  return sequelize.transaction(async (transaction) => {
+export async function reverseGroupRepayment(req, id, { reason }, { transaction: outer } = {}) {
+  return withTx(outer, async (transaction) => {
     const gr = await findForUpdate(GroupRepayment, { id }, { transaction });
     if (!gr) throw notFound('Group repayment');
     const gl = await lockGroupLoan(req, gr.groupLoanId, transaction);

@@ -10,6 +10,7 @@
  * before the import, rebuilds the schedule as if it had never been made, and posts the difference to the loan
  * account and, once the books are open, to the ledger against Opening balance equity. No cash moves in this app.
  */
+import { withTx } from '../../lib/tx.js';
 import { allocatePayment, instalmentOutstanding, sum } from '@mc/shared';
 import { conflict, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
@@ -77,8 +78,8 @@ export async function listPriorPayments(loan) {
  * Take a wrongly recorded previous-system payment off the loan. The schedule is rebuilt from the smaller amount
  * repaid before the import, then this app's repayments are applied again in date order (as a repayment reversal does).
  */
-export async function reversePriorPayment(req, loanId, priorId, { reason }) {
-  return sequelize.transaction(async (transaction) => {
+export async function reversePriorPayment(req, loanId, priorId, { reason }, { transaction: outer } = {}) {
+  return withTx(outer, async (transaction) => {
     const loan = await findForUpdate(Loan, { id: loanId }, { transaction });
     if (!loan) throw notFound('Loan');
     assertInScope(req.user, loan);

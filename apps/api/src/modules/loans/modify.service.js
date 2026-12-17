@@ -13,6 +13,7 @@
  *                     customer receiving the difference.
  *   Recovery          Money collected on a written-off loan: income (recoveries), the schedule is not reopened.
  */
+import { withTx } from '../../lib/tx.js';
 import { instalmentOutstanding, percentOf } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
@@ -152,8 +153,8 @@ export async function settleEarly(req, loanId, { method, date, reference }, { po
 }
 
 /** Restructure: the principal still owed (plus arrears carried) becomes a new loan on new terms. */
-export async function restructure(req, loanId, { instalments, frequency, firstRepaymentDate, ratePct, reason }) {
-  return sequelize.transaction(async (transaction) => {
+export async function restructure(req, loanId, { instalments, frequency, firstRepaymentDate, ratePct, reason }, { transaction: outer } = {}) {
+  return withTx(outer, async (transaction) => {
     const old = await lockActive(req, loanId, transaction);
     if (old.groupLoanId) throw badRequest('Group members\' loans are restructured with the group');
     await refreshLoan(old, today(), transaction);

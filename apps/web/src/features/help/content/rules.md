@@ -21,6 +21,7 @@ summary: The controls built into SikaDesk — what is refused, and why.
 | Savings during a loan | No withdrawals (and no fixed deposit from savings) while the customer is repaying a loan; savings can pay the loan. |
 | Collateral already held counts | A new loan's collateral can use money free in the customer's savings and, on a top-up, the collateral of the loan it replaces; only the difference is collected. |
 | Backdating | Only roles with *Backdate transactions* (branch managers, administrators) can record anything dated more than three days in the past. |
+| Second approver | Reversing a repayment, group payment, previous-system payment or collateral payment, restructuring a loan and writing one off wait for a second person who may do the same (Operations settings → Approvals; on by default). The one who asked can't approve it. |
 | Nothing is deleted | Repayments, collateral payments, entries, vouchers, bills and group payments are reversed with a reason; the original stays on record. Every action is in the audit log. |
 | Closed periods | Nothing can be posted into a closed accounting period; automatic postings move to the next open day with a note. |
 | Product terms are frozen | A loan keeps the rate, charges, penalties and collateral % it was applied for, even if the product changes later. |

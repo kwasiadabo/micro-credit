@@ -15,6 +15,7 @@ import CorrectLoanButton from './CorrectLoan.jsx';
 import EditScheduleButton from './EditSchedule.jsx';
 import LoanDates from '../../components/LoanDates.jsx';
 import { AssessmentTab, SecurityTab } from './LoanRisk.jsx';
+import { PendingRequests, SecondNote, doneOrAsked, useSecondApprover } from './Requests.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 
 const methods = PAYMENT_METHODS.map((m) => ({ value: m, label: humanize(m) }));
@@ -102,6 +103,7 @@ export default function LoanDetailPage() {
       />
 
       <LoanDates loan={l} />
+      <PendingRequests loanId={l.id} />
       {kycBlock && (
         <p className="mb-4 flex gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" />
@@ -763,13 +765,15 @@ export function RepayModal({ open, loan, onClose }) {
 
 function WriteOffModal({ open, loan, onClose }) {
   const [reason, setReason] = useState('');
-  const act = useAction(() => api.post(`/loans/${loan.id}/write-off`, { reason }), { success: 'Loan written off', invalidate: inv, onSuccess: onClose });
+  const ask = useSecondApprover();
+  const act = useAction(() => api.post(`/loans/${loan.id}/write-off`, { reason }), { success: doneOrAsked('Loan written off'), invalidate: [...inv, 'approval-requests'], onSuccess: () => { setReason(''); onClose(); } });
   return (
-    <Modal open={open} onClose={onClose} title={`Write off ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Write off {money(Math.max(0, loan.totalOutstanding - (loan.upfront?.collateralHeld ?? 0)))}</Button></>}>
+    <Modal open={open} onClose={onClose} title={`Write off ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to write off' : 'Write off'} {money(Math.max(0, loan.totalOutstanding - (loan.upfront?.collateralHeld ?? 0)))}</Button></>}>
       <p className="mb-3 text-sm text-slate-600">
         {loan.upfront?.collateralHeld > 0 && <>The {money(loan.upfront.collateralHeld)} of cash collateral held is applied to the loan first. </>}
         The remaining outstanding balance will be credited to the loan account as a write-off and the loan will be closed to further repayments. This cannot be undone.
       </p>
+      {ask && <SecondNote />}
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );
@@ -777,14 +781,16 @@ function WriteOffModal({ open, loan, onClose }) {
 
 function ReversePriorModal({ loan, payment, onClose }) {
   const [reason, setReason] = useState('');
-  const act = useAction(() => api.post(`/loans/${loan.id}/prior-payments/${payment.priorId}/reverse`, { reason }), { success: 'Payment reversed', invalidate: inv, onSuccess: () => { setReason(''); onClose(); } });
+  const ask = useSecondApprover();
+  const act = useAction(() => api.post(`/loans/${loan.id}/prior-payments/${payment.priorId}/reverse`, { reason }), { success: doneOrAsked('Payment reversed'), invalidate: [...inv, 'approval-requests'], onSuccess: () => { setReason(''); onClose(); } });
   return (
-    <Modal open={!!payment} onClose={onClose} title="Reverse a previous-system payment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Reverse payment</Button></>}>
+    <Modal open={!!payment} onClose={onClose} title="Reverse a previous-system payment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse payment'}</Button></>}>
       {payment && (
         <p className="mb-3 text-sm text-slate-600">
           {money(payment.amount)} paid on {date(payment.paymentDate)} in the previous system{payment.reference ? ` (receipt ${payment.reference})` : ''}. It comes off what was repaid before the import, the customer owes it again, and the schedule is recalculated as if it had never been paid.
         </p>
       )}
+      {ask && <SecondNote />}
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Paid by another customer; wrongly posted to this loan in the old system" /></Field>
     </Modal>
   );
@@ -792,10 +798,12 @@ function ReversePriorModal({ loan, payment, onClose }) {
 
 function ReverseModal({ repayment, onClose }) {
   const [reason, setReason] = useState('');
-  const act = useAction(() => api.post(`/repayments/${repayment.id}/reverse`, { reason }), { success: 'Repayment reversed', invalidate: inv, onSuccess: () => { setReason(''); onClose(); } });
+  const ask = useSecondApprover();
+  const act = useAction(() => api.post(`/repayments/${repayment.id}/reverse`, { reason }), { success: doneOrAsked('Repayment reversed'), invalidate: [...inv, 'approval-requests'], onSuccess: () => { setReason(''); onClose(); } });
   return (
-    <Modal open={!!repayment} onClose={onClose} title={repayment ? `Reverse ${repayment.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>Reverse payment</Button></>}>
+    <Modal open={!!repayment} onClose={onClose} title={repayment ? `Reverse ${repayment.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse payment'}</Button></>}>
       {repayment && <p className="mb-3 text-sm text-slate-600">{money(repayment.amount)} received on {paidAt(repayment.paymentDate, repayment.createdAt)}. The schedule will be recalculated as if this payment had never been made.</p>}
+      {ask && <SecondNote />}
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );
