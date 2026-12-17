@@ -180,7 +180,7 @@ export const INVESTMENT_REPORTS = {
         order: [['dueDate', 'ASC'], ['id', 'ASC']], subQuery: false,
       });
       const columns = [
-        { key: 'due', label: 'Due', type: 'date' },
+        { key: 'due', label: 'Due', type: 'day' },
         ...baseCols.slice(0, 2),
         { key: 'kind', label: 'Payment', type: 'text', width: 1 },
         { key: 'interest', label: 'Interest', type: 'money' },

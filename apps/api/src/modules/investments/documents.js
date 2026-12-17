@@ -61,7 +61,7 @@ export function certificatePdf(doc, inv, settings) {
     doc.moveDown(3).font('Helvetica-Bold').fontSize(10).fillColor(BRAND_BLUE).text('Payment schedule', left, doc.y);
     doc.moveDown(0.3);
     drawTable(doc, [
-      { key: 'due', label: 'Due', type: 'date', width: 1 },
+      { key: 'due', label: 'Due', type: 'day', width: 1.4 },
       { key: 'what', label: 'Payment', type: 'text', width: 1.4 },
       { key: 'interest', label: 'Interest', type: 'money' },
       { key: 'wht', label: 'Tax withheld', type: 'money' },

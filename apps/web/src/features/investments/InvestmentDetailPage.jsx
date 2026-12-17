@@ -4,7 +4,7 @@ import { ArrowLeft, Award, Check, FileDown, Receipt, X } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
-import { date, dateTime, money, todayIso } from '../../lib/format.js';
+import { date, dateDay, dateTime, money, todayIso } from '../../lib/format.js';
 import { Button, Card, DescList, Field, Input, Loading, Modal, PageHeader, Select, Table, Textarea } from '../../components/ui.jsx';
 import { FREQ, INSTRUCTION, InvestmentStatus, KIND, METHOD, PaymentStatus, payoutDetails } from './common.jsx';
 import { PayModal } from './PayoutsPage.jsx';
@@ -92,7 +92,7 @@ export default function InvestmentDetailPage() {
           numbered={false}
           columns={[
             { key: 'seq', label: '#', render: (p) => p.seq },
-            { key: 'due', label: 'Due', render: (p) => date(p.dueDate) },
+            { key: 'due', label: 'Due', render: (p) => dateDay(p.dueDate) },
             { key: 'kind', label: 'Payment', render: (p) => `${KIND[p.kind]}${p.days ? ` · ${p.days} days` : ''}` },
             { key: 'int', label: 'Interest', align: 'right', render: (p) => money(p.interest) },
             { key: 'wht', label: 'Tax', align: 'right', render: (p) => money(p.wht) },
