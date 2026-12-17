@@ -59,3 +59,7 @@ The application: purpose, guarantor, the terms frozen at application (rate, meth
 
 - **Cost of credit**: interest and every fee, per year (APR), and the total cost.
 - **Documents for the customer**: **Key facts statement**, **Offer letter**, **Loan agreement** — each prints with signature lines. Give the key facts statement before the customer signs.
+- These buttons are previews. **Issued to the customer & acceptance** keeps the copy the customer receives:
+  1. **Issue key facts statement**, **Issue offer letter**, **Issue loan agreement** (*loan officers, managers*; before payout) — the PDF opens to print and is kept exactly as issued, with its date, who issued it, the APR shown and a fingerprint (SHA-256). Click a line to open the copy as issued. *Current terms* marks those that match the loan now; after a change of terms they show *Old terms* and must be issued again.
+  2. **Record acceptance** once the customer has read (or had read to them) the key facts and agreement and agrees: **How** (*signed*, *thumbprint*, *electronic*), **On** which day, **Witnessed by** (for a signature or thumbprint), the **Signed copy** (upload it under the customer's Documents as *Signed agreement* first) and notes.
+- With *Pay out only once the customer has accepted* on (Compliance settings), an approved loan shows **Terms not accepted yet** and **Disburse** is refused until acceptance is recorded for the current terms. For a group loan, record it on each member's loan.

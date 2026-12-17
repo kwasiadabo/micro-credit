@@ -22,6 +22,7 @@ import { assertApprovable, assess } from '../risk/risk.service.js';
 import { portfolioRoleCodes } from '../../lib/roles.js';
 import { assertKycVerified, assertNotUnderReview } from '../compliance/screening.service.js';
 import { assertRelatedPartyHandler } from '../compliance/related.service.js';
+import { assertTermsAccepted } from './acceptance.service.js';
 
 /** Terms frozen onto the loan at application so later product edits never change an existing loan. */
 export function snapshotProduct(product) {
@@ -263,6 +264,7 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
     const customer = await Customer.findByPk(loan.customerId, { transaction });
     await assertKycVerified(customer, transaction); // e.g. KYC rejected after approval
     await assertRelatedPartyHandler(req.user, customer, 'disburse', transaction);
+    await assertTermsAccepted(loan, transaction); // the customer accepted the key facts and agreement issued
     const disbursementDate = toIso(input.disbursementDate ?? today());
     if (disbursementDate > today()) throw badRequest('Disbursement date cannot be in the future');
     if (disbursementDate < loan.applicationDate) throw badRequest('Disbursement date cannot be before the application date');

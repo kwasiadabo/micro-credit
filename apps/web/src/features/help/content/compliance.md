@@ -70,6 +70,7 @@ Licensed lenders send their loan data to the credit bureaus every month. Choose 
 | Cash transaction report threshold (GH₵) | For the cash transactions list. |
 | Approve and pay out loans only to customers whose KYC is verified | On by default. Until a manager sets the customer's KYC to **Verified**, **Approve** and **Disburse** stay greyed out; a rejected KYC blocks the loan. |
 | …and only once the customer's consent and declaration are recorded | On by default (Data Protection Act). A loan is approved and paid out only once the customer's consent to the use of their personal data and their declaration are recorded (Customer page → **Consent & declaration**). |
+| Pay out a loan only once the customer has accepted the key facts and agreement | On by default. **Disburse** is refused until the key facts statement and loan agreement have been issued for the loan's current terms and the customer's acceptance is recorded (loan → **Cost & documents**). |
 | Loans to related parties are approved by head office only | On by default. A branch manager can't approve a related party's loan; an administrator (or another company-wide approver) does. |
 | KYC review every (months), by risk rating | Low 36, Medium 24, High 12 by default. The next review is set when KYC is verified and from each review. |
 | Days to resolve complaints and requests | Complaint 10, bureau dispute 10, data request 21, data breach 3 by default: the deadline of each new [case](help:cases). |

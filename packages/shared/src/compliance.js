@@ -15,6 +15,7 @@ export const DEFAULT_COMPLIANCE_SETTINGS = Object.freeze({
   kycBeforeLoan: true, // a loan is approved and paid out only once the customer's KYC is verified (customer due diligence)
   kycReviewMonths: { LOW: 36, MEDIUM: 24, HIGH: 12 }, // periodic KYC review, by risk rating
   consentBeforeLoan: true, // a loan is approved and paid out only once the customer's data-processing consent and declaration are recorded
+  acceptanceBeforePayout: true, // a loan is paid out only once the customer has accepted the key facts and agreement issued to them
   relatedPartyHeadOffice: true, // loans to related parties are approved only by head office (a company-wide approver)
   // Days to resolve a case, from the day it is received (complaints, bureau disputes, data requests, breaches).
   caseDays: { COMPLAINT: 10, BUREAU_DISPUTE: 10, DATA_REQUEST: 21, DATA_BREACH: 3 },
@@ -61,6 +62,8 @@ export const CASE_STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 
 /** Related parties: insiders, and people close to them. */
 export const RELATED_PARTY_TYPES = ['DIRECTOR', 'SHAREHOLDER', 'STAFF', 'DIRECTOR_RELATIVE', 'SHAREHOLDER_RELATIVE', 'STAFF_RELATIVE', 'OTHER'];
+
+export const ACCEPTANCE_METHODS = ['SIGNED', 'THUMBPRINT', 'ELECTRONIC'];
 
 export const COLLATERAL_TYPES = ['VEHICLE', 'LAND', 'BUILDING', 'EQUIPMENT', 'STOCK', 'HOUSEHOLD', 'SAVINGS_BOOK', 'OTHER'];
 export const BUREAUS = ['XDS', 'HUDSON_PRICE', 'DNB', 'OTHER'];

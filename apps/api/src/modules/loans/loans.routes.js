@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requestApproval, secondApproverNeeded, writeOffLoan } from '../requests/requests.service.js';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { DISBURSEMENT_METHODS, FREQUENCIES, can, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition } from '@mc/shared';
+import { ACCEPTANCE_METHODS, DISBURSEMENT_METHODS, FREQUENCIES, can, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition } from '@mc/shared';
 import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
@@ -20,6 +20,7 @@ import { RECEIPT_PAGE, sendPdf } from '../reports/export.js';
 import { loanStatementPdf, schedulePdf, upfrontReceiptPdf } from '../reports/documents.js';
 import { balancesAfterPayments } from './statement-balances.js';
 import { agreementPdf, keyFactsPdf, offerLetterPdf } from '../reports/disclosure-docs.js';
+import { issueDocument, issuedDocuments, issuedFile, recordAcceptance } from './acceptance.service.js';
 import { loanDisclosure } from './disclosure.service.js';
 import { correctDisbursementDate, correctLoan } from './correct.service.js';
 import { addCashCollateral, collateralPayments, payUpfront, requirementFor, reusableCollateral, reverseCashCollateral, upfrontInfo } from './upfront.service.js';
@@ -336,6 +337,45 @@ router.get('/:id/disclosure', validate({ params: idParam }), asyncHandler(async 
 }));
 
 const DOCUMENTS = { 'key-facts': ['key-facts', keyFactsPdf], offer: ['offer-letter', offerLetterPdf], agreement: ['loan-agreement', agreementPdf] };
+
+/** Documents issued to the customer, kept as issued; issue one; open one exactly as issued. */
+router.get('/:id/issued-documents', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await issuedDocuments(await loadLoanDetail(req, req.params.id)))));
+router.post(
+  '/:id/documents/:kind/issue',
+  requirePermission('loans.apply'),
+  validate({ params: z.object({ id: z.coerce.number().int().positive(), kind: z.enum(Object.keys(DOCUMENTS)) }) }),
+  asyncHandler(async (req, res) => {
+    const loan = await loadLoanDetail(req, req.params.id);
+    if (!['PENDING', 'APPROVED'].includes(loan.status)) throw conflict('Documents are issued before the loan is paid out', 'INVALID_STATUS');
+    const d = await loanDisclosure(loan);
+    d.settings = { companyName: d.settings.companyName, address: d.settings.address, phone: d.settings.phone, email: d.settings.email, logo: await pdfLogo('full') };
+    const [, draw] = DOCUMENTS[req.params.kind];
+    created(res, await issueDocument(req, loan, req.params.kind, { draw: (doc) => draw(doc, loan, d), disclosure: d }));
+  }),
+);
+router.get(
+  '/:id/issued-documents/:docId',
+  validate({ params: z.object({ id: z.coerce.number().int().positive(), docId: z.coerce.number().int().positive() }) }),
+  asyncHandler(async (req, res) => {
+    const loan = await loadLoanDetail(req, req.params.id);
+    const { doc, bytes } = await issuedFile(loan, req.params.docId);
+    const title = `${{ KEY_FACTS: 'Key facts', OFFER: 'Offer letter', AGREEMENT: 'Loan agreement' }[doc.docType]} ${loan.loanNo} as issued`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${doc.storedName}"`);
+    res.setHeader('X-Document-Title', encodeURIComponent(title));
+    res.send(bytes);
+  }),
+);
+router.post(
+  '/:id/acceptance',
+  requirePermission('loans.apply'),
+  validate({ params: idParam, body: z.object({ method: z.enum(ACCEPTANCE_METHODS), acceptedDate: isoDate.optional(), witnessName: optionalString(150), signedDocumentId: z.coerce.number().int().positive().optional().nullable(), notes: optionalString(500) }) }),
+  asyncHandler(async (req, res) => {
+    const loan = await loadLoanDetail(req, req.params.id);
+    await recordAcceptance(req, loan, req.body);
+    ok(res, { termsAcceptedAt: loan.termsAcceptedAt, termsAcceptance: loan.termsAcceptance });
+  }),
+);
 
 /** Key facts statement, offer letter and loan agreement (PDF). */
 router.get(
