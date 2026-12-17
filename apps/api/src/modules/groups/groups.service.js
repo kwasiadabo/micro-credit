@@ -11,7 +11,7 @@
  * group action either completes for every member or for none.
  */
 import { Op } from 'sequelize';
-import { GROUP_MAX_MEMBERS, GROUP_MIN_LOAN_MEMBERS, GROUP_MIN_MEMBERS, GROUP_OFFICER_ROLES, instalmentOutstanding, splitGroupPayment, sum, toIso, companyWide, portfolioOnly } from '@mc/shared';
+import { GROUP_MAX_MEMBERS, GROUP_MIN_LOAN_MEMBERS, GROUP_MIN_MEMBERS, GROUP_OFFICER_ROLES, displayDay, instalmentOutstanding, splitGroupPayment, sum, toIso, companyWide, portfolioOnly } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -23,7 +23,7 @@ import { applyForLoan, decide, disburse, loadProduct, toEngine } from '../loans/
 import { postRepayment, reverseRepayment } from '../repayments/repayments.service.js';
 import { payUpfront, requirementFor } from '../loans/upfront.service.js';
 import { getSettings } from '../calendar/calendar.service.js';
-import { recordApproval } from '../ops/settings.js';
+import { opsSettings, recordApproval } from '../ops/settings.js';
 import { portfolioRoleCodes } from '../../lib/roles.js';
 import { syncGroupLoanStatus } from './group-status.js';
 import { guardDuplicate } from '../../lib/duplicates.js';
@@ -362,6 +362,14 @@ export async function postGroupRepayment(req, id, input) {
     assertBackdateAllowed(req.user, paymentDate, today(), 'A repayment dated');
 
     const dues = await memberDues(gl.id, paymentDate, transaction);
+    // No repayment before the first due date (as for a single loan; Operations settings can turn it off).
+    if (dues.length && (await opsSettings(transaction)).repayments.onlyWhenDue) {
+      const firsts = await LoanSchedule.findAll({ where: { loanId: dues.map((d) => d.loanId), instalmentNo: 1 }, attributes: ['dueDate'], transaction });
+      const first = firsts.map((r) => r.dueDate).sort()[0];
+      if (first && first > paymentDate) {
+        throw conflict(`Repayments start on the first due date: this group's first payment is due on ${displayDay(first)}. Take the payment from that day.`, 'NOT_DUE_YET', { firstDueDate: first });
+      }
+    }
     let split;
     if (input.split?.length) {
       const known = new Set(dues.map((d) => d.loanId));
