@@ -10,7 +10,7 @@ perms: accounting.view
 
 ## The list
 
-Every entry in the general ledger: automatic postings from loans, savings and investments, and the vouchers and journals people enter. Tabs **All entries** and **Awaiting approval**; filter **From** / **To**; search by number, details, payee or reference.
+Every entry in the general ledger: automatic postings from loans, savings and facilities, and the vouchers and journals people enter. Tabs **All entries** and **Awaiting approval**; filter **From** / **To**; search by number, details, payee or reference.
 
 Columns: **Date**, **No.** (JV…), **Kind** (disbursement, repayment, payment voucher…), **Details**, **Branch**, **Amount**, **Status** (posted, pending, rejected, reversed), **By**.
 

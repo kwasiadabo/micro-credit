@@ -3,7 +3,7 @@ title: Cashier
 section: Role guides
 order: 4
 who: Cashiers
-summary: The branch counter: fees and collateral, payouts, repayments, savings, fixed deposits, investors, cheques and the cash count.
+summary: The branch counter: fees and collateral, payouts, repayments, savings, fixed deposits, funders, cheques and the cash count.
 roles: CASHIER
 ---
 
@@ -22,8 +22,8 @@ You handle the money at the branch counter. You see everything in your branch. Y
 | Deposit or withdraw savings | Customer → Accounts → **Deposit** / **Withdraw** | [Savings](help:savings#deposits-and-withdrawals) |
 | Open a savings account | Customer → **Open account** | [Savings](help:savings) |
 | Place a fixed deposit | Savings & deposits → **New fixed deposit** | [Savings](help:savings#fixed-deposits) |
-| Invest money | Investor → **New investment** | [Investments](help:investments) |
-| Receive investment interest | Investments → **Payouts due** → **Pay** | [Investment payouts](help:investment-payouts) |
+| Lend money to the company | Funder → **New facility** | [Facilities](help:investments) |
+| Receive interest to funders | Facilities → **Payouts due** → **Pay** | [Facility payouts](help:investment-payouts) |
 | Get a copy of a receipt | **Receipts** → find → **View** → Print | [Receipts](help:receipts) |
 | Pay for fuel, airtime, stationery or a repair from the till | Finance → **Expenses** → **Record expense**, attach the receipt | [Expenses](help:expenses) |
 

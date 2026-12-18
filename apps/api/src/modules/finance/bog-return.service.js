@@ -234,7 +234,7 @@ export async function bogReturn(user, filters) {
   const assets = await assetRegister(to, branchId, at('fixedAssets'));
   const lenders = can(user, 'investments.view') ? await investorLenders(to, branchId) : [];
   const untraced = at('investorFunds') - sum(lenders.map((l) => l.balance));
-  if (untraced) lenders.push({ name: 'Investor funds (not itemised)', balance: untraced, long: false });
+  if (untraced) lenders.push({ name: 'Borrowings from funders (not itemised)', balance: untraced, long: false });
   const borrowed = (key, long) => of(key).map((x) => ({ name: x.account.name, balance: x.amount, long }));
   const borrowings = [...borrowed('shortBorrowing', false), ...borrowed('longBorrowing', true), ...lenders];
   const staffVisible = seesStaff(user);

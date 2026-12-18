@@ -32,7 +32,7 @@ export default function InvestmentsPage() {
   const s = summary.data;
   return (
     <>
-      <PageHeader title="Investments" subtitle="Investors' money placed for a fixed term. A new investment starts once someone other than the person who captured it approves it." actions={can('investments.capture') && <Button icon={Plus} onClick={() => setOpen(true)}>New investment</Button>} />
+      <PageHeader title="Facilities" subtitle="Funders' money placed for a fixed term. A new facility starts once someone other than the person who captured it approves it." actions={can('investments.capture') && <Button icon={Plus} onClick={() => setOpen(true)}>New facility</Button>} />
       {s && (
         <div className="mb-4 grid gap-3 sm:grid-cols-4">
           <Tile label="Funds held" value={money(s.fundsHeld)} />
@@ -46,7 +46,7 @@ export default function InvestmentsPage() {
         <div className="border-b border-slate-100 p-3">
           <div className="relative max-w-md">
             <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
-            <Input className="pl-9" placeholder="Investment no., investor name, phone" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search investments" />
+            <Input className="pl-9" placeholder="Facility no., funder name, phone" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search facilities" />
           </div>
         </div>
         {isLoading ? <Loading /> : (
@@ -56,8 +56,8 @@ export default function InvestmentsPage() {
               startIndex={pageStart(data?.meta)}
               onRowClick={(i) => nav(`/investments/${i.id}`)}
               columns={[
-                { key: 'no', label: 'Investment', render: (i) => <span className="font-mono text-xs">{i.investmentNo}</span> },
-                { key: 'inv', label: 'Investor', primary: true, render: (i) => <span>{i.investor?.name}<span className="block text-xs text-slate-500">{i.product?.name}</span></span> },
+                { key: 'no', label: 'Facility', render: (i) => <span className="font-mono text-xs">{i.investmentNo}</span> },
+                { key: 'inv', label: 'Funder', primary: true, render: (i) => <span>{i.investor?.name}<span className="block text-xs text-slate-500">{i.product?.name}</span></span> },
                 { key: 'amt', label: 'Amount', align: 'right', emphasis: true, render: (i) => money(i.amount) },
                 { key: 'rate', label: 'Rate', align: 'right', render: (i) => `${Number(i.ratePct)}%` },
                 { key: 'term', label: 'Term', render: (i) => `${i.termMonths} mo · ${FREQ[i.payoutFrequency].toLowerCase()}` },
@@ -65,7 +65,7 @@ export default function InvestmentsPage() {
                 { key: 'earned', label: 'Earned to date', align: 'right', render: (i) => money(i.earnedToDate) },
                 { key: 's', label: 'Status', render: (i) => <InvestmentStatus inv={i} /> },
               ]}
-              empty={<p className="py-10 text-center text-sm text-slate-500">No investments here.</p>}
+              empty={<p className="py-10 text-center text-sm text-slate-500">No facilities here.</p>}
             />
             <Pagination meta={data?.meta} onPage={setPage} />
           </>
@@ -93,11 +93,11 @@ function InvestorPicker({ value, onChange }) {
   if (value) return <div className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm"><span><b>{value.name}</b> <span className="text-slate-500">{value.investorNo}</span></span><Button size="sm" variant="ghost" onClick={() => onChange(null)}>Change</Button></div>;
   return (
     <div>
-      <Input placeholder="Type the investor's name, number or phone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find investor" />
+      <Input placeholder="Type the funder's name, number or phone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find funder" />
       {q.trim().length >= 2 && (
         <ul className="mt-1 max-h-48 overflow-auto rounded-lg border border-slate-200 text-sm">
           {(data?.data ?? []).map((i) => <li key={i.id}><button type="button" className="w-full px-3 py-2 text-left hover:bg-slate-50" onClick={() => onChange(i)}>{i.name} <span className="text-slate-500">{i.investorNo} · {i.phone}</span></button></li>)}
-          {data && !data.data.length && <li className="px-3 py-2 text-slate-500">No investor found: register them first.</li>}
+          {data && !data.data.length && <li className="px-3 py-2 text-slate-500">No funder found: register them first.</li>}
         </ul>
       )}
     </div>
@@ -131,16 +131,16 @@ export function NewInvestmentModal({ investor: fixed, onClose, onSaved }) {
   });
   const needBank = f.fundedBy === 'BANK_TRANSFER' || f.fundedBy === 'CHEQUE';
   return (
-    <Modal open onClose={onClose} wide title="New investment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!ready || !rateOk || (needBank && !f.bankAccountId)} onClick={() => save.mutate()}>Capture {f.amount ? money(Math.round(Number(f.amount) * 100)) : ''}</Button></>}>
+    <Modal open onClose={onClose} wide title="New facility" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!ready || !rateOk || (needBank && !f.bankAccountId)} onClick={() => save.mutate()}>Capture {f.amount ? money(Math.round(Number(f.amount) * 100)) : ''}</Button></>}>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Investor *" className="sm:col-span-3">{fixed ? <p className="text-sm font-medium">{fixed.name} <span className="text-slate-500">{fixed.investorNo}</span></p> : <InvestorPicker value={investor} onChange={setInvestor} />}</Field>
+        <Field label="Funder *" className="sm:col-span-3">{fixed ? <p className="text-sm font-medium">{fixed.name} <span className="text-slate-500">{fixed.investorNo}</span></p> : <InvestorPicker value={investor} onChange={setInvestor} />}</Field>
         <Field label="Product *"><Select value={f.productId} onChange={(e) => setF({ ...f, productId: e.target.value, termMonths: '', payoutFrequency: '' })} placeholder={active.length ? 'Choose' : 'No active products'} options={active.map((x) => ({ value: String(x.id), label: x.name }))} /></Field>
         <Field label="Term *"><Select value={f.termMonths} onChange={(e) => setF({ ...f, termMonths: e.target.value, ratePct: '', rateReason: '' })} placeholder={p ? 'Choose' : 'Choose a product'} disabled={!p} options={(p?.terms ?? []).map((t) => ({ value: String(t.months), label: `${t.months} months — ${Number(t.ratePct)}% a year` }))} /></Field>
         <Field label="Amount (GH₵) *" hint={p ? `${money(p.minAmount)}${p.maxAmount ? ` to ${money(p.maxAmount)}` : ' or more'}` : undefined}><Input inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
         <Field label="Rate (% a year) *" hint={standard == null ? 'Choose the term' : agreed ? `Standard ${standard}%${p.maxRatePct != null ? ` · at most ${Number(p.maxRatePct)}%` : ''}` : `Standard for the term${p.maxRatePct != null ? ` · up to ${Number(p.maxRatePct)}% if agreed` : '; change it if agreed'}`}>
           <Input inputMode="decimal" value={f.ratePct === '' && standard != null ? String(standard) : f.ratePct} onChange={(e) => setF({ ...f, ratePct: e.target.value })} disabled={standard == null} aria-label="Rate (% a year)" />
         </Field>
-        {agreed && <Field label="Why this rate was agreed *" className="sm:col-span-2" error={overCap ? `${p.name} allows at most ${Number(p.maxRatePct)}% a year` : undefined}><Input value={f.rateReason} onChange={set('rateReason')} placeholder="e.g. large amount, long-standing investor, approved by the MD" /></Field>}
+        {agreed && <Field label="Why this rate was agreed *" className="sm:col-span-2" error={overCap ? `${p.name} allows at most ${Number(p.maxRatePct)}% a year` : undefined}><Input value={f.rateReason} onChange={set('rateReason')} placeholder="e.g. large amount, long-standing funder, approved by the MD" /></Field>}
         <Field label="Interest paid *"><Select value={f.payoutFrequency} onChange={set('payoutFrequency')} placeholder="Choose" disabled={!p} options={options.map((o) => ({ value: o, label: FREQ[o] }))} /></Field>
         <Field label="At maturity" className="sm:col-span-2"><Select value={f.maturityInstruction} onChange={set('maturityInstruction')} options={Object.entries(INSTRUCTION).map(([value, label]) => ({ value, label }))} /></Field>
         <Field label="Money received by *"><Select value={f.fundedBy} onChange={set('fundedBy')} options={MONEY_METHODS.map((m) => ({ value: m, label: METHOD[m] }))} /></Field>
@@ -151,7 +151,7 @@ export function NewInvestmentModal({ investor: fixed, onClose, onSaved }) {
       </div>
       {pv && (
         <div className="mt-4 rounded-lg bg-brand-50 p-3 text-sm text-brand-900 ring-1 ring-brand-100">
-          <p><b>{pv.ratePct}% a year</b> from {date(f.receivedDate)} to <b>{date(pv.maturityDate)}</b>: interest {money(pv.interest)}, tax withheld {pv.whtPct ? `${money(pv.wht)} (${pv.whtPct}%)` : 'none (exempt)'}, the investor receives <b>{money(pv.interest - pv.wht)}</b> in interest{pv.rows.length > 1 ? ` over ${pv.rows.length} payments (${money(pv.rows[0].net)} the first)` : ' at maturity'}.</p>
+          <p><b>{pv.ratePct}% a year</b> from {date(f.receivedDate)} to <b>{date(pv.maturityDate)}</b>: interest {money(pv.interest)}, tax withheld {pv.whtPct ? `${money(pv.wht)} (${pv.whtPct}%)` : 'none (exempt)'}, the funder receives <b>{money(pv.interest - pv.wht)}</b> in interest{pv.rows.length > 1 ? ` over ${pv.rows.length} payments (${money(pv.rows[0].net)} the first)` : ' at maturity'}.</p>
           {agreed && <p className="mt-1 font-medium">Agreed rate: {rate}% a year instead of the standard {standard}%. The approver sees both and your reason.</p>}
           {p && <p className="mt-1 text-xs">Closed early: interest for the days held at {Math.min(Number(p.earlyRatePct), rate)}% a year instead; interest already paid above that is taken off what is returned.</p>}
         </div>

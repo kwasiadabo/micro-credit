@@ -10,7 +10,7 @@ perms: reports.view
 
 ## Finding a report
 
-Menu → **Reports** lists every report you may run, in groups: **Lending**, **Savings**, **Investments**, **Accounting**, **Tax & payroll**, **Bank of Ghana** (accounting groups need *View the books*).
+Menu → **Reports** lists every report you may run, in groups: **Lending**, **Savings**, **Facilities**, **Accounting**, **Tax & payroll**, **Bank of Ghana** (accounting groups need *View the books*).
 
 - Click a **group button** (each shows how many reports it holds) to see only that group; **All** shows everything.
 - **Find a report by name**: every word must be in the name, so *loan bal* finds *Customer loan balances*. The × clears it.
@@ -29,7 +29,7 @@ Open a report. The filters it offers appear at the top; it runs straight away wi
 | From / To | The period (each report says what the dates apply to: paid, disbursed, due, started…). |
 | As at / Collection date | A single date. |
 | Branch, Loan officer, Product | Narrow the loans or customers. Branch staff see only their branch; loan officers only their own customers. |
-| Customer / Investor / Loan / Ledger account / Payroll month | Reports about one of these ask you to choose it first. |
+| Customer / Funder / Loan / Ledger account / Payroll month | Reports about one of these ask you to choose it first. |
 | Status, KYC, Collateral, Days late, Min / Max days late, Account type, Cheque status, Bank account | As the report needs. |
 | Group by | Branch, product or loan officer, for summary reports. |
 | Next (days) | For upcoming dues. |
@@ -38,9 +38,9 @@ Click **Run report** after changing filters.
 
 ## Searching inside a report
 
-Reports that list customers or loans have a **Search** box: customer list, customer balances, customer loan balances, defaulters, arrears, disbursements, cheques, collections, outstanding portfolio, upcoming dues, maturing loans, written-off loans, cash collateral, the savings and the investment reports.
+Reports that list customers or loans have a **Search** box: customer list, customer balances, customer loan balances, defaulters, arrears, disbursements, cheques, collections, outstanding portfolio, upcoming dues, maturing loans, written-off loans, cash collateral, the savings and the facility reports.
 
-- Type a customer's name, customer number or phone, or a loan number (investments: investment number or investor). Every word must match, in any order.
+- Type a customer's name, customer number or phone, or a loan number (facilities: facility number or funder). Every word must match, in any order.
 - The table filters **a moment after you stop typing** — no need to click Run report. [[Enter]] runs it at once.
 - The totals, summary, PDF and Excel are for what is shown. Clear the box to see everyone again.
 

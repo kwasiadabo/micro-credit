@@ -65,7 +65,7 @@ export async function saveProduct(req, id, input) {
     let p;
     if (id) {
       p = await InvestmentProduct.findByPk(id, { transaction });
-      if (!p) throw notFound('Investment product');
+      if (!p) throw notFound('Funding product');
       delete data.code;
       await p.update(data, { transaction });
     } else {
@@ -81,12 +81,12 @@ export async function saveProduct(req, id, input) {
 // --- Investors -----------------------------------------------------------------------------------------
 export async function saveInvestor(req, id, input) {
   return sequelize.transaction(async (transaction) => {
-    if (input.whtExempt && !input.whtExemptReason) throw badRequest('Give the reason the investor is exempt from withholding tax');
+    if (input.whtExempt && !input.whtExemptReason) throw badRequest('Give the reason the funder is exempt from withholding tax');
     const scope = investmentScope(req.user);
     let inv;
     if (id) {
       inv = await findForUpdate(Investor, { id }, { transaction });
-      if (!inv) throw notFound('Investor');
+      if (!inv) throw notFound('Funder');
       assertInvestmentScope(req.user, inv);
       const data = { ...input };
       if (scope.branchId !== undefined) delete data.branchId; // branch staff can't move an investor elsewhere
@@ -145,11 +145,11 @@ async function accrue(inv, row, userId, transaction) {
 export async function captureInvestment(req, input) {
   return sequelize.transaction(async (transaction) => {
     const investor = await Investor.findByPk(input.investorId, { transaction });
-    if (!investor) throw notFound('Investor');
+    if (!investor) throw notFound('Funder');
     assertInvestmentScope(req.user, investor);
-    if (investor.status !== 'ACTIVE') throw badRequest('This investor is not active');
+    if (investor.status !== 'ACTIVE') throw badRequest('This funder is not active');
     const p = await InvestmentProduct.findByPk(input.productId, { transaction });
-    if (!p || !p.active) throw badRequest('Choose an active investment product');
+    if (!p || !p.active) throw badRequest('Choose an active funding product');
     const standard = rateForTerm(p, input.termMonths);
     if (standard == null) throw badRequest(`${p.name} is offered for ${(p.terms ?? []).map((t) => t.months).join(', ')} months`);
     // A rate agreed with the investor replaces the product's, with a reason; the product may cap it.
@@ -159,8 +159,8 @@ export async function captureInvestment(req, input) {
     const ratePct = negotiated ? String(input.ratePct) : standard;
     if (!p.payoutOptions.split(',').includes(input.payoutFrequency)) throw badRequest(`${p.name} pays interest ${p.payoutOptions.split(',').map((o) => FREQ_TEXT[o]).join(' or ')}`);
     if (input.payoutFrequency === 'QUARTERLY' && input.termMonths < 3) throw badRequest('Quarterly interest needs a term of at least 3 months');
-    if (input.amount < p.minAmount) throw badRequest(`The smallest investment in ${p.name} is ${ghs(p.minAmount)}`);
-    if (p.maxAmount != null && input.amount > p.maxAmount) throw badRequest(`The largest investment in ${p.name} is ${ghs(p.maxAmount)}`);
+    if (input.amount < p.minAmount) throw badRequest(`The smallest facility in ${p.name} is ${ghs(p.minAmount)}`);
+    if (p.maxAmount != null && input.amount > p.maxAmount) throw badRequest(`The largest facility in ${p.name} is ${ghs(p.maxAmount)}`);
     if (['BANK_TRANSFER', 'CHEQUE'].includes(input.fundedBy) && !input.bankAccountId) throw badRequest('Choose the bank account the money went into');
     const receivedDate = input.receivedDate ?? today();
     if (receivedDate > today()) throw badRequest('The date received cannot be in the future');
@@ -176,7 +176,7 @@ export async function captureInvestment(req, input) {
       payoutFrequency: input.payoutFrequency, maturityInstruction: input.maturityInstruction, whtPct, receivedDate, startDate: receivedDate, maturityDate: plan.maturityDate, expectedInterest: plan.interest,
       fundedBy: input.fundedBy, bankAccountId: input.bankAccountId ?? null, reference: input.reference ?? null, receiptNo, status: 'PENDING', capturedBy: req.user.id, notes: input.notes ?? null,
     }, { transaction });
-    await journal(inv, receivedDate, `Investment received from ${investor.name} (${receiptNo})`, [
+    await journal(inv, receivedDate, `Facility received from ${investor.name} (${receiptNo})`, [
       { account: await paymentAccount(input.fundedBy, { branchId: inv.branchId, bankAccountId: inv.bankAccountId }, transaction), debit: inv.amount },
       { account: await systemAccount('INVESTOR_FUNDS', transaction), credit: inv.amount },
     ], req.user.id, transaction);
@@ -187,7 +187,7 @@ export async function captureInvestment(req, input) {
 
 async function loadForAction(req, id, transaction) {
   const inv = await findForUpdate(Investment, { id }, { transaction });
-  if (!inv) throw notFound('Investment');
+  if (!inv) throw notFound('Facility');
   assertInvestmentScope(req.user, inv);
   return inv;
 }
@@ -201,12 +201,12 @@ async function createSchedule(inv, transaction) {
 export async function approveInvestment(req, id) {
   const inv = await sequelize.transaction(async (transaction) => {
     const inv = await loadForAction(req, id, transaction);
-    if (inv.status !== 'PENDING') throw conflict(`This investment is ${inv.status.toLowerCase().replace('_', ' ')}`, 'INVALID_STATUS');
+    if (inv.status !== 'PENDING') throw conflict(`This facility is ${inv.status.toLowerCase().replace('_', ' ')}`, 'INVALID_STATUS');
     if (inv.capturedBy === req.user.id) throw forbidden('Someone other than the person who captured it must approve it');
     await inv.update({ status: 'ACTIVE', approvedBy: req.user.id, approvedAt: new Date() }, { transaction });
     await createSchedule(inv, transaction);
     const investor = await Investor.findByPk(inv.investorId, { transaction });
-    await notify(investor, `Dear ${investor.name}, your investment ${inv.investmentNo} of ${ghs(inv.amount)} at ${Number(inv.ratePct)}% a year for ${inv.termMonths} months is confirmed. It matures on ${dmy(inv.maturityDate)}.`, `inv-approved-${inv.id}`, req.user.id, transaction);
+    await notify(investor, `Dear ${investor.name}, your facility ${inv.investmentNo} of ${ghs(inv.amount)} at ${Number(inv.ratePct)}% a year for ${inv.termMonths} months is confirmed. It matures on ${dmy(inv.maturityDate)}.`, `inv-approved-${inv.id}`, req.user.id, transaction);
     await audit(req, 'investment.approve', 'Investment', inv.id, { investmentNo: inv.investmentNo }, transaction);
     return inv;
   });
@@ -217,12 +217,12 @@ export async function approveInvestment(req, id) {
 export async function rejectInvestment(req, id, { reason }) {
   return sequelize.transaction(async (transaction) => {
     const inv = await loadForAction(req, id, transaction);
-    if (inv.status !== 'PENDING') throw conflict(`This investment is ${inv.status.toLowerCase().replace('_', ' ')}`, 'INVALID_STATUS');
+    if (inv.status !== 'PENDING') throw conflict(`This facility is ${inv.status.toLowerCase().replace('_', ' ')}`, 'INVALID_STATUS');
     if (inv.capturedBy === req.user.id) throw forbidden('Someone other than the person who captured it must decide');
     const date = today();
     await inv.update({ status: 'REJECTED', closeType: 'REJECTED', closedDate: date, rejectedBy: req.user.id, rejectedReason: reason }, { transaction });
     // The money goes back to the investor the way it came in.
-    await journal(inv, date, `Investment rejected, money returned (${inv.receiptNo})`, [
+    await journal(inv, date, `Facility rejected, money returned (${inv.receiptNo})`, [
       { account: await systemAccount('INVESTOR_FUNDS', transaction), debit: inv.amount },
       { account: await paymentAccount(inv.fundedBy, { branchId: inv.branchId, bankAccountId: inv.bankAccountId }, transaction), credit: inv.amount },
     ], req.user.id, transaction);
@@ -268,7 +268,7 @@ async function runDue(asOf, userId) {
   for (const inv of soon) {
     await sequelize.transaction(async (transaction) => {
       const what = { PAYOUT: 'It will be paid out', ROLLOVER_PRINCIPAL: 'The principal will be rolled over and the interest paid', ROLLOVER_ALL: 'It will be rolled over with its interest' }[inv.maturityInstruction];
-      await notify(inv.investor, `Dear ${inv.investor.name}, your investment ${inv.investmentNo} of ${ghs(inv.amount)} matures on ${dmy(inv.maturityDate)}. ${what}. To change this, call us before ${dmy(inv.maturityDate)}.`, `inv-remind-${inv.id}`, userId, transaction);
+      await notify(inv.investor, `Dear ${inv.investor.name}, your facility ${inv.investmentNo} of ${ghs(inv.amount)} matures on ${dmy(inv.maturityDate)}. ${what}. To change this, call us before ${dmy(inv.maturityDate)}.`, `inv-remind-${inv.id}`, userId, transaction);
       await inv.update({ maturityReminderSent: true }, { transaction });
     });
   }
@@ -309,18 +309,18 @@ async function mature(inv, row, userId, transaction) {
         ], userId, transaction);
         await row.update({ status: 'ROLLED' }, { transaction });
       } else {
-        // Only the interest is paid; the principal stays invested.
+        // Only the interest is paid; the principal stays lent.
         await row.update({ status: row.interest ? 'DUE' : 'ROLLED', principal: 0, net: row.interest - row.wht }, { transaction });
       }
       await inv.update({ rolledIntoId: next.id, closeType: 'ROLLOVER', closedDate: row.dueDate, status: (await openPayments(inv.id, transaction)) ? 'PAYOUT_DUE' : 'CLOSED' }, { transaction });
-      await notify(investor, `Dear ${investor.name}, your investment ${inv.investmentNo} has matured and ${ghs(amount)} is reinvested as ${investmentNo} at ${Number(ratePct)}% a year until ${dmy(plan.maturityDate)}.${all ? '' : ` Interest of ${ghs(row.interest - row.wht)} is ready for payment.`}`, `inv-rolled-${inv.id}`, userId, transaction);
+      await notify(investor, `Dear ${investor.name}, your facility ${inv.investmentNo} has matured and ${ghs(amount)} is rolled over as ${investmentNo} at ${Number(ratePct)}% a year until ${dmy(plan.maturityDate)}.${all ? '' : ` Interest of ${ghs(row.interest - row.wht)} is ready for payment.`}`, `inv-rolled-${inv.id}`, userId, transaction);
       return 'rolled';
     }
   }
   // Pay out (also when a rollover can't be made: the term is no longer offered).
   await row.update({ status: 'DUE' }, { transaction });
   await inv.update({ status: 'PAYOUT_DUE', closeType: 'MATURITY', closedDate: row.dueDate, notes: inv.maturityInstruction !== 'PAYOUT' ? `Could not roll over: ${inv.termMonths} months is no longer offered. ${inv.notes ?? ''}`.trim().slice(0, 500) : inv.notes }, { transaction });
-  await notify(investor, `Dear ${investor.name}, your investment ${inv.investmentNo} has matured. ${ghs(row.net)} is ready for payment.`, `inv-matured-${inv.id}`, userId, transaction);
+  await notify(investor, `Dear ${investor.name}, your facility ${inv.investmentNo} has matured. ${ghs(row.net)} is ready for payment.`, `inv-matured-${inv.id}`, userId, transaction);
   return 'due';
 }
 
@@ -332,8 +332,8 @@ const openPayments = (investmentId, transaction) => InvestmentPayment.count({ wh
  * already credited (payments already due or paid). A negative adjustment is taken off the principal returned.
  */
 export async function earlyQuote(inv, date = today(), transaction) {
-  if (date < inv.startDate) throw badRequest('The closing date is before the investment started');
-  if (date >= inv.maturityDate) throw badRequest('On or after the maturity date the investment matures normally');
+  if (date < inv.startDate) throw badRequest('The closing date is before the facility started');
+  if (date >= inv.maturityDate) throw badRequest('On or after the maturity date the facility matures normally');
   const days = daysBetween(inv.startDate, date);
   const earlyRate = earlyRateOf(inv);
   const earned = interestFor(inv.amount, earlyRate, days);
@@ -352,7 +352,7 @@ export async function earlyQuote(inv, date = today(), transaction) {
 export async function requestEarlyClose(req, id, { reason, date }) {
   return sequelize.transaction(async (transaction) => {
     const inv = await loadForAction(req, id, transaction);
-    if (inv.status !== 'ACTIVE') throw conflict('Only a running investment can be closed early', 'INVALID_STATUS');
+    if (inv.status !== 'ACTIVE') throw conflict('Only a running facility can be closed early', 'INVALID_STATUS');
     if (inv.earlyCloseRequest) throw conflict('An early closing is already waiting for approval', 'PENDING_REQUEST');
     if (instructionChangePending(inv)) throw conflict('A change of the maturity instruction is waiting for approval: decide it first', 'PENDING_REQUEST');
     const d = date ?? today();
@@ -381,11 +381,11 @@ export async function decideEarlyClose(req, id, { approve, notes }) {
     await InvestmentPayment.update({ status: 'CANCELLED' }, { where: { investmentId: inv.id, status: 'SCHEDULED' }, transaction });
     const seq = (await InvestmentPayment.max('seq', { where: { investmentId: inv.id }, transaction })) + 1;
     const row = await InvestmentPayment.create({ investmentId: inv.id, seq, kind: 'EARLY_CLOSE', dueDate: r.date, periodFrom: inv.startDate, periodTo: r.date, days: quote.days, interest: quote.interest, wht: quote.wht, principal: inv.amount, net: quote.net, status: 'DUE' }, { transaction });
-    if (row.net < 0) throw badRequest('The interest already paid is more than the amount invested: settle this by hand');
+    if (row.net < 0) throw badRequest('The interest already paid is more than the amount lent: settle this by hand');
     await accrue(inv, row, req.user.id, transaction);
     await inv.update({ status: 'PAYOUT_DUE', closeType: 'EARLY', closedDate: r.date, earlyCloseRequest: { ...r, approvedBy: req.user.id, approvedByName: req.user.name, approvedAt: new Date().toISOString(), quote } }, { transaction });
     const investor = await Investor.findByPk(inv.investorId, { transaction });
-    await notify(investor, `Dear ${investor.name}, your investment ${inv.investmentNo} has been closed early. ${ghs(quote.totalToInvestor)} is ready for payment.`, `inv-early-${inv.id}`, req.user.id, transaction);
+    await notify(investor, `Dear ${investor.name}, your facility ${inv.investmentNo} has been closed early. ${ghs(quote.totalToInvestor)} is ready for payment.`, `inv-early-${inv.id}`, req.user.id, transaction);
     await audit(req, 'investment.early_close', 'Investment', inv.id, { investmentNo: inv.investmentNo, quote, notes }, transaction);
     return inv;
   });
@@ -401,8 +401,8 @@ export const pendingChangeWhere = { instructionChange: { [Op.like]: '%"status":"
 export async function requestInstructionChange(req, id, { instruction, reason }) {
   return sequelize.transaction(async (transaction) => {
     const inv = await loadForAction(req, id, transaction);
-    if (inv.status !== 'ACTIVE') throw conflict('Only a running investment can have its maturity instruction changed', 'INVALID_STATUS');
-    if (today() >= inv.maturityDate) throw conflict('The investment matures today: it is too late to change what happens at maturity', 'TOO_LATE');
+    if (inv.status !== 'ACTIVE') throw conflict('Only a running facility can have its maturity instruction changed', 'INVALID_STATUS');
+    if (today() >= inv.maturityDate) throw conflict('The facility matures today: it is too late to change what happens at maturity', 'TOO_LATE');
     if (instructionChangePending(inv)) throw conflict('A change is already waiting for approval', 'PENDING_REQUEST');
     if (inv.earlyCloseRequest) throw conflict('An early closing is waiting for approval', 'PENDING_REQUEST');
     if (instruction === inv.maturityInstruction) throw badRequest('That is already the instruction');
@@ -419,12 +419,12 @@ export async function decideInstructionChange(req, id, { approve, notes }) {
     const c = inv.instructionChange;
     if (!instructionChangePending(inv) || inv.status !== 'ACTIVE') throw conflict('No change is waiting for approval', 'NO_REQUEST');
     if (approve && c.requestedBy === req.user.id) throw forbidden('Someone other than the person who asked must approve the change');
-    if (approve && today() >= inv.maturityDate) throw conflict('The investment has reached maturity: it is too late to change', 'TOO_LATE');
+    if (approve && today() >= inv.maturityDate) throw conflict('The facility has reached maturity: it is too late to change', 'TOO_LATE');
     const decided = { ...c, status: approve ? 'APPROVED' : 'DECLINED', decidedBy: req.user.id, decidedByName: req.user.name, decidedAt: new Date().toISOString(), notes: notes ?? null };
     await inv.update({ instructionChange: decided, ...(approve && { maturityInstruction: c.to }) }, { transaction });
     if (approve) {
       const investor = await Investor.findByPk(inv.investorId, { transaction });
-      await notify(investor, `Dear ${investor.name}, at maturity on ${dmy(inv.maturityDate)} your investment ${inv.investmentNo} will now be ${INSTRUCTION_TEXT[c.to]}.`, `inv-instruction-${inv.id}-${Date.now()}`, req.user.id, transaction);
+      await notify(investor, `Dear ${investor.name}, at maturity on ${dmy(inv.maturityDate)} your facility ${inv.investmentNo} will now be ${INSTRUCTION_TEXT[c.to]}.`, `inv-instruction-${inv.id}-${Date.now()}`, req.user.id, transaction);
     }
     await audit(req, approve ? 'investment.instruction_change' : 'investment.instruction_change_decline', 'Investment', inv.id, { investmentNo: inv.investmentNo, from: c.from, to: c.to, notes }, transaction);
     return inv;
@@ -453,7 +453,7 @@ export async function payPayment(req, paymentId, input) {
     await row.update({ status: 'PAID', paidDate, method: input.method, bankAccountId: input.bankAccountId ?? null, reference: input.reference ?? null, adviceNo, paidBy: req.user.id, paidAt: new Date() }, { transaction });
     if (inv.status === 'PAYOUT_DUE' && !(await openPayments(inv.id, transaction))) await inv.update({ status: 'CLOSED' }, { transaction });
     const investor = await Investor.findByPk(inv.investorId, { transaction });
-    await notify(investor, `Dear ${investor.name}, ${ghs(row.net)} has been paid to you on investment ${inv.investmentNo}${row.wht ? ` (interest ${ghs(row.interest)}, tax withheld ${ghs(row.wht)})` : ''}. Ref ${adviceNo}.`, `inv-paid-${row.id}`, req.user.id, transaction);
+    await notify(investor, `Dear ${investor.name}, ${ghs(row.net)} has been paid to you on facility ${inv.investmentNo}${row.wht ? ` (interest ${ghs(row.interest)}, tax withheld ${ghs(row.wht)})` : ''}. Ref ${adviceNo}.`, `inv-paid-${row.id}`, req.user.id, transaction);
     await audit(req, 'investment.pay', 'Investment', inv.id, { investmentNo: inv.investmentNo, adviceNo, kind: row.kind, net: row.net, method: input.method }, transaction);
     return row;
   });
@@ -493,7 +493,7 @@ export async function investmentDetail(req, id) {
     ],
     order: [[{ model: InvestmentPayment, as: 'payments' }, 'seq', 'ASC']],
   });
-  if (!inv) throw notFound('Investment');
+  if (!inv) throw notFound('Facility');
   assertInvestmentScope(req.user, inv);
   const links = await Investment.findAll({ where: { id: [inv.rolloverOfId, inv.rolledIntoId].filter(Boolean) }, attributes: ['id', 'investmentNo'] });
   const out = inv.get({ plain: true });

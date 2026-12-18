@@ -29,7 +29,7 @@ At 23:30 the **end-of-day** run (see [End of day](help:end-of-day)):
 - updates each loan's days late, arrears and portfolio-at-risk bucket;
 - flags loans past their product's default threshold as defaulters;
 - checks promises to pay (kept or broken);
-- makes investment interest and maturities fall due.
+- makes interest to funders and maturities fall due.
 
 A repayment updates its own loan straight away; the overnight run brings everything else up to date. The dashboard's heading line says when it last ran.
 

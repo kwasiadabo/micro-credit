@@ -45,16 +45,16 @@ All reports export to PDF and Excel. Reports marked 🔍 have a Search box (cust
 | Savings accounts 🔍 | Each savings account for a period: opening, money in, money out, closing, collateral locked now, available now, last activity, days idle; the summary counts accounts idle 180+ days. | Dates, branch, officer |
 | Savings deposits and withdrawals 🔍 | Every entry on savings accounts in a period — deposits, withdrawals, interest, collateral, fees and loan repayments from savings, reversals — with the balance after it and who posted it. | Dates, branch, officer |
 
-## Investments
+## Funding
 
 | Report | Contains | Filters |
 |---|---|---|
-| Investment register 🔍 | Every investment: investor, product, amount, rate (and the standard rate where one was agreed), term, start, maturity, earned to date, interest paid, tax withheld, status. | Start dates, branch, product, status |
-| Investment maturity schedule 🔍 | Investments maturing in a period (next 30 days by default): principal, final interest, tax, due to the investor, instruction, cash needed after rollovers. | Dates, branch, product |
-| Investment interest: accrued and payable 🔍 | As at a date: earned so far, fallen due, paid, due and unpaid, accrued not yet due. Use at month-end. | As at, branch, product |
-| Investment payments 🔍 | Payments by due date — scheduled, due, paid or rolled over — with tax and the amount to the investor. | Dates, branch, product |
-| Investor statement | One investor's investments and every payment. | Investor, dates |
-| Withholding tax on investment interest 🔍 | Tax withheld in a period (this month by default) with each investor's TIN, for the GRA return. | Dates, branch |
+| Facility register 🔍 | Every facility: funder, product, amount, rate (and the standard rate where one was agreed), term, start, maturity, earned to date, interest paid, tax withheld, status. | Start dates, branch, product, status |
+| Facility maturity schedule 🔍 | Facilities maturing in a period (next 30 days by default): principal, final interest, tax, due to the funder, instruction, cash needed after rollovers. | Dates, branch, product |
+| Interest to funders: accrued and payable 🔍 | As at a date: earned so far, fallen due, paid, due and unpaid, accrued not yet due. Use at month-end. | As at, branch, product |
+| Facility payments 🔍 | Payments by due date — scheduled, due, paid or rolled over — with tax and the amount to the funder. | Dates, branch, product |
+| Funder statement | One funder's facilities and every payment. | Funder, dates |
+| Withholding tax on interest to funders 🔍 | Tax withheld in a period (this month by default) with each funder's TIN, for the GRA return. | Dates, branch |
 
 ## Expenses
 

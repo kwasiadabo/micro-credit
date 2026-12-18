@@ -9,7 +9,7 @@ roles: REPORTING_OFFICER
 
 ## Your job in SikaDesk
 
-You produce the figures that leave the company. You see every branch, the books, staff performance and investments, read-only, and you can download the [credit bureau file](help:compliance#credit-bureau-file).
+You produce the figures that leave the company. You see every branch, the books, staff performance and facilities, read-only, and you can download the [credit bureau file](help:compliance#credit-bureau-file).
 
 ## Every month
 

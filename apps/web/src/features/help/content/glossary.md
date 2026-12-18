@@ -22,14 +22,14 @@ summary: The terms used in SikaDesk and this manual, in plain words.
 | Debt-to-income | Repayments as a share of the customer's monthly income. |
 | Defaulter | A loan past its product's default threshold (e.g. 30 days late). |
 | Disbursement | Paying the loan out to the customer. |
-| Early-closing rate | The lower rate used for an investment closed before maturity. |
+| Early-closing rate | The lower rate used for a facility closed before maturity. |
 | End of day (EOD) | The nightly run that brings days late, arrears, penalties and other figures up to date. |
 | Flat interest | Interest worked out on the original amount for the whole term. |
 | Four eyes | The person who captures something can't approve it. |
 | Grace period | Time after payout before repayments start; no interest is charged for it. |
-| Investor funds | Money investors have placed with the company, not yet paid back (a liability). |
+| Borrowings from funders | Money funders have placed with the company, not yet paid back (a liability). |
 | KYC | Know your customer: checking a customer's identity (Ghana Card with the NIA). |
-| Maturity | The end of a loan's or investment's term. |
+| Maturity | The end of a loan's or facility's term. |
 | MoMo | Mobile money (MTN, Telecel, AirtelTigo). MoMo requests and payouts use MTN. |
 | NIA | National Identification Authority (Ghana Card). |
 | OLEM | Other loans especially mentioned: the Bank of Ghana class for loans slightly behind. |
@@ -41,8 +41,8 @@ summary: The terms used in SikaDesk and this manual, in plain words.
 | Reach | How much of the company a role sees: whole company, their branch, or their own customers. |
 | Reducing balance | Interest worked out on what is still owed each period, so it falls as the loan is repaid. |
 | Reversal | Undoing a transaction with a new, opposite entry and a reason; the original stays on record. |
-| Rollover | Reinvesting a matured investment (principal, or principal and interest) for another term. |
+| Rollover | Renewing a matured facility (principal, or principal and interest) for another term. |
 | Top-up | A new, larger loan that first pays off the customer's running loan. |
 | Waiver | Forgiving part of a loan's penalties, interest or charges, approved by a manager. |
-| Withholding tax (WHT) | Tax deducted from a payment (investors' interest, supplier payments) and paid to GRA on their behalf. |
+| Withholding tax (WHT) | Tax deducted from a payment (funders' interest, supplier payments) and paid to GRA on their behalf. |
 | Write-off | Taking an uncollectable loan off the books (collateral held is applied first). |

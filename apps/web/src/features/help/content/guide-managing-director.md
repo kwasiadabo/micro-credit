@@ -11,7 +11,7 @@ roles: MANAGING_DIRECTOR
 
 You see every branch, the books, payroll, compliance and the audit log, and you hold the top approvals. You don't post entries, handle money or change settings: those belong to the accountant, cashiers and administrator.
 
-You approve **loans of any size** (including the second approval on credit-committee loans), **waivers**, **investments and early closings**, and you can manage **complaints and other cases**.
+You approve **loans of any size** (including the second approval on credit-committee loans), **waivers**, **facilities and early closings**, and you can manage **complaints and other cases**.
 
 ## Every day
 

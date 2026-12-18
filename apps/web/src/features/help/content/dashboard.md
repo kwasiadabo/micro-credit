@@ -4,7 +4,7 @@ section: Lending
 order: 1
 routes: /
 who: Everyone (figures within your reach)
-summary: Today's position, what is waiting for you, investments, and — for managers — how the branch or company is performing.
+summary: Today's position, what is waiting for you, facilities, and — for managers — how the branch or company is performing.
 ---
 
 ## Reading it in one minute
@@ -63,17 +63,17 @@ Everyone who can view reports sees the **Defaulters** card (loan officers see **
 - The ten longest overdue: loan, customer and phone, officer and branch (not shown to loan officers), **Days late**, arrears, outstanding, when they **last paid**, and the **guarantor** with their phone. Click a row to open the loan and follow up.
 - **PDF** and **Excel** download the whole list; **Full report** (or *See them all* when there are more than ten) opens the report, where you can filter by branch, officer, product or a range of days late.
 
-## Investments section
+## Facilities section
 
-Shown to those who can see investments (not loan officers) once the company has taken any. See [Investments](help:investments).
+Shown to those who can see facilities (not loan officers) once the company has taken any. See [Facilities](help:investments).
 
 | Card | Means |
 |---|---|
-| Funds held | Investors' money held now: running investments plus matured or closed ones not yet paid out. |
-| Payouts due | Due to investors and unpaid; red when any is overdue. Opens [Payouts due](help:investment-payouts). |
+| Funds held | Funders' money held now: running facilities plus matured or closed ones not yet paid out. |
+| Payouts due | Due to funders and unpaid; red when any is overdue. Opens [Payouts due](help:investment-payouts). |
 | Maturing in 30 days | Principal maturing, and the cash needed after rollovers. |
-| Waiting for approval | New investments, early closings and maturity changes awaiting a second person. |
-| Invested vs paid out (6 months) | New money received (rollovers not counted) against what was paid to investors. |
+| Waiting for approval | New facilities, early closings and maturity changes awaiting a second person. |
+| Received vs paid out (6 months) | New money received (rollovers not counted) against what was paid to funders. |
 | Payouts due / Next maturities | The five oldest unpaid payments and the next five maturities; click one to open it. |
 
 ## Management overview

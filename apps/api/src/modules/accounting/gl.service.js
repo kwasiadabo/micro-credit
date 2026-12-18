@@ -40,8 +40,8 @@ export const CHART = [
   { code: '2010', name: 'Customer savings', type: 'LIABILITY', systemKey: 'SAVINGS', description: 'Free savings balances owed to customers' },
   { code: '2012', name: 'Susu deposits', type: 'LIABILITY', systemKey: 'SUSU_DEPOSITS', description: 'Balances of customers\' susu accounts' },
   { code: '2015', name: 'Fixed deposits', type: 'LIABILITY', systemKey: 'FIXED_DEPOSITS', description: 'Customers\' term deposits, until paid out' },
-  { code: '2016', name: 'Investor funds', type: 'LIABILITY', systemKey: 'INVESTOR_FUNDS', description: 'Money placed by investors, until paid back' },
-  { code: '2017', name: 'Investment interest payable', type: 'LIABILITY', systemKey: 'INVESTMENT_INTEREST_PAYABLE', description: 'Interest due to investors and not yet paid (net of withholding tax)' },
+  { code: '2016', name: 'Borrowings from funders', type: 'LIABILITY', systemKey: 'INVESTOR_FUNDS', description: 'Money placed by funders, until paid back' },
+  { code: '2017', name: 'Interest payable to funders', type: 'LIABILITY', systemKey: 'INVESTMENT_INTEREST_PAYABLE', description: 'Interest due to funders and not yet paid (net of withholding tax)' },
   { code: '2020', name: 'Cash collateral held', type: 'LIABILITY', systemKey: 'COLLATERAL_HELD', description: 'Customers\' cash collateral locked against their loans' },
   { code: '2040', name: 'Customer overpayments (refunds due)', type: 'LIABILITY', systemKey: 'OVERPAYMENTS', description: 'Money received beyond what a customer owed, until refunded or moved to their savings' },
   { code: '2030', name: 'Disbursements payable', type: 'LIABILITY', systemKey: 'DISBURSEMENT_PAYABLE', description: 'Loans whose cheque was cancelled and not yet replaced' },
@@ -82,7 +82,7 @@ export const CHART = [
   { code: '5100', name: 'Loan loss provision expense', type: 'EXPENSE', systemKey: 'PROVISION_EXPENSE' },
   { code: '5110', name: 'Cash shortages and overages', type: 'EXPENSE', systemKey: 'CASH_VARIANCE' },
   { code: '5120', name: 'Interest on savings and deposits', type: 'EXPENSE', systemKey: 'SAVINGS_INTEREST' },
-  { code: '5125', name: 'Interest on investments', type: 'EXPENSE', systemKey: 'INVESTMENT_INTEREST' },
+  { code: '5125', name: 'Interest to funders', type: 'EXPENSE', systemKey: 'INVESTMENT_INTEREST' },
   { code: '5130', name: 'Software support late charges', type: 'EXPENSE', systemKey: 'SOFTWARE_LATE_CHARGES' },
   { code: '5140', name: 'Software subscription', type: 'EXPENSE', systemKey: 'SOFTWARE_SUBSCRIPTION', description: 'The monthly SikaDesk plan from the software vendor' },
   { code: '5200', name: 'Depreciation', type: 'EXPENSE', systemKey: 'DEPRECIATION' },
@@ -112,7 +112,18 @@ async function createChart(transaction) {
     const row = existing.get(a.code);
     if (row && a.systemKey && !row.systemKey) await GlAccount.update({ systemKey: a.systemKey }, { where: { id: row.id }, transaction });
   }
+  // Default names an earlier version used: renamed only while the company has not changed them.
+  for (const [code, old] of Object.entries(OLD_NAMES)) {
+    const now = CHART.find((a) => a.code === code)?.name;
+    if (existing.has(code) && now) await GlAccount.update({ name: now }, { where: { code, name: old }, transaction });
+  }
 }
+
+const OLD_NAMES = {
+  2016: 'Investor funds',
+  2017: 'Investment interest payable',
+  5125: 'Interest on investments',
+};
 
 export async function systemAccount(key, transaction) {
   let account = await GlAccount.findOne({ where: { systemKey: key, branchId: null, bankAccountId: null }, transaction });

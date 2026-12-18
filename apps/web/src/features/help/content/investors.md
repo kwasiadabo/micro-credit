@@ -1,22 +1,22 @@
 ---
-title: Investors
-section: Investments
+title: Funders
+section: Funding
 order: 2
 routes: /investments/investors, /investments/investors/:id
 who: Cashiers and branch managers (their branch), administrators, accountants, auditors
-summary: The investor register: registering people and companies, their payout details and tax exemption, and each investor's page.
+summary: The funder register: registering people and companies, their payout details and tax exemption, and each funder's page.
 perms: investments.view
 ---
 
 ## The list
 
-**Investor** (name, INV… number, person or company), **Phone**, **Branch**, **Running** investments, **Invested now**, **Tax** (*Exempt* if so). Search by name, investor number, phone or ID; filter **Active** / **Inactive**.
+**Funder** (name, INV… number, person or company), **Phone**, **Branch**, **Running** facilities, **Lent now**, **Tax** (*Exempt* if so). Search by name, funder number, phone or ID; filter **Active** / **Inactive**.
 
-## Register investor
+## Register funder
 
 | Field | Notes |
 |---|---|
-| Investor is | **A person** or **A company or group**. |
+| Funder is | **A person** or **A company or group**. |
 | Full name * / Registered name * | |
 | Branch * | Administrators choose; branch staff register in their own branch. |
 | ID type / ID number | Ghana Card, passport, voter's ID, driver's licence; company registration for a company. |
@@ -29,15 +29,15 @@ perms: investments.view
 | No text messages | If they don't want texts. |
 | Notes | |
 
-**Register**: the investor gets a number (INV…) and their page opens.
+**Register**: the funder gets a number (INV…) and their page opens.
 
-Texts go to the investor's phone: on approval, on each payment, seven days before maturity, at closing, and when a maturity change is approved.
+Texts go to the funder's phone: on approval, on each payment, seven days before maturity, at closing, and when a maturity change is approved.
 
-## The investor's page
+## The funder's page
 
 - **Details**: everything above, and *Also a customer* if linked to a customer record.
-- **Invested now**: the total in running investments.
-- **Investments**: each with product, amount, rate, term, start – maturity, earned to date and status. Click to open.
-- **New investment** — see [Investments](help:investments).
-- **Statement** — the investor statement PDF: every investment and payment, interest, tax withheld and principal returned.
+- **Lent now**: the total in running facilities.
+- **Facilities**: each with product, amount, rate, term, start – maturity, earned to date and status. Click to open.
+- **New facility** — see [Facilities](help:investments).
+- **Statement** — the funder statement PDF: every facility and payment, interest, tax withheld and principal returned.
 - **Edit** — change details or mark them **Inactive**.

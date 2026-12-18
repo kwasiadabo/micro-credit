@@ -15,7 +15,7 @@ export default function InvestmentProductsPage() {
   const [open, setOpen] = useState(null);
   return (
     <>
-      <PageHeader title="Investment products" subtitle="What investors can buy: each term with its yearly rate, how interest is paid, the smallest and largest amount, and the rate used when an investment is closed early." actions={edit && <Button icon={Plus} onClick={() => setOpen({})}>New product</Button>} />
+      <PageHeader title="Funding products" subtitle="What funders can buy: each term with its yearly rate, how interest is paid, the smallest and largest amount, and the rate used when a facility is closed early." actions={edit && <Button icon={Plus} onClick={() => setOpen({})}>New product</Button>} />
       <Card bodyClassName="p-0">
         {isLoading ? <Loading /> : (
           <Table
@@ -30,7 +30,7 @@ export default function InvestmentProductsPage() {
               { key: 'm', label: 'Agreed up to', align: 'right', render: (p) => (p.maxRatePct != null ? `${Number(p.maxRatePct)}%` : 'Any') },
               { key: 's', label: 'Status', render: (p) => <Badge tone={p.active ? 'green' : 'slate'}>{p.active ? 'Active' : 'Inactive'}</Badge> },
             ]}
-            empty={<p className="py-10 text-center text-sm text-slate-500">No investment products yet{edit ? ': add one to start taking investments' : ''}.</p>}
+            empty={<p className="py-10 text-center text-sm text-slate-500">No funding products yet{edit ? ': add one to start taking facilities' : ''}.</p>}
           />
         )}
       </Card>
@@ -48,7 +48,7 @@ function TaxCard({ edit }) {
   return (
     <Card className="mt-4" title="Withholding tax on interest">
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Rate (% of the interest)" hint="Deducted from each interest payment and owed to GRA. Applies to investments captured from now on; investors marked exempt pay none.">
+        <Field label="Rate (% of the interest)" hint="Deducted from each interest payment and owed to GRA. Applies to facilities captured from now on; funders marked exempt pay none.">
           <Input className="w-32" inputMode="decimal" value={v ?? String(data.whtPct)} onChange={(e) => setV(e.target.value)} disabled={!edit} />
         </Field>
         {edit && v != null && <Button loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}
@@ -72,13 +72,13 @@ function ProductModal({ product: p, onClose }) {
   const body = { code: f.code || null, name: f.name, description: f.description || null, terms: terms.map((t) => ({ months: Number(t.months), ratePct: Number(t.ratePct) })), payoutOptions: f.payoutOptions, minAmount: f.minAmount || '0', maxAmount: f.maxAmount || null, earlyRatePct: Number(f.earlyRatePct || 0), maxRatePct: f.maxRatePct === '' ? null : Number(f.maxRatePct), active: f.active };
   const save = useAction(() => (p.id ? api.put(`/investments/products/${p.id}`, body) : api.post('/investments/products', body)), { success: (r) => `${r.name} saved`, invalidate: ['investment-products'], onSuccess: onClose });
   return (
-    <Modal open onClose={onClose} wide title={p.id ? `Edit ${p.name}` : 'New investment product'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!f.name || !terms.length || !f.payoutOptions.length || f.earlyRatePct === ''} onClick={() => save.mutate()}>Save</Button></>}>
+    <Modal open onClose={onClose} wide title={p.id ? `Edit ${p.name}` : 'New funding product'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!f.name || !terms.length || !f.payoutOptions.length || f.earlyRatePct === ''} onClick={() => save.mutate()}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Name *" className="sm:col-span-2"><Input value={f.name} onChange={set('name')} placeholder="e.g. Fixed Income Note" /></Field>
         <Field label="Code" hint={p.id ? undefined : 'Blank: made from the name'}><Input value={f.code} onChange={set('code')} readOnly={!!p.id} className="uppercase read-only:bg-slate-50" /></Field>
       </div>
       <h4 className="mt-4 mb-1 text-sm font-semibold text-slate-700">Terms and rates *</h4>
-      <p className="mb-2 text-xs text-slate-500">Each term offered, with its interest rate a year. Interest = amount × rate × days ÷ 365. A change applies to new investments and rollovers; running ones keep their rate.</p>
+      <p className="mb-2 text-xs text-slate-500">Each term offered, with its interest rate a year. Interest = amount × rate × days ÷ 365. A change applies to new facilities and rollovers; running ones keep their rate.</p>
       <div className="space-y-2">
         {f.terms.map((t, i) => (
           <div key={i} className="flex items-end gap-2">
@@ -100,7 +100,7 @@ function ProductModal({ product: p, onClose }) {
         <Field label="Early-closing rate (% a year) *" hint="Used for the days held when closed before maturity"><Input inputMode="decimal" value={f.earlyRatePct} onChange={set('earlyRatePct')} /></Field>
         <Field label="Highest rate staff may agree (% a year)" hint="Blank: any rate. An agreed rate needs a reason and is shown to the approver" className="sm:col-span-2"><Input inputMode="decimal" value={f.maxRatePct} onChange={set('maxRatePct')} /></Field>
         <Field label="Description" className="sm:col-span-3"><Textarea rows={2} value={f.description} onChange={set('description')} /></Field>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.active} onChange={set('active')} />Active (offered to investors)</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.active} onChange={set('active')} />Active (offered to funders)</label>
       </div>
     </Modal>
   );

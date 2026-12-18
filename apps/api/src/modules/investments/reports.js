@@ -38,18 +38,18 @@ function invWhere(user, f, extra = {}) {
 }
 const base = (i) => ({ investmentNo: i.investmentNo, investor: i.investor?.name, investorNo: i.investor?.investorNo, phone: i.investor?.phone, product: i.product?.code, branch: i.branch?.name });
 const baseCols = [
-  { key: 'investmentNo', label: 'Investment', type: 'text', width: 1.2 },
-  { key: 'investor', label: 'Investor', type: 'text', width: 2 },
+  { key: 'investmentNo', label: 'Facility', type: 'text', width: 1.2 },
+  { key: 'investor', label: 'Funder', type: 'text', width: 2 },
   { key: 'product', label: 'Product', type: 'text', width: 1 },
   { key: 'branch', label: 'Branch', type: 'text', width: 1.2 },
 ];
 
 export const INVESTMENT_REPORTS = {
   'investment-register': {
-    title: 'Investment register',
-    description: 'Every investment: investor, product, amount, rate, term, start and maturity, interest earned to date, paid and tax withheld, and status.',
+    title: 'Facility register',
+    description: 'Every facility: funder, product, amount, rate, term, start and maturity, interest earned to date, paid and tax withheld, and status.',
     permission: 'investments.view',
-    category: 'Investments',
+    category: 'Funding',
     filters: ['from', 'to', 'branchId', 'investmentProductId', 'investmentStatus', 'q'],
     async run(user, f) {
       const where = invWhere(user, f, f.investmentStatus ? { status: f.investmentStatus } : {});
@@ -82,7 +82,7 @@ export const INVESTMENT_REPORTS = {
       return {
         columns, rows, totals: totalsFor(rows, columns),
         summary: [
-          { label: 'Investments', value: rows.length, type: 'int' },
+          { label: 'Facilities', value: rows.length, type: 'int' },
           { label: 'Running', value: running.length, type: 'int' },
           { label: 'Funds held (running)', value: sum(running.map((i) => i.amount)), type: 'money' },
           { label: 'Interest earned to date', value: sum(rows.map((r) => r.earned)), type: 'money' },
@@ -92,10 +92,10 @@ export const INVESTMENT_REPORTS = {
   },
 
   'investment-maturities': {
-    title: 'Investment maturity schedule',
-    description: 'Investments maturing in a period with what falls due — principal, final interest, tax and what the investor receives — and the cash needed after rollovers.',
+    title: 'Facility maturity schedule',
+    description: 'Facilities maturing in a period with what falls due — principal, final interest, tax and what the funder receives — and the cash needed after rollovers.',
     permission: 'investments.view',
-    category: 'Investments',
+    category: 'Funding',
     filters: ['from', 'to', 'branchId', 'investmentProductId', 'q'],
     async run(user, f) {
       const from = f.from ?? today();
@@ -111,7 +111,7 @@ export const INVESTMENT_REPORTS = {
         { key: 'amount', label: 'Principal', type: 'money' },
         { key: 'interest', label: 'Final interest', type: 'money' },
         { key: 'wht', label: 'Tax', type: 'money' },
-        { key: 'due', label: 'Due to investor', type: 'money' },
+        { key: 'due', label: 'Due to funder', type: 'money' },
         { key: 'instruction', label: 'Instruction', type: 'text', width: 1.2 },
         { key: 'cash', label: 'Cash needed', type: 'money' },
       ];
@@ -126,10 +126,10 @@ export const INVESTMENT_REPORTS = {
   },
 
   'investment-interest': {
-    title: 'Investment interest: accrued and payable',
-    description: 'As at a date, for each running investment: interest earned so far, interest fallen due, paid, due and not yet paid, and earned but not yet due (accrued).',
+    title: 'Interest to funders: accrued and payable',
+    description: 'As at a date, for each running facility: interest earned so far, interest fallen due, paid, due and not yet paid, and earned but not yet due (accrued).',
     permission: 'investments.view',
-    category: 'Investments',
+    category: 'Funding',
     filters: ['date', 'branchId', 'investmentProductId', 'q'],
     async run(user, f) {
       const asOf = f.date ?? today();
@@ -161,15 +161,15 @@ export const INVESTMENT_REPORTS = {
           accrued: Math.max(0, earned - booked),
         };
       });
-      return { columns, rows, totals: totalsFor(rows, columns), filtersApplied: { date: asOf }, summary: [{ label: 'Investments', value: rows.length, type: 'int' }, { label: 'Due, unpaid', value: sum(rows.map((r) => r.payable)), type: 'money' }, { label: 'Accrued, not yet due', value: sum(rows.map((r) => r.accrued)), type: 'money' }] };
+      return { columns, rows, totals: totalsFor(rows, columns), filtersApplied: { date: asOf }, summary: [{ label: 'Facilities', value: rows.length, type: 'int' }, { label: 'Due, unpaid', value: sum(rows.map((r) => r.payable)), type: 'money' }, { label: 'Accrued, not yet due', value: sum(rows.map((r) => r.accrued)), type: 'money' }] };
     },
   },
 
   'investment-payments': {
-    title: 'Investment payments',
-    description: 'Interest, maturity and early-closing payments by due date: what is scheduled, due, paid or rolled over, with tax and the amount to the investor.',
+    title: 'Facility payments',
+    description: 'Interest, maturity and early-closing payments by due date: what is scheduled, due, paid or rolled over, with tax and the amount to the funder.',
     permission: 'investments.view',
-    category: 'Investments',
+    category: 'Funding',
     filters: ['from', 'to', 'branchId', 'investmentProductId', 'q'],
     async run(user, f) {
       const from = f.from ?? today();
@@ -186,7 +186,7 @@ export const INVESTMENT_REPORTS = {
         { key: 'interest', label: 'Interest', type: 'money' },
         { key: 'wht', label: 'Tax', type: 'money' },
         { key: 'principal', label: 'Principal', type: 'money' },
-        { key: 'net', label: 'To investor', type: 'money' },
+        { key: 'net', label: 'To funder', type: 'money' },
         { key: 'status', label: 'Status', type: 'text', width: 0.9 },
         { key: 'paidDate', label: 'Paid', type: 'date' },
         { key: 'adviceNo', label: 'Advice', type: 'text', width: 1.1 },
@@ -197,23 +197,23 @@ export const INVESTMENT_REPORTS = {
   },
 
   'investor-statement': {
-    title: 'Investor statement',
-    description: 'One investor: each investment with every payment — interest, tax withheld, principal returned — and what is still running.',
+    title: 'Funder statement',
+    description: 'One funder: each facility with every payment — interest, tax withheld, principal returned — and what is still running.',
     permission: 'investments.view',
-    category: 'Investments',
+    category: 'Funding',
     filters: ['investorId', 'from', 'to'],
     async run(user, f) {
-      if (!f.investorId) throw badRequest('Choose the investor');
+      if (!f.investorId) throw badRequest('Choose the funder');
       const investor = await Investor.findByPk(f.investorId);
-      if (!investor) throw badRequest('Unknown investor');
+      if (!investor) throw badRequest('Unknown funder');
       assertInvestmentScope(user, investor);
       const list = await Investment.findAll({ where: { investorId: investor.id, status: { [Op.ne]: 'REJECTED' } }, include: [{ model: InvestmentProduct, as: 'product', attributes: ['code', 'name'] }, { model: InvestmentPayment, as: 'payments' }], order: [['startDate', 'ASC'], ['id', 'ASC'], [{ model: InvestmentPayment, as: 'payments' }, 'seq', 'ASC']] });
       const inRange = (d) => (!f.from || d >= f.from) && (!f.to || d <= f.to);
       const columns = [
         { key: 'date', label: 'Date', type: 'date' },
-        { key: 'investmentNo', label: 'Investment', type: 'text', width: 1.2 },
+        { key: 'investmentNo', label: 'Facility', type: 'text', width: 1.2 },
         { key: 'details', label: 'Details', type: 'text', width: 3 },
-        { key: 'invested', label: 'Invested', type: 'money' },
+        { key: 'invested', label: 'Lent', type: 'money' },
         { key: 'interest', label: 'Interest', type: 'money' },
         { key: 'wht', label: 'Tax withheld', type: 'money' },
         { key: 'principal', label: 'Principal back', type: 'money' },
@@ -229,18 +229,18 @@ export const INVESTMENT_REPORTS = {
       }
       const running = list.filter((i) => ['ACTIVE', 'PAYOUT_DUE'].includes(i.status));
       return {
-        title: `Investor statement — ${investor.name} (${investor.investorNo})`,
+        title: `Funder statement — ${investor.name} (${investor.investorNo})`,
         columns, rows, totals: totalsFor(rows, columns),
-        summary: [{ label: 'Running investments', value: running.length, type: 'int' }, { label: 'Invested now', value: sum(running.map((i) => i.amount)), type: 'money' }, { label: 'Interest paid (gross)', value: sum(rows.map((r) => r.interest)), type: 'money' }, { label: 'Tax withheld', value: sum(rows.map((r) => r.wht)), type: 'money' }],
+        summary: [{ label: 'Running facilities', value: running.length, type: 'int' }, { label: 'Lent now', value: sum(running.map((i) => i.amount)), type: 'money' }, { label: 'Interest paid (gross)', value: sum(rows.map((r) => r.interest)), type: 'money' }, { label: 'Tax withheld', value: sum(rows.map((r) => r.wht)), type: 'money' }],
       };
     },
   },
 
   'investment-wht': {
-    title: 'Withholding tax on investment interest',
-    description: 'Tax withheld from investors\' interest in a period (booked when the interest fell due): investor, TIN, gross interest, rate and tax, for the monthly GRA return.',
+    title: 'Withholding tax on interest to funders',
+    description: 'Tax withheld from funders\' interest in a period (booked when the interest fell due): funder, TIN, gross interest, rate and tax, for the monthly GRA return.',
     permission: 'investments.view',
-    category: 'Investments',
+    category: 'Funding',
     filters: ['from', 'to', 'branchId', 'q'],
     async run(user, f) {
       const from = f.from ?? `${today().slice(0, 7)}-01`;
@@ -252,9 +252,9 @@ export const INVESTMENT_REPORTS = {
       });
       const columns = [
         { key: 'date', label: 'Date', type: 'date' },
-        { key: 'investor', label: 'Investor', type: 'text', width: 2 },
+        { key: 'investor', label: 'Funder', type: 'text', width: 2 },
         { key: 'tin', label: 'TIN', type: 'text', width: 1.2 },
-        { key: 'investmentNo', label: 'Investment', type: 'text', width: 1.2 },
+        { key: 'investmentNo', label: 'Facility', type: 'text', width: 1.2 },
         { key: 'interest', label: 'Gross interest', type: 'money' },
         { key: 'rate', label: 'Rate %', type: 'pct', width: 0.6 },
         { key: 'wht', label: 'Tax withheld', type: 'money' },

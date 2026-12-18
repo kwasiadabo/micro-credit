@@ -18,24 +18,24 @@ Administrators manage roles under [Roles & responsibilities](help:roles); the bu
 
 ## The four-eyes rule
 
-Duties are split so that no single person can create, approve and pay out the same money. **The person who captures something is never the person who approves it.** This applies to loans, vouchers and journals, supplier bills, payroll, waivers, reversals, restructures and write-offs (while *Second approver* is on in Operations settings), officer commission, investments, early closings and maturity changes, and customer identity verification.
+Duties are split so that no single person can create, approve and pay out the same money. **The person who captures something is never the person who approves it.** This applies to loans, vouchers and journals, supplier bills, payroll, waivers, reversals, restructures and write-offs (while *Second approver* is on in Operations settings), officer commission, facilities, early closings and maturity changes, and customer identity verification.
 
 ## Built-in roles
 
 | Role | Reach | Main responsibilities |
 |---|---|---|
 | Administrator | Whole company | Everything: settings, products, users and roles, approvals at any size, compliance decisions, data import, backups, software vendor. |
-| Branch manager | Their branch | Register and verify customers, approve loans up to their limit, disburse, reverse repayments, waivers, write-offs, restructures, follow-up assignment, cash counts and branch vouchers, investments approval, text messages and broadcasts, backdating. |
+| Branch manager | Their branch | Register and verify customers, approve loans up to their limit, disburse, reverse repayments, waivers, write-offs, restructures, follow-up assignment, cash counts and branch vouchers, facilities approval, text messages and broadcasts, backdating. |
 | Loan officer | Their own customers | Register customers, apply for loans, collect repayments (also offline), log follow-up, record collateral items and credit bureau checks, MoMo requests. Location required. |
-| Cashier | Their branch | Fees and collateral, disbursements, repayments, savings deposits and withdrawals, fixed deposits, cheque clearing, cash count, investors and investment payouts. |
+| Cashier | Their branch | Fees and collateral, disbursements, repayments, savings deposits and withdrawals, fixed deposits, cheque clearing, cash count, funders and facility payouts. |
 | Accountant | Whole company | Books, vouchers and journals, bank reconciliation, month-end, payroll, suppliers, tax returns, Bank of Ghana returns, savings interest runs, credit bureau file. |
 | Auditor | Whole company, read only | Reports, books, payroll, compliance records, audit log. Cannot create, change, approve or delete anything. |
 | IT administrator | Whole company | Runs the system: users, roles, branches, company settings, calendar, end of day, backups, audit log. Sees no customers, loans or money, and approves, pays or posts nothing. Give it to whoever looks after the system, so the Administrator role is only for those who need business powers too. |
-| Managing director | Whole company | Reports, the books, payroll, staff performance, compliance records and the audit log; approves loans (within the limit set for the role), waivers and investments; Ask SikaDesk. |
+| Managing director | Whole company | Reports, the books, payroll, staff performance, compliance records and the audit log; approves loans (within the limit set for the role), waivers and facilities; Ask SikaDesk. |
 | Compliance officer | Whole company | Name matches, watchlists, suspicious reports, KYC decisions, enhanced due diligence, cases and complaints, credit bureau file, compliance settings, audit log. |
 | Risk manager | Whole company, read only | Reports, the books, staff performance, compliance records, Ask SikaDesk, audit log. |
 | Collections officer | Their branch | Arrears and follow-up, taking repayments (MoMo too), logging complaints and suspicions. |
-| Regulatory reporting officer | Whole company, read only | Reports, the books and Bank of Ghana returns, the credit bureau file, staff performance, investments. |
+| Regulatory reporting officer | Whole company, read only | Reports, the books and Bank of Ghana returns, the credit bureau file, staff performance, facilities. |
 
 Every role but the IT administrator has **See customers, loans and money**; a role given any business responsibility gets it automatically.
 

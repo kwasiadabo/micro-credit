@@ -21,13 +21,13 @@ export default function PayoutsPage() {
   const total = rows.reduce((t, p) => t + p.net, 0);
   return (
     <>
-      <PageHeader title="Investment payouts" subtitle="Interest, maturities and early closings due to investors. Pay each one the way the investor is paid, then record it: the investor gets a text and the payment advice prints from here." />
+      <PageHeader title="Facility payouts" subtitle="Interest, maturities and early closings due to funders. Pay each one the way the funder is paid, then record it: the funder gets a text and the payment advice prints from here." />
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'DUE', label: 'Due' }, { value: 'PAID', label: 'Paid' }]} />
       <Card bodyClassName="p-0">
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-3 text-sm">
           <div className="relative min-w-56 flex-1">
             <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
-            <Input className="pl-9" placeholder="Investor or investment no." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search payouts" />
+            <Input className="pl-9" placeholder="Funder or facility no." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search payouts" />
           </div>
           <span className="text-slate-600"><b>{rows.length}</b> {tab === 'DUE' ? 'due' : 'paid'} · {money(total)}</span>
         </div>
@@ -36,7 +36,7 @@ export default function PayoutsPage() {
             rows={rows}
             columns={[
               { key: 'due', label: tab === 'DUE' ? 'Due' : 'Paid', render: (p) => (tab === 'DUE' ? dateDay(p.dueDate) : date(p.paidDate)) },
-              { key: 'inv', label: 'Investor', primary: true, render: (p) => <span>{p.investment.investor.name}<span className="block text-xs text-slate-500"><Link to={`/investments/${p.investment.id}`} className="font-mono text-brand-700" onClick={(e) => e.stopPropagation()}>{p.investment.investmentNo}</Link> · {payoutDetails(p.investment.investor)}</span></span> },
+              { key: 'inv', label: 'Funder', primary: true, render: (p) => <span>{p.investment.investor.name}<span className="block text-xs text-slate-500"><Link to={`/investments/${p.investment.id}`} className="font-mono text-brand-700" onClick={(e) => e.stopPropagation()}>{p.investment.investmentNo}</Link> · {payoutDetails(p.investment.investor)}</span></span> },
               { key: 'kind', label: 'Payment', render: (p) => KIND[p.kind] },
               { key: 'int', label: 'Interest', align: 'right', render: (p) => money(p.interest) },
               { key: 'wht', label: 'Tax', align: 'right', render: (p) => money(p.wht) },
@@ -50,7 +50,7 @@ export default function PayoutsPage() {
                   : <Button size="sm" variant="ghost" icon={FileDown} onClick={() => api.file(`/investments/payments/${p.id}/advice`)}>Advice</Button>),
               },
             ]}
-            empty={<p className="py-10 text-center text-sm text-slate-500">{tab === 'DUE' ? 'Nothing is due to investors.' : 'No payments yet.'}</p>}
+            empty={<p className="py-10 text-center text-sm text-slate-500">{tab === 'DUE' ? 'Nothing is due to funders.' : 'No payments yet.'}</p>}
           />
         )}
       </Card>
@@ -78,7 +78,7 @@ export function PayModal({ payment: p, investor, investmentNo, onClose }) {
         <div className="flex justify-between px-3 py-2"><dt>Interest (gross)</dt><dd className="tabular-nums">{money(p.interest)}</dd></div>
         <div className="flex justify-between px-3 py-2"><dt>Withholding tax</dt><dd className="tabular-nums">−{money(p.wht)}</dd></div>
         {p.principal > 0 && <div className="flex justify-between px-3 py-2"><dt>Principal returned</dt><dd className="tabular-nums">{money(p.principal)}</dd></div>}
-        <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>Pay the investor</dt><dd className="tabular-nums">{money(p.net)}</dd></div>
+        <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>Pay the funder</dt><dd className="tabular-nums">{money(p.net)}</dd></div>
       </dl>
       {who && payoutDetails(who) && <p className="mb-3 text-sm text-slate-600">Usually paid by {METHOD[who.payoutMethod]?.toLowerCase()}: <b>{payoutDetails(who)}</b></p>}
       <div className="grid gap-3 sm:grid-cols-2">

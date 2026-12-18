@@ -49,12 +49,12 @@ summary: What a message or a greyed-out button means, and what to do.
 | "Compliance must review it" | The name is like one on a sanctions or PEP list. An administrator decides it under [Compliance](help:compliance). |
 | A customer didn't get a text | Check [Messages](help:messages): still in review, removed, skipped (opted out, no number) or failed (with the reason). If no customer gets texts, run the **SMS check** in [Operations settings](help:operations-settings) → Text messages. |
 
-## Investments
+## Facilities
 
 | You see | Do this |
 |---|---|
-| No **Approve** button on an investment | You captured it, or your role can't approve. |
-| A payment isn't on Payouts due | It isn't due yet: see the investment's Payments table. |
+| No **Approve** button on a facility | You captured it, or your role can't approve. |
+| A payment isn't on Payouts due | It isn't due yet: see the facility's Payments table. |
 | Can't close early | A maturity change is waiting: decide it first. |
 
 ## Administrators

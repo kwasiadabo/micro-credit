@@ -99,13 +99,13 @@ function InvestorPicker({ value, onChange }) {
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
-      <Input className="pl-9" placeholder="Search investor name, phone or no." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Investor" />
+      <Input className="pl-9" placeholder="Search funder name, phone or no." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Funder" />
       {q.length >= 2 && data && (
         <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
           {data.data.map((c) => (
             <li key={c.id}><button className="w-full px-3 py-2 text-left text-sm hover:bg-brand-50" onClick={() => onChange(String(c.id))}><span className="font-mono text-xs">{c.investorNo}</span> {c.name} <span className="text-xs text-slate-400">{c.phone}</span></button></li>
           ))}
-          {data.data.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No investors found</li>}
+          {data.data.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No funders found</li>}
         </ul>
       )}
     </div>
@@ -168,7 +168,7 @@ export default function ReportViewPage() {
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
   const has = (f) => meta.filters.includes(f);
   const isAdmin = companyWide(user);
-  const financial = !!meta.category && !['Lending', 'Savings', 'Investments', 'Expenses'].includes(meta.category);
+  const financial = !!meta.category && !['Lending', 'Savings', 'Funding', 'Expenses'].includes(meta.category);
   const r = report.data;
 
   const run = () => setApplied(Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '' && v != null)));
@@ -189,7 +189,7 @@ export default function ReportViewPage() {
       <Card className="mb-4">
         <div className="filter-bar flex flex-wrap items-end gap-3">
           {has('customerId') && <Field label="Customer" className="w-80"><CustomerPicker value={filters.customerId} onChange={(v) => { set('customerId')(v); setApplied((a) => ({ ...a, customerId: v })); }} /></Field>}
-          {has('investorId') && <Field label="Investor" className="w-80"><InvestorPicker value={filters.investorId} onChange={(v) => { set('investorId')(v); setApplied((a) => ({ ...a, investorId: v })); }} /></Field>}
+          {has('investorId') && <Field label="Funder" className="w-80"><InvestorPicker value={filters.investorId} onChange={(v) => { set('investorId')(v); setApplied((a) => ({ ...a, investorId: v })); }} /></Field>}
           {has('investmentProductId') && <Field label="Product"><Select className="w-44" value={filters.investmentProductId ?? ''} onChange={set('investmentProductId')} placeholder="All products" options={toOptions(investmentProducts.data, (p) => p.name)} /></Field>}
           {has('accountType') && <Field label="Account type"><Select className="w-36" value={filters.accountType ?? ''} onChange={set('accountType')} placeholder="Savings & susu" options={[{ value: 'SAVINGS', label: 'Savings' }, { value: 'SUSU', label: 'Susu' }]} /></Field>}
           {has('investmentStatus') && <Field label="Status"><Select className="w-40" value={filters.investmentStatus ?? ''} onChange={set('investmentStatus')} placeholder="Any status" options={[{ value: 'ACTIVE', label: 'Running' }, { value: 'PENDING', label: 'Awaiting approval' }, { value: 'PAYOUT_DUE', label: 'Awaiting payout' }, { value: 'CLOSED', label: 'Closed' }, { value: 'REJECTED', label: 'Rejected' }]} /></Field>}
@@ -258,7 +258,7 @@ export default function ReportViewPage() {
 
       {report.error && <ErrorBox error={report.error} />}
       {needsCustomer && !applied.customerId && <Card><p className="text-sm text-slate-500">Choose a customer to view their statement. Leave the dates blank for every entry, or set From and To for a period.</p></Card>}
-      {needsInvestor && !applied.investorId && <Card><p className="text-sm text-slate-500">Choose an investor to view their statement.</p></Card>}
+      {needsInvestor && !applied.investorId && <Card><p className="text-sm text-slate-500">Choose a funder to view their statement.</p></Card>}
       {needsLoan && !applied.loanId && <Card><p className="text-sm text-slate-500">Choose a loan to view this report.</p></Card>}
       {needsAccount && !applied.glAccountId && <Card><p className="text-sm text-slate-500">Choose a ledger account to view its statement.</p></Card>}
       {r && showPdf && <PdfPanel doc={pdf.data && { ...pdf.data, title: r.title }} loading={pdf.isFetching} error={pdf.error} onClose={() => setShowPdf(false)} />}

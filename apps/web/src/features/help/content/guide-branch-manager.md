@@ -16,7 +16,7 @@ You run your branch: approve loans within your limit, verify customers' identiti
 1. **Dashboard**: what the company owes Variable-X for SikaDesk this month (a banner on every screen once a bill is due); PAR > 30 days, to collect today, pending approval and awaiting disbursement; the management overview (collection rate, officer table, largest arrears); and **Days not accounted for** if any officer still has a day open ([Missed days](help:daily-accounts#missed-days)).
 2. **[Messages → Review](help:messages)**: at 07:00 reminders and arrears notices are prepared and wait for you. Untick anyone who shouldn't get one (just paid, in talks), then **Send selected**. Unreviewed reminders are not sent that day.
 3. **[Approvals & disbursement](help:approvals)**: decide applications. Check the **Assessment** (credit score, affordability) and **Security** (collateral, guarantor) tabs on each loan.
-4. **[Investments](help:investments)**: approve new investments, early closings and maturity changes your staff captured.
+4. **[Facilities](help:investments)**: approve new facilities, early closings and maturity changes your staff captured.
 
 ## During the day
 

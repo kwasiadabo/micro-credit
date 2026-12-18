@@ -107,7 +107,7 @@ router.post('/investors', requirePermission('investments.capture'), validate({ b
 router.put('/investors/:id', requirePermission('investments.capture'), validate({ params: idParam, body: investorBody }), asyncHandler(async (req, res) => ok(res, await saveInvestor(req, req.params.id, req.body))));
 router.get('/investors/:id', validate({ params: idParam }), asyncHandler(async (req, res) => {
   const inv = await Investor.findByPk(req.params.id, { include: [{ model: Branch, as: 'branch', attributes: ['id', 'name'] }, { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName'] }] });
-  if (!inv) throw notFound('Investor');
+  if (!inv) throw notFound('Funder');
   assertInvestmentScope(req.user, inv);
   const investments = await Investment.findAll({ where: { investorId: inv.id }, include: [{ model: InvestmentProduct, as: 'product', attributes: ['id', 'code', 'name'] }], order: [['id', 'DESC']] });
   const out = inv.get({ plain: true });
@@ -246,7 +246,7 @@ router.post('/:id/reject', requirePermission('investments.approve'), validate({ 
 }));
 router.get('/:id/early-quote', validate({ params: idParam, query: z.object({ date: isoDate.optional() }) }), asyncHandler(async (req, res) => {
   const inv = await Investment.findByPk(req.params.id);
-  if (!inv) throw notFound('Investment');
+  if (!inv) throw notFound('Facility');
   assertInvestmentScope(req.user, inv);
   ok(res, await earlyQuote(inv, req.validatedQuery.date ?? today()));
 }));
@@ -268,7 +268,7 @@ router.post('/:id/instruction/decide', requirePermission('investments.approve'),
 }));
 router.get('/:id/certificate', validate({ params: idParam }), asyncHandler(async (req, res) => {
   const inv = await investmentDetail(req, req.params.id);
-  if (['PENDING', 'REJECTED'].includes(inv.status)) throw notFound('Certificate (issued once the investment is approved)');
+  if (['PENDING', 'REJECTED'].includes(inv.status)) throw notFound('Certificate (issued once the facility is approved)');
   const settings = await pdfSettings();
   sendPdf(res, `certificate-${inv.investmentNo}.pdf`, (doc) => certificatePdf(doc, inv, settings));
 }));

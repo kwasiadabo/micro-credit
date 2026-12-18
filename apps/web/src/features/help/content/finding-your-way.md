@@ -8,7 +8,7 @@ summary: The menu and its search, menu counts, the top bar, tables, searching an
 
 ## The screen
 
-- **The menu** down the left side lists the screens your role may use, in groups: Operations, Investments, Accounting, Finance, Administration and Help. On a phone or small tablet it opens from **☰** at the top left.
+- **The menu** down the left side lists the screens your role may use, in groups: Operations, Facilities, Accounting, Finance, Administration and Help. On a phone or small tablet it opens from **☰** at the top left.
 - **The top bar** has **Help** (the chapter for the screen you are on), [Sikaba](help:sikaba) (ask how to do something, in your own words) and your name and role (your account menu).
 - **The page** fills the rest: a title and a one-line description, buttons for what you can do, then the content.
 
@@ -38,8 +38,8 @@ Gold badges beside menu items count things for you, within your reach:
 | Loans | Running loans. |
 | Arrears | Loans behind on a payment. |
 | Messages | Reminders waiting for review (needs action). |
-| Investments | New investments, early closings and maturity changes waiting for approval (needs action). |
-| Payouts due | Payments due to investors (needs action). |
+| Facilities | New facilities, early closings and maturity changes waiting for approval (needs action). |
+| Payouts due | Payments due to funders (needs action). |
 | Backups | Shown to administrators when backups need attention. |
 
 They refresh every minute. Point at a badge to see what it counts.

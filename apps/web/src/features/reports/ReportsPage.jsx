@@ -59,7 +59,7 @@ export default function ReportsPage({ category }) {
     try { sessionStorage.setItem(memoryKey, JSON.stringify(view)); } catch { /* private mode: not remembered */ }
   }, [view, setSp, memoryKey]);
   if (isLoading) return <Loading />;
-  const CATS = category === 'Accounting' ? ['Accounting', 'Expenses', 'Tax & payroll', 'Bank of Ghana'] : ['Lending', 'Savings', 'Investments', 'Expenses', 'Accounting', 'Tax & payroll', 'Bank of Ghana'];
+  const CATS = category === 'Accounting' ? ['Accounting', 'Expenses', 'Tax & payroll', 'Bank of Ghana'] : ['Lending', 'Savings', 'Funding', 'Expenses', 'Accounting', 'Tax & payroll', 'Bank of Ghana'];
   const all = CATS.map((g) => [g, data.filter((r) => (r.category ?? 'Lending') === g)]).filter(([, rs]) => rs.length);
   const groups = all.filter(([g]) => !pick || g === pick).map(([g, rs]) => [g, rs.filter((r) => matches(r, q))]).filter(([, rs]) => rs.length);
   const found = groups.reduce((t, [, rs]) => t + rs.length, 0);

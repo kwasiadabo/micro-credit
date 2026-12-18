@@ -21,12 +21,12 @@ export default function InvestorDetailPage() {
   return (
     <>
       <PageHeader
-        back={<Link to="/investments/investors" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Investors</Link>}
+        back={<Link to="/investments/investors" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Funders</Link>}
         title={<span className="flex items-center gap-3">{v.name}{v.status !== 'ACTIVE' && <Badge>Inactive</Badge>}{v.whtExempt && <Badge tone="blue">Tax exempt</Badge>}</span>}
         subtitle={`${v.investorNo} · ${company ? 'Company' : 'Individual'} · ${v.branch?.name ?? ''}`}
         actions={
           <div className="flex flex-wrap gap-2">
-            {can('investments.capture') && v.status === 'ACTIVE' && <Button icon={Plus} onClick={() => setModal('new')}>New investment</Button>}
+            {can('investments.capture') && v.status === 'ACTIVE' && <Button icon={Plus} onClick={() => setModal('new')}>New facility</Button>}
             <Button variant="secondary" icon={FileDown} onClick={() => api.file('/reports/investor-statement', { investorId: v.id, format: 'pdf' })}>Statement</Button>
             {can('investments.capture') && <Button variant="secondary" icon={Pencil} onClick={() => setModal('edit')}>Edit</Button>}
           </div>
@@ -50,17 +50,17 @@ export default function InvestorDetailPage() {
           ]} />
           {v.notes && <p className="mt-3 text-sm text-slate-600">{v.notes}</p>}
         </Card>
-        <Card title="Invested now">
+        <Card title="Lent now">
           <p className="text-2xl font-semibold text-slate-900">{money(v.summary.invested)}</p>
-          <p className="text-sm text-slate-500">{v.summary.running} running investment{v.summary.running === 1 ? '' : 's'}</p>
+          <p className="text-sm text-slate-500">{v.summary.running} running facility{v.summary.running === 1 ? '' : 's'}</p>
         </Card>
       </div>
-      <Card className="mt-4" title="Investments" bodyClassName="p-0">
+      <Card className="mt-4" title="Facilities" bodyClassName="p-0">
         <Table
           rows={v.investments}
           onRowClick={(i) => nav(`/investments/${i.id}`)}
           columns={[
-            { key: 'no', label: 'Investment', render: (i) => <span className="font-mono text-xs">{i.investmentNo}</span> },
+            { key: 'no', label: 'Facility', render: (i) => <span className="font-mono text-xs">{i.investmentNo}</span> },
             { key: 'p', label: 'Product', primary: true, render: (i) => i.product?.name },
             { key: 'a', label: 'Amount', align: 'right', emphasis: true, render: (i) => money(i.amount) },
             { key: 'r', label: 'Rate', align: 'right', render: (i) => `${Number(i.ratePct)}%` },
@@ -69,7 +69,7 @@ export default function InvestorDetailPage() {
             { key: 'e', label: 'Earned to date', align: 'right', render: (i) => money(i.earnedToDate) },
             { key: 's', label: 'Status', render: (i) => <InvestmentStatus inv={i} /> },
           ]}
-          empty={<p className="py-8 text-center text-sm text-slate-500">No investments yet.</p>}
+          empty={<p className="py-8 text-center text-sm text-slate-500">No facilities yet.</p>}
         />
       </Card>
       {modal === 'edit' && <InvestorModal investor={v} onClose={() => setModal(null)} />}

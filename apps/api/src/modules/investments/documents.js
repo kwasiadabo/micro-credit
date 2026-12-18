@@ -26,7 +26,7 @@ function head(doc, settings, title) {
 const width = (doc) => doc.page.width - doc.page.margins.left - doc.page.margins.right;
 
 export function certificatePdf(doc, inv, settings) {
-  head(doc, settings, 'Investment Certificate');
+  head(doc, settings, 'Facility Certificate');
   const left = doc.page.margins.left;
   doc.font('Helvetica').fontSize(10).fillColor('#111').text(
     `This certifies that ${inv.investor.name} (${inv.investor.investorNo}) has placed ${money(inv.amount)} with ${settings.companyName} on the terms below.`,
@@ -34,9 +34,9 @@ export function certificatePdf(doc, inv, settings) {
   );
   doc.moveDown(0.6);
   const end = kv(doc, [
-    ['Certificate / investment no.', inv.investmentNo],
+    ['Certificate / facility no.', inv.investmentNo],
     ['Product', inv.product?.name],
-    ['Amount invested', money(inv.amount)],
+    ['Amount lent', money(inv.amount)],
     ['Interest rate', `${Number(inv.ratePct)}% a year (simple, actual days over 365)`],
     ['Term', `${inv.termMonths} months`],
     ['Start date', displayDate(inv.startDate)],
@@ -56,7 +56,7 @@ export function certificatePdf(doc, inv, settings) {
   doc.moveTo(left, y).lineTo(left + 180, y).strokeColor('#999').stroke();
   doc.moveTo(left + width(doc) - 180, y).lineTo(left + width(doc), y).stroke();
   doc.font('Helvetica').fontSize(8).fillColor('#555').text(`Approved by ${inv.approver?.name ?? ''}`, left, y + 4, { width: 180 });
-  doc.text('Investor', left + width(doc) - 180, y + 4, { width: 180 });
+  doc.text('Funder', left + width(doc) - 180, y + 4, { width: 180 });
   if (inv.payments?.length) {
     doc.moveDown(3).font('Helvetica-Bold').fontSize(10).fillColor(BRAND_BLUE).text('Payment schedule', left, doc.y);
     doc.moveDown(0.3);
@@ -72,7 +72,7 @@ export function certificatePdf(doc, inv, settings) {
 }
 
 export function investmentReceiptPdf(doc, inv, settings) {
-  head(doc, settings, 'Investment Receipt');
+  head(doc, settings, 'Facility Receipt');
   const end = kv(doc, [
     ['Receipt number', inv.receiptNo],
     ['Date received', displayDate(inv.receivedDate)],
@@ -80,23 +80,23 @@ export function investmentReceiptPdf(doc, inv, settings) {
     ['Amount', money(inv.amount)],
     ['Method', `${METHOD[inv.fundedBy]}${inv.bankAccount ? ` — ${inv.bankAccount.bankName} ${inv.bankAccount.accountNumber}` : ''}`],
     ['Reference', inv.reference],
-    ['For investment', `${inv.investmentNo} — ${inv.product?.name ?? ''}, ${inv.termMonths} months at ${Number(inv.ratePct)}% a year`],
+    ['For facility', `${inv.investmentNo} — ${inv.product?.name ?? ''}, ${inv.termMonths} months at ${Number(inv.ratePct)}% a year`],
     ['Received by', inv.capturer?.name],
   ], doc.page.margins.left, doc.y, width(doc));
   doc.font('Helvetica').fontSize(8).fillColor('#555').text(
-    inv.status === 'PENDING' ? 'The investment starts once it is approved; the certificate is issued then.' : inv.status === 'REJECTED' ? `This investment was not accepted (${inv.rejectedReason ?? ''}) and the money was returned.` : 'The investment certificate sets out the terms.',
+    inv.status === 'PENDING' ? 'The facility starts once it is approved; the certificate is issued then.' : inv.status === 'REJECTED' ? `This facility was not accepted (${inv.rejectedReason ?? ''}) and the money was returned.` : 'The facility certificate sets out the terms.',
     doc.page.margins.left, end + 8, { width: width(doc) },
   );
 }
 
 export function paymentAdvicePdf(doc, inv, p, settings) {
-  head(doc, settings, 'Investment Payment Advice');
+  head(doc, settings, 'Facility Payment Advice');
   const kind = p.kind === 'MATURITY' ? 'Maturity payment' : p.kind === 'EARLY_CLOSE' ? 'Early closing' : `Interest payment ${p.seq}`;
   const end = kv(doc, [
     ['Advice number', p.adviceNo],
     ['Date paid', displayDate(p.paidDate)],
     ['Paid to', `${inv.investor.name} (${inv.investor.investorNo})`],
-    ['Investment', `${inv.investmentNo} — ${money(inv.amount)} at ${p.kind === 'EARLY_CLOSE' ? Math.min(Number(inv.earlyRatePct), Number(inv.ratePct)) : Number(inv.ratePct)}% a year`],
+    ['Facility', `${inv.investmentNo} — ${money(inv.amount)} at ${p.kind === 'EARLY_CLOSE' ? Math.min(Number(inv.earlyRatePct), Number(inv.ratePct)) : Number(inv.ratePct)}% a year`],
     ['Payment', kind],
     ['Period', p.periodFrom ? `${displayDate(p.periodFrom)} – ${displayDate(p.periodTo)} (${p.days} days)` : '—'],
     [p.interest < 0 ? 'Interest overpaid, recovered' : 'Interest (gross)', money(p.interest)],

@@ -53,7 +53,7 @@ const CASH_FLOW_LINES = [
   ['BRANCHES', 'Between branches (net)', 'OPERATING'],
   ['OTHER', 'Other operating cash', 'OPERATING'],
   ['ASSETS', 'Fixed assets bought and sold', 'INVESTING'],
-  ['INVESTORS', 'Investors\' money and interest', 'FINANCING'],
+  ['INVESTORS', 'Funders\' money and interest', 'FINANCING'],
   ['BORROWINGS', 'Borrowings', 'FINANCING'],
   ['CAPITAL', 'Capital and other equity', 'FINANCING'],
 ];
@@ -169,7 +169,7 @@ export const ACCOUNTING_REPORTS = {
 
   'cash-flow': {
     title: 'Cash flow statement',
-    description: 'Cash received and paid out in a period by activity (direct method): operating (lending, savings, income, expenses), investing (fixed assets) and financing (investors, borrowings, capital).',
+    description: 'Cash received and paid out in a period by activity (direct method): operating (lending, savings, income, expenses), investing (fixed assets) and financing (funders, borrowings, capital).',
     filters: ['from', 'to', 'branchId'],
     permission: 'accounting.view',
     category: 'Accounting',

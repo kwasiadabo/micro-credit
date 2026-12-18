@@ -24,7 +24,7 @@ You see every branch — loans, customers, books, payroll, compliance and the au
 | Trial balance, income statement, balance sheet | [Financial reports](help:financial-reports) |
 | Payroll runs and payslips | [Payroll](help:payroll) |
 | Name matches, suspicious reports, cash transactions, collateral | [Compliance](help:compliance) |
-| Investments, payouts, withholding tax | [Investment reports](help:reports-catalogue#investments) |
+| Facilities, payouts, withholding tax | [Facility reports](help:reports-catalogue#funding) |
 | Collection shortages and overages: paid back, from pay, written off, refunded or kept | Ledger account *Cash shortages and overages* (5110), [audit log](help:audit-log) |
 
 ## Reading the audit log
@@ -36,4 +36,4 @@ You see every branch — loans, customers, books, payroll, compliance and the au
 ## Tips
 
 - Every reversal keeps the original and a reason; compare reversals against the person who posted the original.
-- Look for the four-eyes rule: the approver of a loan, voucher, bill, payroll or investment must differ from the person who captured it.
+- Look for the four-eyes rule: the approver of a loan, voucher, bill, payroll or facility must differ from the person who captured it.

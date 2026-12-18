@@ -10,7 +10,7 @@ perms: sms.manage
 
 ## What it lists
 
-Every text: receipts, payout notices, payment reminders, arrears notices, promise reminders, investor messages, broadcasts and holiday greetings. Columns: **When**, **To** (the customer, a staff member marked *Staff*, or an *Investor*, and the number), **Kind**, **Message**, **Status**.
+Every text: receipts, payout notices, payment reminders, arrears notices, promise reminders, funder messages, broadcasts and holiday greetings. Columns: **When**, **To** (the customer, a staff member marked *Staff*, or an *Funder*, and the number), **Kind**, **Message**, **Status**.
 
 | Status | Means |
 |---|---|

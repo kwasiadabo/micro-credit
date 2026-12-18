@@ -297,6 +297,6 @@ describe('investments', () => {
     expect(dash.duePayouts.length).toBeGreaterThan(0);
     expect((await officer.get('/investments/dashboard')).status).toBe(403);
     const list = (await admin.get('/reports')).body.data;
-    expect(list.filter((r) => r.category === 'Investments')).toHaveLength(6);
+    expect(list.filter((r) => r.category === 'Funding')).toHaveLength(6);
   });
 });

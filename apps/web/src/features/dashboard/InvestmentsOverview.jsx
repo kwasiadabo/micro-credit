@@ -23,17 +23,17 @@ export default function InvestmentsOverview() {
   return (
     <section className="mt-6" aria-labelledby="dash-investments">
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 id="dash-investments" className="text-lg font-semibold text-slate-900">Investments</h2>
-        <Link to="/investments" className="text-xs font-medium text-brand-600 hover:underline">Open investments</Link>
+        <h2 id="dash-investments" className="text-lg font-semibold text-slate-900">Funding</h2>
+        <Link to="/investments" className="text-xs font-medium text-brand-600 hover:underline">Open facilities</Link>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile to="/investments" icon={Landmark} label="Funds held" value={money(d.fundsHeld)} sub={`${d.running} running · ${d.investors} investor${d.investors === 1 ? '' : 's'}`} hint="Investors' money the company holds now: running investments, plus matured or closed ones not yet paid out." />
-        <Tile to="/investments/payouts" icon={CircleDollarSign} label="Payouts due" value={money(d.payouts.amount)} sub={d.payouts.overdue ? `${d.payouts.count} due · ${d.payouts.overdue} overdue (${money(d.payouts.overdueAmount)})` : `${d.payouts.count} due · none overdue`} tone={d.payouts.overdue ? 'red' : undefined} hint="Interest, maturities and early closings due to investors and not yet paid; overdue means the due date has passed. Click to pay them." />
-        <Tile to="/reports/investment-maturities" icon={CalendarClock} label="Maturing in 30 days" value={money(d.maturing30.principal)} sub={`${d.maturing30.count} investment${d.maturing30.count === 1 ? '' : 's'} · cash needed ${money(d.maturing30.cash)}`} hint="Principal of running investments maturing in the next 30 days, and the cash needed to pay them after rollovers (principal and last interest for pay-outs, last interest for principal rollovers)." />
-        <Tile to="/investments" icon={ClipboardCheck} label="Waiting for approval" value={waiting} sub={`${d.pendingApproval} new · ${d.earlyClosePending} early closing · ${d.changePending} change`} tone={waiting ? 'amber' : undefined} hint="New investments, early closings and changes of what happens at maturity waiting for a manager or administrator (not the person who captured or asked)." />
+        <Tile to="/investments" icon={Landmark} label="Funds held" value={money(d.fundsHeld)} sub={`${d.running} running · ${d.investors} funder${d.investors === 1 ? '' : 's'}`} hint="Funders' money the company holds now: running facilities, plus matured or closed ones not yet paid out." />
+        <Tile to="/investments/payouts" icon={CircleDollarSign} label="Payouts due" value={money(d.payouts.amount)} sub={d.payouts.overdue ? `${d.payouts.count} due · ${d.payouts.overdue} overdue (${money(d.payouts.overdueAmount)})` : `${d.payouts.count} due · none overdue`} tone={d.payouts.overdue ? 'red' : undefined} hint="Interest, maturities and early closings due to funders and not yet paid; overdue means the due date has passed. Click to pay them." />
+        <Tile to="/reports/investment-maturities" icon={CalendarClock} label="Maturing in 30 days" value={money(d.maturing30.principal)} sub={`${d.maturing30.count} facility${d.maturing30.count === 1 ? '' : 's'} · cash needed ${money(d.maturing30.cash)}`} hint="Principal of running facilities maturing in the next 30 days, and the cash needed to pay them after rollovers (principal and last interest for pay-outs, last interest for principal rollovers)." />
+        <Tile to="/investments" icon={ClipboardCheck} label="Waiting for approval" value={waiting} sub={`${d.pendingApproval} new · ${d.earlyClosePending} early closing · ${d.changePending} change`} tone={waiting ? 'amber' : undefined} hint="New facilities, early closings and changes of what happens at maturity waiting for a manager or administrator (not the person who captured or asked)." />
       </div>
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card title="Invested vs paid out (6 months)" className="lg:col-span-2" hint="New money received from investors each month (rollovers not counted) against what was paid to them: interest after tax, principal returned and early closings.">
+        <Card title="Received vs paid out (6 months)" className="lg:col-span-2" hint="New money received from funders each month (rollovers not counted) against what was paid to them: interest after tax, principal returned and early closings.">
           <div className="h-56">
             <ResponsiveContainer>
               <BarChart data={d.trend} margin={{ left: -10, right: 4 }}>
@@ -42,16 +42,16 @@ export default function InvestmentsOverview() {
                 <YAxis tickFormatter={short} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
                 <Tooltip formatter={(v) => money(v)} labelFormatter={monthLabel} cursor={{ fill: '#f1f5f9' }} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="invested" name="Invested" fill="#012891" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="invested" name="Received" fill="#012891" radius={[4, 4, 0, 0]} maxBarSize={28} />
                 <Bar dataKey="paidOut" name="Paid out" fill="#16a34a" radius={[4, 4, 0, 0]} maxBarSize={28} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <p className="mt-2 text-xs text-slate-500">This month: interest {money(d.thisMonth.interest)}, tax withheld {money(d.thisMonth.wht)}, paid to investors {money(d.thisMonth.paid)}.</p>
+          <p className="mt-2 text-xs text-slate-500">This month: interest {money(d.thisMonth.interest)}, tax withheld {money(d.thisMonth.wht)}, paid to funders {money(d.thisMonth.paid)}.</p>
         </Card>
         <div className="grid gap-4">
           <Card title="Payouts due" actions={<Link to="/investments/payouts" className="text-xs font-medium text-brand-600 hover:underline">All</Link>} bodyClassName="p-0">
-            <List empty="Nothing due to investors." rows={d.duePayouts.map((p) => ({ key: p.id, to: `/investments/${p.investmentId}`, title: p.investor, sub: `${KIND[p.kind]} · ${p.investmentNo}`, right: money(p.net), note: date(p.dueDate), late: p.dueDate < d.asOf }))} />
+            <List empty="Nothing due to funders." rows={d.duePayouts.map((p) => ({ key: p.id, to: `/investments/${p.investmentId}`, title: p.investor, sub: `${KIND[p.kind]} · ${p.investmentNo}`, right: money(p.net), note: date(p.dueDate), late: p.dueDate < d.asOf }))} />
           </Card>
           <Card title="Next maturities" actions={<Link to="/reports/investment-maturities" className="text-xs font-medium text-brand-600 hover:underline">Schedule</Link>} bodyClassName="p-0">
             <List empty="Nothing matures in the next 30 days." rows={d.nextMaturities.map((i) => ({ key: i.id, to: `/investments/${i.id}`, title: i.investor, sub: `${AT_MATURITY[i.instruction]} · ${i.investmentNo}`, right: money(i.amount), note: date(i.maturityDate) }))} />

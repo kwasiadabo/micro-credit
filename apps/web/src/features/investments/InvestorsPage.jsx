@@ -20,12 +20,12 @@ export default function InvestorsPage() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <PageHeader title="Investors" subtitle="People and companies who place money with us. Register them once; each investment is captured on their page." actions={can('investments.capture') && <Button icon={Plus} onClick={() => setOpen(true)}>Register investor</Button>} />
+      <PageHeader title="Funders" subtitle="People and companies who place money with us. Register them once; each facility is captured on their page." actions={can('investments.capture') && <Button icon={Plus} onClick={() => setOpen(true)}>Register funder</Button>} />
       <Card bodyClassName="p-0">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
           <div className="relative min-w-56 flex-1">
             <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
-            <Input className="pl-9" placeholder="Name, investor no., phone or ID" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search investors" />
+            <Input className="pl-9" placeholder="Name, funder no., phone or ID" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search funders" />
           </div>
           <Select className="w-36" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} placeholder="Any status" options={[{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }]} />
         </div>
@@ -36,14 +36,14 @@ export default function InvestorsPage() {
               startIndex={pageStart(data?.meta)}
               onRowClick={(i) => nav(`/investments/investors/${i.id}`)}
               columns={[
-                { key: 'n', label: 'Investor', primary: true, render: (i) => <span className="font-medium">{i.name}<span className="block text-xs font-normal text-slate-500">{i.investorNo} · {i.type === 'COMPANY' ? 'Company' : 'Individual'}</span></span> },
+                { key: 'n', label: 'Funder', primary: true, render: (i) => <span className="font-medium">{i.name}<span className="block text-xs font-normal text-slate-500">{i.investorNo} · {i.type === 'COMPANY' ? 'Company' : 'Individual'}</span></span> },
                 { key: 'p', label: 'Phone', render: (i) => i.phone },
                 { key: 'b', label: 'Branch', render: (i) => i.branch?.name },
                 { key: 'r', label: 'Running', align: 'right', render: (i) => i.running.count || '—' },
-                { key: 'a', label: 'Invested now', align: 'right', emphasis: true, render: (i) => (i.running.amount ? money(i.running.amount) : '—') },
+                { key: 'a', label: 'Lent now', align: 'right', emphasis: true, render: (i) => (i.running.amount ? money(i.running.amount) : '—') },
                 { key: 't', label: 'Tax', render: (i) => (i.whtExempt ? <Badge tone="blue">Exempt</Badge> : '') },
               ]}
-              empty={<p className="py-10 text-center text-sm text-slate-500">No investors{q ? ' match' : ' yet'}.</p>}
+              empty={<p className="py-10 text-center text-sm text-slate-500">No funders{q ? ' match' : ' yet'}.</p>}
             />
             <Pagination meta={data?.meta} onPage={setPage} />
           </>
@@ -74,9 +74,9 @@ export function InvestorModal({ investor: v = {}, onClose, onSaved }) {
     onSuccess: (r) => { onClose(); onSaved?.(r); },
   });
   return (
-    <Modal open onClose={onClose} wide title={v.id ? `Edit ${v.name}` : 'Register an investor'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!f.name || !f.phone || (wide && !v.id && !f.branchId) || (f.whtExempt && !f.whtExemptReason)} onClick={() => save.mutate()}>{v.id ? 'Save' : 'Register'}</Button></>}>
+    <Modal open onClose={onClose} wide title={v.id ? `Edit ${v.name}` : 'Register a funder'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!f.name || !f.phone || (wide && !v.id && !f.branchId) || (f.whtExempt && !f.whtExemptReason)} onClick={() => save.mutate()}>{v.id ? 'Save' : 'Register'}</Button></>}>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Investor is"><Select value={f.type} onChange={set('type')} options={[{ value: 'INDIVIDUAL', label: 'A person' }, { value: 'COMPANY', label: 'A company or group' }]} /></Field>
+        <Field label="Funder is"><Select value={f.type} onChange={set('type')} options={[{ value: 'INDIVIDUAL', label: 'A person' }, { value: 'COMPANY', label: 'A company or group' }]} /></Field>
         <Field label={company ? 'Registered name *' : 'Full name *'} className="sm:col-span-2"><Input value={f.name} onChange={set('name')} /></Field>
         {wide && !v.id && <Field label="Branch *"><Select value={f.branchId} onChange={set('branchId')} placeholder="Choose" options={toOptions(branches.data)} /></Field>}
         <Field label="ID type"><Select value={f.idType} onChange={set('idType')} options={Object.entries(ID_TYPES).filter(([k]) => (company ? k === 'COMPANY_REG' || k === 'GHANA_CARD' : k !== 'COMPANY_REG')).map(([value, label]) => ({ value, label }))} /></Field>

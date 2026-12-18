@@ -10,7 +10,7 @@ perms: accounting.view
 
 ## When
 
-Once, when the company starts using SikaDesk's books — after the [data import](help:data-import) from the old system. **This can only be done once**; from then on every loan, savings, investment and fee transaction posts automatically.
+Once, when the company starts using SikaDesk's books — after the [data import](help:data-import) from the old system. **This can only be done once**; from then on every loan, savings, facility and fee transaction posts automatically.
 
 ## From the loan and savings records
 
@@ -19,7 +19,7 @@ The system fills in, per branch:
 - the **loan portfolio** (principal outstanding on active loans);
 - **customer savings** (free) and **cash collateral held**;
 - **fixed deposits** not yet paid out;
-- **investor funds** and **investment interest payable**;
+- **borrowings from funders** and **interest payable to funders**;
 - **disbursements payable** (cancelled cheques not yet replaced).
 
 You can't change these lines: they come from the records.

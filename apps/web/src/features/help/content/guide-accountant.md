@@ -9,11 +9,11 @@ roles: ACCOUNTANT
 
 ## Your job in SikaDesk
 
-You keep the company's books for every branch. Loans, repayments, fees, savings, investments and payroll post to the general ledger automatically — you never re-enter them. You post and approve vouchers and journals (never your own), reconcile the bank, close the month, run payroll and produce the returns.
+You keep the company's books for every branch. Loans, repayments, fees, savings, facilities and payroll post to the general ledger automatically — you never re-enter them. You post and approve vouchers and journals (never your own), reconcile the bank, close the month, run payroll and produce the returns.
 
 ## Once: open the books
 
-[Opening balances](help:opening-balances): the loan portfolio, savings, collateral, fixed deposits and investor funds come from the records; you add cash, bank, fixed assets, borrowings and capital. The difference goes to opening balance equity. This can only be done once.
+[Opening balances](help:opening-balances): the loan portfolio, savings, collateral, fixed deposits and borrowings from funders come from the records; you add cash, bank, fixed assets, borrowings and capital. The difference goes to opening balance equity. This can only be done once.
 
 ## Daily and weekly
 

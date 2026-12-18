@@ -213,12 +213,12 @@ const ALL_PERMISSION_GROUPS = [
     ['savings.runs', FEATURES.susu ? 'Savings interest and susu commission runs' : 'Savings interest runs', ''],
     ['savings.products', 'Savings products', ''],
   ]],
-  ['Investments', [
-    ['investments.view', 'View investors and investments', 'Within the role\'s reach'],
-    ['investments.capture', 'Register investors and capture investments', 'Also asks for early closing'],
-    ['investments.approve', 'Approve investments and early closings', 'Never one they captured or asked for'],
-    ['investments.pay', 'Pay investment interest and payouts', 'From the payouts due list'],
-    ['investments.products', 'Investment products', 'Terms, rates, early-closing rate, withholding tax'],
+  ['Funding', [
+    ['investments.view', 'View funders and facilities', 'Within the role\'s reach'],
+    ['investments.capture', 'Register funders and capture facilities', 'Also asks for early closing'],
+    ['investments.approve', 'Approve facilities and early closings', 'Never one they captured or asked for'],
+    ['investments.pay', 'Pay interest to funders and payouts', 'From the payouts due list'],
+    ['investments.products', 'Funding products', 'Terms, rates, early-closing rate, withholding tax'],
   ]],
   ['Accounting and finance', [
     ['accounting.view', 'View the books', 'Ledgers, trial balance, financial reports (own branch unless company-wide)'],

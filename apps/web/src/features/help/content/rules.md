@@ -9,7 +9,7 @@ summary: The controls built into SikaDesk — what is refused, and why.
 | Rule | What happens |
 |---|---|
 | One person, one record | A Ghana Card number can belong to one customer only, on registration, editing and data import. A phone already used by another customer needs confirming. |
-| Four eyes | Whoever captures a loan, voucher, journal, supplier bill, payroll, waiver, commission, investment, early closing or maturity change cannot approve it. Whoever registers a customer cannot verify their identity. |
+| Four eyes | Whoever captures a loan, voucher, journal, supplier bill, payroll, waiver, commission, facility, early closing or maturity change cannot approve it. Whoever registers a customer cannot verify their identity. |
 | KYC before a loan | A loan (individual or every member of a group loan) is approved and paid out only once the customer's KYC is **Verified**. The application can be taken before. Switch off in Compliance settings. It also waits while the customer's ID has expired, their periodic KYC review is overdue, or their consent to the use of personal data and declaration aren't recorded. |
 | Fees before approval | The registration fee and (if the product requires it) cash collateral must be recorded before a loan can be approved. |
 | A loan officer for every borrower | No loan can be applied for until the customer has a loan officer. |
@@ -39,5 +39,5 @@ summary: The controls built into SikaDesk — what is refused, and why.
 | Broadcasts | Only with *Broadcast text messages*; never to blacklisted or opted-out customers; each number once; a branch manager reaches only their branch. |
 | Holiday greetings | Sent once per holiday at 08:00, only when switched on, never to opted-out or blacklisted customers. |
 | Correcting a booked loan | Only with *Correct disbursement dates* (administrators by default), with a preview, a reason and an audit record; the books are adjusted to match. |
-| Investments | Start only when approved by someone other than the capturer; rates from the product's term or agreed with a reason within the product's ceiling; early closing at the lower rate; maturity changes approved before the maturity date. |
-| Withholding tax | Taken from investors' interest (unless exempt) and from supplier payments above the threshold. |
+| Facilities | Start only when approved by someone other than the capturer; rates from the product's term or agreed with a reason within the product's ceiling; early closing at the lower rate; maturity changes approved before the maturity date. |
+| Withholding tax | Taken from funders' interest (unless exempt) and from supplier payments above the threshold. |

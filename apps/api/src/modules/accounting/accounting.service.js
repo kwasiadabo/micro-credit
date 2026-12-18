@@ -78,8 +78,8 @@ export async function systemOpeningLines(transaction) {
   const inv = await investmentTotals(transaction);
   if (inv.funds.size || inv.interest.size) {
     const [IF, IP] = await Promise.all(['INVESTOR_FUNDS', 'INVESTMENT_INTEREST_PAYABLE'].map((k) => systemAccount(k, transaction)));
-    for (const [branchId, v] of inv.funds) if (v) lines.push({ account: IF, branchId, credit: v, memo: 'Investors\' money not yet paid back' });
-    for (const [branchId, v] of inv.interest) if (v) lines.push({ account: IP, branchId, credit: v, memo: 'Interest due to investors, not yet paid' });
+    for (const [branchId, v] of inv.funds) if (v) lines.push({ account: IF, branchId, credit: v, memo: 'Funders\' money not yet paid back' });
+    for (const [branchId, v] of inv.interest) if (v) lines.push({ account: IP, branchId, credit: v, memo: 'Interest due to funders, not yet paid' });
   }
   return lines;
 }
@@ -145,8 +145,8 @@ export async function controlCheck() {
     ...(await (async () => {
       const inv = await investmentTotals();
       return [
-        { key: 'investors', label: 'Investor funds = investors\' money not yet paid back', ledger: await keyBal('INVESTOR_FUNDS'), records: total(inv.funds) },
-        { key: 'investmentInterest', label: 'Investment interest payable = interest due to investors, unpaid', ledger: await keyBal('INVESTMENT_INTEREST_PAYABLE'), records: total(inv.interest) },
+        { key: 'investors', label: 'Borrowings from funders = funders\' money not yet paid back', ledger: await keyBal('INVESTOR_FUNDS'), records: total(inv.funds) },
+        { key: 'investmentInterest', label: 'Interest payable to funders = interest due to funders, unpaid', ledger: await keyBal('INVESTMENT_INTEREST_PAYABLE'), records: total(inv.interest) },
       ];
     })()),
   ]

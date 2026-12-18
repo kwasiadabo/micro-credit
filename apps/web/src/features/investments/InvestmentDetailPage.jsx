@@ -26,7 +26,7 @@ export default function InvestmentDetailPage() {
   return (
     <>
       <PageHeader
-        back={<Link to="/investments" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Investments</Link>}
+        back={<Link to="/investments" className="mb-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"><ArrowLeft className="size-3" /> Facilities</Link>}
         title={<span className="flex items-center gap-3">{i.investmentNo} <InvestmentStatus inv={i} /></span>}
         subtitle={<><Link to={`/investments/investors/${i.investor.id}`} className="text-brand-700">{i.investor.name}</Link> · {i.product?.name} · {i.branch?.name}</>}
         actions={
@@ -47,7 +47,7 @@ export default function InvestmentDetailPage() {
       {i.status === 'REJECTED' && <p className="mb-4 rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-900 ring-1 ring-rose-200">Rejected: {i.rejectedReason}. The money was handed back.</p>}
       {ecr && i.status === 'ACTIVE' && (
         <div className="mb-4 flex flex-col gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 sm:flex-row sm:items-center sm:justify-between">
-          <p>Early closing asked by {ecr.requestedByName} on {dateTime(ecr.requestedAt)}: <i>{ecr.reason}</i>. At {ecr.quote.earlyRatePct}% a year the investor receives <b>{money(ecr.quote.totalToInvestor)}</b>{ecr.quote.interest < 0 ? `, after ${money(-ecr.quote.interest)} of interest already credited is taken back` : ''}.</p>
+          <p>Early closing asked by {ecr.requestedByName} on {dateTime(ecr.requestedAt)}: <i>{ecr.reason}</i>. At {ecr.quote.earlyRatePct}% a year the funder receives <b>{money(ecr.quote.totalToInvestor)}</b>{ecr.quote.interest < 0 ? `, after ${money(-ecr.quote.interest)} of interest already credited is taken back` : ''}.</p>
           {can('investments.approve') && <span className="flex shrink-0 gap-2"><Button size="sm" onClick={() => setModal('decide')}>Decide</Button></span>}
         </div>
       )}
@@ -61,7 +61,7 @@ export default function InvestmentDetailPage() {
       {i.rolledInto && <p className="mb-4 text-sm text-slate-600">Rolled over into <Link to={`/investments/${i.rolledInto.id}`} className="font-mono text-brand-700">{i.rolledInto.investmentNo}</Link>.</p>}
       {i.rolloverOf && <p className="mb-4 text-sm text-slate-600">Rolled over from <Link to={`/investments/${i.rolloverOf.id}`} className="font-mono text-brand-700">{i.rolloverOf.investmentNo}</Link>.</p>}
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="The investment" className="lg:col-span-2">
+        <Card title="The facility" className="lg:col-span-2">
           <DescList cols={3} items={[
             ['Amount', money(i.amount)],
             ['Rate', i.standardRatePct != null ? `${Number(i.ratePct)}% a year (agreed; standard ${Number(i.standardRatePct)}%)` : `${Number(i.ratePct)}% a year`],
@@ -77,11 +77,11 @@ export default function InvestmentDetailPage() {
             ['Money received', `${METHOD[i.fundedBy]}${i.reference ? ` · ${i.reference}` : ''}`],
             i.closedDate && ['Closed', `${date(i.closedDate)} (${{ MATURITY: 'matured', EARLY: 'early', ROLLOVER: 'rolled over', REJECTED: 'rejected' }[i.closeType] ?? ''})`],
           ]} />
-          {i.rateReason && <p className="mt-3 text-sm text-slate-600">Rate agreed with the investor: {i.rateReason}</p>}
+          {i.rateReason && <p className="mt-3 text-sm text-slate-600">Rate agreed with the funder: {i.rateReason}</p>}
           {i.notes && <p className="mt-3 text-sm text-slate-600">{i.notes}</p>}
         </Card>
         <Card title="Paid so far">
-          <DescList cols={2} items={[['Interest (gross)', money(i.paid.interest)], ['Tax withheld', money(i.paid.wht)], ['Paid to investor', money(i.paid.net)], ['Paid by', METHOD[i.investor.payoutMethod]]]} />
+          <DescList cols={2} items={[['Interest (gross)', money(i.paid.interest)], ['Tax withheld', money(i.paid.wht)], ['Paid to funder', money(i.paid.net)], ['Paid by', METHOD[i.investor.payoutMethod]]]} />
           {payoutDetails(i.investor) && <p className="mt-3 text-xs text-slate-500">{payoutDetails(i.investor)}</p>}
           <p className="mt-3 text-xs text-slate-500">Captured by {i.capturer?.name ?? 'the system'}{i.approver ? `, approved by ${i.approver.name}` : ''}.</p>
         </Card>
@@ -97,7 +97,7 @@ export default function InvestmentDetailPage() {
             { key: 'int', label: 'Interest', align: 'right', render: (p) => money(p.interest) },
             { key: 'wht', label: 'Tax', align: 'right', render: (p) => money(p.wht) },
             { key: 'prin', label: 'Principal', align: 'right', render: (p) => (p.principal ? money(p.principal) : '—') },
-            { key: 'net', label: 'To investor', align: 'right', emphasis: true, render: (p) => money(p.net) },
+            { key: 'net', label: 'To funder', align: 'right', emphasis: true, render: (p) => money(p.net) },
             { key: 's', label: 'Status', render: (p) => <span className="flex items-center gap-2"><PaymentStatus p={p} today={today} />{p.status === 'PAID' && <span className="text-xs text-slate-500">{date(p.paidDate)}</span>}</span> },
             {
               key: 'a', label: '', align: 'right',
@@ -106,7 +106,7 @@ export default function InvestmentDetailPage() {
                 : p.status === 'PAID' ? <Button size="sm" variant="ghost" icon={FileDown} onClick={() => api.file(`/investments/payments/${p.id}/advice`)}>{p.adviceNo}</Button> : null),
             },
           ]}
-          empty={<p className="py-8 text-center text-sm text-slate-500">The payments are set out once the investment is approved.</p>}
+          empty={<p className="py-8 text-center text-sm text-slate-500">The payments are set out once the facility is approved.</p>}
         />
       </Card>
       {modal === 'reject' && <RejectModal i={i} onClose={() => setModal(null)} />}
@@ -124,7 +124,7 @@ function RejectModal({ i, onClose }) {
   const act = useAction(() => api.post(`/investments/${i.id}/reject`, { reason }), { success: `${i.investmentNo} rejected`, invalidate: inv, onSuccess: onClose });
   return (
     <Modal open onClose={onClose} title={`Reject ${i.investmentNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} disabled={reason.trim().length < 5} onClick={() => act.mutate()}>Reject and return {money(i.amount)}</Button></>}>
-      <p className="mb-3 text-sm text-slate-600">The {money(i.amount)} received ({METHOD[i.fundedBy].toLowerCase()}, receipt {i.receiptNo}) is handed back to the investor the same way.</p>
+      <p className="mb-3 text-sm text-slate-600">The {money(i.amount)} received ({METHOD[i.fundedBy].toLowerCase()}, receipt {i.receiptNo}) is handed back to the funder the same way.</p>
       <Field label="Reason *"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );
@@ -139,7 +139,7 @@ function QuoteTable({ q }) {
       <div className="flex justify-between px-3 py-2"><dt>Withholding tax on it</dt><dd className="tabular-nums">{money(-q.wht)}</dd></div>
       <div className="flex justify-between px-3 py-2"><dt>Principal returned</dt><dd className="tabular-nums">{money(q.principal)}</dd></div>
       {q.unpaidDue > 0 && <div className="flex justify-between px-3 py-2"><dt>Plus interest due and not yet paid</dt><dd className="tabular-nums">{money(q.unpaidDue)}</dd></div>}
-      <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>The investor receives</dt><dd className="tabular-nums">{money(q.totalToInvestor)}</dd></div>
+      <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>The funder receives</dt><dd className="tabular-nums">{money(q.totalToInvestor)}</dd></div>
     </dl>
   );
 }
@@ -154,7 +154,7 @@ function EarlyModal({ i, onClose }) {
       {quote.data ? <QuoteTable q={quote.data} /> : quote.error ? <p className="mb-3 text-sm text-rose-700">{quote.error.message}</p> : <Loading />}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Closing date" hint={can('transactions.backdate') ? undefined : 'Up to 3 days back'}><Input type="date" min={i.startDate} max={todayIso()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
-        <Field label="Reason *" className="sm:col-span-2"><Textarea rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="Why the investor is closing early" /></Field>
+        <Field label="Reason *" className="sm:col-span-2"><Textarea rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="Why the funder is closing early" /></Field>
       </div>
       <p className="mt-2 text-xs text-slate-500">A branch manager or administrator (not you) approves it; the payout then waits on the payouts list.</p>
     </Modal>
@@ -167,7 +167,7 @@ function DecideModal({ i, onClose }) {
   const [notes, setNotes] = useState('');
   const decide = (approve) => api.post(`/investments/${i.id}/early-close/decide`, { approve, notes: notes || null });
   const yes = useAction(() => decide(true), { success: 'Early closing approved: the payout is on the payouts list', invalidate: inv, onSuccess: onClose });
-  const no = useAction(() => decide(false), { success: 'Early closing declined: the investment runs on', invalidate: inv, onSuccess: onClose });
+  const no = useAction(() => decide(false), { success: 'Early closing declined: the facility runs on', invalidate: inv, onSuccess: onClose });
   const own = r.requestedBy === user.id;
   return (
     <Modal open onClose={onClose} title={`Early closing — ${i.investmentNo}`} footer={<><Button variant="secondary" loading={no.isPending} onClick={() => no.mutate()}>Decline</Button><Button loading={yes.isPending} disabled={own} onClick={() => yes.mutate()}>Approve</Button></>}>
@@ -184,10 +184,10 @@ function InstructionModal({ i, onClose }) {
   const act = useAction(() => api.post(`/investments/${i.id}/instruction`, f), { success: 'Change sent for approval', invalidate: inv, onSuccess: onClose });
   return (
     <Modal open onClose={onClose} title={`Change what happens at maturity — ${i.investmentNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={f.reason.trim().length < 5} onClick={() => act.mutate()}>Ask for approval</Button></>}>
-      <p className="mb-3 text-sm text-slate-600">Now: <b>{INSTRUCTION[i.maturityInstruction]}</b>. It matures on {date(i.maturityDate)}; the change must be approved before then, by a branch manager or administrator other than you. The investor gets a text when it is approved.</p>
+      <p className="mb-3 text-sm text-slate-600">Now: <b>{INSTRUCTION[i.maturityInstruction]}</b>. It matures on {date(i.maturityDate)}; the change must be approved before then, by a branch manager or administrator other than you. The funder gets a text when it is approved.</p>
       <div className="grid gap-3">
         <Field label="At maturity *"><Select value={f.instruction} onChange={(e) => setF({ ...f, instruction: e.target.value })} options={Object.entries(INSTRUCTION).filter(([k]) => k !== i.maturityInstruction).map(([value, label]) => ({ value, label }))} /></Field>
-        <Field label="Reason *" hint="e.g. how the investor asked: phone call, letter, visit"><Textarea rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
+        <Field label="Reason *" hint="e.g. how the funder asked: phone call, letter, visit"><Textarea rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
       </div>
     </Modal>
   );
@@ -198,7 +198,7 @@ function DecideInstructionModal({ i, onClose }) {
   const c = i.instructionChange;
   const [notes, setNotes] = useState('');
   const decide = (approve) => api.post(`/investments/${i.id}/instruction/decide`, { approve, notes: notes || null });
-  const yes = useAction(() => decide(true), { success: 'Change approved: the investor has been told', invalidate: inv, onSuccess: onClose });
+  const yes = useAction(() => decide(true), { success: 'Change approved: the funder has been told', invalidate: inv, onSuccess: onClose });
   const no = useAction(() => decide(false), { success: 'Change declined: the instruction stays as it was', invalidate: inv, onSuccess: onClose });
   const own = c.requestedBy === user.id;
   return (
