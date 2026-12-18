@@ -4,11 +4,11 @@ section: Administration
 order: 11
 routes: /admin/operations
 who: Administrators (Operations settings)
-summary: Text messages and reminders, holiday greetings, loan approval limits per role, early settlement rebate and officer commission.
+summary: Text messages and reminders, holiday greetings, the receipt check, loan approval limits per role, daily accounts controls, early settlement rebate and officer commission.
 perms: ops.settings
 ---
 
-Customer messages, loan approval limits, early settlement and officer commission. **Save** the page to keep changes.
+Customer messages, loan approval limits, daily accounts, early settlement and officer commission. **Save** the page to keep changes.
 
 ## Text messages
 
@@ -19,8 +19,12 @@ Customer messages, loan approval limits, early settlement and officer commission
 - **Remind this many days before a payment is due**.
 - **Arrears notices on these days late** — e.g. 1, 7, 14, 30.
 - **Quiet hours** — on by default, 20:00 to 07:00 (Ghana time): reminders, arrears notices, promise reminders and broadcasts wait and go out when the quiet hours end. Receipts and payout notices always go at once.
-- The wording of each message (receipts, payout notices, reminders, arrears notices, promise reminders) with placeholders such as {name}, {loanNo}, {amount}, {instalment}, {dueDate}, {balance}, {arrears}, {days}, {receiptNo} and {company}, filled in for each customer.
+- The wording of each message (receipts, payout notices, reminders, arrears notices, promise reminders) with placeholders such as {name}, {loanNo}, {amount}, {instalment}, {dueDate}, {balance}, {arrears}, {days}, {receiptNo}, {company} and {phone} (the customer's branch phone, else the company phone), filled in for each customer.
 - Texts are sent through the SMS provider under the sender ID above.
+
+### Receipt check
+
+A line added to the end of chosen texts so customers know to expect a text receipt for every payment: *Always get a text receipt when you pay. No receipt? Call {phone}.* A customer who paid a loan officer and got no receipt calls the branch, which catches money that was never entered. Tick where it goes: **On payout notices** (on by default) and **On payment due reminders** (off by default, because it can make a reminder two SMS parts). {phone} is the branch phone (set in [Branches](help:branches)), else the company phone; with neither, the line is left off.
 
 ### Holiday greetings
 
@@ -50,6 +54,11 @@ The largest loan (or group loan total) each role may approve alone; blank = no l
 **Whoever approved a loan may not also pay it out** — off by default. When ticked, every approver of the loan (both, for a committee loan) is refused at **Disburse**; someone else pays it out.
 
 **Second approver for reversals, restructures and write-offs** — on by default. Reversing a repayment, group payment, previous-system payment or collateral payment, restructuring a loan and writing one off are sent for approval instead of done at once; someone else who may do the same approves or rejects it on [Approvals → Reversals & write-offs](help:approvals#reversals-restructures-and-write-offs). Untick to let them be done at once.
+
+## Daily accounts
+
+- **Evening text to managers** and its **Time** (18:00 by default): the people who take [daily accounts](help:daily-accounts) in each branch get a text naming the loan officers who have not accounted for the day, and earlier days still open.
+- **Stop loan officers collecting while an old day is not accounted for**, with the **Days allowed to account** (1 = by the end of the next day). Off by default. While on, a loan officer with an older day not accounted for can't take payments, deposits or susu or download a collection sheet; field app payments taken offline still sync. Only days from when it is switched on count; the page shows the date.
 
 ## Settlement & commission
 

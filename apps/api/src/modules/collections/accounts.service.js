@@ -7,14 +7,16 @@
  * account ticks those the officer collected. Nothing is posted to the ledger: receipts already put the money in the
  * branch's accounts, and the cash count deals with a shortage that is never made good.
  */
-import { Op } from 'sequelize';
-import { companyWide, portfolioOnly, sum } from '@mc/shared';
-import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
+import { Op, fn, col } from 'sequelize';
+import { addDays, companyWide, displayDate, portfolioOnly, sum } from '@mc/shared';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { pageOpts } from '../../lib/pagination.js';
 import { portfolioRoleCodes } from '../../lib/roles.js';
 import { today } from '../../lib/time.js';
+import { opsSettings } from '../ops/settings.js';
+import { syncShortage } from './shortages.service.js';
 import { sequelize, Account, AccountTransaction, Branch, CollectionAccount, Customer, Loan, Repayment, User } from '../../models/index.js';
 
 /** Money an officer can hand over or show proof of. Savings, collateral and top-ups move inside the company. */
@@ -179,6 +181,7 @@ export async function takeAccount(req, officerId, { date, declared, include = []
     if (status !== 'AGREED' && !notes) throw badRequest('Explain the difference in the notes');
     const values = { branchId: officer.branchId, lines, includedIds: chosen.map((o) => o.repaymentId), receiptCount: items.length, recorded, declared: handed, difference, status, notes: notes ?? null, takenBy: req.user.id };
     const account = before ? await before.update(values, { transaction }) : await CollectionAccount.create({ officerId: officer.id, date, ...values }, { transaction });
+    await syncShortage(account, transaction); // a short account is money the officer owes
     await audit(req, before ? 'collection_account.change' : 'collection_account.take', 'CollectionAccount', account.id, { officer: officer.name, date, recorded, declared: handed, difference, status, notes: notes ?? null, ...(was && { was }) }, transaction);
   });
   return accountDetail(req.user, officerId, date);
@@ -195,3 +198,138 @@ export async function accountHistory(user, q) {
   };
   return CollectionAccount.findAndCountAll({ where, include: [takerInclude, { model: User, as: 'officer', attributes: ['id', 'name'] }, { model: Branch, as: 'branch', attributes: ['id', 'name'] }], order: [['date', 'DESC'], ['id', 'DESC']], ...pageOpts(q) });
 }
+
+// --- Days not accounted for --------------------------------------------------------------------------------------
+/**
+ * Days on which loan officers took money themselves (repayments by cash, MoMo, bank or cheque, and susu/savings
+ * deposits) but nobody has taken their account. [{ officerId, officer, branchId, branch, date, receipts, recorded }],
+ * oldest first. Defaults to the last 31 days up to yesterday.
+ */
+export async function unaccountedDays({ branchId = null, officerIds = null, from, to } = {}, transaction) {
+  const end = to ?? addDays(today(), -1);
+  const start = from ?? addDays(end, -30);
+  if (start > end) return [];
+  const officers = await User.findAll({
+    where: { role: await portfolioRoleCodes(), ...(branchId && { branchId }), ...(officerIds && { id: officerIds }) },
+    attributes: ['id', 'name', 'branchId', 'phone'],
+    include: [{ model: Branch, as: 'branch', attributes: ['id', 'name'] }],
+    transaction,
+  });
+  if (!officers.length) return [];
+  const ids = officers.map((o) => o.id);
+  const days = new Map(); // `${officerId}|${date}` -> { receipts, recorded }
+  const add = (officerId, date, count, amount) => {
+    const k = `${officerId}|${String(date).slice(0, 10)}`;
+    const d = days.get(k) ?? days.set(k, { receipts: 0, recorded: 0 }).get(k);
+    d.receipts += Number(count); d.recorded += Number(amount);
+  };
+  const repayments = await Repayment.findAll({
+    where: { receivedBy: ids, paymentDate: { [Op.between]: [start, end] }, reversed: false, method: ACCOUNT_METHODS },
+    attributes: ['receivedBy', 'paymentDate', [fn('COUNT', col('id')), 'count'], [fn('SUM', col('amount')), 'amount']],
+    group: ['receivedBy', 'paymentDate'],
+    raw: true,
+    transaction,
+  });
+  for (const r of repayments) add(r.receivedBy, r.paymentDate, r.count, r.amount);
+  const deposits = await AccountTransaction.findAll({
+    where: { postedBy: ids, txnDate: { [Op.between]: [start, end] }, type: 'DEPOSIT' },
+    attributes: ['postedBy', 'txnDate', [fn('COUNT', col('id')), 'count'], [fn('SUM', col('amount')), 'amount']],
+    group: ['postedBy', 'txnDate'],
+    raw: true,
+    transaction,
+  });
+  for (const d of deposits) add(d.postedBy, d.txnDate, d.count, d.amount);
+  if (!days.size) return [];
+  const taken = await CollectionAccount.findAll({ where: { officerId: ids, date: { [Op.between]: [start, end] } }, attributes: ['officerId', 'date'], raw: true, transaction });
+  for (const a of taken) days.delete(`${a.officerId}|${String(a.date).slice(0, 10)}`);
+  const byId = new Map(officers.map((o) => [o.id, o]));
+  return [...days.entries()]
+    .map(([k, d]) => {
+      const [officerId, date] = k.split('|');
+      const o = byId.get(Number(officerId));
+      return { officerId: o.id, officer: o.name, branchId: o.branchId, branch: o.branch?.name ?? null, phone: o.phone ?? null, date, ...d };
+    })
+    .sort((a, b) => a.date.localeCompare(b.date) || a.officer.localeCompare(b.officer));
+}
+
+/** Missed days in reach of someone who takes daily accounts (the dashboard warning and the Missed days tab). */
+export async function missedAccounts(user, { branchId, officerId } = {}) {
+  const branch = branchOf(user) ?? branchId ?? null;
+  const rows = (await unaccountedDays({ branchId: branch, officerIds: officerId ? [officerId] : null })).map(({ phone, ...r }) => r);
+  const { collections } = await opsSettings();
+  return {
+    rows,
+    officers: new Set(rows.map((r) => r.officerId)).size,
+    total: sum(rows.map((r) => r.recorded)),
+    oldest: rows[0]?.date ?? null,
+    block: collections.blockAfterDays != null ? { afterDays: collections.blockAfterDays, since: collections.blockSince } : null,
+  };
+}
+
+/** The oldest day this loan officer must account for before taking more money, or null. */
+export async function blockingDay(user, transaction) {
+  const { collections: c } = await opsSettings(transaction);
+  if (c.blockAfterDays == null || !c.blockSince) return null;
+  if (!(await portfolioRoleCodes()).includes(user.role)) return null;
+  const to = addDays(today(), -c.blockAfterDays - 1); // a day may stay open for blockAfterDays days
+  const floor = addDays(today(), -90);
+  const from = c.blockSince > floor ? c.blockSince : floor;
+  const [first] = await unaccountedDays({ officerIds: [user.id], from, to }, transaction);
+  return first?.date ?? null;
+}
+
+/** Operations settings → collections.blockAfterDays: a loan officer with an old day not accounted for may not collect. */
+export async function assertMayCollect(user, transaction) {
+  const day = await blockingDay(user, transaction);
+  if (day) throw new AppError(403, 'ACCOUNT_OVERDUE', `Your collections of ${displayDate(day)} have not been accounted for. Hand them over to your branch manager (Daily accounts) before taking more payments.`);
+}
+
+// --- Evening text to the people who take daily accounts ----------------------------------------------------------
+const ghsText = (m) => `GH¢${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
+let eveningDone = null; // the date the evening text went out (the SMS dedupe key stops a repeat after a restart)
+
+/**
+ * After Operations settings → collections.eveningAt (Ghana time): text each branch's managers (holders of the
+ * Daily accounts permission in the branch, else head office) the loan officers who have not accounted for today,
+ * and any earlier days still open. Run from the worker's minute job; does nothing until it is time, once a day.
+ */
+export async function eveningAccountsAlert(now = new Date()) {
+  const { roleCodesWith, roleOf } = await import('../../lib/roles.js');
+  const { queueSms } = await import('../sms/sms.service.js');
+  const env = (await import('../../config/env.js')).default;
+  const date = today();
+  if (eveningDone === date) return null;
+  const { collections: c, sms } = await opsSettings();
+  if (!c.eveningAlert || !sms.enabled) return null;
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: env.TZ_BUSINESS }).format(now);
+  if (time < (c.eveningAt ?? '18:00')) return null;
+  eveningDone = date;
+  const open = await unaccountedDays({ from: addDays(date, -30), to: date });
+  if (!open.length) return { branches: 0, texts: 0 };
+  const takers = await User.findAll({ where: { role: await roleCodesWith('collections.account'), active: true, phone: { [Op.ne]: null } }, attributes: ['id', 'name', 'phone', 'role', 'branchId'] });
+  const headOffice = takers.filter((u) => roleOf(u.role).scope === 'COMPANY');
+  const byBranch = new Map();
+  for (const r of open) (byBranch.get(r.branchId) ?? byBranch.set(r.branchId, []).get(r.branchId)).push(r);
+  let texts = 0;
+  for (const [branchId, rows] of byBranch) {
+    const local = takers.filter((u) => roleOf(u.role).scope === 'BRANCH' && u.branchId === branchId);
+    const to = local.length ? local : headOffice;
+    const todays = rows.filter((r) => r.date === date);
+    const older = rows.filter((r) => r.date < date);
+    const parts = [];
+    if (todays.length) parts.push(`Not yet accounted today: ${todays.map((r) => `${r.officer} ${ghsText(r.recorded)}`).join(', ')}.`);
+    if (older.length) {
+      const officers = [...new Set(older.map((r) => r.officer))];
+      parts.push(`Earlier days still open: ${older.length} (${officers.slice(0, 4).join(', ')}${officers.length > 4 ? ' and others' : ''}).`);
+    }
+    const body = `Daily accounts${rows[0].branch ? `, ${rows[0].branch}` : ''}: ${parts.join(' ')} Take them in SikaDesk, Daily accounts.`.slice(0, 480);
+    for (const u of to) {
+      const m = await queueSms({ customer: { id: null, firstName: u.name, phone: u.phone, smsOptOut: false }, event: 'ACCOUNTS', body, dedupeKey: `accounts-evening:${date}:${branchId ?? 0}:${u.id}` });
+      if (m) texts += 1;
+    }
+  }
+  return { branches: byBranch.size, texts };
+}
+
+/** Tests: let the evening text run again. */
+export const resetEveningAlert = () => { eveningDone = null; };

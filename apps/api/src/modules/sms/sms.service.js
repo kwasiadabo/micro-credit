@@ -14,7 +14,7 @@ import env from '../../config/env.js';
 import logger from '../../lib/logger.js';
 import { deliveryUrl, deliveryUrlShown } from './delivery.js';
 import { today } from '../../lib/time.js';
-import { Customer, Loan, LoanSchedule, CollectionAction, SmsMessage, Setting } from '../../models/index.js';
+import { Branch, Customer, Loan, LoanSchedule, CollectionAction, SmsMessage, Setting } from '../../models/index.js';
 import { opsSettings } from '../ops/settings.js';
 
 const ghs = (m) => (Number(m ?? 0) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -24,8 +24,20 @@ const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(
 export async function queueSms({ customer, loan = null, event, values = {}, body, dedupeKey = null, createdBy = null, hold = false }, transaction) {
   const ops = await opsSettings(transaction);
   if (dedupeKey && (await SmsMessage.findOne({ where: { dedupeKey }, transaction }))) return null;
-  const company = (await Setting.findByPk(1, { transaction }))?.companyName ?? 'FTG';
-  const text = (body ?? fillTemplate(ops.sms.templates[event], { name: customer.firstName, company, phone: '', ...values })).slice(0, 640);
+  const setting = await Setting.findByPk(1, { attributes: ['companyName', 'phone'], transaction });
+  const company = setting?.companyName ?? 'FTG';
+  let text;
+  if (body != null) text = body.slice(0, 640);
+  else {
+    // {phone}: the customer's branch, else the company. The check line tells a customer who paid and got no text
+    // receipt to call the office (Operations settings → Text messages).
+    const branchId = customer.branchId ?? loan?.branchId ?? null;
+    const phone = (branchId && (await Branch.findByPk(branchId, { attributes: ['phone'], transaction }))?.phone) || setting?.phone || '';
+    const filled = { name: customer.firstName, company, phone, ...values };
+    const check = ops.sms.receiptCheck;
+    const line = check?.[event] && check.text && phone ? ` ${fillTemplate(check.text, filled)}` : '';
+    text = (fillTemplate(ops.sms.templates[event], filled) + line).slice(0, 640);
+  }
   const phone = msisdn(customer.phone);
   const skip = !ops.sms.enabled ? 'SMS is switched off' : ops.sms.types?.[event] === false ? `Company not subscribed to ${(SMS_TYPES[event]?.[0] ?? event).toLowerCase()}` : customer.smsOptOut ? 'Customer opted out of SMS' : !phone ? 'No valid mobile number' : !text.trim() ? 'Empty message' : null;
   const msg = await SmsMessage.create(

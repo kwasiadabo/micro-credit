@@ -3,6 +3,7 @@ import { DEFAULT_OPS_SETTINGS, companyWide } from '@mc/shared';
 import { forbidden, conflict } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { bookSettings } from '../accounting/gl.service.js';
+import { today } from '../../lib/time.js';
 
 const merge = (base, over) => {
   if (!over || typeof over !== 'object' || Array.isArray(over)) return over ?? base;
@@ -21,6 +22,14 @@ export async function updateOpsSettings(req, patch) {
   const next = merge(await opsSettings(), patch);
   // Per-product and per-branch ceilings are replaced as a whole, so one can be removed.
   for (const k of ['productLimits', 'branchLimits']) if (patch?.approvals?.[k]) next.approvals[k] = patch.approvals[k];
+  // Days count towards the collection block only from when it was switched on, so switching it on doesn't stop
+  // every officer at once over old days nobody took an account for.
+  if (patch?.collections && Object.hasOwn(patch.collections, 'blockAfterDays')) {
+    const was = (await opsSettings()).collections;
+    if (next.collections.blockAfterDays == null) next.collections.blockSince = null;
+    else if (was.blockAfterDays == null || !was.blockSince) next.collections.blockSince = today();
+    else next.collections.blockSince = was.blockSince;
+  }
   await s.update({ opsSettings: next });
   await audit(req, 'ops.settings', 'Setting', 1, patch);
   return next;

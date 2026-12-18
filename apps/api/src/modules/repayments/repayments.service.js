@@ -16,6 +16,7 @@ import { Customer } from '../../models/index.js';
 import { ghs, loanValues, queueSms } from '../sms/sms.service.js';
 import { guardDuplicate } from '../../lib/duplicates.js';
 import { opsSettings } from '../ops/settings.js';
+import { assertMayCollect } from '../collections/accounts.service.js';
 
 /** A recovery on a written-off loan is undone on its own: the schedule was never touched. */
 async function reverseRecovery(req, target, reason, transaction) {
@@ -84,7 +85,7 @@ export async function assertFirstDueReached(rows, paymentDate = today(), transac
 }
 
 /** `onlyWhenDue`: the repayment form and the field app; refused before the first instalment's due date (Operations settings can turn this off). After it, any day. */
-export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null, byHand = false, onlyWhenDue = false } = {}) {
+export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null, byHand = false, onlyWhenDue = false, captured = false } = {}) {
   return withTx(outer, async (transaction) => {
     // Sent again by the field app or MTN: the first one counts, the rest return it.
     if (input.clientRef) {
@@ -99,6 +100,9 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
       const dup = await Repayment.findOne({ where: { clientRef: input.clientRef }, transaction });
       if (dup) return dup;
     }
+    // A loan officer with an old day not accounted for takes no more money (Operations settings). Payments already
+    // taken offline (`captured`) still come in, so the record isn't lost.
+    if (byHand && !captured) await assertMayCollect(req.user, transaction);
     if (loan.status !== 'ACTIVE') throw conflict(`Repayments can only be posted to active loans (this loan is ${loan.status})`, 'INVALID_STATUS');
     // Entered by hand: refuse what looks like the same money twice (the loan is locked, so two at once queue here).
     if (byHand) {

@@ -29,6 +29,7 @@ import { opsSettings, recordApproval } from '../ops/settings.js';
 import { portfolioRoleCodes } from '../../lib/roles.js';
 import { syncGroupLoanStatus } from './group-status.js';
 import { guardDuplicate } from '../../lib/duplicates.js';
+import { assertMayCollect } from '../collections/accounts.service.js';
 
 const OPEN_LOAN = ['PENDING', 'APPROVED', 'ACTIVE'];
 const customerName = (c) => [c.firstName, c.lastName].filter(Boolean).join(' ');
@@ -376,6 +377,7 @@ export async function suggestSplit(req, id, { amount, paymentDate }) {
 }
 
 export async function postGroupRepayment(req, id, input) {
+  await assertMayCollect(req.user); // a loan officer with an old day not accounted for
   return sequelize.transaction(async (transaction) => {
     const gl = await lockGroupLoan(req, id, transaction);
     if (gl.status !== 'ACTIVE') throw conflict(`Repayments can only be taken on an active group loan (this one is ${gl.status})`, 'INVALID_STATUS');

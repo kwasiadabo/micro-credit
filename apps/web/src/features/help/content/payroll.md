@@ -28,7 +28,7 @@ Tab **Employees** → add or open one:
 
 ## A month's payroll
 
-Tab **Payroll months** → **Prepare payroll** for a month. It uses each active employee's current pay. For each: **Basic**, **Allowances**, **Gross pay**, **SSNIT employee** (5.5%), **Chargeable** income, **PAYE** (GRA bands), **Other deductions**, **Net pay**, and the **SSNIT employer** contribution. Approved officer commission for the month is added.
+Tab **Payroll months** → **Prepare payroll** for a month. It uses each active employee's current pay. For each: **Basic**, **Allowances**, **Gross pay**, **SSNIT employee** (5.5%), **Chargeable** income, **PAYE** (GRA bands), **Other deductions**, **Net pay**, and the **SSNIT employer** contribution. Approved officer commission for the month is added. A loan officer's collection shortage that was agreed to come from pay ([Daily accounts](help:daily-accounts) → Shortages) is deducted as *Collection shortage*, never more than leaves the net pay at zero; approving the payroll clears it (booked to Cash shortages and overages), discarding the payroll makes it owed again.
 
 - A draft can be **discarded** and prepared again after changes.
 - **Approve** (someone other than who prepared it): books the salary costs, PAYE, SSNIT and tier 2, and net pay owed.

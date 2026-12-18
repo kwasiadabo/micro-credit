@@ -23,6 +23,7 @@ import { assertInScope } from '../../middleware/auth.js';
 import { sequelize, Account, AccountTransaction, Customer, FixedDeposit, Loan, SavingsProduct, SavingsRun } from '../../models/index.js';
 import { post } from '../accounts/ledger.service.js';
 import { cashAccount, paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
+import { assertMayCollect } from '../collections/accounts.service.js';
 
 const ghs = (m) => `GH₵${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
 const monthEnd = (period) => new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -223,6 +224,7 @@ export async function closeFixedDeposit(req, id, { paidTo, rollover = false, ter
 // --- Susu --------------------------------------------------------------------------------------------
 /** Contributions recorded by an agent in one go (one cash deposit per account). `clientRef` makes a resend harmless. */
 export async function collectSusu(req, { date, items, clientRef }) {
+  await assertMayCollect(req.user); // a loan officer with an old day not accounted for
   return sequelize.transaction(async (transaction) => {
     const done = [];
     for (const [i, it] of items.entries()) {

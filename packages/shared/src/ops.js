@@ -32,6 +32,23 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
       staff: false, // also greet staff
       template: 'Happy {holiday}, {name}! Thank you for being with us. {company}',
     },
+    // A line added to the texts ticked here, so a customer who paid a loan officer and got no text receipt tells
+    // the office. {phone} is the branch's phone (or the company's). Left off when there is no phone to call.
+    receiptCheck: {
+      text: 'Always get a text receipt when you pay. No receipt? Call {phone}.',
+      DISBURSEMENT: true,
+      DUE_REMINDER: false, // off by default: it can make a reminder two SMS parts
+    },
+  },
+  collections: {
+    // At this time (Ghana time) branch managers and others who take daily accounts get a text naming the loan
+    // officers who have not yet accounted for the day's collections, and any earlier days still not accounted for.
+    eveningAlert: true,
+    eveningAt: '18:00',
+    // Loan officers may not take payments (nor download a collection sheet) while a day older than this many days
+    // is not accounted for; null = never blocked. Only days from when the block was switched on count.
+    blockAfterDays: null,
+    blockSince: null, // set by the server when the block is switched on
   },
   approvals: {
     // Largest single loan (or group loan total) each role may approve alone, in pesewas; null = no limit.

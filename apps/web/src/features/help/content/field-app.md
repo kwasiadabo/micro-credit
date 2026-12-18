@@ -17,6 +17,7 @@ The Field app keeps your collection list on the phone, so you can record payment
 1. Open **Field app (offline)** while you have signal. Your collection list downloads: each customer with what is due, phone and location.
 2. With signal, the list is fetched afresh every time you open the Field app and whenever the phone comes back online. Customers and loans removed at the office drop off. **Refresh list** downloads it again at any time.
 3. The list belongs to the officer who downloaded it: another person signing in on the same phone doesn't see it.
+4. If your company stops officers collecting while an old day is not accounted for ([Daily accounts](help:daily-accounts)), the list won't download until your manager takes that day's account. Payments you already recorded offline still send.
 
 > [!tip]
 > On a phone, add SikaDesk to the home screen (browser menu → *Add to Home screen*) so the Field app opens like an app.

@@ -17,6 +17,7 @@ import { purgeIdempotencyKeys } from './middleware/idempotency.js';
 import { runBackup } from './modules/backups/backup.service.js';
 import { BACKUP_QUEUE } from './lib/queue.js';
 import { sealAuditLog } from './lib/audit-chain.js';
+import { eveningAccountsAlert } from './modules/collections/accounts.service.js';
 
 const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
 const queue = new Queue('eod', { connection });
@@ -24,7 +25,8 @@ const queue = new Queue('eod', { connection });
 await sequelize.authenticate();
 await queue.upsertJobScheduler('daily-eod', { pattern: env.EOD_CRON, tz: env.TZ_BUSINESS }, { name: 'run-eod', opts: { attempts: 3, backoff: { type: 'exponential', delay: 60_000 } } });
 
-// Every minute: send queued text messages, check pending MTN MoMo transactions and recent Paystack payments. Daily at 07:00: reminders.
+// Every minute: send queued text messages, check pending MTN MoMo transactions and recent Paystack payments, and (once,
+// at the evening time in Operations settings) text managers the loan officers yet to account for the day. Daily at 07:00: reminders.
 await queue.upsertJobScheduler('every-minute', { pattern: '0 * * * * *', tz: env.TZ_BUSINESS }, { name: 'minute' });
 await queue.upsertJobScheduler('daily-reminders', { pattern: '0 0 7 * * *', tz: env.TZ_BUSINESS }, { name: 'reminders' });
 // Daily at 08:00: on a public holiday, greet customers (once per holiday). If the worker was down at 08:00 and
@@ -36,7 +38,7 @@ if (hourNow >= 8 && hourNow < 20) await queue.add('holiday-greetings', {}, { job
 const worker = new Worker(
   'eod',
   async (job) => {
-    if (job.name === 'minute') return { sms: await dispatch(), momo: await pollPending(), paystack: await checkStartedPayments().catch((err) => logger.error({ err }, 'Paystack check failed')), audit: await sealAuditLog().catch((err) => logger.error({ err }, 'audit seal failed')) };
+    if (job.name === 'minute') return { sms: await dispatch(), momo: await pollPending(), paystack: await checkStartedPayments().catch((err) => logger.error({ err }, 'Paystack check failed')), audit: await sealAuditLog().catch((err) => logger.error({ err }, 'audit seal failed')), accounts: await eveningAccountsAlert().catch((err) => logger.error({ err }, 'daily accounts alert failed')) };
     if (job.name === 'holiday-greetings') return holidayGreetings();
     if (job.name === 'reminders') {
       const r = await dailyReminders();

@@ -6,6 +6,8 @@
  *                                                       Payroll deductions payable, Net salaries payable
  *   Pay       Dr Net salaries payable                  Cr cash / bank
  *   PAYE, SSNIT and tier 2 are paid over with payment vouchers against their payable accounts.
+ *   A loan officer's collection shortage taken from pay (when agreed) is credited to Cash shortages and overages
+ *   instead of Payroll deductions payable, and clears the shortage.
  */
 import { Op } from 'sequelize';
 import { computePayslip } from '@mc/shared';
@@ -17,6 +19,7 @@ import { sequelize, Employee, GlAccount, PayrollRun, Payslip } from '../../model
 import { postJournal, systemAccount } from '../accounting/gl.service.js';
 import { financeSettings } from './settings.js';
 import { commissionFor } from '../performance/performance.service.js';
+import { releaseShortages, settleShortagesFromPayroll, shortageDeduction, shortagesForPay, shortageWithheld } from '../collections/shortages.service.js';
 
 const periodEnd = (period) => new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)), 0)).toISOString().slice(0, 10);
 
@@ -35,11 +38,20 @@ export async function createRun(req, { period }) {
     const { payroll } = await financeSettings(transaction);
     const run = await PayrollRun.create({ period, status: 'DRAFT', rates: payroll, createdBy: req.user?.id ?? null }, { transaction }); // null = prepared by the schedule
     const commission = await commissionFor(period, transaction); // approved officer commission for the month
-    const slips = employees.map((e) => {
+    const owed = await shortagesForPay(employees.map((e) => e.userId).filter(Boolean), transaction); // collection shortages agreed to come from pay
+    const slips = [];
+    for (const e of employees) {
       const allowances = [...(e.allowances ?? []), ...(e.userId && commission.get(e.userId) ? [{ name: 'Commission', amount: commission.get(e.userId), taxable: true }] : [])];
-      const p = computePayslip({ basicSalary: e.basicSalary, allowances, deductions: e.deductions ?? [], ssnitExempt: e.ssnitExempt }, payroll);
-      return { runId: run.id, employeeId: e.id, branchId: e.branchId, allowances, deductions: e.deductions ?? [], ...p };
-    });
+      let deductions = e.deductions ?? [];
+      let p = computePayslip({ basicSalary: e.basicSalary, allowances, deductions, ssnitExempt: e.ssnitExempt }, payroll);
+      // Never more than leaves the net pay at zero; the rest waits for the next payroll.
+      const shortage = e.userId && owed.get(e.userId) ? await shortageDeduction(owed.get(e.userId), p.net, run.id, transaction) : null;
+      if (shortage) {
+        deductions = [...deductions, shortage];
+        p = computePayslip({ basicSalary: e.basicSalary, allowances, deductions, ssnitExempt: e.ssnitExempt }, payroll);
+      }
+      slips.push({ runId: run.id, employeeId: e.id, branchId: e.branchId, allowances, deductions, ...p });
+    }
     await Payslip.bulkCreate(slips, { transaction });
     const sum = (k) => slips.reduce((a, s) => a + s[k], 0);
     await run.update({ totalGross: sum('gross'), totalSsnitEmployee: sum('ssnitEmployee'), totalSsnitEmployer: sum('ssnitEmployer'), totalPaye: sum('paye'), totalDeductions: sum('otherDeductions'), totalNet: sum('net') }, { transaction });
@@ -53,6 +65,7 @@ export async function deleteRun(req, id) {
     const run = await findForUpdate(PayrollRun, { id }, { transaction });
     if (!run) throw notFound('Payroll');
     if (run.status !== 'DRAFT') throw conflict('Only a draft payroll can be discarded', 'INVALID_STATUS');
+    await releaseShortages(run.id, transaction);
     await Payslip.destroy({ where: { runId: run.id }, transaction });
     await run.destroy({ transaction });
     await audit(req, 'payroll.discard', 'PayrollRun', id, { period: run.period }, transaction);
@@ -66,12 +79,13 @@ export async function approveRun(req, id) {
     if (run.status !== 'DRAFT') throw conflict(`This payroll is ${run.status.toLowerCase()}`, 'INVALID_STATUS');
     if (run.createdBy === req.user.id) throw forbidden('A payroll must be approved by someone other than the person who prepared it');
     const slips = await Payslip.findAll({ where: { runId: run.id }, transaction });
-    const keys = ['SALARIES', 'SSNIT_EXPENSE', 'PAYE_PAYABLE', 'SSNIT_PAYABLE', 'TIER2_PAYABLE', 'PAYROLL_DEDUCTIONS', 'SALARIES_PAYABLE'];
+    const keys = ['SALARIES', 'SSNIT_EXPENSE', 'PAYE_PAYABLE', 'SSNIT_PAYABLE', 'TIER2_PAYABLE', 'PAYROLL_DEDUCTIONS', 'SALARIES_PAYABLE', 'CASH_VARIANCE'];
     const acc = Object.fromEntries(await Promise.all(keys.map(async (k) => [k, await systemAccount(k, transaction)])));
     const byBranch = new Map();
     for (const s of slips) {
-      const b = byBranch.get(s.branchId) ?? byBranch.set(s.branchId, { gross: 0, employer: 0, paye: 0, tier1: 0, tier2: 0, other: 0, net: 0 }).get(s.branchId);
-      b.gross += s.gross; b.employer += s.ssnitEmployer; b.paye += s.paye; b.tier1 += s.tier1; b.tier2 += s.tier2; b.other += s.otherDeductions; b.net += s.net;
+      const b = byBranch.get(s.branchId) ?? byBranch.set(s.branchId, { gross: 0, employer: 0, paye: 0, tier1: 0, tier2: 0, other: 0, shortage: 0, net: 0 }).get(s.branchId);
+      const shortage = shortageWithheld(s);
+      b.gross += s.gross; b.employer += s.ssnitEmployer; b.paye += s.paye; b.tier1 += s.tier1; b.tier2 += s.tier2; b.other += s.otherDeductions - shortage; b.shortage += shortage; b.net += s.net;
     }
     const lines = [];
     for (const [branchId, b] of byBranch) {
@@ -82,12 +96,14 @@ export async function approveRun(req, id) {
         { account: acc.SSNIT_PAYABLE, branchId, credit: b.tier1 },
         { account: acc.TIER2_PAYABLE, branchId, credit: b.tier2 },
         { account: acc.PAYROLL_DEDUCTIONS, branchId, credit: b.other },
+        { account: acc.CASH_VARIANCE, branchId, credit: b.shortage },
         { account: acc.SALARIES_PAYABLE, branchId, credit: b.net },
       );
     }
     const date = periodEnd(run.period) > today() ? today() : periodEnd(run.period);
     const journal = await postJournal({ date, sourceType: 'PAYROLL', sourceId: run.id, narration: `Payroll for ${run.period}`, lines, userId: run.createdBy, approvedBy: req.user.id }, transaction);
-    await run.update({ status: 'APPROVED', approvedBy: req.user.id, approvedAt: new Date(), journalId: journal.id }, { transaction });
+    await run.update({ status: 'APPROVED', approvedBy: req.user.id, approvedAt: new Date(), journalId: journal?.id ?? null }, { transaction });
+    await settleShortagesFromPayroll(run, slips, req.user.id, transaction);
     await audit(req, 'payroll.approve', 'PayrollRun', run.id, { period: run.period, net: run.totalNet }, transaction);
     return run;
   });

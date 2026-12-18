@@ -11,6 +11,7 @@ import { PayrollBanner } from '../finance/PayrollPage.jsx';
 import ManagementOverview from './ManagementOverview.jsx';
 import InvestmentsOverview from './InvestmentsOverview.jsx';
 import DefaultersCard from './DefaultersCard.jsx';
+import { AccountsBanner, MyAccountsBanner } from '../collections/DailyAccountsPage.jsx';
 
 const short = (minor) => {
   const v = minor / 100;
@@ -56,6 +57,8 @@ function BusinessDashboard() {
       />
       <VendorDueCard />
       <PayrollBanner />
+      <AccountsBanner />
+      <MyAccountsBanner />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Outstanding portfolio" value={money(data.portfolio)} sub={`${data.activeLoans} active loans`} icon={Wallet} hint="Principal still owed on all running loans (interest not included), with the number of active loans. This is the money the company has out with customers." />
         <Stat label="PAR > 30 days" value={pct(data.par30Pct)} tone={data.par30Pct > 5 ? 'red' : 'green'} sub={`Arrears ${money(data.arrears)}`} icon={AlertTriangle} hint="Portfolio at risk: the share of outstanding principal on loans more than 30 days late. Green at 5% or less, red above 5%. Below it: total arrears (overdue principal, interest, charges and penalties)." />

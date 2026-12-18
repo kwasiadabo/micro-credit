@@ -18,6 +18,7 @@ import { postSavings } from '../accounting/postings.js';
 import { withRole } from '../../lib/roles.js';
 import { assertMinimum, assertNoActiveLoan, assertProduct } from '../savings/savings.service.js';
 import { guardDuplicate } from '../../lib/duplicates.js';
+import { assertMayCollect } from '../collections/accounts.service.js';
 
 const router = Router();
 const custInclude = { model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName', 'phone', 'branchId', 'officerId'] };
@@ -130,6 +131,7 @@ for (const [path, type, direction] of [
     validate({ params: idParam, body: txnBody }),
     asyncHandler(async (req, res) => {
       await loadAccount(req, req.params.id);
+      if (path === 'deposit') await assertMayCollect(req.user); // a loan officer with an old day not accounted for
       const txn = await sequelize.transaction(async (transaction) => {
         const account = await findForUpdate(Account, { id: req.params.id }, { transaction });
         if (account.type === 'LOAN') throw badRequest('Deposits and withdrawals are only allowed on savings and susu accounts');

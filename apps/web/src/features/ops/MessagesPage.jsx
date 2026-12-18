@@ -113,10 +113,10 @@ export function OpsSettingsPage() {
   const [f, setF] = useState(null);
   const [tab, setTab] = useState('sms');
   useEffect(() => {
-    if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { secondApprover: data.approvals.secondApprover !== false, committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])), productLimits: Object.fromEntries(Object.entries(data.approvals.productLimits ?? {}).map(([k, v]) => [k, cedi(v)])), branchLimits: Object.fromEntries(Object.entries(data.approvals.branchLimits ?? {}).map(([k, v]) => [k, cedi(v)])), approverCannotDisburse: !!data.approvals.approverCannotDisburse, restructureHeadOfficeFrom: cedi(data.approvals.restructureHeadOfficeFrom) }, repayments: { onlyWhenDue: data.repayments?.onlyWhenDue !== false }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])) });
+    if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { secondApprover: data.approvals.secondApprover !== false, committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])), productLimits: Object.fromEntries(Object.entries(data.approvals.productLimits ?? {}).map(([k, v]) => [k, cedi(v)])), branchLimits: Object.fromEntries(Object.entries(data.approvals.branchLimits ?? {}).map(([k, v]) => [k, cedi(v)])), approverCannotDisburse: !!data.approvals.approverCannotDisburse, restructureHeadOfficeFrom: cedi(data.approvals.restructureHeadOfficeFrom) }, repayments: { onlyWhenDue: data.repayments?.onlyWhenDue !== false }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])), collections: { eveningAlert: data.collections?.eveningAlert !== false, eveningAt: data.collections?.eveningAt ?? '18:00', block: data.collections?.blockAfterDays != null, blockAfterDays: String(data.collections?.blockAfterDays ?? 1), blockSince: data.collections?.blockSince ?? null } });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
-    sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, quietHours: f.sms.quietHours, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
+    sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, quietHours: f.sms.quietHours, receiptCheck: f.sms.receiptCheck, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
     approvals: {
       secondApprover: f.approvals.secondApprover,
       committeeFrom: f.approvals.committeeFrom || null,
@@ -130,14 +130,15 @@ export function OpsSettingsPage() {
     repayments: { onlyWhenDue: f.repayments.onlyWhenDue },
     settlement: { rebatePct: Number(f.settlement.rebatePct) },
     commission: Object.fromEntries(Object.entries(f.commission).map(([k, v]) => [k, Number(v)])),
+    collections: { eveningAlert: f.collections.eveningAlert, eveningAt: f.collections.eveningAt, blockAfterDays: f.collections.block ? Number(f.collections.blockAfterDays) : null },
   }), { success: 'Operations settings saved', invalidate: ['ops-settings'] });
   if (isLoading || !f) return <Loading />;
   const senderBad = !!(f.sms.senderId ?? '').trim() && !SENDER_ID_RE.test((f.sms.senderId ?? '').trim());
   const set = (path, v) => setF((x) => { const y = structuredClone(x); const ks = path.split('.'); let o = y; ks.slice(0, -1).forEach((k) => (o = o[k])); o[ks.at(-1)] = v; return y; });
   return (
     <>
-      <PageHeader title="Operations settings" subtitle="Customer messages, loan approval limits, early settlement and officer commission." actions={<Button loading={save.isPending} disabled={senderBad} onClick={() => save.mutate()}>Save</Button>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'sms', label: 'Text messages' }, { value: 'approvals', label: 'Approval limits' }, { value: 'money', label: 'Settlement & commission' }]} />
+      <PageHeader title="Operations settings" subtitle="Customer messages, loan approval limits, daily accounts, early settlement and officer commission." actions={<Button loading={save.isPending} disabled={senderBad} onClick={() => save.mutate()}>Save</Button>} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'sms', label: 'Text messages' }, { value: 'approvals', label: 'Approval limits' }, { value: 'collections', label: 'Daily accounts' }, { value: 'money', label: 'Settlement & commission' }]} />
       {tab === 'sms' && (
         <Card>
           <TextAllowance />
@@ -183,8 +184,31 @@ export function OpsSettingsPage() {
               <Field key={k} label={TEMPLATE_LABEL[k]} hint={`${f.sms.templates[k].length} characters (160 = one SMS)`}><Textarea rows={2} value={f.sms.templates[k]} onChange={(e) => set(`sms.templates.${k}`, e.target.value)} /></Field>
             ))}
           </div>
-          <p className="mt-2 text-xs text-slate-500">Placeholders: {'{name} {loanNo} {amount} {balance} {dueDate} {receiptNo} {days} {arrears} {instalment} {company}'}. Customers who opt out (customer record) get nothing.</p>
+          <p className="mt-2 text-xs text-slate-500">Placeholders: {'{name} {loanNo} {amount} {balance} {dueDate} {receiptNo} {days} {arrears} {instalment} {company} {phone}'} ({'{phone}'} = the branch phone). Customers who opt out (customer record) get nothing.</p>
+          {f.sms.receiptCheck && (
+            <div className="mt-5 border-t border-slate-100 pt-4">
+              <p className="text-sm font-medium text-slate-800">Receipt check</p>
+              <p className="mb-2 text-xs text-slate-500">A line added to the texts ticked below, so a customer who pays a loan officer and gets no text receipt calls the office. {'{phone}'} is the branch phone (Branches), else the company phone (Company profile); with neither, the line is left off.</p>
+              <Field label="Line" hint={`${f.sms.receiptCheck.text.length} characters. Adding it can make a text two SMS parts.`}><Input value={f.sms.receiptCheck.text} maxLength={160} onChange={(e) => set('sms.receiptCheck.text', e.target.value)} /></Field>
+              <div className="mt-2 flex flex-wrap gap-4">
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={!!f.sms.receiptCheck.DISBURSEMENT} onChange={(e) => set('sms.receiptCheck.DISBURSEMENT', e.target.checked)} />On payout notices</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={!!f.sms.receiptCheck.DUE_REMINDER} onChange={(e) => set('sms.receiptCheck.DUE_REMINDER', e.target.checked)} />On payment due reminders</label>
+              </div>
+            </div>
+          )}
           <HolidayGreetings value={f.sms.holidayGreetings} onChange={(v) => set('sms.holidayGreetings', v)} />
+        </Card>
+      )}
+      {tab === 'collections' && (
+        <Card title="Daily accounts">
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.collections.eveningAlert} onChange={(e) => set('collections.eveningAlert', e.target.checked)} /><span>Evening text to managers<span className="block text-xs text-slate-500">At this time each branch's managers (people who take daily accounts in the branch, else head office) get a text naming the loan officers who have not yet accounted for the day, and any earlier days still open. Needs a phone number on their user account.</span></span></label>
+          {f.collections.eveningAlert && <div className="mt-2 max-w-40"><Field label="Time"><Input type="time" value={f.collections.eveningAt} onChange={(e) => set('collections.eveningAt', e.target.value)} /></Field></div>}
+          <label className="mt-5 flex items-start gap-2 border-t border-slate-100 pt-4 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.collections.block} onChange={(e) => set('collections.block', e.target.checked)} /><span>Stop loan officers collecting while an old day is not accounted for<span className="block text-xs text-slate-500">They can't take a payment, record a group payment, deposit or susu contribution, or download a collection sheet until their manager takes the account. Payments already taken on the field app offline still sync. Only days from when this is switched on count.</span></span></label>
+          {f.collections.block && (
+            <div className="mt-2 max-w-sm">
+              <Field label="Days allowed to account" hint={`1 = a day must be accounted for by the end of the next day.${f.collections.blockSince ? ` Counting days from ${date(f.collections.blockSince)}.` : ''}`}><Input type="number" min={1} max={30} value={f.collections.blockAfterDays} onChange={(e) => set('collections.blockAfterDays', e.target.value)} /></Field>
+            </div>
+          )}
         </Card>
       )}
       {tab === 'sms' && (

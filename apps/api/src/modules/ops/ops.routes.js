@@ -22,6 +22,7 @@ import { checkTransaction, startCollection, startPayout } from '../momo/momo.ser
 import { ACTION_TYPES, OUTCOMES, assignRecovery, followupQueue, logAction } from '../followup/followup.service.js';
 import { approveCommissionRun, createCommissionRun, officerPerformance } from '../performance/performance.service.js';
 import { collectionSheet } from '../collections/collections.service.js';
+import { assertMayCollect } from '../collections/accounts.service.js';
 import { postRepayment } from '../repayments/repayments.service.js';
 import env from '../../config/env.js';
 
@@ -46,6 +47,7 @@ router.put(
         arrearsDays: z.array(z.coerce.number().int().min(1).max(365)).max(10).optional(),
         holidayGreetings: z.object({ enabled: z.boolean().optional(), staff: z.boolean().optional(), template: z.string().trim().min(5).max(480).optional() }).optional(),
         quietHours: z.object({ enabled: z.boolean(), from: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM'), to: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM') }).optional(),
+        receiptCheck: z.object({ text: z.string().trim().min(10).max(160).optional(), DISBURSEMENT: z.boolean().optional(), DUE_REMINDER: z.boolean().optional() }).optional(),
       }).optional(),
       approvals: z.object({
         limits: z.record(z.string(), moneyInput.nullable()).optional(),
@@ -58,6 +60,11 @@ router.put(
       }).optional(),
       repayments: z.object({ onlyWhenDue: z.boolean() }).optional(),
       settlement: z.object({ rebatePct: z.coerce.number().min(0).max(100) }).optional(),
+      collections: z.object({
+        eveningAlert: z.boolean().optional(),
+        eveningAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM').optional(),
+        blockAfterDays: z.coerce.number().int().min(1).max(30).nullable().optional(),
+      }).optional(),
       commission: z.object({ ratePct: z.coerce.number().min(0).max(100).optional(), par30FullUpTo: z.coerce.number().min(0).max(100).optional(), par30ZeroFrom: z.coerce.number().min(0).max(100).optional() }).optional(),
     }),
   }),
@@ -216,6 +223,7 @@ router.delete('/commission/:id', requirePermission('commission.manage'), validat
 // --- Field app (works offline; syncs when there is signal) -------------------------------------------
 router.get('/field/bundle', requirePermission('repayments.post'), asyncHandler(async (req, res) => {
   const date = today();
+  await assertMayCollect(req.user);
   const sheet = await collectionSheet(req.user, { date, ...(portfolioOnly(req.user) ? { officerId: req.user.id } : {}) });
   ok(res, { date, downloadedAt: new Date().toISOString(), user: { id: req.user.id, name: req.user.name }, rows: sheet.rows });
 }));
@@ -237,7 +245,7 @@ router.post('/field/sync', requirePermission('repayments.post'), validate({ body
       const day = item.capturedAt ? new Intl.DateTimeFormat('en-CA', { timeZone: env.TZ_BUSINESS }).format(new Date(item.capturedAt)) : today();
       if (item.type === 'PAYMENT') {
         if (!item.amount) throw badRequest('Amount missing');
-        const r = await postRepayment(req, item.loanId, { amount: item.amount, method: item.method ?? 'CASH', paymentDate: day > today() ? today() : day, reference: item.reference ?? null, notes: 'Collected in the field (offline app)', clientRef: item.clientRef, confirmDuplicate: item.confirmDuplicate === true }, { byHand: true, onlyWhenDue: true });
+        const r = await postRepayment(req, item.loanId, { amount: item.amount, method: item.method ?? 'CASH', paymentDate: day > today() ? today() : day, reference: item.reference ?? null, notes: 'Collected in the field (offline app)', clientRef: item.clientRef, confirmDuplicate: item.confirmDuplicate === true }, { byHand: true, onlyWhenDue: true, captured: true });
         results.push({ clientRef: item.clientRef, ok: true, receiptNo: r.receiptNo });
       } else {
         if (!can(req.user, 'followup.log')) throw forbidden();

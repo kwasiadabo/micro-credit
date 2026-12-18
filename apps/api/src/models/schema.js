@@ -1952,5 +1952,47 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ unique: true, fields: ['reference'], name: 'ux_vendor_payments_ref' }, { fields: ['invoiceId'], name: 'ix_vendor_payments_invoice' }, { fields: ['status'], name: 'ix_vendor_payments_status' }],
     },
+    {
+      // v62: a daily account that came out short becomes money the officer owes, until it is paid back (cash, MoMo,
+      // bank or from their pay) or written off with a reason. The shortage itself is booked by the cash count;
+      // money paid back reduces Cash shortages and overages.
+      model: 'OfficerShortage',
+      table: 'OfficerShortages',
+      addedIn: 62,
+      attributes: {
+        id,
+        officerId: fk('Users'),
+        branchId: fk('Branches', true),
+        accountId: fk('CollectionAccounts'), // the daily account that was short
+        date: date(false),
+        amount: money('amount'),
+        recovered: money('recovered'), // paid back
+        waived: money('waived'), // written off
+        status: str(12, false, { defaultValue: 'OPEN' }), // OPEN | IN_PAYROLL | CLEARED | WAIVED | CANCELLED
+        fromPay: bool(false), // take what is owed from the next payroll
+        payrollRunId: fk('PayrollRuns', true), // the draft payroll it is being deducted in
+        closedAt: ts(),
+      },
+      indexes: [{ unique: true, fields: ['accountId'], name: 'ux_officer_shortages_account' }, { fields: ['officerId', 'status'], name: 'ix_officer_shortages_officer' }, { fields: ['status'], name: 'ix_officer_shortages_status' }],
+    },
+    {
+      model: 'ShortageRecovery',
+      table: 'ShortageRecoveries',
+      addedIn: 62,
+      attributes: {
+        id,
+        shortageId: fk('OfficerShortages'),
+        date: date(false),
+        amount: money('amount'),
+        method: str(15, false), // CASH | MOBILE_MONEY | BANK_TRANSFER | PAYROLL | WAIVER
+        reference: str(100),
+        bankAccountId: fk('CompanyBankAccounts', true),
+        journalId: fk('Journals', true),
+        payrollRunId: fk('PayrollRuns', true),
+        notes: str(500),
+        recordedBy: fk('Users', true),
+      },
+      indexes: [{ fields: ['shortageId'], name: 'ix_shortage_recoveries_shortage' }],
+    },
   ];
 }
