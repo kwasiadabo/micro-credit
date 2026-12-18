@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Variable-X vendor console: the SikaDesk bill payments waiting for confirmation at every company, confirmed or
- * refused with one click. For the vendor only, run on the vendor's own computer; not part of a company's SikaDesk.
+ * refused with one click; each company's receipt register (every receipt number its system issued, used or not), and
+ * a receipt number looked up across all companies. For the vendor only, run on the vendor's own computer; not part of a company's SikaDesk.
  *
  *   node apps/api/scripts/vendor-console.js                 open http://127.0.0.1:4600
  *   node apps/api/scripts/vendor-console.js --check         after a deploy: each company up, migrated, key accepted
@@ -112,7 +113,7 @@ const page = (token) => `<!DOCTYPE html>
   #note.bad { display: block; background: #fff1f2; color: #9f1239; }
 </style></head>
 <body>
-<header><h1>SikaDesk vendor console · payments waiting for confirmation</h1><span id="when" class="muted" style="color:#c7d2fe"></span><button class="refresh" onclick="load()">Refresh</button></header>
+<header><h1>SikaDesk vendor console · payments waiting for confirmation</h1><form onsubmit="lookup(event)" style="display:flex;gap:6px"><input id="rno" placeholder="Check a receipt number" style="font:inherit;padding:6px 10px;border-radius:8px;border:0;width:210px"><button class="refresh">Check</button></form><span id="when" class="muted" style="color:#c7d2fe"></span><button class="refresh" onclick="load()">Refresh</button></header>
 <main><p id="note"></p><div id="list"><p class="muted">Loading…</p></div></main>
 <script>
 const TOKEN = ${JSON.stringify(token)};
@@ -127,7 +128,7 @@ async function load() {
   document.getElementById('when').textContent = 'as at ' + new Date().toLocaleTimeString();
   const total = data.reduce((t, c) => t + c.bills.length, 0);
   document.title = (total ? '(' + total + ') ' : '') + 'SikaDesk vendor console';
-  document.getElementById('list').innerHTML = data.map((c) => '<section><h2>' + esc(c.name) + ' <small>' + esc(c.url) + '</small></h2>' +
+  document.getElementById('list').innerHTML = data.map((c) => '<section><h2>' + esc(c.name) + ' <small>' + esc(c.url) + '</small><button class="refresh" style="margin-left:auto;border:1px solid #e3e6ee" onclick="register(' + c.id + ')">Receipt register</button></h2><div id="reg-' + c.id + '"></div>' +
     (!c.ok ? '<p class="error">' + esc(c.error) + '</p>'
       : !c.bills.length ? '<p class="empty muted">Nothing waiting.</p>'
         : '<table><thead><tr><th>Bill</th><th>For</th><th class="num">Paid</th><th>Paid on</th><th>MoMo ID</th><th>Their receipt no.</th><th>Entered by</th><th></th></tr></thead><tbody>' +
@@ -155,6 +156,25 @@ async function decide(companyId, billId, action) {
   note(out.ok ? (action === 'CONFIRM' ? 'Confirmed: ' : 'Refused: ') + b.invoiceNo + ' (' + c.name + ')' : 'Not done: ' + out.error, out.ok);
   await load();
 }
+async function register(id) {
+  const box = document.getElementById('reg-' + id);
+  if (box.innerHTML) { box.innerHTML = ''; return; }
+  box.innerHTML = '<p class="empty muted">Loading…</p>';
+  const r = await (await fetch('/api/register?company=' + id, { headers: { 'X-Console-Token': TOKEN } })).json();
+  box.innerHTML = !r.ok ? '<p class="error">' + esc(r.error) + '</p>' : !r.rows.length ? '<p class="empty muted">No receipt numbers issued yet.</p>'
+    : '<table><thead><tr><th>Receipt no.</th><th>Month</th><th>Issued</th><th>Status</th><th>Bill</th><th class="num">Amount</th><th>MoMo ID</th><th>Paid on</th><th>Decided</th></tr></thead><tbody>' +
+      r.rows.map((x) => '<tr><td class="mono"><b>' + esc(x.receiptNo) + '</b></td><td>' + month(x.period) + '</td><td>' + esc(String(x.issuedAt).slice(0, 10)) + '</td><td>' + esc(x.status) + (x.refusedReason ? '<div class="muted">' + esc(x.refusedReason) + '</div>' : '') + '</td><td class="mono">' + esc(x.invoiceNo) + '</td><td class="num">' + (x.amount != null ? ghs(x.amount) : '') + '</td><td class="mono">' + esc(x.momoReference) + '</td><td>' + esc(x.paidDate) + '</td><td>' + (x.decidedAt ? esc(String(x.decidedAt).slice(0, 10)) + ' <span class="muted">' + esc(x.decidedVia) + '</span>' : '') + '</td></tr>').join('') + '</tbody></table>';
+}
+async function lookup(e) {
+  e.preventDefault();
+  const no = document.getElementById('rno').value.trim();
+  if (!no) return;
+  const r = await (await fetch('/api/lookup?no=' + encodeURIComponent(no), { headers: { 'X-Console-Token': TOKEN } })).json();
+  if (!r.ok) return note('Not checked: ' + r.error, false);
+  if (!r.found.length) return note(no + ' was NOT issued by the system of any of your companies.', false);
+  const x = r.found[0];
+  note(x.receiptNo + ' was issued by ' + x.company + ' for ' + month(x.period) + ': ' + x.status + (x.invoiceNo ? ', bill ' + x.invoiceNo + ', ' + ghs(x.amount) + ', MoMo ' + x.momoReference + ', paid ' + x.paidDate : ', not used yet') + '.', true);
+}
 load();
 setInterval(load, 120000);
 </script></body></html>`;
@@ -179,6 +199,22 @@ function serve(companies) {
     if (!tokenOk) return send(res, 403, { ok: false, error: 'Reload the page' });
     try {
       if (req.method === 'GET' && req.url === '/api/waiting') return send(res, 200, await waiting(companies));
+      const reg = /^\/api\/register\?company=(\d+)$/.exec(req.url);
+      if (req.method === 'GET' && reg) {
+        const company = companies.find((c) => c.id === Number(reg[1]));
+        if (!company) return send(res, 404, { ok: false, error: 'No such company' });
+        const r = await call(company, 'GET', '/receipts');
+        return send(res, 200, r.status === 200 ? { ok: true, rows: r.body.data } : { ok: false, error: explain(r) });
+      }
+      const look = /^\/api\/lookup\?no=([A-Za-z0-9-]{4,30})$/.exec(req.url);
+      if (req.method === 'GET' && look) {
+        const found = [];
+        for (const c of companies) {
+          const r = await call(c, 'GET', `/receipts/${encodeURIComponent(look[1].toUpperCase())}`);
+          if (r.status === 200) found.push({ company: c.name, ...r.body.data });
+        }
+        return send(res, 200, { ok: true, found });
+      }
       if (req.method === 'POST' && req.url === '/api/decide') {
         const b = await readBody(req);
         const company = companies.find((c) => c.id === b.companyId);

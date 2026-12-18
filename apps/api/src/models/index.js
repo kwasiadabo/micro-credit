@@ -28,7 +28,7 @@ const {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
-  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment, UserSession, RestoreTest,
+  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment, UserSession, RestoreTest, VendorReceipt,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -215,6 +215,8 @@ Overpayment.belongsTo(User, { as: 'settler', foreignKey: 'settledBy' });
 UserSession.belongsTo(User, { as: 'user', foreignKey: 'userId' });
 RestoreTest.belongsTo(Backup, { as: 'backup', foreignKey: 'backupId' });
 RestoreTest.belongsTo(User, { as: 'recorder', foreignKey: 'recordedBy' });
+VendorReceipt.belongsTo(VendorInvoice, { as: 'invoice', foreignKey: 'invoiceId' });
+VendorReceipt.belongsTo(User, { as: 'assigner', foreignKey: 'assignedBy' });
 ProductVersion.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 LoanDocument.belongsTo(User, { as: 'issuer', foreignKey: 'issuedBy' });
 BureauSubmission.belongsTo(User, { as: 'recorder', foreignKey: 'recordedBy' });
@@ -267,5 +269,5 @@ export {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
-  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment, UserSession, RestoreTest,
+  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment, UserSession, RestoreTest, VendorReceipt,
 };

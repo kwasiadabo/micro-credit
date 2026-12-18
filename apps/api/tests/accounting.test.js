@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { api, as, login } from './helpers.js';
+import { dropBills } from './vendor-cleanup.js';
 
 const PASS = 'Ledger-pass-2026';
 let admin, accountant, manager, officer, cashier;
@@ -673,7 +674,7 @@ describe('the yearly SikaDesk plan in the books', () => {
     const yearPeriod = `Y${period.replace('-', '')}`;
     const clean = async () => {
       await VendorInvoice.update({ coveredById: null }, { where: { coveredById: { [Op.ne]: null } } });
-      await VendorInvoice.destroy({ where: { period: [period, yearPeriod] } });
+      await dropBills({ period: [period, yearPeriod] });
     };
     const lines = async (j) => (await JournalLine.findAll({ where: { journalId: j.id }, include: [{ model: GlAccount, as: 'account' }] })).map((l) => ({ key: l.account.systemKey, debit: Number(l.debit), credit: Number(l.credit) }));
     await clean();
@@ -681,7 +682,7 @@ describe('the yearly SikaDesk plan in the books', () => {
     try {
       const y = (await admin.post('/vendor/year')).body.data;
       expect(y.amount).toBeGreaterThan(0);
-      expect((await admin.post(`/vendor/bills/${y.id}/pay`, { momoReference: 'MPYEARGL01', receiptNo: 'VXR-GL1' })).status).toBe(200);
+      expect((await admin.post(`/vendor/bills/${y.id}/pay`, { momoReference: 'MPYEARGL01' })).status).toBe(200);
       const paid = await Journal.findOne({ where: { sourceType: 'VENDOR', sourceId: String(y.id) } });
       expect(await lines(paid)).toEqual(expect.arrayContaining([{ key: 'PREPAID_SOFTWARE', debit: y.amount, credit: 0 }, expect.objectContaining({ key: 'MOMO', credit: y.amount })]));
 
@@ -692,7 +693,7 @@ describe('the yearly SikaDesk plan in the books', () => {
 
       // The Software vendor report: the yearly plan paid ahead, what is left of it, and the months it covers.
       const rep = (await admin.get('/reports/software-vendor?format=json')).body.data;
-      expect(rep.rows.find((r) => r.invoiceNo === y.invoiceNo)).toMatchObject({ total: y.amount, status: 'Paid, waiting for the vendor', receiptNo: 'VXR-GL1' });
+      expect(rep.rows.find((r) => r.invoiceNo === y.invoiceNo)).toMatchObject({ total: y.amount, status: 'Paid, waiting for the vendor', receiptNo: expect.stringMatching(/^VXR-/) });
       expect(rep.summary.find((x) => x.label.startsWith('Prepaid')).value).toBe(y.amount - each);
       expect(rep.summary.find((x) => x.label === 'Waiting for the vendor to confirm').value).toBeGreaterThanOrEqual(y.amount);
       expect(rep.summary.find((x) => x.label === 'Yearly plan covers').value).toMatch(/waiting for the vendor/);

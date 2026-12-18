@@ -22,6 +22,8 @@ const schema = z.object({
   VENDOR_CONFIRM_KEY: z.string().min(24).optional(),
   // The vendor's phone: a text when a company records a bill payment, and daily while one waits 2+ days for confirmation.
   VENDOR_ALERT_PHONE: z.string().optional(),
+  // Receipt numbers issued each month for paying the vendor (more are issued if a month needs them).
+  VENDOR_RECEIPTS_PER_MONTH: z.coerce.number().int().min(1).max(100).default(5),
   TOTP_ENCRYPTION_KEY: z.string().min(32).optional(), // encrypts two-step sign-in secrets; default: derived from JWT_SECRET
   JWT_EXPIRES_IN: z.string().default('8h'),
   DB_HOST: z.string(),

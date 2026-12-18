@@ -23,7 +23,7 @@ router.get('/bills/:id/invoice', validate({ params: idParam }), asyncHandler(asy
 router.post(
   '/bills/:id/pay',
   requirePermission('vendor.pay'),
-  validate({ params: idParam, body: z.object({ momoReference: z.string().trim().min(4).max(80), receiptNo: z.string().trim().min(3).max(40), paidDate: isoDate.optional() }) }),
+  validate({ params: idParam, body: z.object({ momoReference: z.string().trim().min(4).max(80), paidDate: isoDate.optional() }) }),
   asyncHandler(async (req, res) => ok(res, await payInvoice(req, req.params.id, req.body))),
 );
 
