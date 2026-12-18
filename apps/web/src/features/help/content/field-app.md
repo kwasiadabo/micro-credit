@@ -17,7 +17,7 @@ The Field app keeps your collection list on the phone, so you can record payment
 1. Open **Field app (offline)** while you have signal. Your collection list downloads: each customer with what is due, phone and location.
 2. With signal, the list is fetched afresh every time you open the Field app and whenever the phone comes back online. Customers and loans removed at the office drop off. **Refresh list** downloads it again at any time.
 3. The list belongs to the officer who downloaded it: another person signing in on the same phone doesn't see it.
-4. If your company stops officers collecting while an old day is not accounted for ([Daily accounts](help:daily-accounts)), the list won't download until your manager takes that day's account. Payments you already recorded offline still send.
+4. If your company stops officers collecting while an old day is not accounted for ([Daily accounts](help:daily-accounts#missed-days)), the list won't download. The app says *Your collections of (date) have not been accounted for* — hand that day's money to your branch manager, who takes the account, then tap **Refresh list**. Payments you already recorded on the phone still send. Your Dashboard shows the same warning, and any day still open, before it comes to that.
 
 > [!tip]
 > On a phone, add SikaDesk to the home screen (browser menu → *Add to Home screen*) so the Field app opens like an app.
@@ -43,6 +43,15 @@ The location is recorded if you allow it.
 - **Anything else not saved** is tried again when you send. If it can't be fixed, **Remove** takes it off the phone after a warning. For a payment, hand the cash in so it's recorded at the office.
 
 Refused items are not sent again on their own.
+
+## End of the day
+
+1. Get to signal and check **Recorded on this phone**: every payment must show as sent. A payment still on the phone is not in the office's records, so the money you hand over will look like an **overage**; a payment you took but never recorded looks the same way.
+2. Hand over the day's money to your branch manager, keeping **cash** and **mobile money** apart. Each method is checked on its own: less cash than recorded is a **shortage** even if more MoMo makes up the total.
+3. A shortage stays against your name until you pay it back or it is taken from your pay ([Shortages](help:daily-accounts#shortages)).
+
+> [!tip]
+> Customers are told in their texts to expect a text receipt for every payment, and to call the branch if none comes. The receipt is sent only when the payment reaches the office, so send what is on the phone as soon as you have signal.
 
 > [!warning]
 > Don't clear the browser's data or uninstall it before everything is sent — items still on the phone would be lost.
