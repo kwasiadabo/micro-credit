@@ -16,3 +16,4 @@ docs/*Credentials*
 /backups/
 .env.dokploy
 docs/workflow/workflow.html
+docs/menu-guide/menu-guide.html
