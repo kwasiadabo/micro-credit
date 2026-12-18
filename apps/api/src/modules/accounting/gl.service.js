@@ -30,6 +30,7 @@ export const CHART = [
   { code: '1400', name: 'VAT and levies recoverable', type: 'ASSET', systemKey: 'VAT_RECOVERABLE', description: 'Input VAT, NHIL and GETFund claimable (VAT-registered only)' },
   { code: '1900', name: 'Inter-branch account', type: 'ASSET', systemKey: 'INTER_BRANCH', description: 'Money moved between branches; nets to zero for the company' },
   { code: '1310', name: 'Prepayments and other receivables', type: 'ASSET' },
+  { code: '1320', name: 'Prepaid software subscription', type: 'ASSET', systemKey: 'PREPAID_SOFTWARE', description: 'A yearly SikaDesk plan paid ahead; a twelfth goes to Software subscription with each month it covers' },
   { code: '1500', name: 'Furniture and equipment', type: 'ASSET' },
   { code: '1510', name: 'Motor vehicles', type: 'ASSET' },
   { code: '1520', name: 'Computer equipment', type: 'ASSET' },
@@ -158,7 +159,7 @@ export async function bookSettings(transaction) {
   return s;
 }
 
-const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY', 'SAVINGS_INTEREST', 'SUSU_COMMISSION', 'FIXED_DEPOSIT', 'VENDOR', 'LOAN_CORRECTION', 'INVESTMENT', 'OVERPAYMENT']);
+const AUTOMATIC = new Set(['DISBURSEMENT', 'REPAYMENT', 'REPAYMENT_REVERSAL', 'REALLOCATION', 'UPFRONT', 'COLLATERAL', 'WRITE_OFF', 'SAVINGS', 'CHEQUE', 'RECOVERY', 'SAVINGS_INTEREST', 'SUSU_COMMISSION', 'FIXED_DEPOSIT', 'VENDOR', 'VENDOR_PREPAID', 'LOAN_CORRECTION', 'INVESTMENT', 'OVERPAYMENT']);
 
 /**
  * Post one journal. `lines`: [{ account (GlAccount) | accountId, debit?, credit?, memo?, branchId? }].

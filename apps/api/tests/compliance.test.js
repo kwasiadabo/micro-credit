@@ -531,7 +531,7 @@ describe('the SikaDesk plan and the vendor bill', () => {
         if (key) r.set('X-Vendor-Key', key);
         return body ? r.send(body) : r;
       };
-      expect((await vendor('get')).status).toBe(404);
+      expect((await vendor('get')).body.error.code).toBe('VENDOR_CONFIRM_OFF');
       env.VENDOR_CONFIRM_KEY = 'vx-test-key-0123456789abcdef';
       expect((await vendor('get', '', undefined, null)).status).toBe(401);
       expect((await vendor('get', '', undefined, 'not-the-key-0123456789abcdef')).status).toBe(401);
@@ -628,14 +628,15 @@ describe('the yearly plan', () => {
       expect((await VendorInvoice.findByPk(y.id)).status).toBe('CANCELLED');
       expect((await admin.post('/vendor/year')).status).toBe(201);
 
-      // Paid: 12 months from this month, waiting for the vendor; booked to Software subscription.
+      // Paid: 12 months from this month, waiting for the vendor; booked as a prepayment.
       const paid = await admin.post(`/vendor/bills/${y.id}/pay`, { momoReference: 'MPYEAR0001', receiptNo: 'VXR-Y1' });
       expect(paid.status, JSON.stringify(paid.body)).toBe(200);
       expect(paid.body.data).toMatchObject({ status: 'CONFIRMING', paidAmount: q.amount, penaltyPaid: 0, coversFrom: period, coversTo: plus11 });
       const journal = await Journal.findOne({ where: { sourceType: 'VENDOR', sourceId: String(y.id) } });
       if (journal) {
         const lines = await JournalLine.findAll({ where: { journalId: journal.id }, include: [{ model: GlAccount, as: 'account' }] });
-        expect(lines.find((l) => l.account.systemKey === 'SOFTWARE_SUBSCRIPTION')).toMatchObject({ debit: q.amount });
+        expect(lines.find((l) => l.account.systemKey === 'PREPAID_SOFTWARE')).toMatchObject({ debit: q.amount });
+        expect(lines.some((l) => l.account.systemKey === 'SOFTWARE_SUBSCRIPTION')).toBe(false);
       }
       const status = (await admin.get('/vendor')).body.data;
       expect(status.thisMonth).toMatchObject({ fee: 0, coveredBy: { id: y.id, coversFrom: period, coversTo: plus11 } });
@@ -646,9 +647,17 @@ describe('the yearly plan', () => {
       expect(month).toMatchObject({ planFee: 0, coveredById: y.id, amount: month.textsAmount });
       expect((await svc.invoiceDetail(month.id)).lines.find((l) => l.covered)).toMatchObject({ invoiceNo: `VX-${yearPeriod}`, amount: -(month.planListFee - month.planDiscount) });
       expect((await admin.get(`/vendor/bills/${month.id}/invoice`)).status).toBe(200);
+      // ...and takes a twelfth of the prepayment to the expense.
+      const share = await Journal.findOne({ where: { sourceType: 'VENDOR_PREPAID', sourceId: String(month.id) } });
+      if (journal) {
+        const lines = await JournalLine.findAll({ where: { journalId: share.id }, include: [{ model: GlAccount, as: 'account' }] });
+        expect(lines.find((l) => l.account.systemKey === 'SOFTWARE_SUBSCRIPTION')).toMatchObject({ debit: Math.round(q.amount / 12) });
+        expect(lines.find((l) => l.account.systemKey === 'PREPAID_SOFTWARE')).toMatchObject({ credit: Math.round(q.amount / 12) });
+      }
 
       // Refused by the vendor: no cover; the month's bill gets its plan fee back.
       expect((await vendor(`/${y.id}`, { action: 'REJECT', reason: 'Receipt number not ours' })).body.data).toMatchObject({ status: 'DUE', coversFrom: null });
+      if (journal) expect(await Journal.count({ where: { reversalOfId: share.id } }), 'the monthly share is undone').toBe(1);
       const back = await VendorInvoice.findByPk(month.id);
       expect(back.coveredById).toBeNull();
       expect(back.planFee).toBe(back.planListFee - back.planDiscount);
