@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { api, as, login } from './helpers.js';
-import { dropBills } from './vendor-cleanup.js';
+import { dropBills, fakePaystack } from './vendor-cleanup.js';
 
 const PASS = 'Ledger-pass-2026';
 let admin, accountant, manager, officer, cashier;
@@ -665,7 +665,7 @@ describe('correcting a booked loan', () => {
 });
 
 describe('the yearly SikaDesk plan in the books', () => {
-  it('is a prepayment: paid to Prepaid software subscription, a twelfth to the expense with each covered month, undone if the vendor refuses', async () => {
+  it('is a prepayment: paid to Prepaid software subscription, a twelfth to the expense with each covered month; the Paystack charge to Bank charges', async () => {
     const svc = await import('../src/modules/vendor/vendor.service.js');
     const { GlAccount, Journal, JournalLine, VendorInvoice } = await import('../src/models/index.js');
     const env = (await import('../src/config/env.js')).default;
@@ -678,13 +678,18 @@ describe('the yearly SikaDesk plan in the books', () => {
     };
     const lines = async (j) => (await JournalLine.findAll({ where: { journalId: j.id }, include: [{ model: GlAccount, as: 'account' }] })).map((l) => ({ key: l.account.systemKey, debit: Number(l.debit), credit: Number(l.credit) }));
     await clean();
-    env.VENDOR_CONFIRM_KEY = 'vx-test-key-0123456789abcdef';
+    Object.assign(env, { PAYSTACK_SECRET_KEY: 'sk_test_0123456789abcdef', PAYSTACK_CHARGE_PCT: 1.95, PAYSTACK_EMAIL: 'accounts@company.test' });
+    const ps = await fakePaystack();
     try {
       const y = (await admin.post('/vendor/year')).body.data;
       expect(y.amount).toBeGreaterThan(0);
-      expect((await admin.post(`/vendor/bills/${y.id}/pay`, { momoReference: 'MPYEARGL01' })).status).toBe(200);
+      const started = (await admin.post(`/vendor/bills/${y.id}/paystack`)).body.data;
+      ps.pay(started.reference);
+      expect((await admin.post('/vendor/payments/check', { reference: started.reference })).body.data.bill.status).toBe('PAID');
       const paid = await Journal.findOne({ where: { sourceType: 'VENDOR', sourceId: String(y.id) } });
-      expect(await lines(paid)).toEqual(expect.arrayContaining([{ key: 'PREPAID_SOFTWARE', debit: y.amount, credit: 0 }, expect.objectContaining({ key: 'MOMO', credit: y.amount })]));
+      // The plan paid ahead, Paystack's charge an expense; the wallet pays both.
+      expect(await lines(paid)).toEqual(expect.arrayContaining([{ key: 'PREPAID_SOFTWARE', debit: y.amount, credit: 0 }, { key: 'BANK_CHARGES', debit: started.charge, credit: 0 }, expect.objectContaining({ key: 'MOMO', credit: y.amount + started.charge })]));
+      expect(started.charge).toBeGreaterThan(0);
 
       const month = await svc.raiseInvoice(period);
       const share = await Journal.findOne({ where: { sourceType: 'VENDOR_PREPAID', sourceId: String(month.id) } });
@@ -693,10 +698,10 @@ describe('the yearly SikaDesk plan in the books', () => {
 
       // The Software vendor report: the yearly plan paid ahead, what is left of it, and the months it covers.
       const rep = (await admin.get('/reports/software-vendor?format=json')).body.data;
-      expect(rep.rows.find((r) => r.invoiceNo === y.invoiceNo)).toMatchObject({ total: y.amount, status: 'Paid, waiting for the vendor', receiptNo: expect.stringMatching(/^VXR-/) });
+      expect(rep.rows.find((r) => r.invoiceNo === y.invoiceNo)).toMatchObject({ total: y.amount, charge: started.charge, status: 'Paid', receiptNo: `Paystack ${started.reference}` });
       expect(rep.summary.find((x) => x.label.startsWith('Prepaid')).value).toBe(y.amount - each);
-      expect(rep.summary.find((x) => x.label === 'Waiting for the vendor to confirm').value).toBeGreaterThanOrEqual(y.amount);
-      expect(rep.summary.find((x) => x.label === 'Yearly plan covers').value).toMatch(/waiting for the vendor/);
+      expect(rep.summary.find((x) => x.label === 'Paystack charges in the period').value).toBeGreaterThanOrEqual(started.charge);
+      expect(rep.summary.find((x) => x.label === 'Yearly plan covers').value).not.toMatch(/waiting/);
       expect((await admin.get('/reports/software-vendor?format=pdf')).status).toBe(200);
       expect((await admin.get('/reports/software-vendor?format=xlsx')).status).toBe(200);
       expect((await manager.get('/reports/software-vendor?format=json')).status).toBe(403);
@@ -704,13 +709,11 @@ describe('the yearly SikaDesk plan in the books', () => {
       const cf = (await accountant.get('/reports/cash-flow?format=json')).body.data;
       expect(cf.rows.some((r) => r.name === 'Other operating cash')).toBe(false);
 
-      const refused = await api().post(`/api/v1/vendor-confirm/${y.id}`).set('X-Vendor-Key', env.VENDOR_CONFIRM_KEY).send({ action: 'REJECT', reason: 'Not received' });
-      expect(refused.status, JSON.stringify(refused.body)).toBe(200);
-      expect(await Journal.count({ where: { reversalOfId: [paid.id, share.id] } })).toBe(2);
       const c = await control();
       expect(c.ok, JSON.stringify(c.checks)).toBe(true);
     } finally {
-      delete env.VENDOR_CONFIRM_KEY;
+      for (const k of ['PAYSTACK_SECRET_KEY', 'PAYSTACK_CHARGE_PCT', 'PAYSTACK_EMAIL']) delete env[k];
+      ps.off();
       await clean();
     }
   });

@@ -26,7 +26,7 @@ Every figure covers only what your role reaches. Point at any card (or tap its â
 | Banner | Means |
 |---|---|
 | Payroll | For payroll staff: this month's payroll needs preparing, approving or paying, or last month's PAYE (due the 15th) and SSNIT (due the 14th) must be paid. Red after pay day. Opens [Payroll](help:payroll). |
-| SikaDesk bill from Variable-X | For administrators, branch managers and accountants, in **light red** from the **25th** of the month (this month so far) and, once billed, until Variable-X **confirms the payment** (due by the 12th; it stays while late). It shows a payment waiting for confirmation, the yearly offer or the months your yearly plan covers. Once the bill is confirmed paid it comes off until the next 25th. Earlier bills are on [Software vendor](help:software-vendor). A bill still to pay also shows as the amber banner above (red once late, 5% added each day after the 12th). |
+| SikaDesk bill from Variable-X | For administrators, branch managers and accountants, in **light red** from the **25th** of the month (this month so far) and, once billed, until it is **paid** through Paystack (due by the 12th; it stays while late). It shows the yearly offer or the months your yearly plan covers. Once the bill is paid it comes off until the next 25th. Earlier bills are on [Software vendor](help:software-vendor). A bill still to pay also shows as the amber banner above (red once late, 5% added each day after the 12th). |
 | Backups need attention | For administrators: see [Backups](help:backups). |
 
 ## Headline figures (top row)

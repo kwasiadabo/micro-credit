@@ -63,8 +63,9 @@ summary: What a message or a greyed-out button means, and what to do.
 |---|---|
 | Red "Backups need attention" banner | Open [Backups](help:backups) for the reason; **Back up now**; tell whoever runs the server. |
 | Software support bill banner red | Pay and record it ([Software vendor](help:software-vendor)). |
-| SikaDesk bill still shows *Confirming* | The payment is recorded with its receipt number and waits for Variable-X to check the money arrived and confirm it. If it waits more than 2 days, call Variable-X (they're reminded daily) and give them the receipt number. |
-| SikaDesk bill due again, with a reason in red | Variable-X refused the payment (for example, no money arrived with that MoMo ID). Check with them, then **Record payment** again with the right MoMo ID; it gets a new receipt number. |
+| SikaDesk bill still due after paying on Paystack | A mobile money approval can take a minute: the page checks again every few seconds, and SikaDesk checks every minute in the background. Don't pay again. If it's still due after an hour, call Variable-X with the Paystack reference from your email receipt. |
+| *Paying through Paystack is not set up on this server yet* | Variable-X hasn't switched on Paystack for your company. Call them. |
+| SikaDesk bill still shows *Confirming* | A bill paid by MoMo before Paystack, waiting for Variable-X. Call Variable-X to settle it. |
 | Yearly invoice gone (*withdrawn*) | It wasn't paid within 12 days, so the offer lapsed. Ask for a new yearly invoice. |
 | Field app: "no longer in the system" | The loan was removed at the office. Check with the office, then **Remove** the item from the phone. |
 | Ask SikaDesk says it's out of credit | The AI service's balance needs topping up. |

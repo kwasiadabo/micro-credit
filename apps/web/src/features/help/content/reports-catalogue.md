@@ -78,7 +78,7 @@ For staff who record expenses or read the books; branch staff see their own bran
 | Day book (journal register) | All journal entries in a period, line by line. |
 | Fixed asset register | Every asset with cost, accumulated depreciation and book value; disposals with proceeds. |
 | Amounts owed to suppliers (aging) | Unpaid supplier bills by how long they are overdue. |
-| Software vendor bills | The SikaDesk bills from Variable-X raised in a period (monthly plan, extra texts, yearly plan): paid, when and with which receipt, waiting for confirmation, owing, the prepaid balance left and the months the yearly plan covers. Administrators and accountants. |
+| Software vendor bills | The SikaDesk bills from Variable-X raised in a period (monthly plan, extra texts, yearly plan): paid, when, with Paystack's charge and the payment reference, owing, the prepaid balance left and the months the yearly plan covers. Administrators and accountants. |
 
 ## Tax & payroll
 

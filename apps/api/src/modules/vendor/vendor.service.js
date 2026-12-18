@@ -5,14 +5,12 @@
  * (modules/vendor/plan.js), with a number of texts included; texts sent above that are added at the extra-text
  * price (modules/sms/allowance.js). On the 1st of the next month the bill is raised and the administrators are
  * reminded (dashboard and text message; again two days before it is due, and on the first day it is late). It is
- * due by the 12th and paid to the vendor by mobile money (VENDOR_MOMO_NUMBER). From the 13th, 5% of the bill is
- * added for every day it stays unpaid.
+ * due by the 12th. From the 13th, 5% of the bill is added for every day it stays unpaid.
  *
- * The bill counts as paid only when the vendor confirms it: the company records the MoMo payment and the system gives
- * it the next receipt number of the month from its register (receipts.js) and texts the vendor the details with a link
- * to check and decide (status CONFIRMING; the money has left, so the journal is posted and late charges
- * stop at the payment date), then Variable-X confirms that receipt number (PAID) or refuses the payment (the journal
- * is reversed and the bill is DUE again, with the vendor's reason).
+ * Bills are paid through Paystack, Variable-X's account (paystack.js): Paystack's charge is added on top so the vendor
+ * receives the whole bill. The bill counts as paid (PAID) once Paystack's verify call says the payment succeeded, for
+ * the amount asked; the company's return from the checkout, Paystack's webhook and the daily run all ask it.
+ * (Bills paid before Paystack may still show CONFIRMING: paid by MoMo and waiting for the vendor.)
  *
  * The yearly plan: the company can ask for a yearly invoice, 12 months of the plan at today's monthly fee for the price
  * of 10 (VENDOR_YEAR_MONTHS_CHARGED). It is due within VENDOR_PAYMENT_DAYS of being asked for, without late charges;
@@ -26,9 +24,12 @@
  * plan bills.
  *
  * Paying a plan bill:  Dr Software support fees payable (old fees held, up to the plan fee)  Dr Software subscription
- *   (the rest of the plan fee)  Dr Communication (extra texts)  Dr Software support late charges  Cr Mobile money wallet
- * Paying an old bill:  Dr Software support fees payable (the fees)  Dr Software support late charges  Cr Mobile money wallet
+ *   (the rest of the plan fee)  Dr Communication (extra texts)  Dr Software support late charges  Dr Bank charges
+ *   (Paystack's charge)  Cr Mobile money wallet
+ * Paying an old bill:  Dr Software support fees payable (the fees)  Dr Software support late charges  Dr Bank charges
+ *   Cr Mobile money wallet
  */
+import crypto from 'node:crypto';
 import { Op } from 'sequelize';
 import { ENTERPRISE_BAND, PLAN_BANDS, VENDOR_ALERT_DAY, VENDOR_PAYMENT_DAYS, VENDOR_YEAR_MONTHS, VENDOR_YEAR_MONTHS_CHARGED, addDays, vendorAmountDue } from '@mc/shared';
 import env from '../../config/env.js';
@@ -37,14 +38,14 @@ import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { findForUpdate } from '../../lib/locking.js';
 import logger from '../../lib/logger.js';
 import { today } from '../../lib/time.js';
-import { sequelize, Branch, Customer, Journal, Loan, User, VendorInvoice } from '../../models/index.js';
-import { paymentAccount, postJournal, reverseJournal, systemAccount } from '../accounting/gl.service.js';
+import { sequelize, Branch, Customer, Loan, User, VendorInvoice, VendorPayment } from '../../models/index.js';
+import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
 import { queueSms } from '../sms/sms.service.js';
 import { roleCodesWith } from '../../lib/roles.js';
 import { textsFor } from '../sms/allowance.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { activeLoansNow, planFor } from './plan.js';
-import { assignReceipt, checkLink, ensureMonthReceipts, settleReceipt } from './receipts.js';
+import { paystack, paystackOn, withCharge } from './paystack.js';
 
 const ghs = (m) => `GH¢${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
 const monthEnd = (p) => new Date(Date.UTC(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -60,7 +61,7 @@ const previousMonth = (iso) => {
 };
 export const dueDateFor = (period) => addDays(monthEnd(period), VENDOR_PAYMENT_DAYS);
 
-export const vendorDetails = async () => ({ name: env.VENDOR_NAME, momoNumber: env.VENDOR_MOMO_NUMBER, paymentDays: VENDOR_PAYMENT_DAYS });
+export const vendorDetails = async () => ({ name: env.VENDOR_NAME, momoNumber: env.VENDOR_MOMO_NUMBER, paymentDays: VENDOR_PAYMENT_DAYS, paystack: paystackOn(), chargePct: env.PAYSTACK_CHARGE_PCT ?? 0 });
 
 /** The band a bill was charged at, with its name. */
 export const bandOf = (code) => (code === ENTERPRISE_BAND.code ? ENTERPRISE_BAND : PLAN_BANDS.find((b) => b.code === code) ?? null);
@@ -154,25 +155,6 @@ async function coverageFrom(asOf, transaction) {
   return running && running >= now ? addMonths(running, 1) : now;
 }
 
-/**
- * A yearly plan's payment refused: the monthly shares taken from it are undone, and the bills it covered get their
- * plan fee back (those not paid yet).
- */
-async function uncover(year, transaction) {
-  const all = await VendorInvoice.findAll({ where: { coveredById: year.id }, transaction });
-  if (all.length) {
-    const shares = await Journal.findAll({ where: { sourceType: 'VENDOR_PREPAID', sourceId: all.map((m) => String(m.id)), reversalOfId: null }, transaction });
-    const undone = new Set(!shares.length ? [] : (await Journal.findAll({ where: { reversalOfId: shares.map((j) => j.id) }, attributes: ['reversalOfId'], transaction })).map((j) => j.reversalOfId));
-    for (const j of shares.filter((x) => !undone.has(x.id))) await reverseJournal(j, { date: today(), narration: `Yearly plan ${invoiceNo(year.period)} not confirmed by the vendor: ${j.narration}`.slice(0, 255), userId: null }, transaction);
-  }
-  const covered = all.filter((m) => m.status === 'DUE' || m.status === 'NIL');
-  for (const m of covered) {
-    const plan = await planFor(m.period, m.activeLoans, transaction);
-    const amount = plan.fee + (m.textsAmount ?? 0);
-    await m.update({ coveredById: null, planListFee: plan.listFee, planDiscount: plan.discount, planFee: plan.fee, amount, status: amount > 0 ? 'DUE' : 'NIL' }, { transaction });
-  }
-}
-
 /** The invoice number shown to the company: VX-YYYYMM (a yearly plan: VX-YYYYYMM, Y and the month it was asked for). */
 export const invoiceNo = (period) => `VX-${period.replace('-', '')}`;
 
@@ -241,8 +223,8 @@ async function remind(inv, asOf, why) {
   const admins = await User.findAll({ where: { role: await roleCodesWith('vendor.pay'), active: true, phone: { [Op.ne]: null } } }); // whoever can pay the bill
   const d = withAmountDue(inv, asOf);
   const body = d.overdue
-    ? `${env.VENDOR_NAME}: the SikaDesk bill for ${inv.period} is ${d.daysLate} day(s) late. Now ${ghs(d.totalDue)} (5% added daily). Pay by MoMo to ${env.VENDOR_MOMO_NUMBER} and record it under Administration > Software vendor.`
-    : `${env.VENDOR_NAME}: SikaDesk invoice ${invoiceNo(inv.period)} for ${inv.period}: ${inv.band ? `plan ${ghs(inv.planFee)} (${inv.activeLoans} active loans)` : `${inv.loans} loan(s)${d.feeEach != null && inv.loans ? ` x ${ghs(d.feeEach)}` : ''}`}${inv.textsAmount ? ` + ${inv.extraTexts} extra texts` : ''} = ${ghs(inv.amount)}. Pay by MoMo to ${env.VENDOR_MOMO_NUMBER} by ${inv.dueDate}; after that 5% is added daily. The invoice is under Administration > Software vendor.`;
+    ? `${env.VENDOR_NAME}: the SikaDesk bill for ${inv.period} is ${d.daysLate} day(s) late. Now ${ghs(d.totalDue)} (5% added daily). Pay it under Administration > Software vendor.`
+    : `${env.VENDOR_NAME}: SikaDesk invoice ${invoiceNo(inv.period)} for ${inv.period}: ${inv.band ? `plan ${ghs(inv.planFee)} (${inv.activeLoans} active loans)` : `${inv.loans} loan(s)${d.feeEach != null && inv.loans ? ` x ${ghs(d.feeEach)}` : ''}`}${inv.textsAmount ? ` + ${inv.extraTexts} extra texts` : ''} = ${ghs(inv.amount)}. Pay by ${inv.dueDate} under Administration > Software vendor (MoMo or card); after that 5% is added daily.`;
   for (const a of admins) {
     await queueSms({ customer: { id: null, firstName: a.name, phone: a.phone, smsOptOut: false }, event: 'VENDOR_BILL', body, dedupeKey: `vendor:${inv.period}:${why}:${a.id}` });
   }
@@ -257,14 +239,8 @@ export async function vendorDaily(asOf = today()) {
   const inv = await raiseInvoice(previousMonth(asOf));
   // A yearly invoice not paid by its date: the offer lapses.
   await VendorInvoice.update({ status: 'CANCELLED' }, { where: { kind: 'YEAR', status: 'DUE', dueDate: { [Op.lt]: asOf } } });
-  // This month's receipt numbers, issued on its first run of the month.
-  await ensureMonthReceipts(asOf.slice(0, 7)).catch((err) => logger.error({ err }, 'issuing vendor receipt numbers failed'));
-  // Payments waiting 2 days or more for the vendor to confirm: one reminder to the vendor a day.
-  const stale = await VendorInvoice.findAll({ where: { status: 'CONFIRMING', receiptEnteredAt: { [Op.lte]: new Date(Date.now() - 2 * 86_400_000) } }, order: [['period', 'ASC']] });
-  if (stale.length) {
-    await alertVendor(`${stale.length} payment${stale.length === 1 ? '' : 's'} waiting 2+ days for your confirmation: ${stale.map((b) => `${invoiceNo(b.period)} ${ghs(b.paidAmount)} receipt ${b.receiptNo}`).join('; ')}. Use the links in the earlier texts or the vendor console.`, `vendor-wait:${asOf}`)
-      .catch((err) => logger.error({ err }, 'vendor waiting reminder failed'));
-  }
+  // Paystack payments started but not heard of (the company closed the checkout, the webhook was missed): ask Paystack.
+  await checkStartedPayments({ daily: true }).catch((err) => logger.error({ err }, 'checking Paystack payments failed'));
   const due = await VendorInvoice.findAll({ where: { status: 'DUE', kind: 'MONTH' } });
   for (const i of due) {
     const why = asOf === `${asOf.slice(0, 7)}-01` && i.period === previousMonth(asOf) ? 'raised' : asOf === addDays(i.dueDate, -2) ? 'two-days' : asOf === addDays(i.dueDate, 1) ? 'late' : null;
@@ -336,26 +312,75 @@ export async function vendorDue(asOf = today()) {
   };
 }
 
+/** A request made by the system (the webhook, the daily run), for the audit log. */
+const SYSTEM = { user: null, ip: 'paystack', headers: {} };
+
 /**
- * Record that a bill was paid to the vendor by mobile money, with the receipt number the vendor issued for it.
- * It waits for the vendor to confirm that receipt (CONFIRMING) before it counts as paid.
+ * Start paying a bill through Paystack: what it costs today with Paystack's charge on top, and Paystack's checkout
+ * address. The bill is paid only once Paystack confirms the payment (settlePayment).
  */
-export async function payInvoice(req, id, { momoReference, paidDate }) {
-  const { out, code } = await recordPayment(req, id, { momoReference, paidDate });
-  await alertVendor(`${out.invoiceNo}${out.kind === 'YEAR' ? ` (yearly plan, ${out.coversFrom} to ${out.coversTo})` : ` (${out.period})`} paid ${ghs(out.paidAmount)} by MoMo ${out.momoReference} on ${out.paidDate}. Receipt ${out.receiptNo}. Check and confirm: ${checkLink(code)}`, `vendor-paid:${out.id}:${out.receiptNo}`)
-    .catch((err) => logger.error({ err }, 'vendor payment alert failed'));
-  return out;
+export async function startPayment(req, id) {
+  if (!paystackOn()) throw conflict('Paying through Paystack is not set up on this server yet: contact Variable-X', 'PAYSTACK_OFF');
+  const inv = await VendorInvoice.findByPk(id);
+  if (!inv) throw notFound('Bill');
+  if (inv.status !== 'DUE') throw conflict(`This bill is ${{ PAID: 'already paid', CONFIRMING: 'paid and waiting for the vendor to confirm it', CANCELLED: 'withdrawn' }[inv.status] ?? 'nil'}`, 'NOT_DUE');
+  const asOf = today();
+  if (inv.kind === 'YEAR' && asOf > inv.dueDate) throw badRequest(`The yearly price had to be paid by ${inv.dueDate}; ask for a new yearly invoice`);
+  const due = withAmountDue(inv, asOf);
+  const { amount, charge } = withCharge(due.totalDue);
+  const s = await getSettings();
+  const email = env.PAYSTACK_EMAIL ?? s.email ?? req.user?.email;
+  if (!email) throw badRequest('Paystack sends the receipt by email: add the company email under Settings first');
+  const reference = `VXP-${inv.id}-${crypto.randomBytes(6).toString('hex')}`;
+  const pay = await VendorPayment.create({ invoiceId: inv.id, reference, status: 'STARTED', billAmount: due.totalDue, penalty: due.penalty, charge, amount, startedBy: req.user.id });
+  let checkout;
+  try {
+    checkout = await paystack().initialize({
+      reference, amount, email, callbackUrl: `${env.WEB_ORIGIN.split(',')[0].trim().replace(/\/+$/, '')}/admin/vendor`,
+      metadata: { invoiceNo: due.invoiceNo, company: s.companyName ?? null, billAmount: due.totalDue, charge },
+    });
+  } catch (err) {
+    await pay.update({ status: 'FAILED', gatewayResponse: String(err.message).slice(0, 200) });
+    throw err;
+  }
+  await audit(req, 'vendor.payment_started', 'VendorInvoice', inv.id, { invoiceNo: due.invoiceNo, reference, billAmount: due.totalDue, penalty: due.penalty, charge, amount });
+  return { reference, checkoutUrl: checkout.authorization_url, billAmount: due.totalDue, penalty: due.penalty, charge, amount };
 }
 
-function recordPayment(req, id, { momoReference, paidDate }) {
-  return sequelize.transaction(async (transaction) => {
-    const inv = await findForUpdate(VendorInvoice, { id }, { transaction });
-    if (!inv) throw notFound('Bill');
-    if (inv.status !== 'DUE') throw conflict(`This bill is ${{ PAID: 'already paid', CONFIRMING: 'paid and waiting for the vendor to confirm it', CANCELLED: 'withdrawn' }[inv.status] ?? 'nil'}`, 'NOT_DUE');
-    const date = paidDate ?? today();
-    if (date > today()) throw badRequest('The payment date cannot be in the future');
-    if (inv.kind === 'YEAR' && date > inv.dueDate) throw badRequest(`The yearly price had to be paid by ${inv.dueDate}; ask for a new yearly invoice`);
-    const d = vendorAmountDue(inv, date);
+/**
+ * Ask Paystack where a payment stands and act on it: succeeded (in cedis, for the amount asked) → the bill is paid and
+ * the journal posted; failed or abandoned → recorded so; still pending → left for later. Safe to call any number of times.
+ */
+export async function settlePayment(reference) {
+  const found = await VendorPayment.findOne({ where: { reference } });
+  if (!found) throw notFound('Payment');
+  if (found.status !== 'STARTED') return paymentResult(found);
+  const t = await paystack().verify(reference);
+  if (t.status !== 'success') {
+    if (['failed', 'abandoned', 'reversed'].includes(t.status)) {
+      await found.update({ status: t.status === 'abandoned' ? 'ABANDONED' : 'FAILED', gatewayResponse: String(t.gateway_response ?? t.status).slice(0, 200), verifiedAt: new Date() });
+    }
+    return paymentResult(found, t.status);
+  }
+  if (t.currency !== 'GHS' || Number(t.amount) !== found.amount) {
+    // Paystack took a different amount than asked: not applied to the bill; Variable-X sorts it out from its dashboard.
+    logger.error({ reference, currency: t.currency, amount: t.amount, expected: found.amount }, 'Paystack payment for a different amount');
+    await found.update({ status: 'FAILED', gatewayResponse: `Paid ${t.currency} ${(Number(t.amount) / 100).toFixed(2)}, expected GHS ${(found.amount / 100).toFixed(2)}`, verifiedAt: new Date() });
+    return paymentResult(found);
+  }
+  const paidDate = String(t.paid_at ?? t.paidAt ?? new Date().toISOString()).slice(0, 10);
+  const details = { status: 'SUCCESS', fees: t.fees == null ? null : Number(t.fees), channel: t.channel ? String(t.channel).slice(0, 20) : null, paystackId: t.id == null ? null : String(t.id), gatewayResponse: String(t.gateway_response ?? '').slice(0, 200) || null, paidAt: new Date(t.paid_at ?? t.paidAt ?? Date.now()), verifiedAt: new Date() };
+  const done = await sequelize.transaction(async (transaction) => {
+    const pay = await findForUpdate(VendorPayment, { id: found.id }, { transaction });
+    if (pay.status !== 'STARTED') return { pay, inv: null }; // settled meanwhile (the webhook and the return page at once)
+    const inv = await findForUpdate(VendorInvoice, { id: pay.invoiceId }, { transaction });
+    if (inv.status !== 'DUE') {
+      // Paid twice (two checkouts open at once): the bill stays as it is; Variable-X refunds this one.
+      await pay.update({ ...details, duplicate: true }, { transaction });
+      await audit(SYSTEM, 'vendor.payment_duplicate', 'VendorInvoice', inv.id, { invoiceNo: invoiceNo(inv.period), reference, amount: pay.amount }, transaction);
+      return { pay, inv, duplicate: true };
+    }
+    const penalty = Math.max(pay.billAmount - inv.amount, 0);
     const lines = [];
     if (inv.band) {
       // Old support fees still held from that month go towards the plan; the company's own expense is the rest.
@@ -367,70 +392,52 @@ function recordPayment(req, id, { momoReference, paidDate }) {
       lines.push({ account: await systemAccount('SOFTWARE_FEES_PAYABLE', transaction), debit: inv.amount - inv.textsAmount });
     }
     if (inv.textsAmount) lines.push({ account: await systemAccount('COMMUNICATION', transaction), debit: inv.textsAmount });
-    if (d.penalty) lines.push({ account: await systemAccount('SOFTWARE_LATE_CHARGES', transaction), debit: d.penalty });
-    lines.push({ account: await paymentAccount('MOBILE_MONEY', {}, transaction), credit: d.total });
-    await postJournal({ date, sourceType: 'VENDOR', sourceId: inv.id, narration: `${env.VENDOR_NAME} SikaDesk ${inv.kind === 'YEAR' ? `yearly plan ${invoiceNo(inv.period)}` : inv.band ? `plan for ${inv.period}` : `software support for ${inv.period}`} (MoMo ${momoReference})`, reference: momoReference, lines, userId: req.user.id }, transaction);
+    if (penalty) lines.push({ account: await systemAccount('SOFTWARE_LATE_CHARGES', transaction), debit: penalty });
+    if (pay.charge) lines.push({ account: await systemAccount('BANK_CHARGES', transaction), debit: pay.charge });
+    lines.push({ account: await paymentAccount('MOBILE_MONEY', {}, transaction), credit: inv.amount + penalty + pay.charge });
+    await postJournal({ date: paidDate, sourceType: 'VENDOR', sourceId: inv.id, narration: `${env.VENDOR_NAME} SikaDesk ${inv.kind === 'YEAR' ? `yearly plan ${invoiceNo(inv.period)}` : inv.band ? `plan for ${inv.period}` : `software support for ${inv.period}`} (Paystack ${reference})`, reference, lines, userId: pay.startedBy }, transaction);
     const cover = {};
     if (inv.kind === 'YEAR') {
-      cover.coversFrom = await coverageFrom(today(), transaction);
+      cover.coversFrom = await coverageFrom(paidDate, transaction);
       cover.coversTo = addMonths(cover.coversFrom, VENDOR_YEAR_MONTHS - 1);
     }
-    // The next receipt number of the month, with the payment's details; the vendor's link code goes only in its text.
-    const { receipt, code } = await assignReceipt({ invoiceId: inv.id, amount: d.total, momoReference, paidDate: date, userId: req.user.id }, transaction);
-    const receiptNo = receipt.receiptNo;
-    await inv.update({ status: 'CONFIRMING', paidDate: date, paidAmount: d.total, penaltyPaid: d.penalty, momoReference, receiptNo, receiptEnteredAt: new Date(), paidBy: req.user.id, ...cover }, { transaction });
-    await audit(req, 'vendor.bill_paid', 'VendorInvoice', inv.id, { period: inv.period, amount: d.total, penalty: d.penalty, momoReference, receiptNo }, transaction);
-    return { out: withAmountDue(inv, date), code };
+    await inv.update({ status: 'PAID', paidDate, paidAmount: inv.amount + penalty, penaltyPaid: penalty, paymentCharge: pay.charge, momoReference: reference, receiptNo: t.receipt_number ? String(t.receipt_number).slice(0, 40) : null, confirmedAt: new Date(), paidBy: pay.startedBy, rejectedReason: null, ...cover }, { transaction });
+    await pay.update(details, { transaction });
+    await audit({ ...SYSTEM, user: { id: pay.startedBy } }, 'vendor.bill_paid', 'VendorInvoice', inv.id, { invoiceNo: invoiceNo(inv.period), reference, amount: pay.amount, penalty, charge: pay.charge, fees: details.fees, channel: details.channel }, transaction);
+    return { pay, inv };
   });
+  if (done.inv) {
+    const b = withAmountDue(done.inv);
+    const what = `${b.invoiceNo}${b.kind === 'YEAR' ? ` (yearly plan, ${b.coversFrom} to ${b.coversTo})` : ` (${b.period})`}`;
+    await alertVendor(done.duplicate
+      ? `${what} was paid AGAIN through Paystack: ${ghs(done.pay.amount)}, ref ${reference}. The bill was already paid; refund this one from the Paystack dashboard.`
+      : `${what} paid ${ghs(done.pay.amount)} through Paystack (${done.pay.channel ?? 'payment'}), ref ${reference}, on ${paidDate}.`, `vendor-paid:${reference}`)
+      .catch((err) => logger.error({ err }, 'vendor payment alert failed'));
+  }
+  return paymentResult(await VendorPayment.findByPk(found.id));
 }
 
-const sameReceipt = (a, b) => String(a ?? '').trim().toUpperCase() === String(b ?? '').trim().toUpperCase();
-
-/** For the vendor: bills whose payment waits for it to confirm the receipt number. */
-export async function awaitingConfirmation() {
-  const bills = await VendorInvoice.findAll({ where: { status: 'CONFIRMING' }, include: [{ model: User, as: 'payer', attributes: ['name'] }], order: [['period', 'ASC']] });
-  return bills.map((b) => ({
-    id: b.id, invoiceNo: invoiceNo(b.period), period: b.period, amount: b.amount, penaltyPaid: b.penaltyPaid, paidAmount: b.paidAmount,
-    paidDate: b.paidDate, momoReference: b.momoReference, receiptNo: b.receiptNo, receiptEnteredAt: b.receiptEnteredAt, enteredBy: b.payer?.name ?? null,
-    kind: b.kind, coversFrom: b.coversFrom, coversTo: b.coversTo,
-  }));
+async function paymentResult(pay, paystackStatus) {
+  const inv = await VendorInvoice.findByPk(pay.invoiceId);
+  return {
+    reference: pay.reference, status: pay.status, paystackStatus: paystackStatus ?? null, duplicate: pay.duplicate, amount: pay.amount, charge: pay.charge,
+    channel: pay.channel, gatewayResponse: pay.gatewayResponse, bill: inv ? withAmountDue(inv) : null,
+  };
 }
 
 /**
- * The vendor confirms a payment (the receipt number must be the one the company entered: PAID), or refuses it
- * with a reason: the payment journal is reversed and the bill is due again, late charges counting from its due date.
+ * Paystack payments started and not settled: ask Paystack. Every minute (worker) for those started 2 to 60 minutes ago,
+ * since Paystack's webhook reaches only one server per account; daily (`daily`) for all of them, and after 2 days a
+ * payment not made is abandoned.
  */
-export async function confirmInvoice(req, id, { action, receiptNo, reason, via = 'KEY' }) {
-  const done = await sequelize.transaction(async (transaction) => {
-    const inv = await findForUpdate(VendorInvoice, { id }, { transaction });
-    if (!inv) throw notFound('Bill');
-    if (inv.status !== 'CONFIRMING') throw conflict('This bill has no payment waiting for confirmation', 'NOT_CONFIRMING');
-    if (action === 'CONFIRM') {
-      if (!sameReceipt(receiptNo, inv.receiptNo)) throw conflict('That is not the receipt number given to this payment', 'RECEIPT_MISMATCH');
-      await inv.update({ status: 'PAID', confirmedAt: new Date(), rejectedReason: null }, { transaction });
-      await settleReceipt(inv.id, { status: 'CONFIRMED', via }, transaction);
-      await audit(req, 'vendor.bill_confirmed', 'VendorInvoice', inv.id, { period: inv.period, receiptNo: inv.receiptNo, amount: inv.paidAmount }, transaction);
-      return inv;
-    }
-    await settleReceipt(inv.id, { status: 'REFUSED', via, reason }, transaction);
-    const journals = await Journal.findAll({ where: { sourceType: 'VENDOR', sourceId: String(inv.id) }, order: [['id', 'ASC']], transaction });
-    const reversed = new Set(journals.map((j) => j.reversalOfId).filter(Boolean));
-    const payment = journals.filter((j) => !j.reversalOfId && !reversed.has(j.id)).at(-1);
-    if (payment) await reverseJournal(payment, { date: today(), narration: `${env.VENDOR_NAME} did not confirm the payment for ${inv.period} (MoMo ${inv.momoReference}): ${reason}`, userId: null }, transaction);
-    const was = { momoReference: inv.momoReference, receiptNo: inv.receiptNo, paidAmount: inv.paidAmount, paidDate: inv.paidDate };
-    if (inv.kind === 'YEAR') await uncover(inv, transaction);
-    await inv.update({ status: 'DUE', paidDate: null, paidAmount: 0, penaltyPaid: 0, momoReference: null, receiptNo: null, receiptEnteredAt: null, paidBy: null, rejectedReason: reason, coversFrom: null, coversTo: null,
-      // A yearly plan refused after its date: time to put the payment right before the offer lapses.
-      ...(inv.kind === 'YEAR' && inv.dueDate < addDays(today(), VENDOR_PAYMENT_DAYS) ? { dueDate: addDays(today(), VENDOR_PAYMENT_DAYS) } : {}) }, { transaction });
-    await audit(req, 'vendor.bill_rejected', 'VendorInvoice', inv.id, { period: inv.period, reason, ...was }, transaction);
-    return inv;
-  });
-  if (action === 'REJECT') {
-    const admins = await User.findAll({ where: { role: await roleCodesWith('vendor.pay'), active: true, phone: { [Op.ne]: null } } });
-    const body = `${env.VENDOR_NAME} did not confirm the payment recorded for the SikaDesk bill ${invoiceNo(done.period)}: ${reason}. The bill is due again: see Administration > Software vendor.`;
-    for (const a of admins) {
-      await queueSms({ customer: { id: null, firstName: a.name, phone: a.phone, smsOptOut: false }, event: 'VENDOR_BILL', body, dedupeKey: `vendor:${done.period}:rejected:${Date.now()}:${a.id}` }).catch((err) => logger.error({ err }, 'vendor rejection text failed'));
-    }
+export async function checkStartedPayments({ now = new Date(), daily = false } = {}) {
+  if (!paystackOn()) return 0;
+  const ago = (ms) => new Date(now.getTime() - ms);
+  const createdAt = daily ? { [Op.lte]: ago(10 * 60_000) } : { [Op.lte]: ago(2 * 60_000), [Op.gte]: ago(60 * 60_000) };
+  const started = await VendorPayment.findAll({ where: { status: 'STARTED', createdAt }, order: [['id', 'ASC']], limit: 50 });
+  for (const p of started) {
+    const r = await settlePayment(p.reference).catch((err) => logger.error({ err, reference: p.reference }, 'Paystack check failed'));
+    if (daily && r?.status === 'STARTED' && p.createdAt < ago(2 * 86_400_000)) await p.update({ status: 'ABANDONED', verifiedAt: new Date() });
   }
-  return withAmountDue(done);
+  return started.length;
 }

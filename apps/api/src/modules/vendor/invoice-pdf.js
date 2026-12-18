@@ -80,7 +80,8 @@ export function vendorInvoicePdf(doc, d, company) {
       : [`${b.loans} loan${b.loans === 1 ? '' : 's'}${b.feeEach != null && b.loans ? ` × ${money(b.feeEach)}` : ''}`, money(b.fees)],
     ...(b.textsAmount ? [[`${b.extraTexts.toLocaleString('en-GB')} extra text${b.extraTexts === 1 ? '' : 's'} × ${money(b.textRate)}`, money(b.textsAmount)]] : []),
     ...(late ? [[paid ? 'Late charge paid' : `Late charge to date (5% a day, ${b.daysLate} day${b.daysLate === 1 ? '' : 's'})`, money(late)]] : []),
-    [paid ? 'Total paid' : 'Total to pay', money(paid ? b.paidAmount : b.status === 'NIL' ? 0 : b.totalDue)],
+    ...(paid && b.paymentCharge ? [['Paystack charge', money(b.paymentCharge)]] : []),
+    [paid ? 'Total paid' : 'Total to pay', money(paid ? b.paidAmount + (b.paymentCharge ?? 0) : b.status === 'NIL' ? 0 : b.totalDue)],
   ];
   for (const [i, [k, val]] of totals.entries()) {
     const last = i === totals.length - 1;
@@ -94,7 +95,9 @@ export function vendorInvoicePdf(doc, d, company) {
   doc.moveDown(0.8);
   const box = doc.y;
   const msg = b.status === 'PAID'
-    ? `Paid by mobile money on ${displayDate(b.paidDate)}, transaction ${b.momoReference}, receipt ${b.receiptNo ?? '-'}. Thank you.`
+    ? b.momoReference?.startsWith('VXP-')
+      ? `Paid through Paystack on ${displayDate(b.paidDate)}, reference ${b.momoReference}${b.receiptNo ? `, receipt ${b.receiptNo}` : ''}. Thank you.`
+      : `Paid by mobile money on ${displayDate(b.paidDate)}, transaction ${b.momoReference}, receipt ${b.receiptNo ?? '-'}. Thank you.`
     : b.status === 'CONFIRMING'
       ? `Paid by mobile money on ${displayDate(b.paidDate)}, transaction ${b.momoReference}, receipt ${b.receiptNo}: waiting for ${v.name} to confirm the receipt.`
     : b.status === 'NIL'
@@ -102,8 +105,8 @@ export function vendorInvoicePdf(doc, d, company) {
       : b.status === 'CANCELLED'
         ? 'This yearly invoice was not paid by its date and has been withdrawn. Ask for a new one in SikaDesk at the plan then.'
       : year
-        ? `Please pay ${money(b.totalDue)} by mobile money to ${v.momoNumber} (${v.name}) by ${displayDate(b.dueDate)}, then record the payment in SikaDesk under Administration > Software vendor with the MoMo transaction ID and the receipt number ${v.name} gives you. The 12 months start from the month the payment is recorded. Not paid by ${displayDate(b.dueDate)}, the offer lapses and the plan is billed monthly.`
-      : `Please pay ${money(b.totalDue)} by mobile money to ${v.momoNumber} (${v.name}) by ${displayDate(b.dueDate)}, then record the payment in SikaDesk under Administration > Software vendor with the MoMo transaction ID and the receipt number ${v.name} gives you. It counts as paid once ${v.name} confirms the receipt. From the day after the due date, 5% of the bill is added for every day it stays unpaid.`;
+        ? `Please pay ${money(b.totalDue)} by ${displayDate(b.dueDate)} in SikaDesk under Administration > Software vendor > Pay with Paystack (mobile money or card). Paystack's charge is added to the payment. The 12 months start from the month it is paid. Not paid by ${displayDate(b.dueDate)}, the offer lapses and the plan is billed monthly.`
+      : `Please pay ${money(b.totalDue)} by ${displayDate(b.dueDate)} in SikaDesk under Administration > Software vendor > Pay with Paystack (mobile money or card). Paystack's charge is added to the payment; the bill is marked paid as soon as Paystack confirms it. From the day after the due date, 5% of the bill is added for every day it stays unpaid.`;
   doc.font('Helvetica').fontSize(9).fillColor(INK).text(msg, left + 10, box + 8, { width: width - 20 });
   doc.rect(left, box, width, doc.y - box + 8).strokeColor('#ccd3e0').stroke();
   doc.y += 18;

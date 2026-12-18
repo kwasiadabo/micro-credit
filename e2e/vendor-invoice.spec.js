@@ -1,11 +1,11 @@
 /**
  * Software vendor workflow: ask for a yearly invoice (12 months for 10), see it on the page with its invoice, open
- * Record payment (the MoMo ID; SikaDesk gives the receipt number and Variable-X confirms it), the report link,
+ * Pay (the bill with Paystack's charge, then on to Paystack's checkout; not followed here), the report link,
  * then withdraw the invoice again so the data is left as it was.
  */
 import { expect, test } from '@playwright/test';
 
-test('the software vendor page: yearly invoice, paying with a receipt number from SikaDesk, the report', async ({ page, request }) => {
+test('the software vendor page: yearly invoice, paying through Paystack, the report', async ({ page, request }) => {
   const token = (await (await request.post('/api/v1/auth/login', { data: { email: 'admin@microcredit.local', password: 'Admin@12345' } })).json()).data.token;
   const auth = { headers: { Authorization: `Bearer ${token}` } };
   const asked = await request.post('/api/v1/vendor/year', auth);
@@ -25,11 +25,11 @@ test('the software vendor page: yearly invoice, paying with a receipt number fro
     await expect(page.getByRole('columnheader', { name: 'Plan' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Report: paid, owing and prepaid' })).toBeVisible();
 
-    // Paying needs only the MoMo ID: the receipt number comes from SikaDesk's register.
-    await page.getByRole('button', { name: 'Record payment' }).first().click();
+    // Paying: the bill and Paystack's charge, then on to Paystack (or a note when Paystack isn't set up on this server).
+    await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText(/MoMo transaction ID \*/)).toBeVisible();
-    await expect(dialog.getByText(/receipt number from this month's register/)).toBeVisible();
+    await expect(dialog.getByText(/Paystack charge|not set up on this server/).first()).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Continue to Paystack' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
   } finally {
     if (made) await request.post(`/api/v1/vendor/bills/${made.id}/cancel`, auth);
