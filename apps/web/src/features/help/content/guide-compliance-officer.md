@@ -24,6 +24,7 @@ You protect the company from money laundering, sanctions breaches and unfair tre
 2. File **cash transaction reports** for cash at or above the threshold (GH₵50,000 by default).
 3. Download and send the **credit bureau file**, after the accountant closes the month.
 4. Review KYC due for renewal; upload watchlists when the UN or PEP lists change.
+5. **No deposit taking**: check that customers' money is held only as cash collateral for their loans, that no new fixed deposits were opened, and that every new funder is a shareholder, related company or institution lending under an agreement, not a member of the public. The Bank of Ghana does not let a micro-credit company take deposits.
 
 ## Never tip off
 

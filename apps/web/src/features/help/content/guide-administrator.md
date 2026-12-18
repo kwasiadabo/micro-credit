@@ -21,7 +21,7 @@ You set up the company and its rules, create staff accounts and roles, approve l
 6. **[Roles & responsibilities](help:roles)** and **[Users](help:users)**: staff accounts with their role and branch. Capture staff under [Employees](help:employees) first — apart from administrators, only active employees can use the app.
 7. **[Operations settings](help:operations-settings)**: text message wording and review, the receipt-check line, approval limits per role, early-settlement rebate, officer commission, holiday greetings, and [Daily accounts](help:operations-settings#daily-accounts) (the evening text to managers, and whether officers with an old day not accounted for are stopped from collecting). Give every branch manager a phone number on their user account, so they get the evening text.
 8. **[Compliance → Settings and Watchlists](help:compliance)**: debt-to-income limit, credit bureau threshold, cash transaction threshold, two-step sign-in roles; upload the UN sanctions and PEP lists.
-9. **[Cash collateral → Products](help:savings)** and **[Funding products](help:investment-products)**, if you offer them.
+9. **[Cash collateral → Products](help:savings)** and **[Funding products](help:investment-products)**, if used. Fixed deposit products can no longer be created.
 10. **[Data import](help:data-import)** from the old system, then the accountant opens the books ([Opening balances](help:opening-balances)).
 
 ## Every day

@@ -30,13 +30,27 @@ You keep the company's books for every branch. Loans, repayments, fees, collater
 1. Check the **control accounts** on the [Accounting overview](help:accounting-overview): every line should agree with the records.
 2. Run **depreciation** ([Fixed assets](help:fixed-assets)).
 3. Top up the **loan loss provision** ([Month-end & year-end](help:month-end)).
-4. Pay **collateral interest** ([Collateral → Interest](help:savings#interest)).
+4. Pay **collateral interest** ([Collateral → Interest](help:savings#interest)), only if a collateral product pays interest.
 5. **Payroll**: approve the run prepared on the 25th and record the payment ([Payroll](help:payroll)); pay PAYE (15th) and SSNIT (14th) next month.
 6. Produce **[financial reports](help:financial-reports)** and the **Bank of Ghana returns**; download the **credit bureau file** ([Compliance](help:compliance#credit-bureau-file)).
 7. Check **Software vendor bills** ([report](help:software-vendor#the-report)): what was paid with Paystack's charges (booked to *Bank charges*), anything owing, and what is left in *Prepaid software subscription*. A twelfth of a yearly plan moves to *Software subscription* by itself as each month is billed.
 8. Check that **Cash shortages and overages** (5110) is explained by the cash counts, the open shortages and overages, and those written off or kept.
 9. **Close the month** so nothing more is posted into it.
 10. Optionally **[export](help:export)** to Xero or QuickBooks.
+
+## Collateral and funding in the ledger
+
+| Account | Holds |
+|---|---|
+| 2010 Free cash collateral | Collateral customers have paid in that is not locked against a loan |
+| 2020 Cash collateral held | Collateral locked against running loans |
+| 2015 Fixed deposits | Fixed deposits still running (no new ones); falls to nil as they are paid out |
+| 2016 Borrowings from funders | Money funders have lent to the company, until repaid |
+| 2017 Interest payable to funders | Interest due to funders after withholding tax, not yet paid |
+| 5120 Interest on cash collateral | Interest paid on collateral, if a product pays any |
+| 5125 Interest to funders | The cost of the company's borrowing from funders |
+
+All of these are posted by the system and checked on the control accounts. Accounts still on their earlier default names (*Customer savings*, *Investor funds* …) take the new names by themselves; names your company changed are kept.
 
 ## Year-end
 

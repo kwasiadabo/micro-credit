@@ -22,10 +22,23 @@ You handle the money at the branch counter. You see everything in your branch. Y
 | Pay in or refund collateral | Customer → Accounts → **Pay in** / **Refund** | [Collateral](help:savings#paying-in-and-refunds) |
 | Open a collateral account | Customer → **Open account** | [Collateral](help:savings) |
 | Pay out a fixed deposit still running | Cash collateral → **Fixed deposits still running** | [Collateral](help:savings#fixed-deposits-still-running) |
-| Lend money to the company | Funder → **New facility** | [Facilities](help:investments) |
-| Receive interest to funders | Facilities → **Payouts due** → **Pay** | [Facility payouts](help:investment-payouts) |
+| *(A funder)* Lend money to the company | Funding → Funders → the funder → **New facility**, with the money received | [Facilities](help:investments) |
+| *(A funder)* Collect interest or a repayment due to them | Funding → **Payouts due** → **Pay** | [Facility payouts](help:investment-payouts) |
 | Get a copy of a receipt | **Receipts** → find → **View** → Print | [Receipts](help:receipts) |
 | Pay for fuel, airtime, stationery or a repair from the till | Finance → **Expenses** → **Record expense**, attach the receipt | [Expenses](help:expenses) |
+
+## Collateral, not savings
+
+The Bank of Ghana does not let a micro-credit company take deposits. Money a customer pays into their account is **cash collateral**: security for their loans, not savings.
+
+- Take it as collateral only: with the fees for a new loan, on a running loan (**Add cash collateral**), or paid into the customer's collateral account (**Pay in**). Never record it as a loan repayment.
+- Don't call it savings or a deposit to the customer, and don't promise interest unless the account is on a collateral product that pays it.
+- **Refund** only when the customer has no loan they are still repaying; collateral locked against a loan is never refunded (it can be applied to the loan).
+- No new fixed deposits can be opened. Pay out or break the ones still running when they fall due.
+
+## Funders
+
+Funders are shareholders, related companies and institutions that lend money to the company under an agreement. Don't take money from members of the public as a facility: ask your branch manager first if you are unsure who is lending.
 
 ## Close of day
 

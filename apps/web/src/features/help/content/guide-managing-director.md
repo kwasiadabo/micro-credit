@@ -26,6 +26,7 @@ You approve **loans of any size** (including the second approval on credit-commi
 - **[Compliance](help:compliance)** and **[Cases](help:cases)**: open suspicious reports, cases near their deadline, the Bank of Ghana returns.
 - **[Software vendor bills](help:software-vendor#the-report)** report: the SikaDesk bill was paid through Paystack by the 12th.
 - **[Payroll](help:payroll)**: review the run before a second person approves it, including any *Collection shortage* deducted from an officer's pay.
+- **Funding**: *Borrowings from funders* (2016) and the interest owed to them. Facilities should come only from shareholders, related companies and institutions under a loan agreement, never from members of the public.
 - *Cash shortages and overages* (5110) in the [financial reports](help:financial-reports): a growing balance means money is going missing between the field and the branch.
 
 ## Good habits

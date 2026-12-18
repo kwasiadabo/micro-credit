@@ -38,6 +38,14 @@ Hand over the day's collections to your branch manager or the accountant, who ch
 4. Print the **key facts statement**, **offer letter** and **loan agreement** (loan → Cost & documents) for signing.
 5. The cashier takes the fees and collateral; a manager approves; the cashier pays out.
 
+## Explaining collateral to customers
+
+The company does not keep savings: the Bank of Ghana does not let a micro-credit company take deposits. Money a customer pays in is **cash collateral**, held as security for their loan.
+
+- Tell them it is locked while they repay, can be used to clear the loan if they fall behind, and is refunded at the branch once they have no loan left to repay.
+- Don't call it savings or a deposit, and don't promise interest.
+- Collateral is paid at the branch, not in the [Field app](help:field-app#collateral-money). If a customer gives you collateral money, take it to the branch the same day, apart from your collections.
+
 ## What you can't do
 
 Approve or disburse loans, verify KYC, reverse payments, refund collateral, or transfer customers. Ask your branch manager.

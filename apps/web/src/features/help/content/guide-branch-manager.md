@@ -16,7 +16,7 @@ You run your branch: approve loans within your limit, verify customers' identiti
 1. **Dashboard**: what the company owes Variable-X for SikaDesk this month (a banner on every screen once a bill is due); PAR > 30 days, to collect today, pending approval and awaiting disbursement; the management overview (collection rate, officer table, largest arrears); and **Days not accounted for** if any officer still has a day open ([Missed days](help:daily-accounts#missed-days)).
 2. **[Messages → Review](help:messages)**: at 07:00 reminders and arrears notices are prepared and wait for you. Untick anyone who shouldn't get one (just paid, in talks), then **Send selected**. Unreviewed reminders are not sent that day.
 3. **[Approvals & disbursement](help:approvals)**: decide applications. Check the **Assessment** (credit score, affordability) and **Security** (collateral, guarantor) tabs on each loan.
-4. **[Facilities](help:investments)**: approve new facilities, early closings and maturity changes your staff captured.
+4. **[Facilities](help:investments)**: approve new facilities, early closings and maturity changes your staff captured. A facility is money a funder (a shareholder, related company or institution) lends to the company: decline one that is really a member of the public depositing money.
 
 ## During the day
 
@@ -25,6 +25,7 @@ You run your branch: approve loans within your limit, verify customers' identiti
 - **Waivers** asked for by staff: approve or reject on the Approvals page.
 - **Reverse** a wrong repayment (loan → Repayments → **Reverse**, with a reason), a wrong collateral payment (Security tab), or a wrong previous-system payment.
 - **[Follow-up](help:follow-up)**: assign recovery officers to the worst loans; check promises kept and broken.
+- **Collateral, not savings**: money customers pay in is cash collateral for their loans (the Bank of Ghana does not let a micro-credit company take deposits). Make sure staff never describe it as savings, and that refunds are made only when the customer has no loan being repaid ([Collateral](help:savings)).
 - **[Transfer customers](help:transfer-customers)** when an officer leaves or a market changes hands.
 - **Backdated entries**: you can record transactions more than three days back; counter staff can't.
 
