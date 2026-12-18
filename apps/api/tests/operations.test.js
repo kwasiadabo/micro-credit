@@ -289,6 +289,9 @@ describe('field app sync', () => {
     expect(reps).toHaveLength(1);
     const acts = (await admin.get(`/ops/loans/${loan.id}/actions`)).body.data;
     expect(acts.filter((a) => a.type === 'VISIT')).toHaveLength(1);
+    // Saved on the phone for a loan no longer in the system (e.g. the data was cleared): marked so the phone stops sending it.
+    const gone = (await admin.post('/ops/field/sync', { items: [{ clientRef: `field-${Date.now()}-gone`, type: 'PAYMENT', loanId: 99_999_999, amount: '40', method: 'CASH', capturedAt: new Date().toISOString() }] })).body.data.results[0];
+    expect(gone).toMatchObject({ ok: false, code: 'LOAN_GONE' });
   });
 
   it('the same payment saved twice on the phone, or sent twice at once, is posted once unless confirmed', async () => {

@@ -21,7 +21,7 @@ const toMinor = (v) => Math.round(Number(String(v).replace(/,/g, '')) * 100);
 let sending = null;
 let sendAgain = false;
 /** Refused by the office in a way sending again won't change: they wait for the officer, never resent on their own. */
-const HELD = new Set(['POSSIBLE_DUPLICATE', 'NOT_DUE_YET']);
+const HELD = new Set(['POSSIBLE_DUPLICATE', 'NOT_DUE_YET', 'LOAN_GONE']);
 
 /** Best-effort position (a few seconds at most); null if refused or unavailable. */
 const position = () =>
@@ -226,9 +226,14 @@ export default function FieldPage() {
                       <Button size="sm" variant="secondary" onClick={() => resolveHeld(i.clientRef, true)}>Record it as well</Button>
                     </span>
                   )}
-                  {i.code === 'NOT_DUE_YET' && !i.done && (
+                  {(i.code === 'NOT_DUE_YET' || i.code === 'LOAN_GONE') && !i.done && (
                     <span className="mt-1 flex gap-2">
                       <Button size="sm" variant="secondary" onClick={() => resolveHeld(i.clientRef, false)}>Remove</Button>
+                    </span>
+                  )}
+                  {i.error && !i.done && !HELD.has(i.code) && (
+                    <span className="mt-1 flex gap-2">
+                      <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`Remove this from the phone? ${i.type === 'PAYMENT' ? 'The payment will not reach the office: hand the cash in and have it recorded there.' : 'The visit note will be lost.'}`)) resolveHeld(i.clientRef, false); }}>Remove</Button>
                     </span>
                   )}
                 </span>
