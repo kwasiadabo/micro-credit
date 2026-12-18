@@ -17,7 +17,7 @@ You recover late loans. Unlike a loan officer you see the **whole branch**, so t
 2. **Due today**: promises to pay that fall today. Call before noon.
 3. Visit or call. **Record every payment at once** ([Loan repayment](help:loan-repayment)) and log every call, visit and promise, with the promised date and amount.
 4. **Broken promises**: tell the branch manager, with a recommendation (restructure, guarantor demand, collateral, write-off).
-5. Hand over the cash you collected through [Daily accounts](help:daily-accounts).
+5. Hand over the money you collected through [Daily accounts](help:daily-accounts), split by cash and MoMo, after every payment is entered. The same rules apply as for loan officers: a day not accounted for shows on your Dashboard and can stop you taking payments, and a shortage is yours to pay back or have taken from your pay.
 
 ## What you can't do
 

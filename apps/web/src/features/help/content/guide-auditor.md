@@ -25,6 +25,7 @@ You see every branch — loans, customers, books, payroll, compliance and the au
 | Payroll runs and payslips | [Payroll](help:payroll) |
 | Name matches, suspicious reports, cash transactions, collateral | [Compliance](help:compliance) |
 | Investments, payouts, withholding tax | [Investment reports](help:reports-catalogue#investments) |
+| Collection shortages and overages: paid back, from pay, written off, refunded or kept | Ledger account *Cash shortages and overages* (5110), [audit log](help:audit-log) |
 
 ## Reading the audit log
 

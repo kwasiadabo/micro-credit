@@ -21,6 +21,7 @@ You watch the quality of the loan book and the company's exposure. You see every
 | Loan loss provision against PAR | [Accounting overview](help:accounting-overview), [Month-end](help:month-end) |
 | Officers whose new loans go late fast | [Staff performance](help:performance) |
 | Customers flagged high risk | [Compliance](help:compliance) |
+| Officers whose collections are often short or over, or days left unaccounted for | *Cash shortages and overages* (5110) in [Accounting](help:accounting-overview), [audit log](help:audit-log) |
 
 ## Every month
 

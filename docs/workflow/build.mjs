@@ -114,7 +114,7 @@ const PHASES = [
   ['7. Payroll and month-end', 'The books close only when the control accounts agree.', [
     ['SYS ACC', 'The 25th: the payroll is prepared, with collection shortages marked <i>From pay</i> deducted; the accountant checks it.'],
     ['MD ADMIN', 'Reviews; a second person approves it; the accountant records the payment.'],
-    ['ACC', 'Open shortages and overages reviewed against <i>Cash variances</i> (5110).'],
+    ['ACC', 'Open shortages and overages reviewed against <i>Cash shortages and overages</i> (5110).'],
     ['ACC', 'Control accounts, depreciation, loan loss provision, savings interest; SSNIT by the 14th and PAYE by the 15th of the next month.'],
     ['ACC', 'Checks <b>Software vendor bills</b>: the Paystack payment, its charge in <i>Bank charges</i>, prepaid software left.'],
     ['ACC', '<b>Close the month</b>; only an administrator can reopen it.'],

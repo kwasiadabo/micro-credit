@@ -32,10 +32,12 @@ You handle the money at the branch counter. You see everything in your branch. Y
 1. **[Cheque register](help:cheques)**: mark cheques the bank has paid as **Cleared**.
 2. **[Expenses](help:expenses)**: make sure everything paid out of the till today is recorded, or the count will show a shortage.
 3. **[Cash count](help:cash-count)**: count the till and record it; a manager approves it.
-4. **[Reports → Savings deposits and withdrawals](help:reports-catalogue#savings)** and **Collections** to check the day.
+4. Money a loan officer pays back for a shortage is recorded by the manager on [Daily accounts](help:daily-accounts#shortages), not as a till receipt. Hand the cash over to whoever records it.
+5. **[Reports → Savings deposits and withdrawals](help:reports-catalogue#savings)** and **Collections** to check the day.
 
 ## Good habits
 
 - Always choose the right **method** (cash, MoMo, bank transfer, cheque, savings) and put the MoMo transaction ID or slip number in **Reference**.
 - The receipt isn't shown on screen; the confirmation gives its number and it's kept under Receipts.
 - A mistake can't be deleted: tell your branch manager, who reverses it with a reason.
+- A customer who paid an officer but got no text receipt will call the branch: take their details and tell the branch manager at once.

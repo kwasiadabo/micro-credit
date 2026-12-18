@@ -14,12 +14,12 @@ You set up the company and its rules, create staff accounts and roles, approve l
 ## Setting up, once (in this order)
 
 1. **[Company settings](help:company-settings)**: name, address, phone, email, logo; the registration fee paid with every application.
-2. **[Branches](help:branches)**: every branch, with its code.
+2. **[Branches](help:branches)**: every branch, with its code and phone number (customers are told to call it when a payment brings no text receipt).
 3. **[Bank accounts](help:bank-accounts)**: the company accounts loans are paid out from and money is banked into.
 4. **[Calendar & holidays](help:calendar)**: weekend days, how due dates move off non-working days, public holidays and their greetings.
 5. **[Credit products](help:credit-products)**: every loan product — amount range, instalments, frequencies, interest method and rate, grace period, collateral %, penalties, default threshold, charges.
 6. **[Roles & responsibilities](help:roles)** and **[Users](help:users)**: staff accounts with their role and branch. Add staff as employees under [Payroll](help:payroll) first — apart from administrators, only active employees can use the app.
-7. **[Operations settings](help:operations-settings)**: text message wording and review, approval limits per role, early-settlement rebate, officer commission, holiday greetings.
+7. **[Operations settings](help:operations-settings)**: text message wording and review, the receipt-check line, approval limits per role, early-settlement rebate, officer commission, holiday greetings, and [Daily accounts](help:operations-settings#daily-accounts) (the evening text to managers, and whether officers with an old day not accounted for are stopped from collecting). Give every branch manager a phone number on their user account, so they get the evening text.
 8. **[Compliance → Settings and Watchlists](help:compliance)**: debt-to-income limit, credit bureau threshold, cash transaction threshold, two-step sign-in roles; upload the UN sanctions and PEP lists.
 9. **[Savings & deposits → Products](help:savings)** and **[Investment products](help:investment-products)**, if you offer them.
 10. **[Data import](help:data-import)** from the old system, then the accountant opens the books ([Opening balances](help:opening-balances)).
@@ -29,7 +29,7 @@ You set up the company and its rules, create staff accounts and roles, approve l
 - **Dashboard**: the SikaDesk bill card, banners (payroll), backups banner, the management overview.
 - **[Approvals & disbursement](help:approvals)**: loans above branch limits; credit-committee loans need a second approver.
 - **[Today's collections](help:todays-collections)**: the day's money so far, by branch and officer.
-- **[Daily accounts](help:daily-accounts)**: which officers have yet to account for the day, and any shortages.
+- **[Daily accounts](help:daily-accounts)**: which officers have yet to account for the day, open shortages and overages, and overages waiting for a second approval to be kept as income.
 - **[Compliance](help:compliance)**: name matches to decide, suspicious reports to file or close.
 - **[Investments](help:investments)**: approvals, early closings, maturity changes.
 - **Red "Backups need attention" banner**: open [Backups](help:backups) and act.

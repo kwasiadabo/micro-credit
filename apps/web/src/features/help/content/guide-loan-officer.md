@@ -16,7 +16,7 @@ You find and serve customers: register them, take loan applications, collect rep
 
 ## Start of the day
 
-1. **Dashboard → My collections today**: what your customers should pay today.
+1. **Dashboard → My collections today**: what your customers should pay today. A banner shows any of your days not yet accounted for, and whether you are stopped from collecting.
 2. Open the **[Field app](help:field-app)** while you have signal: it downloads your collection list for the day.
 3. **[Follow-up](help:follow-up)** → *Due today*: promises to pay that fall today.
 
@@ -28,7 +28,7 @@ You find and serve customers: register them, take loan applications, collect rep
 
 ## End of the day
 
-Hand over the day's collections to your branch manager or the accountant, who checks them against the receipts you recorded ([Daily accounts](help:daily-accounts)). Enter every payment, with the right method, **before** you account. A day you don't account for shows on your Dashboard and is texted to your manager in the evening; your company may stop you taking payments until it is accounted for. If you hand over less than you recorded, the difference is a shortage you owe until you pay it back (or, with your written agreement, it comes from your pay). Customers are told to call the branch if a payment brings no text receipt.
+Hand over the day's collections to your branch manager or the accountant, who checks them against the receipts you recorded ([Daily accounts](help:daily-accounts)). Enter every payment, with the right method, **before** you account. A day you don't account for shows on your Dashboard and is texted to your manager in the evening; your company may stop you taking payments until it is accounted for. If you hand over less than you recorded, the difference is a shortage you owe until you pay it back (or, with your written agreement, it comes from your pay). If you hand over more, the manager looks for a payment you took and didn't enter: post it and the account is taken again. Customers are told to call the branch if a payment brings no text receipt.
 
 ## New customers and loans
 

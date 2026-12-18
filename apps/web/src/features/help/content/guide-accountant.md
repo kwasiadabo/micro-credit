@@ -18,7 +18,7 @@ You keep the company's books for every branch. Loans, repayments, fees, savings,
 ## Daily and weekly
 
 - **[Today's collections](help:todays-collections)**: the money received so far, by officer and method.
-- **[Daily accounts](help:daily-accounts)**: check the money loan officers hand over against what was recorded. Review the **Shortages** register before month-end: money paid back reduces Cash shortages and overages (5110), and shortages agreed to come from pay are deducted in the payroll.
+- **[Daily accounts](help:daily-accounts)**: check the money loan officers hand over against what was recorded. Review the **[Shortages](help:daily-accounts#shortages)** and **[Overages](help:daily-accounts#overages)** registers before month-end: money paid back reduces *Cash shortages and overages* (5110), shortages agreed to come from pay are deducted in the payroll, a refunded overage is paid out of 5110, and one kept as income needs a second person's approval.
 - **[Vouchers & journals](help:vouchers-journals)**: payment, receipt, transfer vouchers and journals. Above the limit they wait for someone else; journals always do.
 - **[Bank reconciliation](help:bank-reconciliation)**: load the statement, match it, record bank charges and interest.
 - **[Suppliers & bills](help:suppliers-bills)**: bills with VAT, NHIL and GETFund; payments with withholding tax.
@@ -33,8 +33,9 @@ You keep the company's books for every branch. Loans, repayments, fees, savings,
 5. **Payroll**: approve the run prepared on the 25th and record the payment ([Payroll](help:payroll)); pay PAYE (15th) and SSNIT (14th) next month.
 6. Produce **[financial reports](help:financial-reports)** and the **Bank of Ghana returns**; download the **credit bureau file** ([Compliance](help:compliance#credit-bureau-file)).
 7. Check **Software vendor bills** ([report](help:software-vendor#the-report)): what was paid with Paystack's charges (booked to *Bank charges*), anything owing, and what is left in *Prepaid software subscription*. A twelfth of a yearly plan moves to *Software subscription* by itself as each month is billed.
-8. **Close the month** so nothing more is posted into it.
-9. Optionally **[export](help:export)** to Xero or QuickBooks.
+8. Check that **Cash shortages and overages** (5110) is explained by the cash counts, the open shortages and overages, and those written off or kept.
+9. **Close the month** so nothing more is posted into it.
+10. Optionally **[export](help:export)** to Xero or QuickBooks.
 
 ## Year-end
 
