@@ -215,8 +215,8 @@ async function send(msg) {
   return { providerRef: ref ? String(ref).slice(0, 120) : env.SMS_PROVIDER };
 }
 
-let running = false;
-let again = false; // asked to send while already sending: the running pass goes round once more
+let current = null; // the pass sending now
+let again = false; // asked to send while already sending: dispatchSoon goes round once more
 /** Ghana time (GMT, no daylight saving) as HH:MM. */
 const ghanaTime = (now = new Date()) => now.toISOString().slice(11, 16);
 
@@ -224,33 +224,39 @@ const ghanaTime = (now = new Date()) => now.toISOString().slice(11, 16);
  * Send queued messages (up to `limit`); failures are retried up to three times. During the quiet hours
  * (Operations settings) reminders, arrears notices and broadcasts wait; receipts and payout notices still go.
  */
-export async function dispatch({ limit = 100, now = new Date() } = {}) {
-  if (running) {
+export async function dispatch(opts = {}) {
+  // One pass at a time. A call while one runs waits for it, then sends what is still queued (messages queued after
+  // that pass looked are not left waiting, and the caller sees them sent when it returns).
+  while (current) {
     again = true;
-    return { sent: 0, failed: 0, busy: true };
+    await current.catch(() => {});
   }
-  running = true;
+  current = sendPass(opts);
+  try {
+    return await current;
+  } finally {
+    current = null;
+  }
+}
+
+async function sendPass({ limit = 100, now = new Date() } = {}) {
   again = false;
   let sent = 0;
   let failed = 0;
-  try {
-    const quiet = inQuietHours(ghanaTime(now), (await opsSettings()).sms?.quietHours);
-    const batch = await SmsMessage.findAll({ where: { status: 'QUEUED', attempts: { [Op.lt]: 3 }, ...(quiet && { event: { [Op.notIn]: QUIET_EVENTS } }) }, order: [['id', 'ASC']], limit });
-    for (const m of batch) {
-      // How many texts it takes (a long message is two or more), for the company's monthly allowance.
-      const parts = Math.max(smsParts(m.body).parts, 1);
-      try {
-        const { providerRef } = await send(m);
-        await m.update({ status: 'SENT', sentAt: new Date(), provider: env.SMS_PROVIDER, providerRef, attempts: m.attempts + 1, error: null, parts });
-        sent += 1;
-      } catch (err) {
-        const attempts = m.attempts + 1;
-        await m.update({ attempts, status: attempts >= 3 ? 'FAILED' : 'QUEUED', error: String(err.message).slice(0, 255), provider: env.SMS_PROVIDER });
-        failed += 1;
-      }
+  const quiet = inQuietHours(ghanaTime(now), (await opsSettings()).sms?.quietHours);
+  const batch = await SmsMessage.findAll({ where: { status: 'QUEUED', attempts: { [Op.lt]: 3 }, ...(quiet && { event: { [Op.notIn]: QUIET_EVENTS } }) }, order: [['id', 'ASC']], limit });
+  for (const m of batch) {
+    // How many texts it takes (a long message is two or more), for the company's monthly allowance.
+    const parts = Math.max(smsParts(m.body).parts, 1);
+    try {
+      const { providerRef } = await send(m);
+      await m.update({ status: 'SENT', sentAt: new Date(), provider: env.SMS_PROVIDER, providerRef, attempts: m.attempts + 1, error: null, parts });
+      sent += 1;
+    } catch (err) {
+      const attempts = m.attempts + 1;
+      await m.update({ attempts, status: attempts >= 3 ? 'FAILED' : 'QUEUED', error: String(err.message).slice(0, 255), provider: env.SMS_PROVIDER });
+      failed += 1;
     }
-  } finally {
-    running = false;
   }
   if (sent || failed) logger.info({ sent, failed, provider: env.SMS_PROVIDER }, 'SMS dispatch');
   return { sent, failed };
@@ -261,8 +267,7 @@ export const dispatchSoon = () => setImmediate(async () => {
   try {
     // Keep going while full batches go out (a broadcast queues many at once); the worker picks up anything left.
     for (let i = 0; i < 50; i += 1) {
-      const { sent, failed, busy } = await dispatch();
-      if (busy) break; // the pass already running will go round again
+      const { sent, failed } = await dispatch();
       if (sent + failed < 100 && !again) break;
     }
   } catch (err) {
