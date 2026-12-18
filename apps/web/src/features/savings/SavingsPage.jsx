@@ -23,7 +23,7 @@ function FixedDeposits() {
     <Card bodyClassName="p-0">
       <div className="filter-bar flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
         <Select className="w-40" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="Any status" options={['ACTIVE', 'PAID', 'BROKEN'].map((s) => ({ value: s, label: humanize(s) }))} />
-        {can('deposits.manage') && <Button className="ml-auto" icon={Plus} onClick={() => setOpen(true)}>New fixed deposit</Button>}
+        {FEATURES.fixedDeposits ? can('deposits.manage') && <Button className="ml-auto" icon={Plus} onClick={() => setOpen(true)}>New fixed deposit</Button> : <p className="text-xs text-slate-500">Fixed deposits are no longer offered. Pay out or break the ones still running.</p>}
       </div>
       {isLoading ? <Loading /> : (
         <Table
@@ -90,7 +90,7 @@ function CloseDepositModal({ deposit: d, onClose }) {
             <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>Customer receives</dt><dd className="tabular-nums">{money(q.total)}</dd></div>
           </dl>
           <div className="grid gap-3 sm:grid-cols-2">
-            {q.matured && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="size-4 accent-brand-700" checked={f.rollover} onChange={(e) => setF({ ...f, rollover: e.target.checked })} />Roll over: deposit {money(q.total)} again for {d.termMonths} months</label>}
+            {q.matured && FEATURES.fixedDeposits && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="size-4 accent-brand-700" checked={f.rollover} onChange={(e) => setF({ ...f, rollover: e.target.checked })} />Roll over: deposit {money(q.total)} again for {d.termMonths} months</label>}
             {!f.rollover && <Field label="Pay to"><Select value={f.paidTo} onChange={(e) => setF({ ...f, paidTo: e.target.value })} options={[{ value: 'SAVINGS', label: "The customer's savings" }, { value: 'CASH', label: 'Cash' }]} /></Field>}
           </div>
         </>
@@ -231,14 +231,17 @@ function ProductModal({ product: p, onClose }) {
 
 export default function SavingsPage() {
   const { can } = useAuth();
+  // Fixed deposits are switched off: the tab stays only while some are still running, to pay them out.
+  const running = useApi('fixed-deposits-running', '/savings/fixed-deposits', { status: 'ACTIVE' }, { enabled: !FEATURES.fixedDeposits });
   const tabs = [
-    { value: 'fd', label: 'Fixed deposits' },
+    (FEATURES.fixedDeposits || running.data?.length > 0) && { value: 'fd', label: FEATURES.fixedDeposits ? 'Fixed deposits' : 'Fixed deposits still running' },
     FEATURES.susu && can('susu.collect') && { value: 'susu', label: 'Susu collection' },
     can('savings.runs') && { value: 'runs', label: FEATURES.susu ? 'Interest & commission' : 'Interest' },
     { value: 'products', label: 'Products' },
   ].filter(Boolean);
   const [sp] = useSearchParams(); // ?tab=products opens a tab directly (e.g. from "set up a susu product")
-  const [tab, setTab] = useState(tabs.some((t) => t.value === sp.get('tab')) ? sp.get('tab') : tabs[0].value);
+  const [chosen, setTab] = useState(sp.get('tab'));
+  const tab = tabs.some((t) => t.value === chosen) ? chosen : tabs[0]?.value;
   return (
     <>
       <PageHeader title="Savings & deposits" subtitle={FEATURES.susu ? 'Fixed deposits, daily susu collection, interest on savings and the savings products.' : 'Fixed deposits, interest on savings and the savings products.'} />

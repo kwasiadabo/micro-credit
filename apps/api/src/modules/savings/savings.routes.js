@@ -60,6 +60,8 @@ router.get(
 router.post(
   '/fixed-deposits',
   requirePermission('deposits.manage'),
+  // Switched off (FEATURES.fixedDeposits): taking deposits is not allowed for a micro-credit company.
+  (_req, _res, next) => next(FEATURES.fixedDeposits ? undefined : badRequest('Fixed deposits are no longer offered')),
   validate({ body: z.object({ customerId: id, productId: id, amount: positiveMoney, termMonths: z.coerce.number().int().min(1).max(120), fundedFrom: z.enum(['CASH', 'SAVINGS', 'BANK_TRANSFER', 'MOBILE_MONEY']), bankAccountId: id.optional().nullable() }) }),
   asyncHandler(async (req, res) => created(res, await openFixedDeposit(req, req.body))),
 );
@@ -73,7 +75,10 @@ router.post(
   '/fixed-deposits/:id/close',
   requirePermission('deposits.manage'),
   validate({ params: idParam, body: z.object({ paidTo: z.enum(['SAVINGS', 'CASH']).default('SAVINGS'), rollover: z.boolean().default(false), termMonths: z.coerce.number().int().min(1).max(120).optional() }) }),
-  asyncHandler(async (req, res) => ok(res, await closeFixedDeposit(req, req.params.id, req.body))),
+  asyncHandler(async (req, res) => {
+    if (req.body.rollover && !FEATURES.fixedDeposits) throw badRequest('Fixed deposits are no longer offered: pay this one out instead of rolling it over');
+    ok(res, await closeFixedDeposit(req, req.params.id, req.body));
+  }),
 );
 
 // --- Susu --------------------------------------------------------------------------------------------

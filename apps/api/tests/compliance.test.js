@@ -393,7 +393,15 @@ describe('savings products, fixed deposits and susu', () => {
     expect((await Account.findByPk(acct.body.data.id)).balance).toBe(101_000);
   });
 
-  it('opens a fixed deposit from savings and pays it out early with the break penalty', async () => {
+  it.runIf(!FEATURES.fixedDeposits)('fixed deposits are switched off: no new products or deposits', async () => {
+    expect((await admin.post('/savings/products', { code: 'FDX', name: 'Fixed Deposit X', kind: 'FIXED_DEPOSIT', ratePct: 20, terms: '3,6' })).status).toBe(422);
+    expect((await admin.get('/savings/products')).body.data.some((p) => p.kind === 'FIXED_DEPOSIT')).toBe(false);
+    const refused = await cashier.post('/savings/fixed-deposits', { customerId: saver.id, productId: 1, amount: '600', termMonths: 6, fundedFrom: 'CASH' });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toMatch(/no longer offered/);
+  });
+
+  it.skipIf(!FEATURES.fixedDeposits)('opens a fixed deposit from savings and pays it out early with the break penalty', async () => {
     const p = await admin.post('/savings/products', { code: 'FD', name: 'Fixed Deposit', kind: 'FIXED_DEPOSIT', ratePct: 20, minBalance: '500', terms: '3, 6,12', breakPenaltyPct: 50 });
     expect(p.status, JSON.stringify(p.body)).toBe(201);
     expect(p.body.data.terms).toBe('3,6,12');
@@ -768,9 +776,11 @@ describe('savings while a loan is being repaid', () => {
     const w = await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '10' });
     expect(w.status).toBe(409);
     expect(w.body.error.message).toMatch(/repaying a loan \(LN\d+\)/);
-    const fdProduct = (await officer.get('/savings/products')).body.data.find((p) => p.kind === 'FIXED_DEPOSIT');
-    const fd = await cashier.post('/savings/fixed-deposits', { customerId: c.id, productId: fdProduct.id, amount: '500', termMonths: Number(fdProduct.terms.split(',')[0]), fundedFrom: 'SAVINGS' });
-    expect(fd.body.error?.code).toBe('LOAN_IN_PROGRESS');
+    if (FEATURES.fixedDeposits) {
+      const fdProduct = (await officer.get('/savings/products')).body.data.find((p) => p.kind === 'FIXED_DEPOSIT');
+      const fd = await cashier.post('/savings/fixed-deposits', { customerId: c.id, productId: fdProduct.id, amount: '500', termMonths: Number(fdProduct.terms.split(',')[0]), fundedFrom: 'SAVINGS' });
+      expect(fd.body.error?.code).toBe('LOAN_IN_PROGRESS');
+    }
     expect((await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '50' })).status).toBe(201); // deposits are fine
 
     // Paying the loan off from savings is allowed, and then withdrawals are too.

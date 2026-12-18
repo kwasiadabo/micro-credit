@@ -54,7 +54,9 @@ export const INSTALMENT_STATUSES = ['PENDING', 'PARTIAL', 'PAID', 'OVERDUE'];
  * switching it back on brings it back.
  *   susu  daily susu contributions on susu products (off until it is restructured)
  */
-export const FEATURES = Object.freeze({ susu: false });
+// Switched-off services stay in the code so existing records can still be read and settled.
+// fixedDeposits: off because a micro-credit company may not take deposits (Bank of Ghana): existing ones are only paid out.
+export const FEATURES = Object.freeze({ susu: false, fixedDeposits: false });
 
 export const ACCOUNT_TYPES = ['LOAN', 'SAVINGS', 'SUSU'];
 export const PAYMENT_METHODS = ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE', 'SAVINGS'];
@@ -207,7 +209,7 @@ const ALL_PERMISSION_GROUPS = [
     ['accounts.manage', FEATURES.susu ? 'Open savings and susu accounts' : 'Open savings accounts', ''],
     ['savings.transact', 'Savings deposits and withdrawals', ''],
     FEATURES.susu && ['susu.collect', 'Susu collection', 'Daily collection sheet'],
-    ['deposits.manage', 'Fixed deposits', 'Open, pay out, break early'],
+    ['deposits.manage', FEATURES.fixedDeposits ? 'Fixed deposits' : 'Fixed deposits (pay out only)', FEATURES.fixedDeposits ? 'Open, pay out, break early' : 'Pay out or break the fixed deposits still running; no new ones'],
     ['savings.runs', FEATURES.susu ? 'Savings interest and susu commission runs' : 'Savings interest runs', ''],
     ['savings.products', 'Savings products', ''],
   ]],

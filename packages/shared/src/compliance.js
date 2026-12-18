@@ -150,7 +150,7 @@ export const BUREAU_RESULTS = ['CLEAR', 'MINOR_ISSUES', 'ADVERSE', 'NO_RECORD'];
 export const RECOMMENDED_TWO_FACTOR_ROLES = ['ADMIN', 'ACCOUNTANT', 'BRANCH_MANAGER'];
 export const SAVINGS_KINDS = ['SAVINGS', 'FIXED_DEPOSIT', 'SUSU'];
 /** The kinds of savings product that can be set up now (susu only while it is switched on). */
-export const OFFERED_SAVINGS_KINDS = SAVINGS_KINDS.filter((k) => k !== 'SUSU' || FEATURES.susu);
+export const OFFERED_SAVINGS_KINDS = SAVINGS_KINDS.filter((k) => (k !== 'SUSU' || FEATURES.susu) && (k !== 'FIXED_DEPOSIT' || FEATURES.fixedDeposits));
 
 /** Ghana Card PIN: GHA-123456789-0 (nine digits and a check digit). Returns a message, or null when valid. */
 export function ghanaCardProblem(pin) {

@@ -150,7 +150,8 @@ export async function controlCheck() {
       ];
     })()),
   ]
-    .filter((c) => c.key !== 'susu' || FEATURES.susu || c.ledger || c.records) // susu switched off: only shown if it holds money
+    // Switched-off services are only shown while they still hold money.
+    .filter((c) => (c.key !== 'susu' || FEATURES.susu || c.ledger || c.records) && (c.key !== 'deposits' || FEATURES.fixedDeposits || c.ledger || c.records))
     .map((c) => ({ ...c, difference: c.ledger - c.records, ok: c.ledger === c.records }));
   return { open: true, openedDate: settings.booksOpenedDate, checks, ok: checks.every((c) => c.ok) };
 }
