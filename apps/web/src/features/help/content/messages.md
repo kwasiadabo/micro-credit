@@ -51,6 +51,7 @@ If nobody reviews them, those reminders are not sent that day. **Receipts and pa
 Your SikaDesk plan includes a number of texts every month, set by Variable-X with your price band. **Texts this month** (on this screen, Operations settings and Broadcast SMS) shows how many are used and how many are left.
 
 - A text is up to 160 characters; a longer message counts as two or more.
+- Texts to Variable-X about your SikaDesk bill payments (when Variable-X has asked for them) appear in the message log as *VENDOR_ALERT*. They don't use your included texts.
 - Texts never stop when the included ones run out. Each extra text is added to **next month's bill** from Variable-X (see [Software vendor](help:software-vendor)), at the price shown (normally GH₵0.05).
 - Included texts are for the calendar month; unused ones don't carry over.
 - To send fewer, switch off kinds of text in [Operations settings](help:operations-settings), or for one customer on their page.

@@ -690,6 +690,19 @@ describe('the yearly SikaDesk plan in the books', () => {
       const each = Math.round(y.amount / 12);
       expect(await lines(share)).toEqual(expect.arrayContaining([{ key: 'SOFTWARE_SUBSCRIPTION', debit: each, credit: 0 }, { key: 'PREPAID_SOFTWARE', debit: 0, credit: each }]));
 
+      // The Software vendor report: the yearly plan paid ahead, what is left of it, and the months it covers.
+      const rep = (await admin.get('/reports/software-vendor?format=json')).body.data;
+      expect(rep.rows.find((r) => r.invoiceNo === y.invoiceNo)).toMatchObject({ total: y.amount, status: 'Paid, waiting for the vendor', receiptNo: 'VXR-GL1' });
+      expect(rep.summary.find((x) => x.label.startsWith('Prepaid')).value).toBe(y.amount - each);
+      expect(rep.summary.find((x) => x.label === 'Waiting for the vendor to confirm').value).toBeGreaterThanOrEqual(y.amount);
+      expect(rep.summary.find((x) => x.label === 'Yearly plan covers').value).toMatch(/waiting for the vendor/);
+      expect((await admin.get('/reports/software-vendor?format=pdf')).status).toBe(200);
+      expect((await admin.get('/reports/software-vendor?format=xlsx')).status).toBe(200);
+      expect((await manager.get('/reports/software-vendor?format=json')).status).toBe(403);
+      // In the cash flow statement the yearly plan is an expense paid, not "other".
+      const cf = (await accountant.get('/reports/cash-flow?format=json')).body.data;
+      expect(cf.rows.some((r) => r.name === 'Other operating cash')).toBe(false);
+
       const refused = await api().post(`/api/v1/vendor-confirm/${y.id}`).set('X-Vendor-Key', env.VENDOR_CONFIRM_KEY).send({ action: 'REJECT', reason: 'Not received' });
       expect(refused.status, JSON.stringify(refused.body)).toBe(200);
       expect(await Journal.count({ where: { reversalOfId: [paid.id, share.id] } })).toBe(2);

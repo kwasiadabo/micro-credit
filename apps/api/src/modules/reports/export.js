@@ -196,7 +196,7 @@ export async function reportXlsx(res, report, { companyName, filtersText }) {
   if (report.workbook) return sendXlsx(res, report.workbook(), report.filename ?? report.key);
   const wb = new ExcelJS.Workbook();
   wb.creator = companyName;
-  const ws = wb.addWorksheet(report.title.slice(0, 31));
+  const ws = wb.addWorksheet(report.title.replace(/[[\]:*?/\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Report'); // Excel forbids [ ] : * ? / \ in sheet names
   ws.addRow([companyName]).font = { bold: true, size: 13 };
   ws.addRow([BRAND.tagline]).font = { italic: true, color: { argb: 'FF06770D' } };
   ws.addRow([report.title]).font = { bold: true, size: 12 };

@@ -271,7 +271,7 @@ export default function VendorPage() {
         onWithdraw={can('vendor.pay') ? (y) => withdraw.mutate(y) : null}
       />
       <Bands current={data.thisMonth.band.code} />
-      <Card title="Bills" bodyClassName="p-0">
+      <Card title="Bills" bodyClassName="p-0" actions={can('reports.view') && <Link to="/reports/software-vendor" className="text-sm font-medium text-brand-700 hover:underline">Report: paid, owing and prepaid</Link>}>
         <Table
           rows={[...data.years.filter((y) => y.status !== 'CANCELLED'), ...data.bills].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))}
           columns={[

@@ -32,8 +32,9 @@ You keep the company's books for every branch. Loans, repayments, fees, savings,
 4. Pay **savings interest** ([Savings → Interest](help:savings#interest)).
 5. **Payroll**: approve the run prepared on the 25th and record the payment ([Payroll](help:payroll)); pay PAYE (15th) and SSNIT (14th) next month.
 6. Produce **[financial reports](help:financial-reports)** and the **Bank of Ghana returns**; download the **credit bureau file** ([Compliance](help:compliance#credit-bureau-file)).
-7. **Close the month** so nothing more is posted into it.
-8. Optionally **[export](help:export)** to Xero or QuickBooks.
+7. Check **Software vendor bills** ([report](help:software-vendor#the-report)): bills waiting for Variable-X to confirm, anything owing, and what is left in *Prepaid software subscription*. A twelfth of a yearly plan moves to *Software subscription* by itself as each month is billed.
+8. **Close the month** so nothing more is posted into it.
+9. Optionally **[export](help:export)** to Xero or QuickBooks.
 
 ## Year-end
 

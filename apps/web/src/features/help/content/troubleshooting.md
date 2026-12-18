@@ -63,6 +63,10 @@ summary: What a message or a greyed-out button means, and what to do.
 |---|---|
 | Red "Backups need attention" banner | Open [Backups](help:backups) for the reason; **Back up now**; tell whoever runs the server. |
 | Software support bill banner red | Pay and record it ([Software vendor](help:software-vendor)). |
+| SikaDesk bill still shows *Confirming* | The payment is recorded and waits for Variable-X to confirm the receipt number. If it waits more than 2 days, call Variable-X (they're reminded daily). |
+| SikaDesk bill due again, with a reason in red | Variable-X refused the payment (no money with that MoMo ID, or the receipt isn't theirs). Check with them, then **Record payment** again with the right MoMo ID and receipt number. |
+| Yearly invoice gone (*withdrawn*) | It wasn't paid within 12 days, so the offer lapsed. Ask for a new yearly invoice. |
+| Field app: "no longer in the system" | The loan was removed at the office. Check with the office, then **Remove** the item from the phone. |
 | Ask SikaDesk says it's out of credit | The AI service's balance needs topping up. |
 
 ## Still stuck?
