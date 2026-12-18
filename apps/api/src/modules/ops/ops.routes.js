@@ -246,7 +246,9 @@ router.post('/field/sync', requirePermission('repayments.post'), validate({ body
         results.push({ clientRef: item.clientRef, ok: true });
       }
     } catch (err) {
-      results.push({ clientRef: item.clientRef, ok: false, code: err.code ?? null, error: err.expose ? err.message : 'Could not be saved' });
+      // The loan is no longer at the office (deleted, e.g. data cleared): the phone stops sending it and offers to remove it.
+      if (err.code === 'NOT_FOUND') results.push({ clientRef: item.clientRef, ok: false, code: 'LOAN_GONE', error: 'This loan is no longer in the system (removed at the office). Check with the office, then remove it from the phone.' });
+      else results.push({ clientRef: item.clientRef, ok: false, code: err.code ?? null, error: err.expose ? err.message : 'Could not be saved' });
     }
   }
   await audit(req, 'field.sync', 'User', req.user.id, { items: results.length, failed: results.filter((r) => !r.ok).length });
