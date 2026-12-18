@@ -31,6 +31,16 @@ Search by name, loan, phone or place; tap a customer.
 
 The location is recorded if you allow it.
 
+## Collateral money
+
+The Field app takes **loan repayments only**. Cash collateral is not recorded here, and never as a loan repayment: the company holds it as security for the customer's loan, not as savings (the Bank of Ghana does not let a micro-credit company take deposits).
+
+- **Collateral for a new loan** is paid at the branch with the registration fee: the cashier records it with the application and gives a receipt (UP…) ([Fees and collateral](help:fees-and-collateral)).
+- **Collateral for a loan already running**, or more collateral the customer wants to pay in, is also recorded at the branch, by the cashier or branch manager, on the customer's collateral account ([Collateral on a running loan](help:fees-and-collateral#collateral-on-an-approved-or-running-loan)).
+- If a customer gives you collateral money in the field, bring it to the branch the same day with the customer's name and what it is for. Hand it over **apart from your collections**: it is not in your collection records, so mixing it in looks like an **overage**.
+
+A customer who wants collateral back can't get it in the field. Refunds are done at the branch, and only once the customer has no loan they are still repaying ([Collateral and fixed deposits](help:savings#paying-in-and-refunds)).
+
 ## Sending
 
 **Recorded on this phone** lists what is waiting. When the signal returns they are sent automatically; each shows when it has been sent. Receipts are issued at the office for each payment (find them under [Receipts](help:receipts)), and the customer is texted then.
