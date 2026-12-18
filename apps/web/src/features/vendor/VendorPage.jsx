@@ -4,7 +4,7 @@ import { AlertTriangle, FileText, Receipt, Smartphone } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
-import { ENTERPRISE_BAND, PLAN_BANDS, VENDOR_YEAR_MONTHS, VENDOR_YEAR_MONTHS_CHARGED, bandFor } from '@mc/shared';
+import { ENTERPRISE_BAND, PLAN_BANDS, VENDOR_YEAR_MONTHS_CHARGED, bandFor } from '@mc/shared';
 import { date, money, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, StatusBadge, Table } from '../../components/ui.jsx';
 
@@ -14,19 +14,46 @@ const nf = (n) => Number(n ?? 0).toLocaleString('en-GB');
 const daysUntil = (iso) => Math.round((new Date(`${iso}T00:00:00Z`) - new Date(`${todayIso()}T00:00:00Z`)) / 86_400_000);
 const nextMonthFirst = (period) => { const d = new Date(`${period}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 10); };
 
-/** The yearly offer: a whole year paid at once costs 10 months of the plan (two months free). */
-function YearOffer({ fee, name, compact }) {
-  const free = VENDOR_YEAR_MONTHS - VENDOR_YEAR_MONTHS_CHARGED;
-  const text = (
+/** What a bill is: a month's bill, or the yearly plan and the months it covers. */
+const billName = (b) => (b.kind === 'YEAR' ? `Yearly plan${b.coversFrom ? ` (${monthName(b.coversFrom)} to ${monthName(b.coversTo)})` : ''}` : monthName(b.period));
+
+/** The yearly offer in a sentence: 12 months for the price of 10, at today's plan. */
+function YearOfferText({ q }) {
+  return (
     <>
-      <b>Pay for the whole year and pay for only {VENDOR_YEAR_MONTHS_CHARGED} months</b> ({free} months free)
-      {fee > 0 && <>: at today's plan, {money(fee * VENDOR_YEAR_MONTHS_CHARGED)} instead of {money(fee * VENDOR_YEAR_MONTHS)}, saving {money(fee * free)}</>}.
-      {!compact && <> Ask {name} for a yearly invoice. Extra texts above the allowance are still billed monthly.</>}
+      <b>Pay for the whole year and pay for only {q.monthsCharged} months</b> ({q.freeMonths} months free)
+      {q.monthlyFee > 0 && <>: at today's plan, {money(q.amount)} instead of {money(q.fullPrice)}, saving {money(q.saving)}</>}.
     </>
   );
-  return compact
-    ? <p className="mt-2 text-sm">{text}</p>
-    : <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{text}</p>;
+}
+
+/**
+ * The yearly plan: the offer (and asking for the invoice), the yearly invoice waiting to be paid or confirmed, or the
+ * months a paid one covers.
+ */
+function YearPlan({ data, onPay, onAsk, onWithdraw, busy }) {
+  const y = data.year;
+  const q = data.yearQuote;
+  const pending = y && (y.status === 'DUE' || y.status === 'CONFIRMING');
+  return (
+    <Card title="Yearly plan" className="mb-5" actions={y && <span className="flex items-center gap-2"><span className="font-mono text-xs text-slate-500">{y.invoiceNo}</span><StatusBadge status={y.status} /></span>}>
+      {y?.status === 'DUE' && (
+        <>
+          <p className="text-sm text-slate-700">Yearly invoice: <b>{money(y.amount)}</b>, 12 months of the {y.planBand?.label ?? y.band} plan at {money(y.yearMonthlyFee)} a month for the price of {VENDOR_YEAR_MONTHS_CHARGED}. Pay it by <b>{date(y.dueDate)}</b> or the offer lapses and the plan is billed monthly. The 12 months start from the month the payment is recorded.</p>
+          {y.rejectedReason && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800"><b>The vendor did not confirm the last payment recorded:</b> {y.rejectedReason}</p>}
+        </>
+      )}
+      {y?.status === 'CONFIRMING' && <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900"><b>Waiting for the vendor to confirm:</b> {money(y.paidAmount)} paid on {date(y.paidDate)} · receipt {y.receiptNo}. It covers <b>{monthName(y.coversFrom)} to {monthName(y.coversTo)}</b>: the monthly bills for those months charge only texts above the allowance.</p>}
+      {y?.status === 'PAID' && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><b>Paid for {monthName(y.coversFrom)} to {monthName(y.coversTo)}</b> ({money(y.paidAmount)}, receipt {y.receiptNo}). The monthly bills for those months charge only texts above the allowance.</p>}
+      {!pending && <p className={`${y ? 'mt-3 ' : ''}rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900`}><YearOfferText q={q} /> {y?.status === 'PAID' ? `A new yearly plan starts after ${monthName(y.coversTo)}.` : 'The price stays the same for the 12 months, whatever the band.'} Extra texts are still billed monthly.</p>}
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        {y && y.status !== 'CANCELLED' && <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${y.id}/invoice`)}>Invoice</Button>}
+        {y?.status === 'DUE' && onWithdraw && <Button size="sm" variant="secondary" loading={busy} onClick={() => onWithdraw(y)}>Withdraw</Button>}
+        {y?.status === 'DUE' && onPay && <Button size="sm" onClick={() => onPay(y)}>Record payment</Button>}
+        {!pending && onAsk && q.monthlyFee > 0 && <Button size="sm" loading={busy} onClick={onAsk}>Ask for a yearly invoice</Button>}
+      </div>
+    </Card>
+  );
 }
 
 /** One line of a bill: what it is, how it's worked out, the amount. */
@@ -54,7 +81,7 @@ function BillStatus({ b }) {
 function LatestBill({ data, onPay }) {
   const b = data.bills[0];
   const v = data.vendor;
-  const earlier = data.open.filter((o) => o.id !== b?.id);
+  const earlier = data.open.filter((o) => o.id !== b?.id && o.kind !== 'YEAR');
   if (!b) {
     return (
       <Card title="Monthly bill">
@@ -104,6 +131,7 @@ function NextBill({ data }) {
     <Card title={`${monthName(t.period)} so far`} actions={<Badge>Not billed yet</Badge>}>
       <Line label="SikaDesk plan" how={`${t.band.label} · ${nf(t.activeLoans)} active loans today`} amount={t.listFee} />
       {t.discount > 0 && <Line label={`Discount agreed (${t.discountPct}%)`} amount={-t.discount} tone="text-emerald-700" />}
+      {t.coveredBy && <Line label="Paid in the yearly plan" how={`${t.coveredBy.invoiceNo} · ${monthName(t.coveredBy.coversFrom)} to ${monthName(t.coveredBy.coversTo)}`} amount={-(t.listFee - t.discount)} tone="text-emerald-700" />}
       <Line label="Extra texts" how={texts.extra ? `${nf(texts.extra)} above the ${nf(texts.allowance)} included × ${money(texts.rate)}` : `${nf(texts.used)} of ${nf(texts.allowance)} included texts used`} amount={texts.extraCost} />
       <Line label="Bill so far" amount={t.amount} strong />
       {held && (
@@ -112,7 +140,6 @@ function NextBill({ data }) {
         </p>
       )}
       <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">Billed on {date(nextMonthFirst(t.period))} for the active loans at the month's end, due by {date(`${nextMonthFirst(t.period).slice(0, 8)}${String(data.vendor.paymentDays).padStart(2, '0')}`)}.</p>
-      <YearOffer fee={t.fee} name={data.vendor.name} />
     </Card>
   );
 }
@@ -151,14 +178,14 @@ export function VendorDueCard() {
   const bill = data.open[0] ?? data.awaiting[0];
   const body = bill ? (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-wide opacity-70">Bill for {monthName(bill.period)} · {bill.invoiceNo}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide opacity-70">{bill.kind === 'YEAR' ? 'Yearly plan' : `Bill for ${monthName(bill.period)}`} · {bill.invoiceNo}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{money(bill.status === 'CONFIRMING' ? bill.paidAmount : bill.totalDue)}</p>
       {bill.status === 'CONFIRMING' ? (
         <p className="mt-0.5 text-sm opacity-80">Paid on {date(bill.paidDate)}, receipt {bill.receiptNo}: waiting for {data.vendor.name} to confirm it.</p>
       ) : bill.overdue ? (
         <p className="mt-0.5 text-sm font-medium">{bill.daysLate} day{bill.daysLate === 1 ? '' : 's'} late: 5% of the bill is added every day until it is paid.</p>
       ) : (
-        <p className="mt-0.5 text-sm opacity-80">Due by {date(bill.dueDate)}. Pay by MoMo to {data.vendor.momoNumber}, then record it with the vendor's receipt number.</p>
+        <p className="mt-0.5 text-sm opacity-80">{bill.kind === 'YEAR' ? `12 months for the price of ${VENDOR_YEAR_MONTHS_CHARGED}. Pay by ${date(bill.dueDate)} or the offer lapses` : `Due by ${date(bill.dueDate)}`}. Pay by MoMo to {data.vendor.momoNumber}, then record it with the vendor's receipt number.</p>
       )}
       {bill.status === 'DUE' && bill.rejectedReason && <p className="mt-1 text-sm">The vendor did not confirm the last payment recorded: {bill.rejectedReason}</p>}
       {data.open.length + data.awaiting.length > 1 && <p className="mt-1 text-sm opacity-80">Owing in all today: {money(data.owing)}.</p>}
@@ -168,13 +195,15 @@ export function VendorDueCard() {
       <p className="text-xs font-semibold uppercase tracking-wide opacity-70">{monthName(t.period)} so far</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{money(t.amount)}</p>
       <p className="mt-0.5 text-sm opacity-80">
-        {t.band.label} ({nf(t.activeLoans)} today) {money(t.fee)}
+        {t.coveredBy ? `${t.band.label}: paid in the yearly plan` : <>{t.band.label} ({nf(t.activeLoans)} today) {money(t.fee)}</>}
         {t.texts.extra ? ` + ${nf(t.texts.extra)} extra texts ${money(t.texts.extraCost)}` : ` · ${nf(t.texts.used)} of ${nf(t.texts.allowance)} texts used`}.
       </p>
       <p className="mt-1 text-sm opacity-80">Billed on {date(nextMonthFirst(t.period))}, due by the {data.vendor.paymentDays}th.</p>
     </div>
   );
-  const offer = <YearOffer fee={t.fee} name={data.vendor.name} compact />;
+  const offer = t.coveredBy
+    ? <p className="mt-2 text-sm">Yearly plan paid for {monthName(t.coveredBy.coversFrom)} to {monthName(t.coveredBy.coversTo)}.</p>
+    : data.year?.status !== 'DUE' && data.year?.status !== 'CONFIRMING' && data.yearQuote && <p className="mt-2 text-sm"><YearOfferText q={data.yearQuote} /></p>;
   const frame = `mb-4 block rounded-xl bg-rose-50 px-4 py-3 text-rose-950 ring-1 ${bill?.overdue ? 'ring-rose-300' : 'ring-rose-200'}`;
   const head = (
     <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
@@ -222,23 +251,32 @@ export default function VendorPage() {
   const { data, isLoading } = useApi('vendor', '/vendor');
   const [pay, setPay] = useState(null);
   const [f, setF] = useState({ momoReference: '', receiptNo: '', paidDate: todayIso() });
+  const ask = useAction(() => api.post('/vendor/year'), { success: (r) => `Yearly invoice ${r.invoiceNo} raised: ${money(r.amount)}, due by ${date(r.dueDate)}`, invalidate: ['vendor', 'vendor-due'] });
+  const withdraw = useAction((y) => api.post(`/vendor/bills/${y.id}/cancel`), { success: 'Yearly invoice withdrawn', invalidate: ['vendor', 'vendor-due'] });
   const act = useAction(() => api.post(`/vendor/bills/${pay.id}/pay`, f), { success: (r) => `Payment of ${money(r.paidAmount)} recorded: waiting for the vendor to confirm receipt ${r.receiptNo}`, invalidate: ['vendor', 'vendor-due'], onSuccess: () => setPay(null) });
   if (isLoading) return <Loading />;
   const v = data.vendor;
   return (
     <>
-      <PageHeader title="Software vendor" subtitle={`SikaDesk is paid as one monthly fee set by the number of active loans (loans with money still owed) on the last day of the month, with texts included. On the 1st of each month ${v.name} invoices the previous month: the plan fee plus any texts sent above the allowance. It is due by the ${v.paymentDays}th; after that 5% of the bill is added every day. It counts as paid once ${v.name} confirms the receipt number it issued for the payment. Paying for a whole year at once costs only ${VENDOR_YEAR_MONTHS_CHARGED} months.`} />
+      <PageHeader title="Software vendor" subtitle={`SikaDesk is paid as one monthly fee set by the number of active loans (loans with money still owed) on the last day of the month, with texts included. On the 1st of each month ${v.name} invoices the previous month: the plan fee plus any texts sent above the allowance. It is due by the ${v.paymentDays}th; after that 5% of the bill is added every day. It counts as paid once ${v.name} confirms the receipt number it issued for the payment. Paying for a whole year at once costs only ${VENDOR_YEAR_MONTHS_CHARGED} months: see Yearly plan.`} />
       <div className="mb-5 grid gap-4 lg:grid-cols-2">
         <LatestBill data={data} onPay={can('vendor.pay') ? (b) => { setPay(b); setF({ momoReference: '', receiptNo: '', paidDate: todayIso() }); } : null} />
         <NextBill data={data} />
       </div>
+      <YearPlan
+        data={data}
+        busy={ask.isPending || withdraw.isPending}
+        onPay={can('vendor.pay') ? (b) => { setPay(b); setF({ momoReference: '', receiptNo: '', paidDate: todayIso() }); } : null}
+        onAsk={can('vendor.pay') ? () => ask.mutate() : null}
+        onWithdraw={can('vendor.pay') ? (y) => withdraw.mutate(y) : null}
+      />
       <Bands current={data.thisMonth.band.code} />
       <Card title="Bills" bodyClassName="p-0">
         <Table
-          rows={data.bills}
+          rows={[...data.years.filter((y) => y.status !== 'CANCELLED'), ...data.bills].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))}
           columns={[
-            { key: 'period', label: 'Month', primary: true, render: (b) => <span>{monthName(b.period)}<span className="block font-mono text-xs text-slate-500">{b.invoiceNo}</span></span> },
-            { key: 'plan', label: 'Plan', align: 'right', render: (b) => (b.band ? <span>{money(b.planFee)}<span className="block text-xs text-slate-500">{nf(b.activeLoans)} active loans</span></span> : <span>{b.feeEach != null && b.loans ? `${b.loans} × ${money(b.feeEach)}` : b.loans}<span className="block text-xs text-slate-500">per-loan fee</span></span>) },
+            { key: 'period', label: 'Month', primary: true, render: (b) => <span>{billName(b)}<span className="block font-mono text-xs text-slate-500">{b.invoiceNo}</span></span> },
+            { key: 'plan', label: 'Plan', align: 'right', render: (b) => (b.kind === 'YEAR' ? <span>{money(b.planFee)}<span className="block text-xs text-slate-500">12 months for {VENDOR_YEAR_MONTHS_CHARGED}</span></span> : b.band ? <span>{money(b.planFee)}<span className="block text-xs text-slate-500">{b.coveredById ? 'in the yearly plan' : `${nf(b.activeLoans)} active loans`}</span></span> : <span>{b.feeEach != null && b.loans ? `${b.loans} × ${money(b.feeEach)}` : b.loans}<span className="block text-xs text-slate-500">per-loan fee</span></span>) },
             { key: 'texts', label: 'Extra texts', align: 'right', render: (b) => (b.extraTexts ? <span>{money(b.textsAmount)}<span className="block text-xs text-slate-500">{b.extraTexts.toLocaleString('en-GB')} × {money(b.textRate)}</span></span> : '—') },
             { key: 'amount', label: 'Bill', align: 'right', render: (b) => money(b.amount) },
             { key: 'due', label: 'Due by', render: (b) => date(b.dueDate) },
@@ -258,7 +296,7 @@ export default function VendorPage() {
           empty={<p className="py-10 text-center text-sm text-slate-500">No bills yet. The first is raised on the 1st of next month.</p>}
         />
       </Card>
-      <Modal open={!!pay} onClose={() => setPay(null)} title={pay ? `Pay the ${monthName(pay.period)} bill` : ''} footer={<><Button variant="secondary" onClick={() => setPay(null)}>Cancel</Button><Button loading={act.isPending} disabled={f.momoReference.trim().length < 4 || f.receiptNo.trim().length < 3} onClick={() => act.mutate()}>Record payment</Button></>}>
+      <Modal open={!!pay} onClose={() => setPay(null)} title={pay ? (pay.kind === 'YEAR' ? `Pay the yearly plan ${pay.invoiceNo}` : `Pay the ${monthName(pay.period)} bill`) : ''} footer={<><Button variant="secondary" onClick={() => setPay(null)}>Cancel</Button><Button loading={act.isPending} disabled={f.momoReference.trim().length < 4 || f.receiptNo.trim().length < 3} onClick={() => act.mutate()}>Record payment</Button></>}>
         {pay && (
           <>
             <p className="mb-3 text-sm text-slate-600">Send <b>{money(pay.totalDue)}</b>{pay.penalty ? ` (bill ${money(pay.amount)} + late charge ${money(pay.penalty)})` : ''} by mobile money to <b>{v.momoNumber}</b> ({v.name}), then enter the MoMo transaction ID and the receipt number {v.name} issues for it. The amount is worked out for the payment date. The bill counts as paid once {v.name} confirms the receipt number.</p>
