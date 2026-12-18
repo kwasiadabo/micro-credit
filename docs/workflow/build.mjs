@@ -39,10 +39,10 @@ const table = (rows) => `<table class="steps"><thead><tr><th style="width:6%">St
 const ROLES = [
   ['ADMIN', 'Sets up the company, products, users and rules; approves above branch limits; decides compliance matters; pays the SikaDesk bill through Paystack.'],
   ['IT', 'Users, roles, branches, calendar, end of day and backups. Sees no customers or money and approves nothing.'],
-  ['MD', 'Approves the largest loans (second approver on committee loans), waivers and investments; reads the books, payroll, compliance and performance.'],
+  ['MD', 'Approves the largest loans (second approver on committee loans), waivers and funding facilities; reads the books, payroll, compliance and performance.'],
   ['BM', 'Runs a branch: approvals up to GH₵10,000, identity checks, reminders review, reversals, waivers, write-offs, daily accounts and cash counts.'],
   ['LO', 'Registers customers, applies for loans, collects in the field (offline too) and follows up arrears. Location must be on.'],
-  ['CASH', 'Fees and collateral, payouts, repayments, savings, fixed deposits, investors and payouts, cheques, till expenses and the cash count.'],
+  ['CASH', 'Fees and collateral, payouts, repayments, collateral payments, fixed deposits still running, funders and payouts, cheques, till expenses and the cash count.'],
   ['COLL', 'Recovers late loans across the branch: repayments, MoMo requests, follow-up and promises; escalates to the branch manager.'],
   ['ACC', 'Vouchers, bank reconciliation, payroll, suppliers, month-end and year-end, financial reports; checks the SikaDesk bill in the books.'],
   ['COMP', 'Watchlists and name matches, Verify ID and KYC, monitoring alerts, suspicious and cash transaction reports, cases, the credit bureau file.'],
@@ -56,11 +56,11 @@ const PHASES = [
     ['ADMIN IT', '<b>Company settings</b>: name, address, phone, a real email (Paystack sends receipts there), logo, registration fee.'],
     ['ADMIN IT', '<b>Branches</b> and <b>Calendar &amp; holidays</b> (weekend days, how due dates move, public holidays).'],
     ['ADMIN', '<b>Bank accounts</b>, <b>Credit products</b> (amount range, instalments, frequencies, interest method and rate, grace, collateral %, penalties, default threshold, charges).'],
-    ['ACC', 'Adds staff as active employees under <b>Payroll</b> (everyone except administrators and IT administrators).'],
+    ['ACC', 'Adds staff to the <b>Employees</b> register (everyone except administrators and IT administrators), then sets each one\'s pay under <b>Payroll → Pay</b>.'],
     ['ADMIN IT', '<b>Roles &amp; responsibilities</b> and <b>Users</b>: each person with a role and a branch; they choose their own password at first sign-in.'],
     ['ADMIN', '<b>Operations settings</b>: message wording and review, approval limits, credit committee amount, rebate, commission.'],
     ['ADMIN COMP', '<b>Compliance → Settings and Watchlists</b>: debt-to-income limit, bureau threshold, cash transaction threshold, two-step sign-in roles; UN sanctions and PEP lists.'],
-    ['ADMIN', '<b>Savings</b> and <b>Investment products</b>, if offered; <b>Data import</b> from the old system.'],
+    ['ADMIN', '<b>Collateral products</b> and <b>Funding products</b>, if used; <b>Data import</b> from the old system.'],
     ['ACC', '<b>Opening balances</b> (once): cash, bank, fixed assets, borrowings and capital.'],
   ]],
   ['2. A loan, from first visit to closing', 'Each step is done by a different person; the system refuses a step out of turn.', [
@@ -71,7 +71,7 @@ const PHASES = [
     ['LO', 'Credit bureau check with written consent when the amount needs one; the application → <b>Submit for approval</b>; prints the key facts statement, offer letter and agreement.'],
     ['CASH', '<b>Record fee &amp; collateral</b>: registration fee and cash collateral (collateral the customer already has counts).'],
     ['BM MD ADMIN', 'Approves within their limit (branch manager GH₵10,000 by default); from GH₵50,000 two different approvers.'],
-    ['CASH', '<b>Disburse</b>: cash, MoMo, cheque, transfer or savings. The schedule starts and the customer is texted.'],
+    ['CASH', '<b>Disburse</b>: cash, MoMo, cheque, transfer or into the collateral account. The schedule starts and the customer is texted.'],
     ['LO CASH COLL', 'Take repayments; each is applied to the oldest instalment and texts a receipt.'],
     ['SYS', 'Nightly end of day: overdue instalments, penalties, days late, PAR, defaulters, promises kept or broken.'],
     ['SYS', 'Paid in full: the loan closes; a manager releases collateral.'],
@@ -79,7 +79,7 @@ const PHASES = [
   ['3. The day\'s cash', 'Every cedi in or out goes through SikaDesk the moment it moves.', [
     ['BM', '07:00 <b>Messages → Review</b>: untick anyone who should not get a reminder, then <b>Send selected</b>.'],
     ['LO', 'Opens the <b>Field app</b> with signal; records payments and visits, even offline.'],
-    ['CASH', 'Counter payments, payouts, savings; records every till expense with its receipt.'],
+    ['CASH', 'Counter payments, payouts, collateral payments; records every till expense with its receipt.'],
     ['LO COLL', 'Hand over the day\'s money, split by cash and MoMo; every payment taken is posted first.'],
     ['BM ACC', '<b>Daily accounts</b>: count each officer\'s money per method. Less cash counts as short even when the total agrees.'],
     ['SYS', '18:00: a text to managers names officers with days not accounted for; the dashboard shows the same. Optionally, an officer with an old open day is stopped from collecting.'],
@@ -104,18 +104,18 @@ const PHASES = [
     ['LO CASH ACC COLL', 'Record complaints and other cases.'],
     ['COMP BM MD', 'Resolve cases in time: complaints and bureau disputes 10 days, data requests 21, data breaches 3.'],
   ]],
-  ['6. Investments', 'Money placed with the company for a fixed term at a fixed rate.', [
-    ['ADMIN', 'Investment products (terms, rates, early-closing rate) and the withholding tax rate.'],
-    ['CASH BM', 'Register the investor; capture the investment with the money received (receipt IR…).'],
+  ['6. Funding', 'Money lent to the company by funders for a fixed term at a fixed rate.', [
+    ['ADMIN', 'Funding products (terms, rates, early-closing rate) and the withholding tax rate.'],
+    ['CASH BM', 'Register the funder; capture the facility with the money received (receipt IR…).'],
     ['BM MD ADMIN', 'Approve (never their own); approve early closings and changes at maturity.'],
     ['SYS', 'Interest falls due; maturity pays out or rolls over as instructed.'],
-    ['CASH BM', '<b>Payouts due → Pay</b>: the payment advice (IP…) prints; the investor is texted.'],
+    ['CASH BM', '<b>Payouts due → Pay</b>: the payment advice (IP…) prints; the funder is texted.'],
   ]],
   ['7. Payroll and month-end', 'The books close only when the control accounts agree.', [
     ['SYS ACC', 'The 25th: the payroll is prepared, with collection shortages marked <i>From pay</i> deducted; the accountant checks it.'],
     ['MD ADMIN', 'Reviews; a second person approves it; the accountant records the payment.'],
     ['ACC', 'Open shortages and overages reviewed against <i>Cash shortages and overages</i> (5110).'],
-    ['ACC', 'Control accounts, depreciation, loan loss provision, savings interest; SSNIT by the 14th and PAYE by the 15th of the next month.'],
+    ['ACC', 'Control accounts, depreciation, loan loss provision, interest on cash collateral; SSNIT by the 14th and PAYE by the 15th of the next month.'],
     ['ACC', 'Checks <b>Software vendor bills</b>: the Paystack payment, its charge in <i>Bank charges</i>, prepaid software left.'],
     ['ACC', '<b>Close the month</b>; only an administrator can reopen it.'],
     ['REP COMP', 'Bank of Ghana returns and the credit bureau file; FIC filings.'],
@@ -146,7 +146,7 @@ const CALENDAR = [
   ['1st–12th', 'ADMIN pays the SikaDesk bill through Paystack (5% a day from the 13th)'],
   ['14th / 15th', 'ACC pays SSNIT / PAYE for last month'],
   ['25th', 'Payroll prepared with shortage deductions (ACC; second approver) · next SikaDesk bill card turns light red'],
-  ['Month-end', 'ACC shortages, overages and 5110, control accounts, depreciation, provision, savings interest, close · REP and COMP returns, bureau file, FIC filings · MD and RISK review · IT restore test'],
+  ['Month-end', 'ACC shortages, overages and 5110, control accounts, depreciation, provision, collateral interest, close · REP and COMP returns, bureau file, FIC filings · MD and RISK review · IT restore test'],
   ['Year-end', 'ACC year-end close · ADMIN reviews products, limits, roles, holidays, the SikaDesk yearly plan · COMP full KYC refresh of high-risk customers'],
 ];
 
@@ -182,7 +182,7 @@ footer{position:fixed;bottom:-10mm;left:0;right:0;font-size:8pt;color:#8a8d99;te
 <table class="roles"><thead><tr><th>Role and reach</th><th>Responsible for</th></tr></thead><tbody>
 ${ROLES.map(([k, d]) => `<tr><td>${chip(k)}<br><span style="font-size:8.5pt;color:#5b5d6b">${R[k][2]}</span></td><td>${d}</td></tr>`).join('')}
 </tbody></table>
-<div class="note"><b>Four eyes everywhere.</b> The person who captures a loan, voucher, journal, bill, payroll, investment, waiver or cash count can never approve it, administrators included. Mistakes are reversed with a reason, never deleted, and every action is in the audit log.</div>
+<div class="note"><b>Four eyes everywhere.</b> The person who captures a loan, voucher, journal, bill, payroll, facility, waiver or cash count can never approve it, administrators included. Mistakes are reversed with a reason, never deleted, and every action is in the audit log.</div>
 ${PHASES.map(([t, l, rows], i) => `<section class="phase${i === 0 ? ' pb' : ''}"><h2>${t}</h2><p class="lede">${l}</p>${table(rows)}</section>`).join('')}
 <section class="pb"><h2>10. The calendar</h2><p class="lede">When each role's recurring work falls.</p>
 <table><thead><tr><th style="width:18%">When</th><th>Who and what</th></tr></thead><tbody>
