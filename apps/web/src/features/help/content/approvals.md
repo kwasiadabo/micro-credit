@@ -51,7 +51,7 @@ The system also asks first:
 
 ### Approval limits
 
-Your role's limit (Operations settings) is the largest loan you approve alone — GH₵10,000 for branch managers by default. Above it the loan waits for head office. From the **credit committee** amount (GH₵50,000 by default) two different people must approve: the first approval is recorded and the loan waits for the second. Operations settings can also set lower **ceilings by product and by branch** for approvers outside head office.
+Your role's limit (Operations settings) is the largest loan you approve alone — GH₵10,000 for branch managers by default (administrators and the managing director have none). Above it the loan waits for head office. From the **credit committee** amount (GH₵50,000 by default) two different people must approve: the first approval is recorded and the loan waits for the second. Operations settings can also set lower **ceilings by product and by branch** for approvers outside head office.
 
 If **whoever approved a loan may not also pay it out** is on (Operations settings), a different person disburses it.
 

@@ -35,7 +35,7 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
   },
   approvals: {
     // Largest single loan (or group loan total) each role may approve alone, in pesewas; null = no limit.
-    limits: { BRANCH_MANAGER: 1_000_000, ADMIN: null },
+    limits: { BRANCH_MANAGER: 1_000_000, ADMIN: null, MANAGING_DIRECTOR: null },
     // At or above this amount two different approvers are needed (a credit committee).
     committeeFrom: 5_000_000,
     // Reversals (repayments, group receipts, old-system payments, collateral), restructures and write-offs are asked

@@ -46,7 +46,7 @@ Every role but the IT administrator has **See customers, loans and money**; a ro
 
 ## Approval limits
 
-A role that may approve loans needs an **approval limit** in [Operations settings → Approval limits](help:operations-settings): the largest loan (or group loan total) it may approve alone. Branch managers start at GH₵10,000. Above a role's limit the loan goes to someone with a higher limit (head office). From the **credit committee** amount (GH₵50,000 by default) two different people must approve.
+A role that may approve loans needs an **approval limit** in [Operations settings → Approval limits](help:operations-settings): the largest loan (or group loan total) it may approve alone. Branch managers start at GH₵10,000; administrators and the managing director have no limit. Above a role's limit the loan goes to someone with a higher limit (head office). From the **credit committee** amount (GH₵50,000 by default) two different people must approve.
 
 ## Backdating
 

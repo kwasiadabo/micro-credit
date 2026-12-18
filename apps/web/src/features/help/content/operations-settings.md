@@ -39,7 +39,7 @@ If the provider accepted the test but the phone never gets it, the problem is on
 
 ## Approval limits
 
-The largest loan (or group loan total) each role may approve alone; blank = no limit. Every role that may approve loans is listed — one without a limit can't approve until one is entered. Branch manager GH₵10,000 by default.
+The largest loan (or group loan total) each role may approve alone; blank = no limit. Every role that may approve loans is listed — one without a limit can't approve until one is entered. Branch manager GH₵10,000 by default; administrators and the managing director have no limit.
 
 **Credit committee from (GH₵)** — loans at or above it need **two different approvers** (GH₵50,000 by default).
 

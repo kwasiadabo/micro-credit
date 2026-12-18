@@ -86,6 +86,20 @@ describe('approval limits', () => {
     expect(second.body.data.status).toBe('APPROVED');
     expect(second.body.data.approvals).toHaveLength(2);
   });
+
+  it('the managing director has no limit by default and can be the second committee approver', async () => {
+    expect((await admin.get('/ops/settings')).body.data.approvals.limits).toMatchObject({ MANAGING_DIRECTOR: null });
+    const r = await admin.post('/users', { mustChangePassword: false, name: 'Mansa Director', email: 'o.md@test.local', role: 'MANAGING_DIRECTOR', password: PASS });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const md = as(await login('o.md@test.local', PASS));
+    const c = await customer('Committee');
+    const loan = (await officer.post('/loans', { customerId: c.id, productId, principal: '60000', instalments: 20, frequency: 'WEEKLY' })).body.data;
+    expect((await manager.post(`/loans/${loan.id}/approve`)).status).toBe(403); // above the branch manager's limit
+    expect((await admin.post(`/loans/${loan.id}/approve`)).body.data.status).toBe('PENDING');
+    const second = await md.post(`/loans/${loan.id}/approve`);
+    expect(second.status, JSON.stringify(second.body)).toBe(200);
+    expect(second.body.data).toMatchObject({ status: 'APPROVED', approvals: [expect.anything(), expect.objectContaining({ role: 'MANAGING_DIRECTOR' })] });
+  });
 });
 
 describe('waivers, early settlement, restructure, top-up and recoveries', () => {
