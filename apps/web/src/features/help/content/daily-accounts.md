@@ -4,7 +4,7 @@ section: Cash & collections
 order: 8
 routes: /collections/accounts
 who: Branch managers, accountants, administrators (Take officers' daily accounts)
-summary: Loan officers account for the day's collections; the money handed over is checked against what was recorded. Missed days, the evening text, the block on collecting and the shortage register.
+summary: Loan officers account for the day's collections; the money handed over is checked against what was recorded. Missed days, the evening text, the block on collecting, and the shortage and overage registers.
 perms: collections.account
 ---
 
@@ -68,7 +68,7 @@ When **Stop loan officers collecting while an old day is not accounted for** is 
 
 ## Shortages
 
-When an account is saved **Short**, the shortfall goes on the **Shortages** register as money the officer owes. Correcting the account corrects the shortage; an account corrected to agree cancels it.
+When an account is saved with less handed over than recorded, the shortfall goes on the **Shortages** register as money the officer owes. Cash counts on its own: if the cash handed over is less than the cash recorded, that cash shortfall is a shortage even when the total agrees because more mobile money or bank was shown (e.g. GH¢30 cash short and GH¢30 mobile money over is a GH¢30 shortage and a GH¢30 overage). Usually that means a receipt was entered with the wrong method: reverse it, enter it again with the right method, and take the account again; both clear. Correcting the account corrects the shortage; an account corrected to agree cancels it.
 
 The **Shortages** tab shows the total owed by officers, then **By loan officer**: short days, total short, paid back, written off and still owed. Choosing an officer lists their shortages. **Open** a shortage to deal with it:
 
@@ -77,6 +77,18 @@ The **Shortages** tab shows the total owed by officers, then **By loan officer**
 - **Write off** what is owed, with a reason (e.g. a robbery with a police report). Nothing is posted: the loss stays in Cash shortages and overages.
 
 An account can't be corrected to a smaller shortage than has already been paid back or written off. Nobody can deal with their own shortage. Every step is kept in the [Audit log](help:audit-log).
+
+## Overages
+
+More handed over than recorded goes on the **Overages** register. It is almost always a payment that was never entered, so the customer's loan still shows it unpaid (and they may get arrears texts or penalties for money they paid). An overage never makes up for a shortage on another day: netting them hides money that goes missing.
+
+The **Overages** tab shows what is unresolved, **By loan officer** (days over, refunded, kept, unresolved) and each overage. **Open** one to resolve it:
+
+- **Accounted for** (the usual way): find the customer, ask the officer, check customers who called about a missing receipt and those due that day. Post the payment under [Loan repayment](help:loan-repayment) with that day's date, then take that day's account again. The overage clears by itself.
+- **Refund it** to whoever paid it: amount, method, date and who it was paid to. Booked: Dr *Cash shortages and overages* (5110), Cr branch cash (or MoMo or bank).
+- **Keep it as income**: only when nobody can be found. Give the reason and **Ask to keep it**; someone else who takes daily accounts must **Approve** (or **Reject**). Nothing is posted: the [Cash count](help:cash-count) already took the extra to Cash shortages and overages.
+
+While a request to keep it is waiting, the account can't be corrected. An account can't be corrected to a smaller overage than has already been refunded or kept. An officer who is often over is a warning sign too: money may be held back and entered late.
 
 ## Past accounts
 

@@ -30,7 +30,7 @@ You run your branch: approve loans within your limit, verify customers' identiti
 
 ## Close of day
 
-- **[Daily accounts](help:daily-accounts)**: each loan officer hands over the day's collections; enter what they bring and settle any difference with what was recorded. Clear the **Missed days** tab every day (the Dashboard warns you, and you get an evening text naming who is yet to account). Follow up the **Shortages** tab: record money officers pay back, agree deductions from pay, or write off with a reason.
+- **[Daily accounts](help:daily-accounts)**: each loan officer hands over the day's collections; enter what they bring and settle any difference with what was recorded. Clear the **Missed days** tab every day (the Dashboard warns you, and you get an evening text naming who is yet to account). Follow up the **Shortages** tab: record money officers pay back, agree deductions from pay, or write off with a reason. Resolve the **Overages** tab: an overage is usually a payment never entered, so find the customer and post it before refunding or asking to keep it.
 - **[Cash count](help:cash-count)**: approve the cashier's count (a difference is posted once you approve).
 - **[Accounting](help:accounting-overview)**: approve branch vouchers within the limit.
 - **[Expenses](help:expenses)**: approve the branch's expenses waiting above the limit, and check each has a receipt.

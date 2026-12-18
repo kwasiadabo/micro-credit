@@ -28,7 +28,7 @@ const {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
-  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment, UserSession, RestoreTest, VendorReceipt, VendorPayment, OfficerShortage, ShortageRecovery,
+  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment, UserSession, RestoreTest, VendorReceipt, VendorPayment, OfficerShortage, ShortageRecovery, OfficerOverage,
 } = models;
 
 CompanyBankAccount.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
@@ -225,6 +225,10 @@ OfficerShortage.belongsTo(CollectionAccount, { as: 'account', foreignKey: 'accou
 OfficerShortage.hasMany(ShortageRecovery, { as: 'recoveries', foreignKey: 'shortageId' });
 ShortageRecovery.belongsTo(OfficerShortage, { as: 'shortage', foreignKey: 'shortageId' });
 ShortageRecovery.belongsTo(User, { as: 'recorder', foreignKey: 'recordedBy' });
+OfficerOverage.belongsTo(User, { as: 'officer', foreignKey: 'officerId' });
+OfficerOverage.belongsTo(Branch, { as: 'branch', foreignKey: 'branchId' });
+OfficerOverage.belongsTo(CollectionAccount, { as: 'account', foreignKey: 'accountId' });
+OfficerOverage.belongsTo(User, { as: 'keepRequester', foreignKey: 'keepRequestedBy' });
 ProductVersion.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 LoanDocument.belongsTo(User, { as: 'issuer', foreignKey: 'issuedBy' });
 BureauSubmission.belongsTo(User, { as: 'recorder', foreignKey: 'recordedBy' });
@@ -277,5 +281,5 @@ export {
   SmsMessage, MomoTransaction, CollectionAction, Waiver, CommissionRun,
   SavingsProduct, Collateral, WatchlistEntry, SuspiciousReport, CreditCheck, FixedDeposit, SavingsRun, VendorInvoice, Role, Broadcast, PriorPayment, Backup,
   InvestmentProduct, Investor, Investment, InvestmentPayment, SikabaMessage, CollectionAccount, IdempotencyKey, ApprovalRequest,
-  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment, UserSession, RestoreTest, VendorReceipt, VendorPayment, OfficerShortage, ShortageRecovery,
+  KycReview, CustomerConsent, Case, CaseNote, LoanDocument, BureauSubmission, MonitoringAlert, ProductVersion, Overpayment, UserSession, RestoreTest, VendorReceipt, VendorPayment, OfficerShortage, ShortageRecovery, OfficerOverage,
 };

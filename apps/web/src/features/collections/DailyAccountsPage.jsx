@@ -33,6 +33,7 @@ export default function DailyAccountsPage() {
   const [open, setOpen] = useState(null); // { officerId, officer, date }
   const missed = useApi('collection-missing', '/collections/accounts/missing');
   const owed = useApi('shortages', '/collections/shortages', { status: 'OWED', pageSize: 1 });
+  const over = useApi('overages', '/collections/overages', { status: 'UNRESOLVED', pageSize: 1 });
   return (
     <>
       <PageHeader title="Daily accounts" subtitle="Each loan officer hands over the day's collections. Enter what they bring and it is checked against what was recorded." />
@@ -43,10 +44,11 @@ export default function DailyAccountsPage() {
           { value: 'day', label: 'By day' },
           { value: 'missed', label: 'Missed days', count: missed.data?.rows.length || undefined },
           { value: 'shortages', label: 'Shortages', count: owed.data?.officers.filter((o) => o.owed > 0).length || undefined },
+          { value: 'overages', label: 'Overages', count: over.data?.officers.filter((o) => o.unresolved > 0).length || undefined },
           { value: 'past', label: 'Past accounts' },
         ]}
       />
-      {tab === 'day' ? <Day onOpen={setOpen} /> : tab === 'missed' ? <Missed q={missed} onOpen={setOpen} /> : tab === 'shortages' ? <Shortages /> : <Past onOpen={setOpen} />}
+      {tab === 'day' ? <Day onOpen={setOpen} /> : tab === 'missed' ? <Missed q={missed} onOpen={setOpen} /> : tab === 'shortages' ? <Shortages /> : tab === 'overages' ? <Overages /> : <Past onOpen={setOpen} />}
       <Modal open={!!open} onClose={() => setOpen(null)} wide title={open ? `${open.officer} — ${date(open.date)}` : ''}>
         {open && <OfficerAccount key={`${open.officerId}-${open.date}`} {...open} onDone={() => setOpen(null)} />}
       </Modal>
@@ -182,7 +184,7 @@ function AccountForm({ data, refetch, onDone }) {
       recordedSeen: recorded,
       notes: notes || null,
     }),
-    { success: `${data.officer.name}'s account saved`, invalidate: ['collection-accounts', 'collection-account', 'collection-missing', 'shortages'], onSuccess: onDone, onError: (e) => e.code === 'RECORDS_CHANGED' && refetch() },
+    { success: `${data.officer.name}'s account saved`, invalidate: ['collection-accounts', 'collection-account', 'collection-missing', 'shortages', 'overages'], onSuccess: onDone, onError: (e) => e.code === 'RECORDS_CHANGED' && refetch() },
   );
 
   const receiptColumns = [
@@ -223,7 +225,17 @@ function AccountForm({ data, refetch, onDone }) {
 
       {own ? <p className="text-sm text-slate-600">Someone else must take your account.</p> : (
         <>
-          {complete && handedOver < recorded && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">The {money(recorded - handedOver)} short goes on the shortage register as money {data.officer.name} owes, until it is paid back or written off (Shortages tab).</p>}
+          {complete && (() => {
+            const cash = lines.find((l) => l.method === 'CASH');
+            const short = Math.max(0, recorded - handedOver, cash.recorded - cash.handed);
+            const over = short + handedOver - recorded;
+            return (
+              <>
+                {short > 0 && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{money(short)} short{short > recorded - handedOver ? ' in cash' : ''} goes on the shortage register as money {data.officer.name} owes, until it is paid back or written off (Shortages tab).</p>}
+                {over > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{money(over)} over goes on the overage register (Overages tab). It is usually a payment that was never entered: post it to the customer&apos;s loan and take this account again.</p>}
+              </>
+            );
+          })()}
           <Field label={complete && !agrees ? 'Notes * (explain the difference)' : 'Notes'}><Textarea value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. GH₵ 20 short, to be paid tomorrow" /></Field>
           <div className="flex justify-end"><Button disabled={!complete || (!agrees && !notes.trim())} loading={save.isPending} onClick={() => save.mutate()}>{account ? 'Save changes' : 'Save account'}</Button></div>
         </>
@@ -473,6 +485,170 @@ export function MyAccountsBanner() {
           ? `You can't take payments until your collections of ${date(data.blockedBy)} are accounted for. Hand them over to your branch manager.`
           : `Your collections of ${older.map((r) => date(r.date)).join(', ')} have not been accounted for yet. Hand them over to your branch manager.`}
       </span>
+    </div>
+  );
+}
+
+// --- Overage register ------------------------------------------------------------------------------------------
+const OVERAGE = { OPEN: ['amber', 'Unresolved'], KEEP_PENDING: ['violet', 'Keep: awaiting approval'], CLEARED: ['green', 'Accounted for'], REFUNDED: ['blue', 'Refunded'], KEPT: ['slate', 'Kept as income'], CANCELLED: ['slate', 'Cancelled'] };
+const OverageBadge = ({ status }) => <Badge tone={OVERAGE[status]?.[0]}>{OVERAGE[status]?.[1] ?? status}</Badge>;
+
+function Overages() {
+  const { user } = useAuth();
+  const officers = useOfficers();
+  const [f, setF] = useState({ officerId: '', status: 'UNRESOLVED' });
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState(null);
+  const set = (k) => (e) => { setPage(1); setF((x) => ({ ...x, [k]: e.target.value })); };
+  const list = useList('overages', '/collections/overages', { page, officerId: f.officerId || undefined, status: f.status || undefined });
+  const d = list.data?.data;
+  return (
+    <>
+      <p className="mb-4 text-sm text-slate-600">More handed over than recorded is almost always a payment that was never entered, so the customer&apos;s loan still shows it unpaid. Find the customer, post the payment, then take the day&apos;s account again: the overage clears. An overage never makes up for a shortage.</p>
+      <Card className="mb-4">
+        <div className="filter-bar flex flex-wrap items-end gap-3">
+          <Field label="Loan officer"><Select className="w-48" value={f.officerId} onChange={set('officerId')} placeholder="All officers" options={toOptions(officers.data)} /></Field>
+          <Field label="Show"><Select className="w-52" value={f.status} onChange={set('status')} options={[{ value: 'UNRESOLVED', label: 'Unresolved' }, { value: 'KEEP_PENDING', label: 'Awaiting approval to keep' }, { value: '', label: 'All' }, { value: 'CLEARED', label: 'Accounted for' }, { value: 'REFUNDED', label: 'Refunded' }, { value: 'KEPT', label: 'Kept as income' }]} /></Field>
+        </div>
+      </Card>
+      {list.error ? <ErrorBox error={list.error} /> : !d ? <Loading /> : (
+        <>
+          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Stat label="Unresolved" value={money(d.totals.unresolved)} tone={d.totals.unresolved ? 'red' : 'green'} sub={d.pendingKeep ? `${d.pendingKeep} awaiting approval to keep` : undefined} />
+            <Stat label="Over (still on the register)" value={money(d.totals.over)} />
+            <Stat label="Refunded" value={money(d.totals.refunded)} />
+            <Stat label="Kept as income" value={money(d.totals.kept)} />
+          </div>
+          <Card title="By loan officer" className="mb-4" bodyClassName="p-0">
+            <Table
+              rowKey="officerId"
+              rows={d.officers}
+              columns={[
+                { key: 'officer', label: 'Officer', primary: true, render: (r) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => { setPage(1); setF({ officerId: String(r.officerId), status: '' }); }}>{r.officer}</button> },
+                companyWide(user) && { key: 'branch', label: 'Branch', render: (r) => r.branch ?? '—' },
+                { key: 'count', label: 'Days over', align: 'right' },
+                { key: 'over', label: 'Over', align: 'right', render: (r) => money(r.over) },
+                { key: 'refunded', label: 'Refunded', align: 'right', render: (r) => money(r.refunded) },
+                { key: 'kept', label: 'Kept', align: 'right', render: (r) => money(r.kept) },
+                { key: 'unresolved', label: 'Unresolved', align: 'right', emphasis: true, render: (r) => (r.unresolved ? <span className="font-semibold text-amber-700">{money(r.unresolved)}</span> : 'Nil') },
+                { key: 'lastDate', label: 'Last over', hideOnMobile: true, render: (r) => date(r.lastDate) },
+              ].filter(Boolean)}
+              empty={<p className="py-8 text-center text-sm text-slate-500">No overages.</p>}
+            />
+          </Card>
+          <Card title="Overages" bodyClassName="p-0">
+            <Table
+              rows={d.rows}
+              startIndex={pageStart(list.data?.meta)}
+              columns={[
+                { key: 'date', label: 'Day', render: (r) => date(r.date) },
+                { key: 'officer', label: 'Officer', primary: true, render: (r) => r.officer?.name },
+                { key: 'amount', label: 'Over', align: 'right', render: (r) => money(r.amount) },
+                { key: 'unresolved', label: 'Unresolved', align: 'right', emphasis: true, render: (r) => money(r.unresolved) },
+                { key: 'status', label: 'Status', render: (r) => <OverageBadge status={r.status} /> },
+                { key: 'notes', label: 'Account notes', hideOnMobile: true, render: (r) => <span className="text-xs">{r.account?.notes ?? '—'}</span> },
+                { key: 'a', label: '', align: 'right', render: (r) => <Button size="sm" variant={r.status === 'OPEN' || r.status === 'KEEP_PENDING' ? 'primary' : 'secondary'} onClick={() => setOpen(r.id)}>Open</Button> },
+              ]}
+              empty={<p className="py-10 text-center text-sm text-slate-500">No overages match.</p>}
+            />
+            <Pagination meta={list.data?.meta} onPage={setPage} />
+          </Card>
+        </>
+      )}
+      <Modal open={!!open} onClose={() => setOpen(null)} wide title="Overage">
+        {open && <OverageDetail id={open} />}
+      </Modal>
+    </>
+  );
+}
+
+const HISTORY = { REFUND: 'Refunded', KEEP_REQUEST: 'Asked to keep as income', KEEP: 'Kept as income (approved)', REJECT: 'Keeping rejected' };
+
+function OverageDetail({ id }) {
+  const { user } = useAuth();
+  const { data: o, error } = useApi('overage', `/collections/overages/${id}`);
+  const banks = useBankAccounts();
+  const [pay, setPay] = useState({ amount: '', method: 'CASH', date: todayIso(), reference: '', bankAccountId: '' });
+  const [reason, setReason] = useState('');
+  const [notes, setNotes] = useState('');
+  const inv = ['overage', 'overages'];
+  const refund = useAction(() => api.post(`/collections/overages/${id}/refund`, { amount: plain(pay.amount), method: pay.method, date: pay.date, reference: pay.reference || null, bankAccountId: pay.method === 'BANK_TRANSFER' && pay.bankAccountId ? Number(pay.bankAccountId) : null }), { success: 'Refund recorded', invalidate: inv, onSuccess: () => setPay((p) => ({ ...p, amount: '', reference: '' })) });
+  const keep = useAction(() => api.post(`/collections/overages/${id}/keep`, { reason }), { success: 'Sent for approval', invalidate: inv });
+  const decide = useAction((approve) => api.post(`/collections/overages/${id}/keep/decide`, { approve, notes: notes || null }), { success: 'Saved', invalidate: inv });
+  if (error) return <ErrorBox error={error} />;
+  if (!o) return <Loading />;
+  const own = o.officerId === user.id;
+  const open = o.status === 'OPEN' && !own;
+  const mayDecide = o.status === 'KEEP_PENDING' && !own && o.keepRequestedBy !== user.id;
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+        <span className="font-semibold text-slate-900">{o.officer?.name}</span>
+        <span>· over on {date(o.date)}{o.branch ? ` · ${o.branch.name}` : ''}</span>
+        <OverageBadge status={o.status} />
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat label="Over" value={money(o.amount)} />
+        <Stat label="Refunded" value={money(o.refunded)} />
+        <Stat label="Kept" value={money(o.kept)} />
+        <Stat label="Unresolved" value={money(o.unresolved)} tone={o.unresolved ? 'red' : 'green'} />
+      </div>
+      {o.account && <p className="text-sm text-slate-600">Account: {money(o.account.declared)} handed over against {money(o.account.recorded)} recorded.{o.account.notes ? ` “${o.account.notes}”` : ''}</p>}
+      {o.unresolved > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">First look for the customer who paid: ask the officer, check customers who called about a missing receipt, and customers due that day. Post the payment with the day&apos;s date, then take the account for {date(o.date)} again on the By day tab.</p>}
+      {own && o.unresolved > 0 && <p className="text-sm text-slate-600">Someone else must deal with your own overage.</p>}
+
+      {open && (
+        <section className="rounded-xl p-4 ring-1 ring-slate-200">
+          <h4 className="mb-3 text-sm font-semibold text-slate-900">Refund it</h4>
+          <div className="grid gap-3 sm:grid-cols-4">
+            <Field label="Amount (GH₵)"><Input inputMode="decimal" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} placeholder={moneyPlain(o.unresolved)} /></Field>
+            <Field label="Method"><Select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })} options={RECOVERY.map(([value, label]) => ({ value, label }))} /></Field>
+            <Field label="Date"><Input type="date" max={todayIso()} value={pay.date} onChange={(e) => setPay({ ...pay, date: e.target.value })} /></Field>
+            <Field label="Paid to / reference"><Input value={pay.reference} maxLength={100} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></Field>
+            {pay.method === 'BANK_TRANSFER' && <div className="sm:col-span-2"><Field label="From bank account"><Select value={pay.bankAccountId} onChange={(e) => setPay({ ...pay, bankAccountId: e.target.value })} placeholder="Receipts clearing" options={toOptions(banks.data, bankLabel)} /></Field></div>}
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Booked: Dr Cash shortages and overages (5110), Cr {pay.method === 'CASH' ? 'branch cash' : pay.method === 'MOBILE_MONEY' ? 'MoMo' : 'bank'}.</p>
+          <div className="mt-3 flex justify-end"><Button disabled={!AMOUNT.test(plain(pay.amount))} loading={refund.isPending} onClick={() => refund.mutate()}>Record refund</Button></div>
+        </section>
+      )}
+      {open && (
+        <section className="rounded-xl p-4 ring-1 ring-slate-200">
+          <Field label={`Keep ${money(o.unresolved)} as income (reason)`} hint="Only when nobody can be found who paid it. Someone else must approve."><Textarea rows={2} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="e.g. No customer came forward in 30 days" /></Field>
+          <div className="mt-2 flex justify-end"><Button variant="secondary" disabled={reason.trim().length < 5} loading={keep.isPending} onClick={() => keep.mutate()}>Ask to keep it</Button></div>
+        </section>
+      )}
+      {o.status === 'KEEP_PENDING' && (
+        <section className="rounded-xl bg-violet-50 p-4 ring-1 ring-violet-200">
+          <p className="text-sm text-violet-900">{o.keepRequester?.name ?? 'Someone'} asked to keep {money(o.unresolved)} as income: “{o.keepReason}”.</p>
+          {mayDecide ? (
+            <>
+              <div className="mt-3"><Field label="Notes"><Input value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} /></Field></div>
+              <div className="mt-3 flex justify-end gap-2">
+                <Button variant="secondary" loading={decide.isPending} onClick={() => decide.mutate(false)}>Reject</Button>
+                <Button loading={decide.isPending} onClick={() => decide.mutate(true)}>Approve: keep as income</Button>
+              </div>
+            </>
+          ) : <p className="mt-1 text-xs text-violet-800">Someone other than the person who asked must approve or reject it.</p>}
+        </section>
+      )}
+
+      <section>
+        <h4 className="mb-2 text-sm font-semibold text-slate-900">What has been done</h4>
+        <div className="overflow-hidden rounded-lg border border-slate-200">
+          <Table
+            dense
+            rows={(o.history ?? []).map((h, i) => ({ ...h, id: i }))}
+            columns={[
+              { key: 'at', label: 'When', render: (h) => dateTime(h.at) },
+              { key: 'type', label: 'What', primary: true, render: (h) => `${HISTORY[h.type] ?? h.type}${h.method ? ` (${humanize(h.method)})` : ''}` },
+              { key: 'notes', label: 'Reference / reason', render: (h) => <span className="text-xs">{h.reference ?? h.notes ?? '—'}</span> },
+              { key: 'by', label: 'By', hideOnMobile: true, render: (h) => <span className="text-xs">{h.byName ?? '—'}</span> },
+              { key: 'amount', label: 'Amount', align: 'right', render: (h) => (h.amount ? money(h.amount) : '—') },
+            ]}
+            empty={<p className="py-6 text-center text-sm text-slate-500">Nothing yet.</p>}
+          />
+        </div>
+      </section>
     </div>
   );
 }

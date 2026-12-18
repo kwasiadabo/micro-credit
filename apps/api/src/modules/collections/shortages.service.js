@@ -1,5 +1,6 @@
 /**
- * Shortage register: when a loan officer's daily account comes out short, the shortfall is money the officer owes.
+ * Shortage register: when a loan officer's daily account comes out short (in total, or in cash alone), the shortfall
+ * is money the officer owes.
  * It stays open until it is paid back (cash, MoMo, bank, or from the officer's pay when that was agreed) or written
  * off with a reason.
  *
@@ -35,9 +36,22 @@ function branchScope(user) {
   return companyWide(user) ? null : user.branchId ?? -1;
 }
 
+/**
+ * What a daily account puts on the registers. Short: the total shortfall, or the cash shortfall alone if larger
+ * (cash missing can't be made up by more mobile money or bank shown). Over: whatever makes over − short equal the
+ * account's difference. Cash 80 short with mobile money 80 over → 80 short and 80 over; fixing the receipt that was
+ * keyed with the wrong method and taking the account again clears both.
+ */
+export function registerAmounts(account) {
+  const cash = (account.lines ?? []).find((l) => l.method === 'CASH');
+  const cashShort = cash ? Math.max(0, cash.recorded - cash.declared) : 0;
+  const short = Math.max(0, -account.difference, cashShort);
+  return { short, over: short + account.difference };
+}
+
 /** Called when a daily account is taken or corrected: keep the shortage in step with it. */
 export async function syncShortage(account, transaction) {
-  const owed = account.status === 'SHORT' ? -account.difference : 0;
+  const owed = registerAmounts(account).short;
   const s = await findForUpdate(OfficerShortage, { accountId: account.id }, { transaction });
   if (!s) {
     if (owed > 0) await OfficerShortage.create({ officerId: account.officerId, branchId: account.branchId, accountId: account.id, date: account.date, amount: owed, status: 'OPEN' }, { transaction });

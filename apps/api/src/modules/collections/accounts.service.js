@@ -17,6 +17,7 @@ import { portfolioRoleCodes } from '../../lib/roles.js';
 import { today } from '../../lib/time.js';
 import { opsSettings } from '../ops/settings.js';
 import { syncShortage } from './shortages.service.js';
+import { syncOverage } from './overages.service.js';
 import { sequelize, Account, AccountTransaction, Branch, CollectionAccount, Customer, Loan, Repayment, User } from '../../models/index.js';
 
 /** Money an officer can hand over or show proof of. Savings, collateral and top-ups move inside the company. */
@@ -182,6 +183,7 @@ export async function takeAccount(req, officerId, { date, declared, include = []
     const values = { branchId: officer.branchId, lines, includedIds: chosen.map((o) => o.repaymentId), receiptCount: items.length, recorded, declared: handed, difference, status, notes: notes ?? null, takenBy: req.user.id };
     const account = before ? await before.update(values, { transaction }) : await CollectionAccount.create({ officerId: officer.id, date, ...values }, { transaction });
     await syncShortage(account, transaction); // a short account is money the officer owes
+    await syncOverage(account, transaction); // more handed over than recorded: to be accounted for, refunded or kept
     await audit(req, before ? 'collection_account.change' : 'collection_account.take', 'CollectionAccount', account.id, { officer: officer.name, date, recorded, declared: handed, difference, status, notes: notes ?? null, ...(was && { was }) }, transaction);
   });
   return accountDetail(req.user, officerId, date);

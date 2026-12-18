@@ -1994,5 +1994,28 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ fields: ['shortageId'], name: 'ix_shortage_recoveries_shortage' }],
     },
+    {
+      // v63: more handed over than recorded. Usually a payment never entered: it stays open until the account is taken
+      // again after the payment is posted, the money is refunded, or (approved by a second person) kept as income.
+      model: 'OfficerOverage',
+      table: 'OfficerOverages',
+      addedIn: 63,
+      attributes: {
+        id,
+        officerId: fk('Users'),
+        branchId: fk('Branches', true),
+        accountId: fk('CollectionAccounts'),
+        date: date(false),
+        amount: money('amount'),
+        refunded: money('refunded'),
+        kept: money('kept'), // kept as income
+        status: str(15, false, { defaultValue: 'OPEN' }), // OPEN | KEEP_PENDING | CLEARED | REFUNDED | KEPT | CANCELLED
+        keepReason: str(500),
+        keepRequestedBy: fk('Users', true),
+        history: json('history'), // [{ type: REFUND | KEEP_REQUEST | KEEP | REJECT, amount, method, date, reference, notes, journalId, by, byName, at }]
+        closedAt: ts(),
+      },
+      indexes: [{ unique: true, fields: ['accountId'], name: 'ux_officer_overages_account' }, { fields: ['officerId', 'status'], name: 'ix_officer_overages_officer' }, { fields: ['status'], name: 'ix_officer_overages_status' }],
+    },
   ];
 }

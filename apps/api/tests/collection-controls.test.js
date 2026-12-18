@@ -244,3 +244,61 @@ describe('shortage register', () => {
     if (swapped) await swapped.update({ period: PERIOD });
   });
 });
+
+describe('cash-only shortages and the overage register', () => {
+  const D3 = addDays(T, -5);
+  const D4 = addDays(T, -6);
+  const D5 = addDays(T, -7);
+  const takeMethods = (date, declared, notes) => manager.get(`/collections/accounts/${officerId}?date=${date}`).then((d) => manager.put(`/collections/accounts/${officerId}`, { date, declared, recordedSeen: d.body.data.receipts.reduce((a, r) => a + r.amount, 0), notes }));
+  const ofDay = async (path, date) => (await manager.get(`/collections/${path}?officerId=${officerId}&pageSize=100`)).body.data.rows.find((r) => r.date === date);
+
+  it('cash short but made up in mobile money: a shortage and an overage, both gone once fixed', async () => {
+    await moveTo(await pay('100'), D3);
+    const r = await takeMethods(D3, { CASH: '70', MOBILE_MONEY: '30' }, 'GH¢30 was paid by MoMo but keyed as cash');
+    expect(r.body.data.account).toMatchObject({ status: 'METHOD', difference: 0 });
+    expect(await ofDay('shortages', D3)).toMatchObject({ amount: 3_000, status: 'OPEN' });
+    expect(await ofDay('overages', D3)).toMatchObject({ amount: 3_000, unresolved: 3_000, status: 'OPEN' });
+    expect((await takeMethods(D3, { CASH: '100' })).status).toBe(200);
+    expect(await ofDay('shortages', D3)).toBeUndefined(); // cancelled
+    expect(await ofDay('overages', D3)).toMatchObject({ amount: 0, status: 'CLEARED' });
+  });
+
+  it('accounted for: the missing payment is posted and the account taken again', async () => {
+    await moveTo(await pay('40'), D5);
+    expect((await takeMethods(D5, { CASH: '60' }, 'GH¢20 more than recorded')).status).toBe(200);
+    const o = await ofDay('overages', D5);
+    expect(o).toMatchObject({ amount: 2_000, status: 'OPEN' });
+    await moveTo(await pay('20'), D5); // the payment that was never entered
+    expect((await takeMethods(D5, { CASH: '60' })).body.data.account.status).toBe('AGREED');
+    expect((await manager.get(`/collections/overages/${o.id}`)).body.data).toMatchObject({ amount: 0, unresolved: 0, status: 'CLEARED' });
+  });
+
+  it('refunded (booked against Cash shortages and overages) and kept as income with a second approver', async () => {
+    await moveTo(await pay('50'), D4);
+    expect((await takeMethods(D4, { CASH: '80' }, 'GH¢30 over, nobody knows whose')).status).toBe(200);
+    const o = await ofDay('overages', D4);
+    expect(o).toMatchObject({ amount: 3_000, unresolved: 3_000 });
+    const ref = await manager.post(`/collections/overages/${o.id}/refund`, { amount: '10', method: 'MOBILE_MONEY', reference: 'Back to Esi Control, paid twice' });
+    expect(ref.status, JSON.stringify(ref.body)).toBe(200);
+    expect(ref.body.data).toMatchObject({ refunded: 1_000, unresolved: 2_000, status: 'OPEN' });
+    const journal = await Journal.findOne({ where: { sourceType: 'OVERAGE', sourceId: String(o.id) }, include: [{ model: JournalLine, as: 'lines', include: [{ model: GlAccount, as: 'account' }] }] });
+    expect(journal.lines.find((l) => l.account.code === '5110')).toMatchObject({ debit: 1_000, credit: 0 });
+    expect(journal.lines.find((l) => l.account.code !== '5110')).toMatchObject({ debit: 0, credit: 1_000 });
+    expect((await manager.post(`/collections/overages/${o.id}/refund`, { amount: '25', method: 'CASH' })).status).toBe(400);
+    expect((await takeMethods(D4, { CASH: '55' }, 'x')).body.error.code).toBe('OVERAGE_SETTLED');
+
+    expect((await manager.post(`/collections/overages/${o.id}/keep`, { reason: 'No customer came forward in a month' })).body.data.status).toBe('KEEP_PENDING');
+    expect((await takeMethods(D4, { CASH: '85' }, 'x')).body.error.code).toBe('OVERAGE_KEEP_PENDING');
+    expect((await manager.post(`/collections/overages/${o.id}/keep/decide`, { approve: true })).status).toBe(403);
+    expect((await accountant.post(`/collections/overages/${o.id}/keep/decide`, { approve: false, notes: 'Wait another week' })).body.data.status).toBe('OPEN');
+    await manager.post(`/collections/overages/${o.id}/keep`, { reason: 'No customer came forward in five weeks' });
+    const kept = await accountant.post(`/collections/overages/${o.id}/keep/decide`, { approve: true });
+    expect(kept.body.data).toMatchObject({ status: 'KEPT', kept: 2_000, unresolved: 0 });
+    expect(kept.body.data.history.map((h) => h.type)).toEqual(['REFUND', 'KEEP_REQUEST', 'REJECT', 'KEEP_REQUEST', 'KEEP']);
+    expect((await officer.get('/collections/overages')).status).toBe(403);
+
+    const list = (await manager.get(`/collections/overages?officerId=${officerId}`)).body.data;
+    expect(list.officers[0]).toMatchObject({ officerId, count: 3, over: 3_000, refunded: 1_000, kept: 2_000, unresolved: 0, open: 0 });
+    expect((await manager.get(`/collections/overages?officerId=${officerId}&status=UNRESOLVED`)).body.data.rows).toEqual([]);
+  });
+});

@@ -9,6 +9,7 @@ import { today } from '../../lib/time.js';
 import { pageMeta, pageQuery } from '../../lib/pagination.js';
 import { ACCOUNT_METHODS, accountDetail, accountHistory, blockingDay, dayAccounts, missedAccounts, takeAccount, unaccountedDays } from './accounts.service.js';
 import { RECOVERY_METHODS, listShortages, recordRecovery, setFromPay, shortageDetail, waiveShortage } from './shortages.service.js';
+import { REFUND_METHODS, decideKeep, listOverages, overageDetail, refundOverage, requestKeep } from './overages.service.js';
 import { todaysCollections } from './today.service.js';
 import { collectionSheet } from './collections.service.js';
 
@@ -91,5 +92,25 @@ router.post(
 );
 router.post('/shortages/:id/waive', canTake, validate({ params: idParam, body: z.object({ reason: z.string().trim().min(5, 'Give the reason').max(500) }) }), asyncHandler(async (req, res) => ok(res, await waiveShortage(req, req.params.id, req.body))));
 router.put('/shortages/:id/from-pay', canTake, validate({ params: idParam, body: z.object({ fromPay: z.boolean() }) }), asyncHandler(async (req, res) => ok(res, await setFromPay(req, req.params.id, req.body))));
+
+// --- Overage register: more handed over than recorded, until accounted for, refunded or kept --------------------
+router.get(
+  '/overages',
+  canTake,
+  validate({ query: z.object({ ...pageQuery, branchId: id, officerId: id, status: z.enum(['UNRESOLVED', 'OPEN', 'KEEP_PENDING', 'CLEARED', 'REFUNDED', 'KEPT']).optional(), from: isoDate.optional(), to: isoDate.optional() }) }),
+  asyncHandler(async (req, res) => {
+    const { rows, count, ...rest } = await listOverages(req.user, req.validatedQuery);
+    ok(res, { rows, ...rest }, pageMeta(req.validatedQuery, count));
+  }),
+);
+router.get('/overages/:id', canTake, validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await overageDetail(req.user, req.params.id))));
+router.post(
+  '/overages/:id/refund',
+  canTake,
+  validate({ params: idParam, body: z.object({ amount: positiveMoney, method: z.enum(REFUND_METHODS), date: pastDate.optional(), reference: optionalString(100), bankAccountId: z.number().int().positive().optional().nullable(), notes: optionalString(500) }) }),
+  asyncHandler(async (req, res) => ok(res, await refundOverage(req, req.params.id, req.body))),
+);
+router.post('/overages/:id/keep', canTake, validate({ params: idParam, body: z.object({ reason: z.string().trim().min(5, 'Give the reason').max(500) }) }), asyncHandler(async (req, res) => ok(res, await requestKeep(req, req.params.id, req.body))));
+router.post('/overages/:id/keep/decide', canTake, validate({ params: idParam, body: z.object({ approve: z.boolean(), notes: optionalString(500) }) }), asyncHandler(async (req, res) => ok(res, await decideKeep(req, req.params.id, req.body))));
 
 export default router;
