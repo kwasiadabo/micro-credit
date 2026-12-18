@@ -69,6 +69,7 @@ function cashFlowLine(a, side) {
   if (a.code === '2100' || String(a.code).startsWith('21')) return 'BORROWINGS';
   if (a.type === 'EQUITY') return 'CAPITAL';
   if (a.type === 'ASSET' && /^15\d\d/.test(a.code)) return 'ASSETS';
+  if (a.systemKey === 'PREPAID_SOFTWARE') return 'EXPENSES'; // the software plan paid a year ahead
   if (a.type === 'EXPENSE' || a.type === 'LIABILITY') return 'EXPENSES';
   return 'OTHER';
 }

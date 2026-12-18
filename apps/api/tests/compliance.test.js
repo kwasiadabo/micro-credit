@@ -517,6 +517,7 @@ describe('the SikaDesk plan and the vendor bill', () => {
       expect((await accountant().post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP123456', receiptNo: 'VXR-0101' })).status).toBe(403);
       expect((await admin.post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP26120112345' })).status, 'the vendor receipt number is required').toBe(422);
       // Recorded with the vendor's receipt number: waiting for the vendor to confirm it, still on the dashboard.
+      env.VENDOR_ALERT_PHONE = '0241119999';
       const pay = await admin.post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP26120112345', receiptNo: 'VXR-0101' });
       expect(pay.status, JSON.stringify(pay.body)).toBe(200);
       expect(pay.body.data).toMatchObject({ status: 'CONFIRMING', receiptNo: 'VXR-0101', paidAmount: disc.amount, penaltyPaid: 0, totalDue: 0 });
@@ -524,6 +525,22 @@ describe('the SikaDesk plan and the vendor bill', () => {
       const waiting = (await manager.get('/vendor/due')).body.data;
       expect(waiting.awaiting.find((b) => b.id === disc.id)).toMatchObject({ status: 'CONFIRMING', receiptNo: 'VXR-0101', paidAmount: disc.amount });
       expect(waiting.show).toBe(true);
+      // The vendor gets a text; texts to the vendor don't use the company's allowance.
+      const alert = await SmsMessage.findOne({ where: { event: 'VENDOR_ALERT', phone: { [like]: '%241119999' } }, order: [['id', 'DESC']] });
+      expect(alert.body).toContain('receipt VXR-0101');
+      expect(alert.body).toContain(`VX-${period.replace('-', '')}`);
+      const { textsSent } = await import('../src/modules/sms/allowance.js');
+      const before = await textsSent(period);
+      await SmsMessage.create({ phone: '233241119999', event: 'VENDOR_ALERT', body: 'x', status: 'SENT', sentAt: new Date(), parts: 3 });
+      expect(await textsSent(period)).toBe(before);
+      // Still waiting 2 days on: one reminder to the vendor that day.
+      await VendorInvoice.update({ receiptEnteredAt: new Date(Date.now() - 3 * 86_400_000) }, { where: { id: disc.id } });
+      const todayIso = new Date().toISOString().slice(0, 10);
+      await vendorDaily(todayIso);
+      await vendorDaily(todayIso);
+      const waits = await SmsMessage.findAll({ where: { event: 'VENDOR_ALERT', dedupeKey: `vendor-wait:${todayIso}` } });
+      expect(waits).toHaveLength(1);
+      expect(waits[0].body).toMatch(/waiting 2\+ days/);
 
       // The vendor's own endpoint: its key, no sign-in; off when no key is set.
       const vendor = (method, path = '', body, key = env.VENDOR_CONFIRM_KEY) => {
@@ -571,6 +588,7 @@ describe('the SikaDesk plan and the vendor bill', () => {
     } finally {
       env.PLAN_DISCOUNT_PCT = 0;
       delete env.VENDOR_CONFIRM_KEY;
+      delete env.VENDOR_ALERT_PHONE;
       await VendorInvoice.destroy({ where: { period } });
       await admin.put('/calendar/settings', { registrationFee: '0' }); // back to the test default (0)
     }

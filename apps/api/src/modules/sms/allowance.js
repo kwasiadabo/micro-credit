@@ -25,7 +25,8 @@ export async function textsSent(period) {
   const { from, to } = monthBounds(period);
   const [row] = await SmsMessage.findAll({
     attributes: [[fn('SUM', fn('COALESCE', col('parts'), 1)), 'used']],
-    where: { status: 'SENT', sentAt: { [Op.gte]: from, [Op.lt]: to } },
+    // Texts to the software vendor about its own bills are not the company's: they don't use its allowance.
+    where: { status: 'SENT', sentAt: { [Op.gte]: from, [Op.lt]: to }, [Op.or]: [{ event: null }, { event: { [Op.ne]: 'VENDOR_ALERT' } }] },
     raw: true,
   });
   return Number(row?.used ?? 0);

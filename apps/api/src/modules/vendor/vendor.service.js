@@ -41,6 +41,7 @@ import { paymentAccount, postJournal, reverseJournal, systemAccount } from '../a
 import { queueSms } from '../sms/sms.service.js';
 import { roleCodesWith } from '../../lib/roles.js';
 import { textsFor } from '../sms/allowance.js';
+import { getSettings } from '../calendar/calendar.service.js';
 import { activeLoansNow, planFor } from './plan.js';
 
 const ghs = (m) => `GH¢${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
@@ -226,6 +227,13 @@ export function withAmountDue(inv, asOf = today()) {
   return { ...plain, daysLate: d.daysLate, penalty: d.penalty, totalDue: d.total, overdue: d.daysLate > 0 };
 }
 
+/** A text to the vendor (VENDOR_ALERT_PHONE, if set) about this company's bills; not counted in the company's texts. */
+async function alertVendor(body, dedupeKey) {
+  if (!env.VENDOR_ALERT_PHONE) return null;
+  const company = (await getSettings()).companyName ?? 'A company';
+  return queueSms({ customer: { id: null, firstName: env.VENDOR_NAME, phone: env.VENDOR_ALERT_PHONE, smsOptOut: false }, event: 'VENDOR_ALERT', body: `SikaDesk, ${company}: ${body}`, dedupeKey });
+}
+
 /** Reminder text messages to every active administrator with a phone number. */
 async function remind(inv, asOf, why) {
   const admins = await User.findAll({ where: { role: await roleCodesWith('vendor.pay'), active: true, phone: { [Op.ne]: null } } }); // whoever can pay the bill
@@ -247,6 +255,12 @@ export async function vendorDaily(asOf = today()) {
   const inv = await raiseInvoice(previousMonth(asOf));
   // A yearly invoice not paid by its date: the offer lapses.
   await VendorInvoice.update({ status: 'CANCELLED' }, { where: { kind: 'YEAR', status: 'DUE', dueDate: { [Op.lt]: asOf } } });
+  // Payments waiting 2 days or more for the vendor to confirm: one reminder to the vendor a day.
+  const stale = await VendorInvoice.findAll({ where: { status: 'CONFIRMING', receiptEnteredAt: { [Op.lte]: new Date(Date.now() - 2 * 86_400_000) } }, order: [['period', 'ASC']] });
+  if (stale.length) {
+    await alertVendor(`${stale.length} payment${stale.length === 1 ? '' : 's'} waiting 2+ days for your confirmation: ${stale.map((b) => `${invoiceNo(b.period)} ${ghs(b.paidAmount)} receipt ${b.receiptNo}`).join('; ')}. Confirm or refuse in the vendor console.`, `vendor-wait:${asOf}`)
+      .catch((err) => logger.error({ err }, 'vendor waiting reminder failed'));
+  }
   const due = await VendorInvoice.findAll({ where: { status: 'DUE', kind: 'MONTH' } });
   for (const i of due) {
     const why = asOf === `${asOf.slice(0, 7)}-01` && i.period === previousMonth(asOf) ? 'raised' : asOf === addDays(i.dueDate, -2) ? 'two-days' : asOf === addDays(i.dueDate, 1) ? 'late' : null;
@@ -323,6 +337,13 @@ export async function vendorDue(asOf = today()) {
  * It waits for the vendor to confirm that receipt (CONFIRMING) before it counts as paid.
  */
 export async function payInvoice(req, id, { momoReference, receiptNo, paidDate }) {
+  const out = await recordPayment(req, id, { momoReference, receiptNo, paidDate });
+  await alertVendor(`${out.invoiceNo}${out.kind === 'YEAR' ? ` (yearly plan, ${out.coversFrom} to ${out.coversTo})` : ` (${out.period})`} paid ${ghs(out.paidAmount)} by MoMo ${out.momoReference} on ${out.paidDate}, your receipt ${out.receiptNo}. Confirm or refuse in the vendor console.`, `vendor-paid:${out.id}:${out.receiptNo}:${Date.now()}`)
+    .catch((err) => logger.error({ err }, 'vendor payment alert failed'));
+  return out;
+}
+
+function recordPayment(req, id, { momoReference, receiptNo, paidDate }) {
   return sequelize.transaction(async (transaction) => {
     const inv = await findForUpdate(VendorInvoice, { id }, { transaction });
     if (!inv) throw notFound('Bill');
