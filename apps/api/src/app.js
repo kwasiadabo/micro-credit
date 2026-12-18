@@ -44,6 +44,7 @@ import overpaymentRoutes from './modules/repayments/overpayments.routes.js';
 import { reportLog } from './middleware/report-log.js';
 import savingsRoutes from './modules/savings/savings.routes.js';
 import vendorRoutes from './modules/vendor/vendor.routes.js';
+import vendorConfirmRoutes from './modules/vendor/vendor-confirm.routes.js';
 import rolesRoutes from './modules/roles/roles.routes.js';
 import backupRoutes from './modules/backups/backups.routes.js';
 import investmentRoutes from './modules/investments/investments.routes.js';
@@ -83,6 +84,7 @@ export function createApp() {
   v1.use('/branding', brandingRoutes); // public reads (sign-in page); writes require an administrator
   v1.use('/sms/delivery', smsDeliveryRouter); // SMS delivery reports from the provider (secret in the path)
   v1.use('/momo/callback', momoCallbackRouter); // MTN MoMo callbacks: only trigger a status check with MTN
+  v1.use('/vendor-confirm', vendorConfirmRoutes); // Variable-X confirms bill payments (its own key, no sign-in)
   v1.use(authenticate);
   v1.use(idempotency); // a save sent twice (Idempotency-Key) is done once
   v1.use(reportLog); // reports viewed and exported go to the audit log

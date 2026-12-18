@@ -1375,7 +1375,7 @@ export function defineSchema(DataTypes) {
         loans: int(0),
         amount: money('amount'),
         dueDate: date(false),
-        status: str(10, false, { defaultValue: 'DUE' }), // DUE | PAID | NIL
+        status: str(10, false, { defaultValue: 'DUE' }), // DUE | CONFIRMING (payment recorded, waiting for the vendor) | PAID | NIL
         paidDate: date(),
         paidAmount: money('paidAmount'),
         penaltyPaid: money('penaltyPaid'),
@@ -1396,6 +1396,11 @@ export function defineSchema(DataTypes) {
         extraTexts: { ...int(0), addedIn: 40 },
         textRate: { ...int(0), addedIn: 40 }, // pesewas per extra text
         textsAmount: { ...money('textsAmount'), addedIn: 40 },
+        // v58: paid only once the vendor confirms the receipt number it issued for the payment.
+        receiptNo: { ...str(40), addedIn: 58 },
+        receiptEnteredAt: { ...ts(), addedIn: 58 },
+        confirmedAt: { ...ts(), addedIn: 58 },
+        rejectedReason: { ...str(300), addedIn: 58 }, // the vendor's reason when it last refused a payment
       },
       indexes: [{ unique: true, fields: ['period'], name: 'ux_vendor_invoices_period' }],
     },
