@@ -17,6 +17,8 @@
  * of 10 (VENDOR_YEAR_MONTHS_CHARGED). It is due within VENDOR_PAYMENT_DAYS of being asked for, without late charges;
  * not paid by then, the offer lapses (CANCELLED). Its 12 months start when its payment is recorded (the month then,
  * or after a yearly plan already running); the monthly bills for those months charge only the texts above the allowance.
+ * Paying it:  Dr Prepaid software subscription  Cr Mobile money wallet. Each covered month, when its bill is raised:
+ *   Dr Software subscription (a twelfth; the last month takes what is left)  Cr Prepaid software subscription.
  *
  * Until 2026-12 every loan carried a software support fee instead (booked to "Software support fees payable" when
  * the customer paid it). Old bills keep their loans × fee; fees still held from that time are used towards the first
@@ -74,12 +76,26 @@ export async function raiseInvoice(period, transaction) {
   const cover = await yearCovering(period, transaction);
   const planFee = cover ? 0 : plan.fee;
   const amount = planFee + texts.extraCost;
-  return VendorInvoice.create({
+  const inv = await VendorInvoice.create({
     period, amount, dueDate: dueDateFor(period), status: amount > 0 ? 'DUE' : 'NIL',
     loans: loans.length, loanNos: loans.map((l) => l.loanNo).join(','), feesCollected: loans.reduce((t, l) => t + l.supportFee, 0),
     activeLoans: plan.activeLoans, band: plan.band.code, planListFee: plan.listFee, planDiscount: plan.discount, planFee, coveredById: cover?.id ?? null,
     textsIncluded: texts.allowance, textsSent: texts.used, extraTexts: texts.extra, textRate: texts.rate, textsAmount: texts.extraCost,
   }, { transaction });
+  if (cover) await amortise(inv, cover, transaction);
+  return inv;
+}
+
+/** A covered month's share of its yearly plan, from Prepaid software subscription to the expense. */
+async function amortise(month, year, transaction) {
+  const each = Math.round(year.planFee / VENDOR_YEAR_MONTHS);
+  const amount = month.period === year.coversTo ? year.planFee - each * (VENDOR_YEAR_MONTHS - 1) : each;
+  if (!amount) return;
+  await postJournal({
+    date: monthEnd(month.period) < today() ? monthEnd(month.period) : today(), sourceType: 'VENDOR_PREPAID', sourceId: month.id,
+    narration: `SikaDesk plan for ${month.period}: a twelfth of the yearly plan ${invoiceNo(year.period)}`,
+    lines: [{ account: await systemAccount('SOFTWARE_SUBSCRIPTION', transaction), debit: amount }, { account: await systemAccount('PREPAID_SOFTWARE', transaction), credit: amount }],
+  }, transaction);
 }
 
 /** The yearly plan paying for a month's plan fee: recorded paid (confirmed or waiting for the vendor) and covering it. */
@@ -135,9 +151,18 @@ async function coverageFrom(asOf, transaction) {
   return running && running >= now ? addMonths(running, 1) : now;
 }
 
-/** Bills it covered get their plan fee back when a yearly plan's payment is refused (only those not paid yet). */
+/**
+ * A yearly plan's payment refused: the monthly shares taken from it are undone, and the bills it covered get their
+ * plan fee back (those not paid yet).
+ */
 async function uncover(year, transaction) {
-  const covered = await VendorInvoice.findAll({ where: { coveredById: year.id, status: { [Op.in]: ['DUE', 'NIL'] } }, transaction });
+  const all = await VendorInvoice.findAll({ where: { coveredById: year.id }, transaction });
+  if (all.length) {
+    const shares = await Journal.findAll({ where: { sourceType: 'VENDOR_PREPAID', sourceId: all.map((m) => String(m.id)), reversalOfId: null }, transaction });
+    const undone = new Set(!shares.length ? [] : (await Journal.findAll({ where: { reversalOfId: shares.map((j) => j.id) }, attributes: ['reversalOfId'], transaction })).map((j) => j.reversalOfId));
+    for (const j of shares.filter((x) => !undone.has(x.id))) await reverseJournal(j, { date: today(), narration: `Yearly plan ${invoiceNo(year.period)} not confirmed by the vendor: ${j.narration}`.slice(0, 255), userId: null }, transaction);
+  }
+  const covered = all.filter((m) => m.status === 'DUE' || m.status === 'NIL');
   for (const m of covered) {
     const plan = await planFor(m.period, m.activeLoans, transaction);
     const amount = plan.fee + (m.textsAmount ?? 0);
@@ -311,7 +336,8 @@ export async function payInvoice(req, id, { momoReference, receiptNo, paidDate }
       // Old support fees still held from that month go towards the plan; the company's own expense is the rest.
       const fromFees = Math.min(inv.feesCollected ?? 0, inv.planFee);
       if (fromFees) lines.push({ account: await systemAccount('SOFTWARE_FEES_PAYABLE', transaction), debit: fromFees });
-      if (inv.planFee - fromFees) lines.push({ account: await systemAccount('SOFTWARE_SUBSCRIPTION', transaction), debit: inv.planFee - fromFees });
+      // A yearly plan is paid ahead: an asset, taken to the expense a twelfth at a time as its months are billed.
+      if (inv.planFee - fromFees) lines.push({ account: await systemAccount(inv.kind === 'YEAR' ? 'PREPAID_SOFTWARE' : 'SOFTWARE_SUBSCRIPTION', transaction), debit: inv.planFee - fromFees });
     } else if (inv.amount - inv.textsAmount) {
       lines.push({ account: await systemAccount('SOFTWARE_FEES_PAYABLE', transaction), debit: inv.amount - inv.textsAmount });
     }

@@ -662,3 +662,42 @@ describe('correcting a booked loan', () => {
     expect(c.ok, JSON.stringify(c.checks)).toBe(true);
   });
 });
+
+describe('the yearly SikaDesk plan in the books', () => {
+  it('is a prepayment: paid to Prepaid software subscription, a twelfth to the expense with each covered month, undone if the vendor refuses', async () => {
+    const svc = await import('../src/modules/vendor/vendor.service.js');
+    const { GlAccount, Journal, JournalLine, VendorInvoice } = await import('../src/models/index.js');
+    const env = (await import('../src/config/env.js')).default;
+    const { Op } = await import('sequelize');
+    const period = new Date().toISOString().slice(0, 7);
+    const yearPeriod = `Y${period.replace('-', '')}`;
+    const clean = async () => {
+      await VendorInvoice.update({ coveredById: null }, { where: { coveredById: { [Op.ne]: null } } });
+      await VendorInvoice.destroy({ where: { period: [period, yearPeriod] } });
+    };
+    const lines = async (j) => (await JournalLine.findAll({ where: { journalId: j.id }, include: [{ model: GlAccount, as: 'account' }] })).map((l) => ({ key: l.account.systemKey, debit: Number(l.debit), credit: Number(l.credit) }));
+    await clean();
+    env.VENDOR_CONFIRM_KEY = 'vx-test-key-0123456789abcdef';
+    try {
+      const y = (await admin.post('/vendor/year')).body.data;
+      expect(y.amount).toBeGreaterThan(0);
+      expect((await admin.post(`/vendor/bills/${y.id}/pay`, { momoReference: 'MPYEARGL01', receiptNo: 'VXR-GL1' })).status).toBe(200);
+      const paid = await Journal.findOne({ where: { sourceType: 'VENDOR', sourceId: String(y.id) } });
+      expect(await lines(paid)).toEqual(expect.arrayContaining([{ key: 'PREPAID_SOFTWARE', debit: y.amount, credit: 0 }, expect.objectContaining({ key: 'MOMO', credit: y.amount })]));
+
+      const month = await svc.raiseInvoice(period);
+      const share = await Journal.findOne({ where: { sourceType: 'VENDOR_PREPAID', sourceId: String(month.id) } });
+      const each = Math.round(y.amount / 12);
+      expect(await lines(share)).toEqual(expect.arrayContaining([{ key: 'SOFTWARE_SUBSCRIPTION', debit: each, credit: 0 }, { key: 'PREPAID_SOFTWARE', debit: 0, credit: each }]));
+
+      const refused = await api().post(`/api/v1/vendor-confirm/${y.id}`).set('X-Vendor-Key', env.VENDOR_CONFIRM_KEY).send({ action: 'REJECT', reason: 'Not received' });
+      expect(refused.status, JSON.stringify(refused.body)).toBe(200);
+      expect(await Journal.count({ where: { reversalOfId: [paid.id, share.id] } })).toBe(2);
+      const c = await control();
+      expect(c.ok, JSON.stringify(c.checks)).toBe(true);
+    } finally {
+      delete env.VENDOR_CONFIRM_KEY;
+      await clean();
+    }
+  });
+});
