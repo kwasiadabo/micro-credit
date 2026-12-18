@@ -57,7 +57,7 @@ If **whoever approved a loan may not also pay it out** is on (Operations setting
 
 ## Rejecting
 
-**Reject** → reason. The fee is kept; any collateral is released to free savings; a top-up gives collateral it took over back to the old loan.
+**Reject** → reason. The fee is kept; any collateral is released to free collateral; a top-up gives collateral it took over back to the old loan.
 
 ## Disbursing
 

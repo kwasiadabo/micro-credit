@@ -82,7 +82,7 @@ router.post(
     if (existing) throw badRequest(`Customer already has an active ${type === 'SUSU' ? 'susu' : 'savings'} account`);
     if (type === 'SUSU' && !req.body.savingsProductId) {
       const any = await SavingsProduct.count({ where: { kind: 'SUSU', active: true } });
-      throw badRequest(any ? 'Choose a susu product' : 'No susu product is set up yet. Set one up under Savings & deposits → Products first');
+      throw badRequest(any ? 'Choose a susu product' : 'No susu product is set up yet. Set one up under Cash collateral → Products first');
     }
     const product = await assertProduct(req.body.savingsProductId, type, undefined);
     if (type === 'SUSU' && !req.body.susuDailyAmount) throw badRequest('Enter the agreed daily contribution');
@@ -134,7 +134,7 @@ for (const [path, type, direction] of [
       if (path === 'deposit') await assertMayCollect(req.user); // a loan officer with an old day not accounted for
       const txn = await sequelize.transaction(async (transaction) => {
         const account = await findForUpdate(Account, { id: req.params.id }, { transaction });
-        if (account.type === 'LOAN') throw badRequest('Deposits and withdrawals are only allowed on savings and susu accounts');
+        if (account.type === 'LOAN') throw badRequest('Payments in and refunds are only allowed on collateral and susu accounts');
         if (account.status !== 'ACTIVE') throw badRequest('Account is not active');
         await guardDuplicate({ model: AccountTransaction, where: { accountId: account.id, type }, amount: req.body.amount, reference: req.body.reference, confirm: req.body.confirmDuplicate, what: `a ${path === 'deposit' ? 'deposit' : 'withdrawal'} on this account`, label: (r) => `entry ${r.id}`, transaction });
         if (path === 'withdraw') {

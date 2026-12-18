@@ -35,7 +35,7 @@ perms: products.manage
 
 ## Cash collateral
 
-**Collateral (% of the loan)**: paid into the customer's savings and locked before approval. **0 = no collateral** for this product. Frozen on each loan at application.
+**Collateral (% of the loan)**: paid into the customer's collateral and locked before approval. **0 = no collateral** for this product. Frozen on each loan at application.
 
 ## Late payment & default
 

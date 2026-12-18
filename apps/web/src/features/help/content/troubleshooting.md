@@ -41,11 +41,11 @@ summary: What a message or a greyed-out button means, and what to do.
 | "This is already being saved" | The first click is still being saved; wait a moment. Pressing **Post** twice never records a payment twice. |
 | Collateral recorded in error | A manager reverses it: loan → **Security** → **Reverse** ([Fees and collateral](help:fees-and-collateral)). |
 
-## Savings and customers
+## Collateral and customers
 
 | You see | Do this |
 |---|---|
-| **Withdraw** greyed out | The customer is repaying a loan, or the money is locked as collateral. Use savings to pay the loan instead. |
+| **Refund** greyed out | The customer is repaying a loan, or the money is locked as collateral. Use collateral to pay the loan instead. |
 | "Compliance must review it" | The name is like one on a sanctions or PEP list. An administrator decides it under [Compliance](help:compliance). |
 | A customer didn't get a text | Check [Messages](help:messages): still in review, removed, skipped (opted out, no number) or failed (with the reason). If no customer gets texts, run the **SMS check** in [Operations settings](help:operations-settings) → Text messages. |
 

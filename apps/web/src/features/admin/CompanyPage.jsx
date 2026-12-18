@@ -33,7 +33,7 @@ function UpfrontCard({ settings }) {
         <div className="rounded-lg bg-slate-50 px-3 py-3 text-sm ring-1 ring-slate-200">
           <p className="font-medium text-slate-900">Cash collateral is set on each credit product</p>
           <p className="mt-1 text-xs text-slate-500">
-            A product with a collateral percentage above 0% requires it before approval; 0% means none. The collateral is locked in the customer&apos;s savings until the loan is repaid (or the application is rejected); a manager can use it if the customer falls behind.
+            A product with a collateral percentage above 0% requires it before approval; 0% means none. The collateral is locked in the customer&apos;s collateral account until the loan is repaid (or the application is rejected); a manager can use it if the customer falls behind.
           </p>
           <Link to="/products" className="mt-2 inline-block text-xs font-medium text-brand-700 underline">Credit products</Link>
         </div>

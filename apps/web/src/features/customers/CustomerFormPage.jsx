@@ -222,7 +222,7 @@ export default function CustomerFormPage() {
               )}
               {!id && (
                 <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" {...register('openSavings')} className="size-4 rounded border-slate-300" /> Open a savings account
+                  <input type="checkbox" {...register('openSavings')} className="size-4 rounded border-slate-300" /> Open a collateral account
                 </label>
               )}
             </div>

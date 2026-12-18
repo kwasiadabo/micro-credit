@@ -60,7 +60,7 @@ Take the photo with the device's camera (allow camera access when asked), or upl
 | Loan officer | Customers a loan officer registers are assigned to that officer automatically. **No loan can be booked without one.** |
 | KYC status | Pending until a manager verifies the identity (editing). |
 | Customer status | Active, Inactive, or Blacklisted (editing). |
-| Open a savings account | Ticked by default for a new customer. |
+| Open a collateral account | Ticked by default for a new customer. |
 
 ## When you save
 

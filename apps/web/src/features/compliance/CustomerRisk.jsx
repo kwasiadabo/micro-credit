@@ -232,7 +232,7 @@ function CreditCheckModal({ open, customer: c, onClose }) {
 
 export const CASH_STATE = {
   AWAITING: { label: 'Not paid yet', tone: 'amber' },
-  HELD: { label: 'Held in savings', tone: 'green' },
+  HELD: { label: 'Held as collateral', tone: 'green' },
   APPLIED: { label: 'Applied to the loan', tone: 'slate' },
   RELEASED: { label: 'Released', tone: 'slate' },
 };
@@ -244,7 +244,7 @@ function CashCollateral({ customerId, loanId }) {
   if (!data.rows.length) return <p className="text-sm text-slate-500">No cash collateral {loanId ? 'on this loan' : 'on this customer\'s loans'}.</p>;
   return (
     <>
-      {!loanId && <p className="mb-2 text-sm"><Lock className="mr-1 inline size-3.5 align-[-2px] text-slate-500" /><b>{money(data.totals.held)}</b> held in savings{data.totals.awaiting ? <> · <span className="text-amber-700">{money(data.totals.awaiting)} not paid yet</span></> : ''}</p>}
+      {!loanId && <p className="mb-2 text-sm"><Lock className="mr-1 inline size-3.5 align-[-2px] text-slate-500" /><b>{money(data.totals.held)}</b> held as collateral{data.totals.awaiting ? <> · <span className="text-amber-700">{money(data.totals.awaiting)} not paid yet</span></> : ''}</p>}
       <ul className="divide-y divide-slate-100 text-sm">
         {data.rows.map((r) => (
           <li key={r.loanId} className="flex items-start justify-between gap-2 py-2">
@@ -327,7 +327,7 @@ function CollateralPayments({ loan }) {
             <span className={p.reversed ? 'text-slate-400' : ''}>
               <span className={`font-medium ${p.reversed ? 'line-through' : ''}`}>{money(p.amount)}</span>
               <span className="block text-xs text-slate-500">
-                <span className="font-mono">{p.receiptNo}</span> · {p.method === 'SAVINGS' ? 'locked from savings' : humanize(p.method).toLowerCase()} · {date(p.paymentDate)}{p.recordedBy ? ` · by ${p.recordedBy}` : ''}
+                <span className="font-mono">{p.receiptNo}</span> · {p.method === 'SAVINGS' ? 'locked from collateral' : humanize(p.method).toLowerCase()} · {date(p.paymentDate)}{p.recordedBy ? ` · by ${p.recordedBy}` : ''}
               </span>
               {p.reversed && <span className="block text-xs text-rose-700">Reversed {dateTime(p.reversed.at)}{p.reversed.by ? ` by ${p.reversed.by}` : ''}: {p.reversed.reason}</span>}
             </span>
@@ -358,8 +358,8 @@ function ReverseCollateralModal({ loan, payment: p, onClose }) {
     >
       <p className="mb-3 text-sm text-slate-600">
         {p.method === 'SAVINGS'
-          ? <>The {money(p.amount)} was locked from the customer's own savings. Reversing it unlocks it: it stays in their savings and they can withdraw it.</>
-          : <>The {money(p.amount)} taken on {date(p.paymentDate)} ({humanize(p.method).toLowerCase()}) comes out of the customer's savings again and its accounting entry is reversed, as if it had never been taken. If the money was really received, pay it back to the customer.</>}
+          ? <>The {money(p.amount)} was locked from the customer's own collateral. Reversing it unlocks it: it stays in their collateral account as free collateral.</>
+          : <>The {money(p.amount)} taken on {date(p.paymentDate)} ({humanize(p.method).toLowerCase()}) comes out of the customer's collateral again and its accounting entry is reversed, as if it had never been taken. If the money was really received, pay it back to the customer.</>}
         {' '}The payment stays on record, marked reversed with your reason.
       </p>
       {ask && <SecondNote />}
@@ -368,7 +368,7 @@ function ReverseCollateralModal({ loan, payment: p, onClose }) {
   );
 }
 
-const CASH_METHOD_LABEL = { SAVINGS: "From the customer's savings (lock money already saved)" };
+const CASH_METHOD_LABEL = { SAVINGS: "From the customer's free collateral (lock money already paid in)" };
 
 /** Cash collateral on a loan already approved or paid out: brought in now, or locked from savings. */
 function AddCashCollateralModal({ open, loan, onClose }) {
@@ -383,7 +383,7 @@ function AddCashCollateralModal({ open, loan, onClose }) {
   return (
     <Modal open={open} onClose={onClose} title={`Add cash collateral — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={!(Number(f.amount) > 0)} onClick={() => act.mutate()}>Record collateral</Button></>}>
       <p className="mb-3 text-sm text-slate-600">
-        For a loan paid out (or brought over) without its collateral. Cash, mobile money or bank: the money goes into the customer's savings and is locked against this loan. From savings: that much of what the customer has already saved is locked. Held now: <b>{money(loan.collateralHeld ?? 0)}</b>.
+        For a loan paid out (or brought over) without its collateral. Cash, mobile money or bank: the money goes into the customer's collateral account and is locked against this loan. From collateral: that much of what the customer has already saved is locked. Held now: <b>{money(loan.collateralHeld ?? 0)}</b>.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount (GH₵) *"><Input inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
@@ -408,7 +408,7 @@ function AddCollateralModal({ open, customerId, loanId, loans, onClose }) {
   const open_ = loans.filter((l) => ['PENDING', 'APPROVED', 'ACTIVE'].includes(l.status));
   return (
     <Modal open={open} onClose={onClose} wide title="Record other security (an item)" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={!f.description || !f.marketValue} onClick={() => act.mutate()}>Save</Button></>}>
-      <p className="mb-3 text-sm text-slate-600">For items pledged as well as cash: a vehicle, land documents, equipment. Cash collateral needs no entry here — it is paid with the registration fee and held in the customer's savings.</p>
+      <p className="mb-3 text-sm text-slate-600">For items pledged as well as cash: a vehicle, land documents, equipment. Cash collateral needs no entry here — it is paid with the registration fee and held in the customer's collateral.</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Type"><Select value={f.type} onChange={set('type')} options={opts(COLLATERAL_TYPES)} /></Field>
         <Field label="Description *" className="sm:col-span-2"><Input value={f.description} onChange={set('description')} placeholder="e.g. Toyota Corolla 2012, silver" /></Field>
@@ -489,7 +489,7 @@ function ConsentModal({ customer: c, given, current, onClose }) {
   const choices = CONSENT_KINDS.filter((k) => (given ? !current[k]?.given : current[k]?.given));
   const [f, setF] = useState({ kinds: given ? choices : [], method: 'SIGNED_FORM', documentId: '', notes: '' });
   const act = useAction(() => api.post(`/compliance/customers/${c.id}/consents`, { kinds: f.kinds, given, method: f.method, documentId: f.documentId ? Number(f.documentId) : null, notes: f.notes || null }), {
-    success: given ? 'Consent recorded' : 'Withdrawal recorded',
+    success: given ? 'Consent recorded' : 'Refund recorded',
     invalidate: ['consents', 'customer'],
     onSuccess: onClose,
   });

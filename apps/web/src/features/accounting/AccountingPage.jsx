@@ -24,7 +24,7 @@ function ControlCard({ control }) {
   if (!control?.open) return null;
   return (
     <Card title={<span className="flex items-center gap-2">Control check {control.ok ? <CheckCircle2 className="size-4 text-emerald-600" /> : <CircleAlert className="size-4 text-rose-600" />}</span>}>
-      <p className="mb-3 text-sm text-slate-600">The ledger compared with the loan and savings records it summarises. Every line should agree.</p>
+      <p className="mb-3 text-sm text-slate-600">The ledger compared with the loan and collateral records it summarises. Every line should agree.</p>
       <ul className="divide-y divide-slate-100 text-sm">
         {control.checks.map((c) => (
           <li key={c.key} className="flex flex-col gap-1 py-2">
@@ -59,7 +59,7 @@ export default function AccountingPage() {
             <div className="max-w-2xl text-sm text-slate-600">
               <p className="font-semibold text-slate-900">The books are not open yet</p>
               <p className="mt-1">
-                Start the general ledger by entering opening balances. The system fills in the loan portfolio, customer savings and collateral from its own records; you add the cash in each branch, the bank balances, fixed assets, borrowings and capital. From then on every disbursement, repayment, fee and savings transaction is posted automatically.
+                Start the general ledger by entering opening balances. The system fills in the loan portfolio and cash collateral from its own records; you add the cash in each branch, the bank balances, fixed assets, borrowings and capital. From then on every disbursement, repayment, fee and collateral transaction is posted automatically.
               </p>
             </div>
             {can('accounting.manage') ? <Button className="shrink-0" icon={BookOpen} onClick={() => nav('/accounting/opening')}>Enter opening balances</Button> : <p className="text-sm text-slate-500">Ask the accountant to open the books.</p>}

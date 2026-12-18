@@ -300,7 +300,7 @@ async function correct(req, loanId, input, transaction) {
     const savings = await AccountTransaction.findOne({ where: { loanId: loan.id, type: 'LOAN_DISBURSEMENT', accountId: { [Op.ne]: loan.accountId } }, transaction });
     if (savings) {
       const sav = await findForUpdate(Account, { id: savings.accountId }, { transaction });
-      if (dNet < 0 && sav.balance < -dNet) throw badRequest(`The loan was paid into savings, which now holds ${ghs(sav.balance)}: not enough to take back ${ghs(-dNet)}. Collect it from the customer first.`);
+      if (dNet < 0 && sav.balance < -dNet) throw badRequest(`The loan was paid into the collateral account, which now holds ${ghs(sav.balance)}: not enough to take back ${ghs(-dNet)}. Collect it from the customer first.`);
       await post(sav, { ...ref, type: 'LOAN_DISBURSEMENT', direction: dNet > 0 ? 'CREDIT' : 'DEBIT', amount: Math.abs(dNet), narration: `Loan ${loan.loanNo} proceeds corrected: ${why}` }, transaction);
     }
   }

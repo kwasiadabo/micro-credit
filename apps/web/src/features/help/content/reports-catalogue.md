@@ -13,7 +13,7 @@ All reports export to PDF and Excel. Reports marked 🔍 have a Search box (cust
 
 | Report | Contains | Filters |
 |---|---|---|
-| Customer list 🔍 | Every customer with contact details, ID, branch, loan officer, KYC and standing, savings balance and what they owe on running loans. | Branch, officer, registered from/to, status, KYC |
+| Customer list 🔍 | Every customer with contact details, ID, branch, loan officer, KYC and standing, collateral balance and what they owe on running loans. | Branch, officer, registered from/to, status, KYC |
 | Customer loan balances 🔍 | One row per customer with a running loan: all their loans added together — principal, interest, charges and penalty outstanding, total owed, overdue, worst days late. | Branch, officer, product |
 | Payment schedule | One loan's instalments with amounts paid and balances. | Loan |
 | Defaulters list 🔍 | Active loans beyond their product's default threshold, or a chosen days-late range. Leave days late blank for each product's threshold. | Branch, officer, product, min/max days late |
@@ -37,13 +37,13 @@ All reports export to PDF and Excel. Reports marked 🔍 have a Search box (cust
 | Customer loans and payments | One customer's loans with every payment, its split and the balance left after it. Also on the customer page. | Customer |
 | Loan account statement | One loan account's ledger: disbursement, interest, charges, penalties, repayments, reversals. | Loan |
 
-## Savings
+## Collateral
 
 | Report | Contains | Filters |
 |---|---|---|
-| Customer balances 🔍 | One row per customer: savings (available), collateral held (locked in savings, shown apart, never counted twice), total. | Branch, officer, status |
-| Savings accounts 🔍 | Each savings account for a period: opening, money in, money out, closing, collateral locked now, available now, last activity, days idle; the summary counts accounts idle 180+ days. | Dates, branch, officer |
-| Savings deposits and withdrawals 🔍 | Every entry on savings accounts in a period — deposits, withdrawals, interest, collateral, fees and loan repayments from savings, reversals — with the balance after it and who posted it. | Dates, branch, officer |
+| Customer balances 🔍 | One row per customer: collateral (available), collateral held (locked against a loan, shown apart, never counted twice), total. | Branch, officer, status |
+| Collateral accounts 🔍 | Each collateral account for a period: opening, money in, money out, closing, collateral locked now, available now, last activity, days idle; the summary counts accounts idle 180+ days. | Dates, branch, officer |
+| Collateral payments and refunds 🔍 | Every entry on collateral accounts in a period — payments in, refunds, interest, locks, fees and loan repayments from the account, reversals — with the balance after it and who posted it. | Dates, branch, officer |
 
 ## Funding
 

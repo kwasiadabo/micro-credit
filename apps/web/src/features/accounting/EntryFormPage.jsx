@@ -12,7 +12,7 @@ import { AccountSelect, CONTROL_KEYS, toMinor, useBookStatus, useGlAccounts } fr
 
 const KINDS = {
   payment: { title: 'Payment voucher', subtitle: 'Money paid out: expenses, supplier bills, salaries, loan repayments to lenders.', cashLabel: 'Paid from *', linesLabel: 'Paid for', payee: 'Paid to' },
-  receipt: { title: 'Receipt voucher', subtitle: 'Money received other than from loans and savings: capital, borrowings, other income.', cashLabel: 'Received into *', linesLabel: 'Received for', payee: 'Received from' },
+  receipt: { title: 'Receipt voucher', subtitle: 'Money received other than from loans and collateral: capital, borrowings, other income.', cashLabel: 'Received into *', linesLabel: 'Received for', payee: 'Received from' },
   transfer: { title: 'Transfer', subtitle: 'Move money between cash, bank and mobile money accounts — banking the day\'s cash, withdrawing from the bank, or sending float to a branch.' },
   journal: { title: 'Manual journal', subtitle: 'Corrections, accruals, depreciation and reclassifications. Always approved by a second person.' },
 };

@@ -29,7 +29,7 @@ What the customer owes **now**, worked out from the schedule as of today. Its co
 1. Type part of the name, phone, customer number or loan number to find the customer.
 2. Click **Take payment**. (The statement icon beside it opens the customer's **Loan statement** — every payment so far and the balance — to check before taking the money.)
 3. Tap **Arrears** or **Full settlement** to fill in the amount, or type it.
-4. Choose the **Method** (cash, mobile money, bank transfer, cheque, savings), add the **Reference** if there is one, and the **Payment date** (today; more than three days back needs *Backdate transactions*).
+4. Choose the **Method** (cash, mobile money, bank transfer, cheque, collateral), add the **Reference** if there is one, and the **Payment date** (today; more than three days back needs *Backdate transactions*).
 5. **Post repayment**.
 
 The payment goes to the oldest instalment first; the receipt (RC…) is kept under [Receipts](help:receipts); the customer is texted.
@@ -38,7 +38,7 @@ The payment goes to the oldest instalment first; the receipt (RC…) is kept und
 
 - Pressing **Post** twice, or a slow network sending it again, records it **once**, with one receipt.
 - After a payment the screen refreshes at once (Arrears, Collections, the loan), so a paid loan doesn't stay on the list.
-- The same amount again on the same loan for the same day within 10 minutes, or a MoMo/bank reference already used, stops with **This looks like a payment already recorded** and the earlier receipt. Choose **Don't record it**, or **Record it as well** if the customer really paid again. Savings deposits and withdrawals and group loan repayments work the same way.
+- The same amount again on the same loan for the same day within 10 minutes, or a MoMo/bank reference already used, stops with **This looks like a payment already recorded** and the earlier receipt. Choose **Don't record it**, or **Record it as well** if the customer really paid again. Collateral payments and refunds and group loan repayments work the same way.
 
 > [!note]
 > The old address *Repayments* now opens [Receipts](help:receipts). This page is **Loan repayment** in the menu.

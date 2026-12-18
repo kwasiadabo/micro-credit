@@ -174,7 +174,7 @@ export const defaultPermissions = (role) => Object.keys(PERMISSIONS).filter((p) 
 /** Every permission, grouped and explained for the roles page. Keys must match PERMISSIONS. */
 const ALL_PERMISSION_GROUPS = [
   ['Customers', [
-    ['business.view', 'See customers, loans and money', 'Customer, loan, savings and payment records, the dashboard and collections (within the role\'s reach)'],
+    ['business.view', 'See customers, loans and money', 'Customer, loan, collateral and payment records, the dashboard and collections (within the role\'s reach)'],
     ['customers.manage', 'Register and edit customers', 'Add customers, guarantors, photos and documents'],
     ['customers.verify', 'Verify customers (KYC)', 'Ghana Card check, KYC status, risk rating, blacklisting'],
     ['groups.manage', 'Solidarity groups', 'Form groups and add or remove members'],
@@ -183,7 +183,7 @@ const ALL_PERMISSION_GROUPS = [
   ['Loans', [
     ['loans.apply', 'Apply for loans', 'Capture applications and print the loan documents'],
     ['loans.approve', 'Approve or reject loans', 'Within the role\'s approval limit (Operations settings)'],
-    ['loans.disburse', 'Disburse loans', 'Pay out approved loans by cash, cheque, transfer, MoMo or savings'],
+    ['loans.disburse', 'Disburse loans', 'Pay out approved loans by cash, cheque, transfer, MoMo or collateral'],
     ['loans.modify', 'Restructure, top up, settle early, request waivers', ''],
     ['waivers.approve', 'Approve waivers', 'Of penalties, charges or interest'],
     ['loans.writeoff', 'Write off loans', 'Also applies held collateral first'],
@@ -194,7 +194,7 @@ const ALL_PERMISSION_GROUPS = [
   ['Cash and collections', [
     ['repayments.post', 'Post repayments', 'Also the offline field app'],
     ['repayments.reverse', 'Reverse repayments', 'With a reason'],
-    ['refunds.manage', 'Refund overpayments', 'Pay back money received beyond what was owed, or move it to savings'],
+    ['refunds.manage', 'Refund overpayments', 'Pay back money received beyond what was owed, or move it to collateral'],
     ['collections.account', 'Take officers\' daily accounts', 'Check the money a loan officer hands over against what was recorded'],
     ['cheques.clear', 'Clear cheques', ''],
     ['cheques.cancel', 'Cancel cheques', ''],
@@ -205,13 +205,13 @@ const ALL_PERMISSION_GROUPS = [
     ['sms.manage', 'Customer text messages', 'Outbox and manual messages'],
     ['sms.broadcast', 'Broadcast text messages', 'One message to many customers and staff at once'],
   ]],
-  ['Savings', [
-    ['accounts.manage', FEATURES.susu ? 'Open savings and susu accounts' : 'Open savings accounts', ''],
-    ['savings.transact', 'Savings deposits and withdrawals', ''],
+  ['Collateral', [
+    ['accounts.manage', FEATURES.susu ? 'Open collateral and susu accounts' : 'Open collateral accounts', ''],
+    ['savings.transact', 'Collateral payments and refunds', ''],
     FEATURES.susu && ['susu.collect', 'Susu collection', 'Daily collection sheet'],
     ['deposits.manage', FEATURES.fixedDeposits ? 'Fixed deposits' : 'Fixed deposits (pay out only)', FEATURES.fixedDeposits ? 'Open, pay out, break early' : 'Pay out or break the fixed deposits still running; no new ones'],
-    ['savings.runs', FEATURES.susu ? 'Savings interest and susu commission runs' : 'Savings interest runs', ''],
-    ['savings.products', 'Savings products', ''],
+    ['savings.runs', FEATURES.susu ? 'Collateral interest and susu commission runs' : 'Collateral interest runs', ''],
+    ['savings.products', 'Collateral products', ''],
   ]],
   ['Funding', [
     ['investments.view', 'View funders and facilities', 'Within the role\'s reach'],

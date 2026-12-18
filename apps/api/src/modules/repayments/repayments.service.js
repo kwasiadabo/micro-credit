@@ -139,7 +139,7 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
     if (input.method === 'COLLATERAL') {
       if (input.amount > loan.collateralHeld) throw badRequest(`Only ${(loan.collateralHeld / 100).toFixed(2)} of collateral is held for this loan`);
       const savings = await Account.findOne({ where: { customerId: loan.customerId, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
-      if (!savings) throw badRequest('Customer has no active savings account');
+      if (!savings) throw badRequest('Customer has no active collateral account');
       const locked = await findForUpdate(Account, { id: savings.id }, { transaction });
       await post(locked, { type: 'COLLATERAL_APPLIED', direction: 'DEBIT', amount: input.amount, loanId: loan.id, repaymentId: repayment.id, txnDate: paymentDate, reference: receiptNo, narration: `Collateral applied to ${loan.loanNo}`, userId: req.user.id, fromCollateral: true }, transaction);
       await loan.update({ collateralHeld: loan.collateralHeld - input.amount }, { transaction });
@@ -147,7 +147,7 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
     // Funds from savings: debit the customer's savings first (fails on insufficient balance).
     if (input.method === 'SAVINGS') {
       const savings = await Account.findOne({ where: { customerId: loan.customerId, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
-      if (!savings) throw badRequest('Customer has no active savings account');
+      if (!savings) throw badRequest('Customer has no active collateral account');
       const locked = await findForUpdate(Account, { id: savings.id }, { transaction });
       await post(locked, { type: 'LOAN_REPAYMENT', direction: 'DEBIT', amount: input.amount, loanId: loan.id, repaymentId: repayment.id, txnDate: paymentDate, reference: receiptNo, narration: `Repayment of ${loan.loanNo}`, userId: req.user.id }, transaction);
     }

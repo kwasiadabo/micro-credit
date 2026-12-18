@@ -60,6 +60,6 @@ A later Correct loan that changes the terms builds the instalments from the term
 ## When it isn't possible
 
 - The payments received are more than the corrected loan (reverse or refund first).
-- The loan was paid into savings that no longer hold the difference.
+- The loan was paid into collateral that no longer hold the difference.
 - A date in the future, or in a closed accounting period.
 - Group members' loans, or closed loans.

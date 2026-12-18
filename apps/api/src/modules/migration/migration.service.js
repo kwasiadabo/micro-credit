@@ -37,7 +37,7 @@ export const TEMPLATES = {
   customers: {
     title: 'Customers',
     columns: [
-      ['externalRef', 'Old customer ID', true, 'C-00123', 'The customer\'s number in the old system; savings and loan rows refer to it'],
+      ['externalRef', 'Old customer ID', true, 'C-00123', 'The customer\'s number in the old system; collateral and loan rows refer to it'],
       ['firstName', 'First name', true, 'Abena', ''],
       ['lastName', 'Last name', true, 'Mensah', ''],
       ['otherNames', 'Other names', false, '', ''],
@@ -58,10 +58,10 @@ export const TEMPLATES = {
     ],
   },
   savings: {
-    title: 'Savings balances',
+    title: 'Collateral balances',
     columns: [
       ['customerRef', 'Old customer ID', true, 'C-00123', 'Old customer ID (or this app\'s customer number, e.g. CUS000012)'],
-      ['balance', 'Savings balance', true, '450.00', 'Total balance in the old system, including any cash collateral'],
+      ['balance', 'Collateral balance', true, '450.00', 'Total balance in the old system, including any cash collateral'],
     ],
   },
   loans: {
@@ -79,7 +79,7 @@ export const TEMPLATES = {
       ['amountRepaid', 'Amount repaid so far', false, '1200.00', 'Fill this OR the next column'],
       ['outstanding', 'Balance still owed', false, '', 'Principal + interest + charges still owed (excluding penalties)'],
       ['penaltyOutstanding', 'Penalties owed', false, '0', 'Unpaid penalties in the old system'],
-      ['collateralHeld', 'Cash collateral held', false, '0', 'Part of the customer\'s savings locked against this loan'],
+      ['collateralHeld', 'Cash collateral held', false, '0', 'Part of the customer\'s collateral locked against this loan'],
       ['officerEmail', 'Loan officer email', false, '', 'Blank = the customer\'s officer'],
     ],
   },
@@ -116,6 +116,8 @@ export async function templateWorkbook(kind) {
 }
 
 const norm = (s) => String(s ?? '').toLowerCase().replace(/\*/g, '').replace(/[^a-z0-9]/g, '');
+/** Headings earlier templates used, still read (normalised heading → column). */
+const OLD_HEADINGS = { 'Collateral balances': { savingsbalance: 'balance' } };
 
 function cellValue(v) {
   if (v == null) return '';
@@ -160,7 +162,7 @@ export async function parseFile(kind, { buffer, originalname }, template = TEMPL
   } else throw badRequest('Upload the template as an Excel (.xlsx) or CSV file');
   if (grid.length < 2) throw badRequest('The file has no data rows under the headings');
   const headings = grid[0].map(norm);
-  const keyFor = new Map(t.columns.flatMap(([key, h]) => [[norm(h), key], [norm(key), key]]));
+  const keyFor = new Map([...Object.entries(OLD_HEADINGS[t.title] ?? {}), ...t.columns.flatMap(([key, h]) => [[norm(h), key], [norm(key), key]])]);
   const index = headings.map((h) => keyFor.get(h) ?? null);
   const missing = t.columns.filter(([key, , req]) => req && !index.includes(key)).map(([, h]) => h);
   if (missing.length) throw badRequest(`Missing column(s): ${missing.join(', ')}. Use the template headings.`);
@@ -261,10 +263,10 @@ async function importSavings(req, rows, t, out) {
     const c = await findCustomer(r.customerRef, t);
     if (!c) errors.push(`No customer "${r.customerRef ?? ''}" — import the customers first`);
     else if (seen.has(c.id)) errors.push('This customer appears twice in the file');
-    const balance = moneyOf(r.balance, 'Savings balance', errors, { required: true });
+    const balance = moneyOf(r.balance, 'Collateral balance', errors, { required: true });
     if (c && !errors.length) {
       const existing = await Account.findOne({ where: { customerId: c.id, type: 'SAVINGS', status: 'ACTIVE' }, transaction: t });
-      if (existing && existing.balance !== 0) errors.push(`Already has a savings balance of ${(existing.balance / 100).toFixed(2)} in this app`);
+      if (existing && existing.balance !== 0) errors.push(`Already has a collateral balance of ${(existing.balance / 100).toFixed(2)} in this app`);
     }
     if (errors.length) { out.push({ row: r._row, ref: r.customerRef, errors }); continue; }
     seen.add(c.id);
@@ -278,7 +280,7 @@ async function importSavings(req, rows, t, out) {
   if (perBranch.size) {
     const ob = await systemAccount('OPENING_BALANCE', t);
     const sav = await systemAccount('SAVINGS', t);
-    await migrationJournal('Savings balances brought over from the previous system', [...perBranch].flatMap(([branchId, v]) => [{ account: ob, branchId, debit: v }, { account: sav, branchId, credit: v }]), req, t);
+    await migrationJournal('Collateral balances brought over from the previous system', [...perBranch].flatMap(([branchId, v]) => [{ account: ob, branchId, debit: v }, { account: sav, branchId, credit: v }]), req, t);
   }
 }
 
@@ -369,7 +371,7 @@ async function importLoans(req, rows, t, out) {
       const sav = await Account.findOne({ where: { customerId: c.id, type: 'SAVINGS', status: 'ACTIVE' }, transaction: t });
       const free = sav ? sav.balance - (await collateralHeld(c.id, t)) : 0;
       if (free < collateral) {
-        out.push({ row: r._row, ref, errors: [`Cash collateral ${(collateral / 100).toFixed(2)} is more than the customer's free savings (${(Math.max(0, free) / 100).toFixed(2)}) — import the savings balances first`] });
+        out.push({ row: r._row, ref, errors: [`Cash collateral ${(collateral / 100).toFixed(2)} is more than the customer's free collateral (${(Math.max(0, free) / 100).toFixed(2)}) — import the collateral balances first`] });
         continue;
       }
       await loan.update({ collateralAmount: collateral, collateralHeld: collateral, upfrontPaidDate: disbursementDate, upfrontMethod: 'MIGRATED' }, { transaction: t });

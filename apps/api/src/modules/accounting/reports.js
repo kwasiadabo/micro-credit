@@ -48,7 +48,7 @@ const CASH_FLOW_LINES = [
   ['COLLECTED', 'Loan principal collected', 'OPERATING'],
   ['INCOME', 'Interest, fees, penalties and other income received', 'OPERATING'],
   ['LENT', 'Loans paid out', 'OPERATING'],
-  ['DEPOSITS', 'Customer savings, deposits and collateral (net)', 'OPERATING'],
+  ['DEPOSITS', 'Cash collateral and fixed deposits (net)', 'OPERATING'],
   ['EXPENSES', 'Expenses, salaries and taxes paid', 'OPERATING'],
   ['BRANCHES', 'Between branches (net)', 'OPERATING'],
   ['OTHER', 'Other operating cash', 'OPERATING'],
@@ -169,7 +169,7 @@ export const ACCOUNTING_REPORTS = {
 
   'cash-flow': {
     title: 'Cash flow statement',
-    description: 'Cash received and paid out in a period by activity (direct method): operating (lending, savings, income, expenses), investing (fixed assets) and financing (funders, borrowings, capital).',
+    description: 'Cash received and paid out in a period by activity (direct method): operating (lending, collateral, income, expenses), investing (fixed assets) and financing (funders, borrowings, capital).',
     filters: ['from', 'to', 'branchId'],
     permission: 'accounting.view',
     category: 'Accounting',
@@ -281,7 +281,7 @@ export const ACCOUNTING_REPORTS = {
 
   'day-book': {
     title: 'Day book (journal register)',
-    description: 'All journal entries in a period, line by line: automatic postings from loans and savings, vouchers and manual journals.',
+    description: 'All journal entries in a period, line by line: automatic postings from loans and collateral, vouchers and manual journals.',
     filters: ['from', 'to', 'branchId'],
     permission: 'accounting.view',
     category: 'Accounting',

@@ -34,13 +34,13 @@ function OpenAccountModal({ open, customer: c, hasSavings, hasSusu, onClose }) {
   return (
     <Modal open={open} onClose={onClose} title="Open an account" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} disabled={susu && (!f.susuDailyAmount || !f.savingsProductId)} onClick={() => act.mutate()}>Open</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Account"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, savingsProductId: '' })} options={[!hasSavings && { value: 'SAVINGS', label: 'Savings' }, !hasSusu && { value: 'SUSU', label: 'Susu (daily contributions)' }].filter(Boolean)} /></Field>
+        <Field label="Account"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, savingsProductId: '' })} options={[!hasSavings && { value: 'SAVINGS', label: 'Collateral' }, !hasSusu && { value: 'SUSU', label: 'Susu (daily contributions)' }].filter(Boolean)} /></Field>
         <Field label={susu ? 'Susu product *' : 'Product'} hint={susu ? (product ? susuTerms(product) : 'Sets the cycle and the commission') : 'Pays interest monthly; none = no interest'}><Select value={f.savingsProductId} onChange={(e) => setF({ ...f, savingsProductId: e.target.value })} placeholder={susu ? 'Choose a susu product' : 'No interest'} options={list.map((p) => ({ value: p.id, label: `${p.name}${Number(p.ratePct) ? ` — ${Number(p.ratePct)}% a year` : ''}` }))} /></Field>
         {susu && <Field label="Agreed daily contribution (GH₵) *"><Input inputMode="decimal" value={f.susuDailyAmount} onChange={(e) => setF({ ...f, susuDailyAmount: e.target.value })} /></Field>}
         {noSusuProduct && (
           <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 sm:col-span-2">
             No susu product is set up yet, so a susu account can't be opened.{' '}
-            {can('savings.products') ? <Link to="/savings?tab=products" className="font-medium underline">Set one up under Savings &amp; deposits → Products</Link> : 'Ask an administrator to set one up under Savings & deposits → Products.'}
+            {can('savings.products') ? <Link to="/savings?tab=products" className="font-medium underline">Set one up under Cash collateral → Products</Link> : 'Ask an administrator to set one up under Cash collateral → Products.'}
           </p>
         )}
       </div>
@@ -213,16 +213,16 @@ export default function CustomerDetailPage() {
                     <span className="inline-flex gap-1">
                       {a.type !== 'LOAN' && a.status === 'ACTIVE' && can('savings.transact') && (
                         <>
-                          <Button size="sm" variant="secondary" icon={ArrowDownToLine} onClick={() => setTxn({ account: a, kind: 'deposit' })}>Deposit</Button>
+                          <Button size="sm" variant="secondary" icon={ArrowDownToLine} onClick={() => setTxn({ account: a, kind: 'deposit' })}>Pay in</Button>
                           <Button
                             size="sm"
                             variant="secondary"
                             icon={ArrowUpFromLine}
                             disabled={a.type === 'SAVINGS' && repaying.length > 0}
-                            title={a.type === 'SAVINGS' && repaying.length ? `No withdrawals while ${repaying.join(', ')} is being repaid — the savings can pay the loan instead` : undefined}
+                            title={a.type === 'SAVINGS' && repaying.length ? `No refunds while ${repaying.join(', ')} is being repaid — the collateral can pay the loan instead` : undefined}
                             onClick={() => setTxn({ account: a, kind: 'withdraw' })}
                           >
-                            Withdraw
+                            Refund
                           </Button>
                         </>
                       )}
@@ -346,7 +346,7 @@ function SavingsTxnModal({ txn, onClose }) {
   const [amount, setAmount] = useState('');
   const [reference, setReference] = useState('');
   const act = useAction((b) => api.post(`/accounts/${txn.account.id}/${txn.kind}`, b), {
-    success: txn?.kind === 'deposit' ? 'Deposit posted' : 'Withdrawal posted',
+    success: txn?.kind === 'deposit' ? 'Payment posted' : 'Refund posted',
     invalidate: ['customer'],
     onSuccess: () => {
       setAmount('');
@@ -358,14 +358,14 @@ function SavingsTxnModal({ txn, onClose }) {
     <Modal
       open={!!txn}
       onClose={onClose}
-      title={txn ? `${txn.kind === 'deposit' ? 'Deposit to' : 'Withdraw from'} ${txn.account.accountNo}` : ''}
+      title={txn ? `${txn.kind === 'deposit' ? 'Pay into' : 'Refund from'} ${txn.account.accountNo}` : ''}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate({ amount, reference })}>Post</Button></>}
     >
       {txn && (
         <div className="space-y-3">
           <p className="text-sm text-slate-500">
             Current balance {money(txn.account.balance)}
-            {txn.account.collateralHeld > 0 && <> · <span className="text-amber-700">{money(txn.account.collateralHeld)} held as loan collateral; {money(txn.account.available)} can be withdrawn</span></>}
+            {txn.account.collateralHeld > 0 && <> · <span className="text-amber-700">{money(txn.account.collateralHeld)} held as loan collateral; {money(txn.account.available)} can be refunded</span></>}
           </p>
           <Field label="Amount (GH₵)"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
           <Field label="Reference"><Input value={reference} onChange={(e) => setReference(e.target.value)} /></Field>

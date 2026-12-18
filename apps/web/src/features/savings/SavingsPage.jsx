@@ -10,7 +10,7 @@ import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Select, 
 import { CustomerPicker } from '../loans/NewLoanPage.jsx';
 
 const lastMonth = () => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
-const KIND_LABEL = { SAVINGS: 'Savings', FIXED_DEPOSIT: 'Fixed deposit', SUSU: 'Susu' };
+const KIND_LABEL = { SAVINGS: 'Collateral', FIXED_DEPOSIT: 'Fixed deposit', SUSU: 'Susu' };
 
 // --- Fixed deposits ----------------------------------------------------------------------------------
 function FixedDeposits() {
@@ -66,7 +66,7 @@ function NewDepositModal({ onClose }) {
         <Field label="Product"><Select value={f.productId} onChange={(e) => setF({ ...f, productId: e.target.value, termMonths: '' })} placeholder="Select" options={fds.map((x) => ({ value: x.id, label: `${x.name} — ${Number(x.ratePct)}% a year` }))} /></Field>
         <Field label="Term"><Select value={f.termMonths} onChange={(e) => setF({ ...f, termMonths: e.target.value })} placeholder="Select" options={terms.map((t) => ({ value: t, label: `${t} months` }))} /></Field>
         <Field label="Amount (GH₵)" hint={p?.minBalance ? `At least ${money(p.minBalance)}` : undefined}><Input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
-        <Field label="Paid with"><Select value={f.fundedFrom} onChange={(e) => setF({ ...f, fundedFrom: e.target.value })} options={[{ value: 'CASH', label: 'Cash' }, { value: 'SAVINGS', label: "The customer's savings" }, { value: 'MOBILE_MONEY', label: 'Mobile money' }, { value: 'BANK_TRANSFER', label: 'Bank transfer' }]} /></Field>
+        <Field label="Paid with"><Select value={f.fundedFrom} onChange={(e) => setF({ ...f, fundedFrom: e.target.value })} options={[{ value: 'CASH', label: 'Cash' }, { value: 'SAVINGS', label: "The customer's collateral" }, { value: 'MOBILE_MONEY', label: 'Mobile money' }, { value: 'BANK_TRANSFER', label: 'Bank transfer' }]} /></Field>
         {f.fundedFrom === 'BANK_TRANSFER' && <Field label="Into bank account"><Select value={f.bankAccountId} onChange={(e) => setF({ ...f, bankAccountId: e.target.value })} placeholder="Select" options={(banks.data ?? []).map((b) => ({ value: b.id, label: `${b.bankName} ${b.accountNumber}` }))} /></Field>}
       </div>
       {estimate != null && <p className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900 ring-1 ring-brand-100">About {money(Math.round(estimate * 100))} interest at maturity (worked out on the exact days). Broken early: interest for the days held, less {Number(p.breakPenaltyPct)}% of it.</p>}
@@ -91,7 +91,7 @@ function CloseDepositModal({ deposit: d, onClose }) {
           </dl>
           <div className="grid gap-3 sm:grid-cols-2">
             {q.matured && FEATURES.fixedDeposits && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="size-4 accent-brand-700" checked={f.rollover} onChange={(e) => setF({ ...f, rollover: e.target.checked })} />Roll over: deposit {money(q.total)} again for {d.termMonths} months</label>}
-            {!f.rollover && <Field label="Pay to"><Select value={f.paidTo} onChange={(e) => setF({ ...f, paidTo: e.target.value })} options={[{ value: 'SAVINGS', label: "The customer's savings" }, { value: 'CASH', label: 'Cash' }]} /></Field>}
+            {!f.rollover && <Field label="Pay to"><Select value={f.paidTo} onChange={(e) => setF({ ...f, paidTo: e.target.value })} options={[{ value: 'SAVINGS', label: "The customer's collateral" }, { value: 'CASH', label: 'Cash' }]} /></Field>}
           </div>
         </>
       )}
@@ -139,7 +139,7 @@ function Runs() {
   const done = runs.data?.some((r) => r.kind === 'INTEREST' && r.period === period);
   return (
     <div className="grid gap-5 lg:grid-cols-3">
-      <Card title="Interest on savings" className="lg:col-span-2" bodyClassName="p-0" actions={<Button size="sm" loading={pay.isPending} disabled={done || !preview.data?.lines.length} onClick={() => window.confirm(`Pay ${money(preview.data.total)} interest for ${period}?`) && pay.mutate()}>{done ? 'Paid' : 'Pay interest'}</Button>}>
+      <Card title="Interest on cash collateral" className="lg:col-span-2" bodyClassName="p-0" actions={<Button size="sm" loading={pay.isPending} disabled={done || !preview.data?.lines.length} onClick={() => window.confirm(`Pay ${money(preview.data.total)} interest for ${period}?`) && pay.mutate()}>{done ? 'Paid' : 'Pay interest'}</Button>}>
         <div className="filter-bar flex flex-wrap items-end gap-3 border-b border-slate-100 p-3">
           <Field label="Month"><Input type="month" max={lastMonth()} value={period} onChange={(e) => setPeriod(e.target.value)} /></Field>
           <p className="text-xs text-slate-500">The yearly rate ÷ 12 on each account&apos;s lowest balance in the month; nothing if it fell below the product minimum.</p>
@@ -184,7 +184,7 @@ function Products() {
   const [edit, setEdit] = useState(null);
   if (isLoading) return <Loading />;
   return (
-    <Card bodyClassName="p-0" actions={can('savings.products') && <Button size="sm" icon={Plus} onClick={() => setEdit({})}>New product</Button>} title="Savings products">
+    <Card bodyClassName="p-0" actions={can('savings.products') && <Button size="sm" icon={Plus} onClick={() => setEdit({})}>New product</Button>} title="Collateral products">
       <Table
         rows={data}
         onRowClick={can('savings.products') ? (p) => setEdit(p) : undefined}
@@ -195,7 +195,7 @@ function Products() {
           { key: 'd', label: 'Terms', render: (p) => (p.kind === 'FIXED_DEPOSIT' ? `${p.terms} months · break penalty ${Number(p.breakPenaltyPct)}%` : p.kind === 'SUSU' ? `${p.susuCommissionDays} day(s) commission per ${p.susuCycleDays} days` : p.minBalance ? `Minimum ${money(p.minBalance)}` : '') },
           { key: 's', label: 'Status', render: (p) => <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} /> },
         ]}
-        empty={<p className="py-10 text-center text-sm text-slate-500">No products yet. Savings accounts earn no interest until one is set up.{FEATURES.susu && ' Susu accounts can only be opened on a susu product.'}</p>}
+        empty={<p className="py-10 text-center text-sm text-slate-500">No products yet. Collateral accounts earn no interest until one is set up.{FEATURES.susu && ' Susu accounts can only be opened on a susu product.'}</p>}
       />
       {edit && <ProductModal product={edit} onClose={() => setEdit(null)} />}
     </Card>
@@ -211,7 +211,7 @@ function ProductModal({ product: p, onClose }) {
   const body = { ...f, code: f.code || null, ratePct: Number(f.ratePct || 0), breakPenaltyPct: Number(f.breakPenaltyPct || 0), susuCommissionDays: Number(f.susuCommissionDays), susuCycleDays: Number(f.susuCycleDays), terms: f.kind === 'FIXED_DEPOSIT' ? f.terms : null, description: f.description || null };
   const save = useAction(() => (p.id ? api.put(`/savings/products/${p.id}`, body) : api.post('/savings/products', body)), { success: (r) => `Product ${r.code} saved`, invalidate: ['savings-products'], onSuccess: onClose });
   return (
-    <Modal open onClose={onClose} wide title={p.id ? `Edit ${p.name}` : 'New savings product'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!f.name} onClick={() => save.mutate()}>Save</Button></>}>
+    <Modal open onClose={onClose} wide title={p.id ? `Edit ${p.name}` : 'New collateral product'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!f.name} onClick={() => save.mutate()}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Code" hint={p.id ? undefined : 'Blank: made from the name'}><Input value={f.code} onChange={set('code')} readOnly={!!p.id} placeholder={codeFromName(f.name) || 'Automatic'} className="uppercase read-only:bg-slate-50" /></Field>
         <Field label="Name" className="sm:col-span-2"><Input value={f.name} onChange={set('name')} /></Field>
@@ -244,7 +244,7 @@ export default function SavingsPage() {
   const tab = tabs.some((t) => t.value === chosen) ? chosen : tabs[0]?.value;
   return (
     <>
-      <PageHeader title="Savings & deposits" subtitle={FEATURES.susu ? 'Fixed deposits, daily susu collection, interest on savings and the savings products.' : 'Fixed deposits, interest on savings and the savings products.'} />
+      <PageHeader title="Cash collateral" subtitle={FEATURES.susu ? 'Fixed deposits, daily susu collection, interest on cash collateral and the collateral products.' : 'Fixed deposits, interest on cash collateral and the collateral products.'} />
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
       {tab === 'fd' && <FixedDeposits />}
       {tab === 'susu' && FEATURES.susu && <SusuSheet />}

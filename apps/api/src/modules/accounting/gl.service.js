@@ -37,13 +37,13 @@ export const CHART = [
   { code: '1530', name: 'Land and buildings', type: 'ASSET' },
   { code: '1590', name: 'Accumulated depreciation', type: 'ASSET', systemKey: 'ACCUM_DEPRECIATION', description: 'Contra-asset (credit balance)' },
   // Liabilities (2xxx)
-  { code: '2010', name: 'Customer savings', type: 'LIABILITY', systemKey: 'SAVINGS', description: 'Free savings balances owed to customers' },
+  { code: '2010', name: 'Free cash collateral', type: 'LIABILITY', systemKey: 'SAVINGS', description: 'Free collateral balances owed to customers' },
   { code: '2012', name: 'Susu deposits', type: 'LIABILITY', systemKey: 'SUSU_DEPOSITS', description: 'Balances of customers\' susu accounts' },
   { code: '2015', name: 'Fixed deposits', type: 'LIABILITY', systemKey: 'FIXED_DEPOSITS', description: 'Customers\' term deposits, until paid out' },
   { code: '2016', name: 'Borrowings from funders', type: 'LIABILITY', systemKey: 'INVESTOR_FUNDS', description: 'Money placed by funders, until paid back' },
   { code: '2017', name: 'Interest payable to funders', type: 'LIABILITY', systemKey: 'INVESTMENT_INTEREST_PAYABLE', description: 'Interest due to funders and not yet paid (net of withholding tax)' },
   { code: '2020', name: 'Cash collateral held', type: 'LIABILITY', systemKey: 'COLLATERAL_HELD', description: 'Customers\' cash collateral locked against their loans' },
-  { code: '2040', name: 'Customer overpayments (refunds due)', type: 'LIABILITY', systemKey: 'OVERPAYMENTS', description: 'Money received beyond what a customer owed, until refunded or moved to their savings' },
+  { code: '2040', name: 'Customer overpayments (refunds due)', type: 'LIABILITY', systemKey: 'OVERPAYMENTS', description: 'Money received beyond what a customer owed, until refunded or moved to their collateral' },
   { code: '2030', name: 'Disbursements payable', type: 'LIABILITY', systemKey: 'DISBURSEMENT_PAYABLE', description: 'Loans whose cheque was cancelled and not yet replaced' },
   { code: '2100', name: 'Borrowings', type: 'LIABILITY', description: 'Loans taken from banks and other lenders' },
   { code: '2200', name: 'Accounts payable', type: 'LIABILITY', systemKey: 'ACCOUNTS_PAYABLE', description: 'Unpaid supplier bills' },
@@ -81,7 +81,7 @@ export const CHART = [
   { code: '5080', name: 'Repairs and maintenance', type: 'EXPENSE' },
   { code: '5100', name: 'Loan loss provision expense', type: 'EXPENSE', systemKey: 'PROVISION_EXPENSE' },
   { code: '5110', name: 'Cash shortages and overages', type: 'EXPENSE', systemKey: 'CASH_VARIANCE' },
-  { code: '5120', name: 'Interest on savings and deposits', type: 'EXPENSE', systemKey: 'SAVINGS_INTEREST' },
+  { code: '5120', name: 'Interest on cash collateral', type: 'EXPENSE', systemKey: 'SAVINGS_INTEREST' },
   { code: '5125', name: 'Interest to funders', type: 'EXPENSE', systemKey: 'INVESTMENT_INTEREST' },
   { code: '5130', name: 'Software support late charges', type: 'EXPENSE', systemKey: 'SOFTWARE_LATE_CHARGES' },
   { code: '5140', name: 'Software subscription', type: 'EXPENSE', systemKey: 'SOFTWARE_SUBSCRIPTION', description: 'The monthly SikaDesk plan from the software vendor' },
@@ -120,6 +120,8 @@ async function createChart(transaction) {
 }
 
 const OLD_NAMES = {
+  2010: 'Customer savings',
+  5120: 'Interest on savings and deposits',
   2016: 'Investor funds',
   2017: 'Investment interest payable',
   5125: 'Interest on investments',

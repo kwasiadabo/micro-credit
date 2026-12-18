@@ -22,6 +22,6 @@ Choose a PNG or JPEG, up to 2 MB (a square image or one with a transparent backg
 |---|---|
 | Registration fee (GH₵) | Paid by every applicant (each member of a group loan too) before approval, whatever the product. Income; not refunded. |
 
-**Cash collateral** is not set here: each [credit product](help:credit-products) has its own collateral %. A product above 0% requires it before approval; 0% means none. The collateral is locked in the customer's savings until the loan is repaid (or the application is rejected); a manager can use it if the customer falls behind.
+**Cash collateral** is not set here: each [credit product](help:credit-products) has its own collateral %. A product above 0% requires it before approval; 0% means none. The collateral is locked in the customer's collateral account until the loan is repaid (or the application is rejected); a manager can use it if the customer falls behind.
 
 Changes apply to applications from now on.

@@ -88,7 +88,7 @@ describe('processing fee and collateral before approval', () => {
 
     const w = await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '1' });
     expect(w.status).toBe(400);
-    expect(w.body.error.message).toMatch(/held as loan collateral/);
+    expect(w.body.error.message).toMatch(/locked against a loan/);
     expect((await cashier.post(`/accounts/${sav.id}/deposit`, { amount: '50' })).status).toBe(201);
     expect((await cashier.post(`/accounts/${sav.id}/withdraw`, { amount: '50' })).status).toBe(201); // only the free part
 
@@ -270,7 +270,7 @@ describe('processing fee and collateral before approval', () => {
     // The cash collateral report: by customer and loan, filterable, with exports.
     const rep = (await manager.get(`/reports/cash-collateral?q=${pending.loanNo}`)).body.data;
     expect(rep.rows).toHaveLength(1);
-    expect(rep.rows[0]).toMatchObject({ loanNo: pending.loanNo, collateral: 8_000, held: 8_000, applied: 0, receiptNo: r.body.data.collateralReceiptNo, method: 'cash', state: 'Held in savings' });
+    expect(rep.rows[0]).toMatchObject({ loanNo: pending.loanNo, collateral: 8_000, held: 8_000, applied: 0, receiptNo: r.body.data.collateralReceiptNo, method: 'cash', state: 'Held as collateral' });
     expect(rep.rows[0].paidDate).toBeTruthy();
     expect((await manager.get(`/reports/cash-collateral?q=${pending.loanNo}&collateralState=RELEASED`)).body.data.rows).toHaveLength(0);
     // Search: every word must match (full name in either order, or name plus loan number).
@@ -290,7 +290,7 @@ describe('processing fee and collateral before approval', () => {
     expect(st.title).toMatch(/^Account statement — Kojo Upfront \(CUS\d+\)$/);
     const closing = st.rows.filter((x) => x.narration === 'Closing balance');
     expect(closing.length).toBe(2); // savings and the loan
-    expect(closing.find((x) => /^Savings/.test(x.type))).toMatchObject({ balance: 15_000, credit: 15_000 });
+    expect(closing.find((x) => /^Collateral/.test(x.type))).toMatchObject({ balance: 15_000, credit: 15_000 });
     expect(closing.find((x) => /^Loan /.test(x.type)).balance).toBe((await manager.get(`/loans/${pending.id}`)).body.data.totalOutstanding);
     expect(st.rows.some((x) => /Cash collateral for/.test(x.narration ?? ''))).toBe(true);
     // A period after today: nothing in it, the balances carry over as opening = closing.

@@ -65,7 +65,7 @@ export async function systemOpeningLines(transaction) {
     const h = held.get(b) ?? 0;
     const free = (savings.get(b) ?? 0) - h;
     if (h) lines.push({ account: H, branchId: b, credit: h, memo: 'Cash collateral locked against loans' });
-    if (free) lines.push({ account: S, branchId: b, credit: free, memo: 'Free customer savings' });
+    if (free) lines.push({ account: S, branchId: b, credit: free, memo: 'Free cash collateral' });
   }
   for (const [branchId, v] of payable) if (v) lines.push({ account: D, branchId, credit: v, memo: 'Cancelled cheques not yet replaced' });
   const susu = byBranch(await Account.findAll({ attributes: ['branchId', [fn('SUM', col('balance')), 'total']], where: { type: 'SUSU' }, group: ['branchId'], raw: true, transaction }));
@@ -98,7 +98,7 @@ export async function openBooks(req, { lines: entered = [], narration }) {
     for (const l of entered) {
       const a = accounts.get(l.accountId);
       if (!a || !a.active) throw badRequest('Unknown or inactive ledger account in the opening balances');
-      if (SYSTEM_COMPUTED.includes(a.systemKey)) throw badRequest(`${a.name} is calculated from the loan and savings records`);
+      if (SYSTEM_COMPUTED.includes(a.systemKey)) throw badRequest(`${a.name} is calculated from the loan and collateral records`);
       if (l.debit && l.credit) throw badRequest(`${a.name}: enter either a debit or a credit`);
     }
     const lines = [...system, ...entered.map((l) => ({ accountId: l.accountId, branchId: l.branchId ?? accounts.get(l.accountId).branchId ?? null, debit: l.debit ?? 0, credit: l.credit ?? 0, memo: l.memo ?? null }))];
@@ -135,8 +135,8 @@ export async function controlCheck() {
   };
   const checks = [
     { key: 'portfolio', label: 'Gross loan portfolio = principal outstanding on active loans', ledger: await keyBal('LOAN_PORTFOLIO'), records: total(portfolio) },
-    { key: 'savings', label: 'Customer savings + collateral held = savings account balances', ledger: (await keyBal('SAVINGS')) + (await keyBal('COLLATERAL_HELD')), records: total(savings) },
-    { key: 'collateral', label: 'Cash collateral held = collateral locked on loans', ledger: await keyBal('COLLATERAL_HELD'), records: total(held) },
+    { key: 'savings', label: 'Free + locked cash collateral = collateral account balances', ledger: (await keyBal('SAVINGS')) + (await keyBal('COLLATERAL_HELD')), records: total(savings) },
+    { key: 'collateral', label: 'Locked cash collateral = collateral locked on loans', ledger: await keyBal('COLLATERAL_HELD'), records: total(held) },
     { key: 'payable', label: 'Disbursements payable = cancelled cheques not yet replaced', ledger: await keyBal('DISBURSEMENT_PAYABLE'), records: total(payable) },
     { key: 'overpayments', label: 'Customer overpayments = overpayments held, not yet refunded', ledger: await keyBal('OVERPAYMENTS'), records: Number((await Overpayment.sum('amount', { where: { status: 'HELD' } })) ?? 0) },
     { key: 'suppliers', label: 'Accounts payable = unpaid supplier bills', ledger: await keyBal('ACCOUNTS_PAYABLE'), records: await payablesOutstanding() },

@@ -19,7 +19,7 @@ export default function JournalsPage() {
 
   return (
     <>
-      <PageHeader title="Vouchers & journals" subtitle="Every entry in the general ledger: automatic postings from loans and savings, and the vouchers and journals entered here." actions={<EntryActions />} />
+      <PageHeader title="Vouchers & journals" subtitle="Every entry in the general ledger: automatic postings from loans and collateral, and the vouchers and journals entered here." actions={<EntryActions />} />
       <Tabs
         value={tab}
         onChange={(v) => setSp(v === 'pending' ? { tab: 'pending' } : {}, { replace: true })}

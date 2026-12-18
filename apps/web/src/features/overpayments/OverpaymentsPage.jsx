@@ -20,14 +20,14 @@ export default function OverpaymentsPage() {
   const { data, isLoading } = useApi('overpayments', '/overpayments', { status: status || undefined });
   return (
     <div>
-      <PageHeader title="Overpayments" subtitle="Money received beyond what customers owed: held for them until it is refunded or moved to their savings." actions={can('repayments.post') && <Button onClick={() => setRecording(true)}>Record overpayment</Button>} />
+      <PageHeader title="Overpayments" subtitle="Money received beyond what customers owed: held for them until it is refunded or moved to their collateral." actions={can('repayments.post') && <Button onClick={() => setRecording(true)}>Record overpayment</Button>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
         <Stat label="Held for customers" value={money(data?.heldAmount ?? 0)} />
         <Stat label="Overpayments held" value={data?.held ?? 0} />
       </div>
       <Card bodyClassName="p-0">
         <div className="filter-bar flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
-          <Select className="w-48" value={status} onChange={(e) => setStatus(e.target.value)} options={[{ value: 'HELD', label: 'Held' }, { value: 'REFUNDED', label: 'Refunded' }, { value: 'TO_SAVINGS', label: 'Moved to savings' }, { value: '', label: 'All' }]} />
+          <Select className="w-48" value={status} onChange={(e) => setStatus(e.target.value)} options={[{ value: 'HELD', label: 'Held' }, { value: 'REFUNDED', label: 'Refunded' }, { value: 'TO_SAVINGS', label: 'Moved to collateral' }, { value: '', label: 'All' }]} />
         </div>
         {isLoading ? <Loading /> : (
           <Table
@@ -55,7 +55,7 @@ function SettleModal({ overpayment: o, onClose }) {
   const [f, setF] = useState({ method: 'CASH', bankAccountId: '', reference: '', notes: '' });
   const opts = { invalidate: ['overpayments', 'accounts', 'customer'], onSuccess: onClose };
   const refund = useAction(() => api.post(`/overpayments/${o.id}/refund`, { ...f, bankAccountId: f.bankAccountId ? Number(f.bankAccountId) : null }), { success: 'Overpayment refunded', ...opts });
-  const toSavings = useAction(() => api.post(`/overpayments/${o.id}/to-savings`, { notes: f.notes || null }), { success: 'Moved to the customer\'s savings', ...opts });
+  const toSavings = useAction(() => api.post(`/overpayments/${o.id}/to-savings`, { notes: f.notes || null }), { success: 'Moved to the customer\'s collateral', ...opts });
   const bank = ['BANK_TRANSFER', 'CHEQUE'].includes(f.method);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
@@ -63,9 +63,9 @@ function SettleModal({ overpayment: o, onClose }) {
       open
       onClose={onClose}
       title={`Overpayment ${o.overpaymentNo}: ${money(o.amount)}`}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="secondary" loading={toSavings.isPending} onClick={() => toSavings.mutate()}>Move to savings</Button><Button loading={refund.isPending} disabled={bank && !f.bankAccountId} onClick={() => refund.mutate()}>Refund</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="secondary" loading={toSavings.isPending} onClick={() => toSavings.mutate()}>Move to collateral</Button><Button loading={refund.isPending} disabled={bank && !f.bankAccountId} onClick={() => refund.mutate()}>Refund</Button></>}
     >
-      <p className="mb-3 text-sm text-slate-600">{o.customer ? fullName(o.customer) : 'The customer'} paid {money(o.amount)} more than they owed ({SOURCE_LABEL[o.source].toLowerCase()}, {date(o.receivedDate)}). Pay it back, or put it in their savings account. You can&apos;t settle one you recorded yourself.</p>
+      <p className="mb-3 text-sm text-slate-600">{o.customer ? fullName(o.customer) : 'The customer'} paid {money(o.amount)} more than they owed ({SOURCE_LABEL[o.source].toLowerCase()}, {date(o.receivedDate)}). Pay it back, or put it in their collateral account. You can&apos;t settle one you recorded yourself.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Refund by"><Select value={f.method} onChange={set('method')} options={METHODS.map((m) => ({ value: m, label: humanize(m) }))} /></Field>
         {bank && <Field label="From company account *"><Select value={f.bankAccountId} onChange={set('bankAccountId')} placeholder="Choose" options={(banks.data ?? []).map((b) => ({ value: b.id, label: bankLabel(b) }))} /></Field>}
@@ -85,7 +85,7 @@ function RecordModal({ onClose }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
     <Modal open onClose={onClose} title="Record overpayment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!customer || !f.amount || f.notes.trim().length < 5} onClick={() => save.mutate()}>Record</Button></>}>
-      <p className="mb-3 text-sm text-slate-600">For money a customer paid beyond what they owed that wasn&apos;t caught when it came in, such as a transfer paid twice. It is held for them until someone else refunds it or moves it to their savings.</p>
+      <p className="mb-3 text-sm text-slate-600">For money a customer paid beyond what they owed that wasn&apos;t caught when it came in, such as a transfer paid twice. It is held for them until someone else refunds it or moves it to their collateral.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Customer *" className="sm:col-span-2"><CustomerPicker value={customer} onChange={setCustomer} autoFocus={false} /></Field>
         <Field label="Amount (GH₵) *"><Input inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>

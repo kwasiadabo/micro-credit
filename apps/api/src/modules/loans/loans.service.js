@@ -356,7 +356,7 @@ export async function disburse(req, id, input, { transaction: outer, fromGroup }
     // Net cash to the customer: credit their savings account if that is the chosen channel.
     if (input.method === 'SAVINGS') {
       const savings = await Account.findOne({ where: { customerId: loan.customerId, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
-      if (!savings) throw badRequest('Customer has no active savings account to receive the funds');
+      if (!savings) throw badRequest('Customer has no active collateral account to receive the funds');
       const locked = await findForUpdate(Account, { id: savings.id }, { transaction });
       await post(locked, { ...base, type: 'LOAN_DISBURSEMENT', direction: 'CREDIT', amount: netPaid, narration: `Loan ${loan.loanNo} proceeds` }, transaction);
     }

@@ -40,7 +40,7 @@ Hand over the day's collections to your branch manager or the accountant, who ch
 
 ## What you can't do
 
-Approve or disburse loans, verify KYC, reverse payments, withdraw savings, or transfer customers. Ask your branch manager.
+Approve or disburse loans, verify KYC, reverse payments, refund collateral, or transfer customers. Ask your branch manager.
 
 ## Tips
 

@@ -15,10 +15,10 @@ summary: Every step from registering a customer to closing the loan, who does ea
 | 3 | Loan officer | **Apply**: product, amount, frequency, instalments, affordability, guarantor, purpose. The schedule, APR and cost of credit are shown. | [New loan application](help:new-loan) |
 | 4 | Cashier | **Fees & collateral**: registration fee, and cash collateral if the product requires it. Receipt UP…. | [Fees and collateral](help:fees-and-collateral) |
 | 5 | Branch manager (head office above the limit) | **Approve** — only once the fees are paid, never by the person who captured it. Above the debt-to-income limit or without a required bureau check, a reason or the check is needed first. | [Approvals & disbursement](help:approvals) |
-| 6 | Cashier | **Disburse**: cash, cheque, bank transfer, MoMo or into savings. The repayment schedule starts; the customer is texted. | [Approvals & disbursement](help:approvals) |
+| 6 | Cashier | **Disburse**: cash, cheque, bank transfer, MoMo or into collateral. The repayment schedule starts; the customer is texted. | [Approvals & disbursement](help:approvals) |
 | 7 | Cashier / loan officer | **Collect** repayments; each goes to the oldest instalment first. Receipts RC…. | [Loan repayment](help:loan-repayment), [Collections](help:collections) |
 | 8 | Loan officer / branch manager | **Follow up** arrears: calls, visits, promises to pay, MoMo requests, waivers, restructures. | [Arrears follow-up](help:follow-up) |
-| 9 | System | **Close**: paid in full, the loan closes and its cash collateral is released into free savings. | — |
+| 9 | System | **Close**: paid in full, the loan closes and its cash collateral is released into free collateral. | — |
 
 ## What happens every night
 
@@ -39,7 +39,7 @@ A repayment updates its own loan straight away; the overnight run brings everyth
 |---|---|
 | Pending | Applied for; waiting for fees and approval. |
 | Approved | Approved; waiting to be paid out. |
-| Rejected | Not approved (the fee is kept; collateral goes back to free savings). |
+| Rejected | Not approved (the fee is kept; collateral goes back to free collateral). |
 | Active | Paid out and being repaid. |
 | Closed | Fully repaid (or settled early, or topped up). |
 | Written off | Uncollectable; taken off the books. Later recoveries can still be recorded. |

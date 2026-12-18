@@ -30,10 +30,10 @@ Every loan: **Loan**, **Product · dates** (applied, paid out, first and last pa
 
 ### Accounts
 
-Savings and loan accounts: **Account**, **Type**, **Balance**, **Opened**, **Status**. A savings account shows the collateral locked in it and what is available.
+Collateral and loan accounts: **Account**, **Type**, **Balance**, **Opened**, **Status**. A collateral account shows the collateral locked in it and what is available.
 
-- **Open account** → **Savings** (optionally on an interest-paying **Product**), when the customer has none.
-- **Deposit** / **Withdraw** on a savings account: **Amount**, **Method**, **Reference**, **Date**. See [Savings](help:savings#deposits-and-withdrawals).
+- **Open account** → **Collateral** (optionally on an interest-paying **Product**), when the customer has none.
+- **Pay in** / **Refund** on a collateral account: **Amount**, **Method**, **Reference**, **Date**. See [Collateral](help:savings#paying-in-and-refunds).
 - **Statement** on an account: every entry with **Date**, **Details**, **Debit**, **Credit**, balance and who **Posted** it.
 
 A loan account opens automatically when the registration fee is paid or the loan is disbursed.
@@ -96,4 +96,4 @@ What the customer has agreed to — **use of personal data** and the **declarati
 
 ## Collateral
 
-**Cash collateral** by loan (required, held in savings, applied, released) and **Other security (items)**. See [Fees and collateral](help:fees-and-collateral).
+**Cash collateral** by loan (required, held as collateral, applied, released) and **Other security (items)**. See [Fees and collateral](help:fees-and-collateral).

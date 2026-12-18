@@ -60,11 +60,11 @@ function UpfrontNowCard({ value: p, onChange, upfront: u }) {
       {p.now && (
         <>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Field label="Method"><Select value={p.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From each member's savings" : humanize(m) }))} /></Field>
+            <Field label="Method"><Select value={p.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From each member's collateral" : humanize(m) }))} /></Field>
             {p.method !== 'CASH' && p.method !== 'SAVINGS' && <Field label="Reference"><Input value={p.reference} onChange={set('reference')} placeholder="MoMo / transfer / cheque ref." /></Field>}
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            Each member gets their own receipt, dated today. {p.method === 'SAVINGS' ? 'Each fee is taken from the member\'s savings and their collateral is locked where it is.' : 'Each member\'s collateral goes into their own savings and is locked until their loan is repaid.'}
+            Each member gets their own receipt, dated today. {p.method === 'SAVINGS' ? 'Each fee is taken from the member\'s free collateral and their collateral is locked where it is.' : 'Each member\'s collateral goes into their own collateral account and is locked until their loan is repaid.'}
             {' '}If any member's payment can't be taken, the application isn't saved either.
           </p>
         </>

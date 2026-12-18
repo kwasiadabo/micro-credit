@@ -213,14 +213,14 @@ function UpfrontPanel({ loan: l, onPay, onApply }) {
       <div className="mb-4 flex flex-col gap-3 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700 ring-1 ring-slate-200 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex gap-2.5">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" />
-          <span>Cash collateral of <strong>{money(u.collateral)}</strong> brought over from the previous system{u.collateralHeld > 0 ? `; ${money(u.collateralHeld)} held in savings` : ''}.</span>
+          <span>Cash collateral of <strong>{money(u.collateral)}</strong> brought over from the previous system{u.collateralHeld > 0 ? `; ${money(u.collateralHeld)} held as collateral` : ''}.</span>
         </p>
         {l.status === 'ACTIVE' && u.collateralHeld > 0 && can('loans.writeoff') && <Button size="sm" variant="secondary" icon={Wallet} onClick={onApply}>Apply collateral</Button>}
       </div>
     );
   }
   const collateralText = u.collateralHeld > 0
-    ? <><Lock className="mr-1 inline size-3.5 align-[-2px]" />{money(u.collateralHeld)} held in savings{u.collateralApplied ? `, ${money(u.collateralApplied)} applied to the loan` : ''}</>
+    ? <><Lock className="mr-1 inline size-3.5 align-[-2px]" />{money(u.collateralHeld)} held as collateral{u.collateralApplied ? `, ${money(u.collateralApplied)} applied to the loan` : ''}</>
     : u.collateralApplied ? `${money(u.collateralApplied)} applied to the loan${u.collateralReleasedDate ? `; rest released ${date(u.collateralReleasedDate)}` : ''}`
     : u.collateralReleasedDate ? `Collateral released ${date(u.collateralReleasedDate)}` : null;
   return (
@@ -243,7 +243,7 @@ function UpfrontPanel({ loan: l, onPay, onApply }) {
 /** "GH₵100.00 held on LN0000004, which this loan tops up; GH₵50.00 free in savings" */
 const reuseParts = (r) => [
   r.carry > 0 && `${money(r.carry)} held on ${r.carriedFrom.loanNo}, which this loan tops up`,
-  r.fromSavings > 0 && `${money(r.fromSavings)} free in savings`,
+  r.fromSavings > 0 && `${money(r.fromSavings)} free in collateral`,
 ].filter(Boolean).join('; ');
 
 function UpfrontModal({ open, loan, onClose }) {
@@ -266,10 +266,10 @@ function UpfrontModal({ open, loan, onClose }) {
       <dl className="mb-4 divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
         <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Registration fee · not refundable</dt><dd className="tabular-nums">{money(u.registrationFee)}</dd></div>
         {u.supportFee > 0 && <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Software support fee · not refundable</dt><dd className="tabular-nums">{money(u.supportFee)}</dd></div>}
-        {u.collateral > 0 && <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Cash collateral ({u.collateralPct}%) · held in savings</dt><dd className="tabular-nums">{money(u.collateral)}</dd></div>}
+        {u.collateral > 0 && <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Cash collateral ({u.collateralPct}%) · held as collateral</dt><dd className="tabular-nums">{money(u.collateral)}</dd></div>}
         {usedHere > 0 && <div className="flex justify-between px-3 py-2 text-emerald-800"><dt>Less collateral the customer already has</dt><dd className="tabular-nums">−{money(usedHere)}</dd></div>}
         {reusing && f.method !== 'SAVINGS' && u.collateral > 0 && <div className="flex justify-between px-3 py-2"><dt className="text-slate-600">Collateral top-up to collect</dt><dd className="tabular-nums">{money(r.topUp)}</dd></div>}
-        <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>{f.method === 'SAVINGS' ? 'Total from savings' : 'Total to receive now'}</dt><dd className="tabular-nums">{money(payNow)}</dd></div>
+        <div className="flex justify-between bg-slate-50 px-3 py-2 font-semibold"><dt>{f.method === 'SAVINGS' ? 'Total from collateral' : 'Total to receive now'}</dt><dd className="tabular-nums">{money(payNow)}</dd></div>
       </dl>
       {r?.usable > 0 && (
         <label className="mb-4 flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200">
@@ -281,16 +281,16 @@ function UpfrontModal({ open, loan, onClose }) {
         </label>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Method"><Select value={f.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From the customer's savings" : humanize(m) }))} /></Field>
+        <Field label="Method"><Select value={f.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From the customer's collateral" : humanize(m) }))} /></Field>
         <Field label="Payment date"><Input type="date" max={todayIso()} min={loan.applicationDate} value={f.paymentDate} onChange={set('paymentDate')} /></Field>
         {f.method !== 'CASH' && f.method !== 'SAVINGS' && <Field label="Reference" className="sm:col-span-2"><Input value={f.reference} onChange={set('reference')} placeholder="MoMo / transfer / cheque ref." /></Field>}
       </div>
       <p className="mt-3 text-xs text-slate-500">
         {f.method === 'SAVINGS'
-          ? 'The fee is taken from the savings balance and the collateral amount is locked where it is. The customer needs at least the total available (not already held for another loan).'
+          ? 'The fee is taken from the free collateral balance and the collateral amount is locked where it is. The customer needs at least the total available (not already held for another loan).'
           : reusing
-            ? 'The collateral the customer already has is locked for this loan where it is; the top-up is deposited into their savings and locked with it, until the loan is fully repaid.'
-            : 'The collateral is deposited into the customer\'s savings account (opened automatically if they have none) and locked until the loan is fully repaid.'}
+            ? 'The collateral the customer already has is locked for this loan where it is; the top-up is paid into their collateral account and locked with it, until the loan is fully repaid.'
+            : 'The collateral is paid into the customer\'s collateral account (opened automatically if they have none) and locked until the loan is fully repaid.'}
       </p>
     </Modal>
   );
@@ -311,7 +311,7 @@ function ApplyCollateralModal({ open, loan, onClose }) {
   return (
     <Modal open={open} onClose={onClose} title={`Apply collateral — ${loan.loanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Apply to loan</Button></>}>
       <p className="mb-3 text-sm text-slate-600">
-        {money(held)} of cash collateral is held in {fullName(loan.customer)}'s savings. The amount you apply is taken from it and paid into the loan like a repayment (oldest instalment first). Arrears: {money(loan.arrearsAmount)}; outstanding: {money(loan.totalOutstanding)}.
+        {money(held)} of cash collateral is held in {fullName(loan.customer)}'s collateral. The amount you apply is taken from it and paid into the loan like a repayment (oldest instalment first). Arrears: {money(loan.arrearsAmount)}; outstanding: {money(loan.totalOutstanding)}.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount (GH₵)" hint={`Up to ${money(Math.min(held, loan.totalOutstanding))}`}><Input inputMode="decimal" placeholder={moneyPlain(suggest)} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} autoFocus /></Field>
@@ -670,7 +670,7 @@ function DisburseModal({ open, loan, onClose }) {
         <Field label="Override first payment (optional)" hint="Leave blank to use the calculated date"><Input type="date" value={f.firstRepaymentDate} onChange={set('firstRepaymentDate')} /></Field>
         <FirstPaymentPreview loan={loan} disbursementDate={f.disbursementDate} firstRepaymentDate={f.firstRepaymentDate} />
         <Field label="Method">
-          <Select value={f.method} onChange={set('method')} options={DISBURSEMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? 'Credit savings account' : humanize(m) }))} />
+          <Select value={f.method} onChange={set('method')} options={DISBURSEMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? 'Credit collateral account' : humanize(m) }))} />
         </Field>
         {!isCheque && <Field label="Reference"><Input value={f.reference} onChange={set('reference')} placeholder="MoMo / transfer ref." /></Field>}
         {needsBank && (
@@ -768,7 +768,7 @@ export function RepayModal({ open, loan, onClose }) {
         <Field label="Notes" className="sm:col-span-2"><Input value={f.notes} onChange={set('notes')} /></Field>
       </div>
       {Number(f.amount) * 100 > loan.totalOutstanding && ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CHEQUE'].includes(f.method) && (
-        <label className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.holdExcess} onChange={(e) => setF({ ...f, holdExcess: e.target.checked })} /><span>This is more than the {money(loan.totalOutstanding)} owed. The customer has paid it: settle the loan and hold the {money(Math.round(Number(f.amount) * 100) - loan.totalOutstanding)} extra for them (refunded or moved to savings from Overpayments).</span></label>
+        <label className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.holdExcess} onChange={(e) => setF({ ...f, holdExcess: e.target.checked })} /><span>This is more than the {money(loan.totalOutstanding)} owed. The customer has paid it: settle the loan and hold the {money(Math.round(Number(f.amount) * 100) - loan.totalOutstanding)} extra for them (refunded or moved to collateral from Overpayments).</span></label>
       )}
       <p className="mt-3 text-xs text-slate-500">Allocated oldest instalment first{loan.terms?.allocationOrder ? `: ${loan.terms.allocationOrder.map(humanize).join(' → ')}` : ''}. Amounts above the current dues are applied to future instalments.</p>
     </Modal>

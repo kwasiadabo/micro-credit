@@ -42,12 +42,12 @@ describe('savings reports', () => {
   it('savings deposits and withdrawals: every entry with the balance after it and who posted it', async () => {
     const r = (await cashier.get(`/reports/savings-transactions?q=${custNo}`)).body.data;
     expect(r.rows.map((x) => [x.entry, x.moneyIn, x.moneyOut, x.balance, x.by])).toEqual([
-      ['Deposit', 10_000, 0, 10_000, 'Sara Cashier'],
-      ['Deposit', 5_000, 0, 15_000, 'Sara Cashier'],
-      ['Withdrawal', 0, 3_000, 12_000, 'Sara Cashier'],
+      ['Paid in', 10_000, 0, 10_000, 'Sara Cashier'],
+      ['Paid in', 5_000, 0, 15_000, 'Sara Cashier'],
+      ['Refund', 0, 3_000, 12_000, 'Sara Cashier'],
     ]);
-    expect(r.summary.find((s) => s.label === 'Deposits').value).toBe(15_000);
-    expect(r.summary.find((s) => s.label === 'Withdrawals').value).toBe(3_000);
+    expect(r.summary.find((s) => s.label === 'Paid in').value).toBe(15_000);
+    expect(r.summary.find((s) => s.label === 'Refunds').value).toBe(3_000);
     for (const key of ['savings-accounts', 'savings-transactions']) for (const format of ['pdf', 'xlsx']) expect((await cashier.get(`/reports/${key}?format=${format}`)).status).toBe(200);
     // The search box on the customer reports.
     for (const key of ['customers', 'customer-balances']) {
@@ -56,6 +56,6 @@ describe('savings reports', () => {
       expect((await cashier.get(`/reports/${key}?q=nobody-at-all`)).body.data.rows, key).toHaveLength(0);
     }
     const list = (await cashier.get('/reports')).body.data;
-    expect(list.filter((x) => x.category === 'Savings').map((x) => x.key)).toEqual(expect.arrayContaining(['customer-balances', 'savings-accounts', 'savings-transactions']));
+    expect(list.filter((x) => x.category === 'Collateral').map((x) => x.key)).toEqual(expect.arrayContaining(['customer-balances', 'savings-accounts', 'savings-transactions']));
   });
 });

@@ -99,7 +99,7 @@ function groupKey(l, groupBy) {
 export const REPORTS = {
   customers: {
     title: 'Customer list',
-    description: 'Every customer with contact details, ID, branch, loan officer, KYC and standing, savings balance and what they owe on running loans.',
+    description: 'Every customer with contact details, ID, branch, loan officer, KYC and standing, collateral balance and what they owe on running loans.',
     filters: ['branchId', 'officerId', 'from', 'to', 'customerStatus', 'kycStatus', 'q'],
     async run(user, f) {
       const where = addWords({ ...scopeWhere(user) }, wordsWhere(f.q, CUSTOMER_FIELDS));
@@ -130,7 +130,7 @@ export const REPORTS = {
         { key: 'registered', label: 'Registered', type: 'date' },
         { key: 'kyc', label: 'KYC', type: 'text', width: 0.9 },
         { key: 'status', label: 'Status', type: 'text', width: 0.9 },
-        { key: 'savings', label: 'Savings', type: 'money' },
+        { key: 'savings', label: 'Collateral', type: 'money' },
         { key: 'activeLoans', label: 'Loans', type: 'int', sum: true, width: 0.6 },
         { key: 'owed', label: 'Owed on loans', type: 'money' },
       ];
@@ -157,7 +157,7 @@ export const REPORTS = {
           { label: 'Customers', value: rows.length, type: 'int' },
           { label: 'KYC verified', value: customers.filter((c) => c.kycStatus === 'VERIFIED').length, type: 'int' },
           { label: 'With a running loan', value: rows.filter((r) => r.activeLoans > 0).length, type: 'int' },
-          { label: 'Savings held', value: sum(rows.map((r) => r.savings)), type: 'money' },
+          { label: 'Collateral held', value: sum(rows.map((r) => r.savings)), type: 'money' },
         ],
       };
     },
@@ -165,8 +165,8 @@ export const REPORTS = {
 
   'customer-balances': {
     title: 'Customer balances',
-    category: 'Savings',
-    description: `Every customer's savings${FEATURES.susu ? ', cash collateral held and susu' : ' and cash collateral held'} as separate balances. Collateral is locked inside the savings account, so it is shown apart from the savings the customer can withdraw.`,
+    category: 'Collateral',
+    description: `Every customer's free collateral${FEATURES.susu ? ', cash collateral held and susu' : ' and cash collateral held'} as separate balances. Collateral is locked inside the collateral account, so it is shown apart from the free collateral the customer can take back.`,
     filters: ['branchId', 'officerId', 'customerStatus', 'q'],
     async run(user, f) {
       const where = addWords({ ...scopeWhere(user) }, wordsWhere(f.q, CUSTOMER_FIELDS));
@@ -198,7 +198,7 @@ export const REPORTS = {
         { key: 'phone', label: 'Phone', type: 'text', width: 1.3 },
         { key: 'branch', label: 'Branch', type: 'text', width: 1.3 },
         { key: 'officer', label: 'Loan officer', type: 'text', width: 1.4 },
-        { key: 'savings', label: 'Savings (available)', type: 'money' },
+        { key: 'savings', label: 'Collateral (available)', type: 'money' },
         { key: 'collateral', label: 'Collateral held', type: 'money' },
         { key: 'susu', label: 'Susu', type: 'money' },
         { key: 'total', label: 'Total balance', type: 'money' },
@@ -227,7 +227,7 @@ export const REPORTS = {
         totals: totalsFor(rows, columns),
         summary: [
           { label: 'Customers', value: rows.length, type: 'int' },
-          { label: 'Savings (available)', value: sum(rows.map((r) => r.savings)), type: 'money' },
+          { label: 'Collateral (available)', value: sum(rows.map((r) => r.savings)), type: 'money' },
           { label: 'Collateral held', value: sum(rows.map((r) => r.collateral)), type: 'money' },
           { label: 'Susu', value: sum(rows.map((r) => r.susu)), type: 'money' },
         ].filter((s) => s.label !== 'Susu' || FEATURES.susu),
@@ -521,7 +521,7 @@ export const REPORTS = {
         ? (await Repayment.findAll({ where: { loanId: loans.map((l) => l.id), method: 'COLLATERAL', reversed: false }, attributes: ['loanId', [Repayment.sequelize.fn('SUM', Repayment.sequelize.col('amount')), 'total']], group: ['loanId'], raw: true })).map((r) => [r.loanId, Number(r.total)])
         : []);
       const settings = await getSettings();
-      const STATE = { AWAITING: 'Not paid yet', HELD: 'Held in savings', APPLIED: 'Applied to the loan', RELEASED: 'Released' };
+      const STATE = { AWAITING: 'Not paid yet', HELD: 'Held as collateral', APPLIED: 'Applied to the loan', RELEASED: 'Released' };
       let rows = loans.map((l) => {
         const paid = l.upfrontPaidDate ? l.collateralAmount : requirementFor(l, settings).collateral;
         const used = applied.get(l.id) ?? 0;
@@ -1150,7 +1150,7 @@ export const REPORTS = {
 
   'customer-statement': {
     title: 'Customer account statement',
-    description: 'All of one customer\'s accounts — savings and each loan — for a period: opening balance, every entry and the closing balance.',
+    description: 'All of one customer\'s accounts — collateral and each loan — for a period: opening balance, every entry and the closing balance.',
     filters: ['customerId', 'from', 'to'],
     numbered: false,
     async run(user, f) {
@@ -1172,7 +1172,7 @@ export const REPORTS = {
       const kind = (a) => {
         const loan = loans.get(a.id);
         if (a.type === 'LOAN') return loan ? `Loan ${loan.loanNo}` : 'Loan account';
-        return a.savingsProduct?.name ?? (a.type === 'SAVINGS' ? 'Savings' : a.type.charAt(0) + a.type.slice(1).toLowerCase());
+        return a.savingsProduct?.name ?? (a.type === 'SAVINGS' ? 'Collateral' : a.type.charAt(0) + a.type.slice(1).toLowerCase());
       };
       const humanType = (t) => t.replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
       const rows = [];

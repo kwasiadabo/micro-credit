@@ -8,8 +8,8 @@ import { Badge, Button, Card, Loading, PageHeader } from '../../components/ui.js
 import RateFixCard from './RateFixCard.jsx';
 
 const STEPS = [
-  { kind: 'customers', n: 1, text: 'Every customer with their old ID, phone and branch. The old ID links their savings and loans in the next steps.' },
-  { kind: 'savings', n: 2, text: 'Each customer\'s savings balance in the old system, including any cash collateral. Opens a savings account with the balance brought forward.' },
+  { kind: 'customers', n: 1, text: 'Every customer with their old ID, phone and branch. The old ID links their collateral and loans in the next steps.' },
+  { kind: 'savings', n: 2, text: 'Each customer\'s collateral balance in the old system, including any cash collateral. Opens a collateral account with the balance brought forward.' },
   { kind: 'loans', n: 3, text: 'Loans still being repaid: the original terms and either what has been repaid or what is still owed. The schedule is rebuilt and arrears worked out from today.' },
   { kind: 'payments', n: 4, text: 'Optional: each payment the old system recorded on those loans, with its date. They list the amount repaid before the import one by one on the loan\'s Repayments tab (balances don\'t change), and a wrong one can then be reversed. They can\'t add up to more than what each loan was imported as having repaid.' },
 ];
@@ -88,7 +88,7 @@ export default function ImportPage() {
   const s = status.data;
   return (
     <>
-      <PageHeader title="Bring data over from the old system" subtitle="Customers, savings balances, loans still being repaid and their payment history, from Excel or CSV. Every file is checked first; a file with any problem saves nothing." />
+      <PageHeader title="Bring data over from the old system" subtitle="Customers, collateral balances, loans still being repaid and their payment history, from Excel or CSV. Every file is checked first; a file with any problem saves nothing." />
       <div className="mb-4 flex gap-3 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-900 ring-1 ring-brand-100">
         <Info className="mt-0.5 size-4 shrink-0" />
         <div>
@@ -96,9 +96,9 @@ export default function ImportPage() {
           <p className="mt-1">
             {s.booksOpenedDate
               ? `The books were opened on ${date(s.booksOpenedDate)}: each import also posts the balances against Opening balance equity, for the accountant to reclassify.`
-              : <>The books aren't open yet. After the import, <Link className="font-semibold underline" to="/accounting/opening">enter the opening balances</Link>: loans and savings are filled in from the imported records; add the bank and cash balances there.</>}
+              : <>The books aren't open yet. After the import, <Link className="font-semibold underline" to="/accounting/opening">enter the opening balances</Link>: loans and collateral are filled in from the imported records; add the bank and cash balances there.</>}
           </p>
-          <p className="mt-2 flex flex-wrap gap-2"><Badge>{s.customers} customers imported</Badge><Badge>{s.savings} savings accounts</Badge><Badge>{s.loans} loans</Badge></p>
+          <p className="mt-2 flex flex-wrap gap-2"><Badge>{s.customers} customers imported</Badge><Badge>{s.savings} collateral accounts</Badge><Badge>{s.loans} loans</Badge></p>
         </div>
       </div>
       <div className="space-y-5">

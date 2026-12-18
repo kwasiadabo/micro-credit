@@ -61,14 +61,14 @@ async function lockHeld(req, id, transaction) {
   const o = await findForUpdate(Overpayment, { id }, { transaction });
   if (!o) throw notFound('Overpayment');
   assertInScope(req.user, o, { officerField: null });
-  if (o.status !== 'HELD') throw conflict(`Overpayment ${o.overpaymentNo} was already ${o.status === 'REFUNDED' ? 'refunded' : 'moved to savings'}`, 'ALREADY_SETTLED');
+  if (o.status !== 'HELD') throw conflict(`Overpayment ${o.overpaymentNo} was already ${o.status === 'REFUNDED' ? 'refunded' : 'moved to collateral'}`, 'ALREADY_SETTLED');
   if (o.createdBy && o.createdBy === req.user.id) throw forbidden('An overpayment is refunded or moved by someone other than the person who recorded it');
   return o;
 }
 
 /** Pay the money back to the customer. */
 export async function refundOverpayment(req, id, { method, bankAccountId, reference, notes }) {
-  if (['SAVINGS', 'COLLATERAL', 'TOP_UP'].includes(method)) throw badRequest('Refund in cash, by mobile money, bank transfer or cheque; or use Move to savings');
+  if (['SAVINGS', 'COLLATERAL', 'TOP_UP'].includes(method)) throw badRequest('Refund in cash, by mobile money, bank transfer or cheque; or use Move to collateral');
   if (['BANK_TRANSFER', 'CHEQUE'].includes(method) && !bankAccountId) throw badRequest('Choose the company bank account the refund is paid from');
   return withTx(null, async (transaction) => {
     const o = await lockHeld(req, id, transaction);
@@ -89,12 +89,12 @@ export async function overpaymentToSavings(req, id, { notes } = {}) {
   return withTx(null, async (transaction) => {
     const o = await lockHeld(req, id, transaction);
     const savings = await Account.findOne({ where: { customerId: o.customerId, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
-    if (!savings) throw badRequest('The customer has no active savings account: open one, or refund the money');
+    if (!savings) throw badRequest('The customer has no active collateral account: open one, or refund the money');
     const locked = await findForUpdate(Account, { id: savings.id }, { transaction });
     const date = today();
-    await post(locked, { type: 'DEPOSIT', direction: 'CREDIT', amount: o.amount, txnDate: date, reference: o.overpaymentNo, narration: `Overpayment ${o.overpaymentNo} moved to savings`, userId: req.user.id }, transaction);
+    await post(locked, { type: 'DEPOSIT', direction: 'CREDIT', amount: o.amount, txnDate: date, reference: o.overpaymentNo, narration: `Overpayment ${o.overpaymentNo} moved to collateral`, userId: req.user.id }, transaction);
     await postJournal({
-      date, branchId: o.branchId, sourceType: 'OVERPAYMENT', sourceId: o.id, narration: `Overpayment ${o.overpaymentNo} to savings ${savings.accountNo}`,
+      date, branchId: o.branchId, sourceType: 'OVERPAYMENT', sourceId: o.id, narration: `Overpayment ${o.overpaymentNo} to collateral ${savings.accountNo}`,
       lines: [{ account: await systemAccount('OVERPAYMENTS', transaction), debit: o.amount }, { account: await systemAccount('SAVINGS', transaction), credit: o.amount }],
       userId: req.user.id,
     }, transaction);

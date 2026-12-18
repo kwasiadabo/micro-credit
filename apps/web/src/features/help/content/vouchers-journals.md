@@ -10,7 +10,7 @@ perms: accounting.view
 
 ## The list
 
-Every entry in the general ledger: automatic postings from loans, savings and facilities, and the vouchers and journals people enter. Tabs **All entries** and **Awaiting approval**; filter **From** / **To**; search by number, details, payee or reference.
+Every entry in the general ledger: automatic postings from loans, collateral and facilities, and the vouchers and journals people enter. Tabs **All entries** and **Awaiting approval**; filter **From** / **To**; search by number, details, payee or reference.
 
 Columns: **Date**, **No.** (JV…), **Kind** (disbursement, repayment, payment voucher…), **Details**, **Branch**, **Amount**, **Status** (posted, pending, rejected, reversed), **By**.
 
@@ -21,7 +21,7 @@ From the [Accounting overview](help:accounting-overview): **Payment**, **Receipt
 | Kind | For | You enter |
 |---|---|---|
 | Payment voucher | Money out: rent, utilities, transport, a supplier paid without a bill. | **Date**, **Reference** (invoice, cheque or slip no.), **From** (cash, bank or MoMo account), the expense lines (**To** account, **Amount**, details), **Branch**. |
-| Receipt voucher | Money in that isn't a loan or savings transaction: other income, capital, a loan from a bank. | From whom, **To** (cash, bank or MoMo), the income/liability lines. |
+| Receipt voucher | Money in that isn't a loan or collateral transaction: other income, capital, a loan from a bank. | From whom, **To** (cash, bank or MoMo), the income/liability lines. |
 | Transfer | Money moved between cash, bank and MoMo (e.g. banking the day's cash). | **From**, **To**, **Amount**. |
 | Journal | Anything else: corrections, accruals, reclassifications. | Debit and credit lines that balance. |
 

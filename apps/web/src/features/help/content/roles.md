@@ -14,7 +14,7 @@ Every role, how far it reaches, how many people hold it, how many responsibiliti
 
 ## Changing a role
 
-Open it and tick or untick **responsibilities**. They're grouped — Customers, Loans, Cash and collections, Savings, Facilities, Accounting and finance, Reports and oversight, Compliance, Administration — each with a short explanation. **All** and **None** work per group. Unsaved additions show in green, removals in red.
+Open it and tick or untick **responsibilities**. They're grouped — Customers, Loans, Cash and collections, Collateral, Facilities, Accounting and finance, Reports and oversight, Compliance, Administration — each with a short explanation. **All** and **None** work per group. Unsaved additions show in green, removals in red.
 
 | Setting | Means |
 |---|---|
@@ -43,7 +43,7 @@ A role that may approve loans needs an **approval limit** in [Operations setting
 | Customers | See customers, loans and money (every role but the IT administrator); register and edit customers; verify customers (KYC); solidarity groups; record credit bureau checks. |
 | Loans | Apply; approve or reject (within the limit); disburse; restructure, top up, settle, request waivers; approve waivers; write off; correct disbursement dates (correct loans); record and release collateral. |
 | Cash and collections | Post repayments; reverse repayments; take officers' daily accounts; clear and cancel cheques; backdate transactions; log follow-up; assign recovery officers; MTN MoMo; text messages; broadcasts. |
-| Savings | Open accounts; deposits and withdrawals; fixed deposits; interest runs; savings products. |
+| Collateral | Open accounts; payments in and refunds; fixed deposits still running; interest runs; collateral products. |
 | Facilities | View; register funders and capture facilities; approve facilities, early closings and changes; pay payouts; funding products. |
 | Accounting and finance | View the books; post vouchers; approve vouchers and cash counts; count cash; chart, opening balances, period close; re-open a period; payroll view and run; officer commission; software vendor bill and payment. |
 | Reports and oversight | Reports and dashboards; staff performance; Ask SikaDesk; audit log. |

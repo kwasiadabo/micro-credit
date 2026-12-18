@@ -1,63 +1,72 @@
 ---
-title: Savings and fixed deposits
-section: Savings
+title: Collateral and fixed deposits
+section: Collateral
 order: 1
 routes: /savings
 who: Cashiers, branch managers, administrators; accountants run interest
-summary: Savings accounts, deposits and withdrawals, fixed deposits, savings interest and the savings products.
+summary: Collateral accounts (money customers pay in is held as security, not savings), paying in and refunds, fixed deposits still running, interest and products.
 perms: deposits.manage, savings.runs, savings.products
 ---
 
-## The Savings & deposits page
+## Why collateral, not savings
 
-Tabs: **Fixed deposits**, **Interest** (accountants and administrators), **Products**.
+The Bank of Ghana does not let a micro-credit company take deposits. So the company does not keep savings: money a customer pays into their account is **cash collateral**, held as security for their loans. Fixed deposits are no longer offered; the ones still running can be paid out or broken until none are left.
 
-## Savings accounts
+## The Cash collateral page
 
-Every customer can have a savings account, opened with the customer by default. If not, open it on the [customer page](help:customer-page) → Accounts → **Open account** → **Savings**, optionally on an interest-paying **Product**.
+Tabs: **Fixed deposits still running** (only while there are any), **Interest** (accountants and administrators), **Products**.
 
-## Deposits and withdrawals
+## Collateral accounts
 
-*Cashiers, branch managers, administrators (Savings deposits and withdrawals).* Customer page → Accounts → **Deposit** or **Withdraw**: **Amount (GH₵)**, **Method**, **Reference**, **Date** → save. The entry shows on the account's statement.
+Every customer can have a collateral account, opened with the customer by default. If not, open it on the [customer page](help:customer-page) → Accounts → **Open account** → **Collateral**, optionally on an interest-paying **Product**.
+
+The balance has two parts:
+
+- **Locked**: the cash collateral a loan needs, held until that loan is repaid (or the application is rejected). See [Fees and collateral](help:fees-and-collateral).
+- **Free**: anything else paid in, or released from a repaid loan. It can lock the collateral for the next loan.
+
+## Paying in and refunds
+
+*Cashiers, branch managers, administrators (Collateral payments and refunds).* Customer page → Accounts → **Pay in** or **Refund**: **Amount (GH₵)**, **Method**, **Reference**, **Date** → save. The entry shows on the account's statement.
 
 Rules:
 
-- **No withdrawal while the customer is repaying a loan** — the savings can pay the loan instead (Post repayment → method *Savings*).
-- **Collateral held is never available** to withdraw: the balance shows what is locked and what is available.
+- **No refund while the customer is repaying a loan**: the collateral can pay the loan instead (Post repayment → method *Collateral*).
+- **Locked collateral is never refunded**: the balance shows what is locked and what is free.
 - An account can't go below zero, nor below its product's minimum balance.
 
-## Fixed deposits
+## Fixed deposits still running
 
-**New fixed deposit**: choose the **Customer**, the **Product**, the **Term** (from the product's list), the **Amount**, and **Paid with** — **Cash**, **The customer's savings**, **Mobile money** or **Bank transfer** (with the bank account). The box estimates the interest at maturity, worked out on the exact days. **Open deposit**.
+No new fixed deposit can be opened and none rolls over. The tab lists the ones still running: **Deposit** number, **Customer**, **Amount**, **Rate**, **Term**, **Matures** (green once due), **Interest** and **Status**.
 
-The list shows **Deposit** number, **Customer**, **Amount**, **Rate**, **Term**, **Matures** (green once due), **Interest** and **Status** (Active, Paid, Broken).
+- **Pay out** (at or after maturity): the deposit and its interest go to the customer in cash, or into their collateral account.
+- **Break** (before maturity): interest for the days held, **less the product's early-break penalty** (a share of that interest).
 
-- **Pay out** (at or after maturity): the deposit and its interest go to the customer's savings or in cash; or tick **Roll over** to deposit the total again for the same term.
-- **Break** (before maturity): interest for the days held, **less the product's early-break penalty** (a share of that interest); paid to savings or in cash.
+The tab disappears once none are left.
 
 ## Interest
 
-*Accountants and administrators (Savings interest runs).*
+*Accountants and administrators (Collateral interest runs).*
 
-- **Interest on savings**: for a **Month**, the yearly rate ÷ 12 on each account's **lowest balance** in the month; nothing if it fell below the product minimum. The list previews each account's interest and the total; **Pay interest** credits it to the accounts and posts it to *Interest on savings and deposits* (once per month).
+- **Interest on cash collateral**: for a **Month**, the yearly rate ÷ 12 on each account's **lowest balance** in the month; nothing if it fell below the product minimum. The list previews each account's interest and the total; **Pay interest** credits it to the accounts and posts it to *Interest on cash collateral* (once per month).
 - **History** lists past runs.
 
 ## Products
 
-*Administrators (Savings products).* **New product**:
+*Administrators (Collateral products).* **New product**:
 
 | Field | For |
 |---|---|
 | Code / Name | Code made from the name if blank. |
-| Kind | Savings or Fixed deposit. |
-| Interest (% a year) | Savings and fixed deposits. |
-| Minimum balance / Smallest deposit (GH₵) | Savings: kept in the account; fixed deposit: smallest amount. |
+| Kind | Collateral (fixed deposit products can no longer be created). |
+| Interest (% a year) | Collateral and fixed deposits. |
+| Minimum balance / Smallest deposit (GH₵) | Collateral: kept in the account; fixed deposit: smallest amount. |
 | Terms (months) | Fixed deposit: e.g. *3,6,12*. |
 | Interest lost if broken early (%) | Fixed deposit early-break penalty (share of earned interest). |
 | Description, Active | |
 
-Savings accounts earn no interest until a product is set up and chosen on the account.
+Collateral accounts earn no interest until a product is set up and chosen on the account.
 
 ## Reports
 
-[Reports → Savings](help:reports-catalogue#savings): **Customer balances**, **Savings accounts** (opening, in, out, closing, collateral, available, days idle) and **Savings deposits and withdrawals**.
+[Reports → Collateral](help:reports-catalogue#collateral): **Customer balances**, **Collateral accounts** (opening, in, out, closing, collateral, available, days idle) and **Collateral payments and refunds**.

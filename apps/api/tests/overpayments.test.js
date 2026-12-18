@@ -68,7 +68,7 @@ describe('overpayments', () => {
     expect((await officer.post(`/overpayments/${o.body.data.id}/to-savings`)).status, 'officers can\'t settle').toBe(403);
     const none = await manager.post(`/overpayments/${o.body.data.id}/to-savings`);
     expect(none.status).toBe(400);
-    expect(none.body.error.message).toMatch(/no active savings account/);
+    expect(none.body.error.message).toMatch(/no active collateral account/);
     const acc = await manager.post('/accounts', { customerId: customer.id, type: 'SAVINGS' });
     expect(acc.status, JSON.stringify(acc.body)).toBe(201);
     const r = await manager.post(`/overpayments/${o.body.data.id}/to-savings`);

@@ -42,7 +42,7 @@ export default function OpeningBalancesPage() {
         actions={<Button onClick={() => setConfirm(true)}>Open the books</Button>}
       />
       <div className="space-y-5">
-        <Card title="From the loan and savings records" bodyClassName="p-0">
+        <Card title="From the loan and collateral records" bodyClassName="p-0">
           <Table
             dense
             rows={d.system.map((l, i) => ({ ...l, id: i }))}
@@ -53,7 +53,7 @@ export default function OpeningBalancesPage() {
               { key: 'debit', label: 'Debit', align: 'right', render: (l) => (l.debit ? money(l.debit) : '') },
               { key: 'credit', label: 'Credit', align: 'right', render: (l) => (l.credit ? money(l.credit) : '') },
             ]}
-            empty={<p className="py-6 text-center text-sm text-slate-500">No loans or savings yet — nothing to bring forward.</p>}
+            empty={<p className="py-6 text-center text-sm text-slate-500">No loans or collateral yet — nothing to bring forward.</p>}
           />
         </Card>
 
@@ -86,7 +86,7 @@ export default function OpeningBalancesPage() {
         title="Open the books today?"
         footer={<><Button variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button><Button loading={open.isPending} onClick={() => open.mutate()}>Open the books</Button></>}
       >
-        <p className="mb-3 text-sm text-slate-600">This can only be done once. From now on every loan, savings and fee transaction is posted to the ledger automatically.</p>
+        <p className="mb-3 text-sm text-slate-600">This can only be done once. From now on every loan, collateral and fee transaction is posted to the ledger automatically.</p>
         <ul className="mb-3 space-y-1 text-sm">
           {rows.filter((r) => r.accountId && (toMinor(r.debit) || toMinor(r.credit))).map((r, i) => (
             <li key={i} className="flex justify-between"><span>{accountLabel(d.enterable.find((a) => a.id === r.accountId))}</span><span className="tabular-nums">{r.debit ? `Dr ${money(toMinor(r.debit))}` : `Cr ${money(toMinor(r.credit))}`}</span></li>

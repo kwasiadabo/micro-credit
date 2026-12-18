@@ -60,7 +60,7 @@ Below it, an amber note shows what the customer must pay **before approval**: th
 
 ### Collateral the customer already has
 
-If the product needs collateral and the customer has money free in savings (for example collateral released from a repaid loan), or this is a top-up of a loan that holds collateral, a green note says how much they already have and asks them to use it — with a **collateral top-up** for the rest if needed. The choice is made when the fees are recorded ([Fees and collateral](help:fees-and-collateral)).
+If the product needs collateral and the customer has money free in their collateral account (for example collateral released from a repaid loan), or this is a top-up of a loan that holds collateral, a green note says how much they already have and asks them to use it — with a **collateral top-up** for the rest if needed. The choice is made when the fees are recorded ([Fees and collateral](help:fees-and-collateral)).
 
 ## Take the fee and collateral now
 

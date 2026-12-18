@@ -12,7 +12,7 @@ perms: cases.record, cases.manage
 
 | Tab | For | Days to resolve (default) |
 |---|---|---|
-| **Complaints** | Anything a customer complains about: charges and interest, a payment not posted, loan terms, staff conduct, debt collection, delays, savings, fraud. | 10 |
+| **Complaints** | Anything a customer complains about: charges and interest, a payment not posted, loan terms, staff conduct, debt collection, delays, collateral, fraud. | 10 |
 | **Bureau disputes** | A customer disputes what a credit bureau shows about them: a wrong balance or status, a loan that isn't theirs, wrong personal details. | 10 |
 | **Data requests** | A customer asks to see their personal data, correct it, delete it or stop its use (Data Protection Act, 2012). | 21 |
 | **Data breaches** | Personal data lost or exposed: a lost phone or papers, someone getting in who shouldn't, a message to the wrong person. Only compliance sees these; anyone may report one. | 3 |

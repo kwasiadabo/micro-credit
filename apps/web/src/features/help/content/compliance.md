@@ -89,7 +89,7 @@ A customer who disputes what a bureau shows is handled as a [bureau dispute](hel
 
 ## Collateral
 
-- **Cash collateral**: every loan's cash collateral — **Required**, **Held now**, **Applied to loan**, **Paid**, **State** (not paid yet, held in savings, applied, released). Search and filter; **Full report, PDF & Excel** opens the Cash collateral report.
+- **Cash collateral**: every loan's cash collateral — **Required**, **Held now**, **Applied to loan**, **Paid**, **State** (not paid yet, held as collateral, applied, released). Search and filter; **Full report, PDF & Excel** opens the Cash collateral report.
 - **Other security (items)**: vehicles, land documents and other items — **No.**, **Item**, loan, **Forced sale** value, **Insured to**, status. Managers release them or mark them sold.
 
 ## Data retention
@@ -113,7 +113,7 @@ A customer who disputes what a bureau shows is handled as a [bureau dispute](hel
 | Pay out a loan only once the customer has accepted the key facts and agreement | On by default. **Disburse** is refused until the key facts statement and loan agreement have been issued for the loan's current terms and the customer's acceptance is recorded (loan → **Cost & documents**). |
 | Loans to related parties are approved by head office only | On by default. A branch manager can't approve a related party's loan; an administrator (or another company-wide approver) does. |
 | KYC review every (months), by risk rating | Low 36, Medium 24, High 12 by default. The next review is set when KYC is verified and from each review. |
-| Credit scorecard and limits | **Points for each factor** (repayment history 40, affordability 25, credit bureau 15, identity 10, savings 10 by default; they must add up to 100) and the **lowest score for each grade** (A 80, B 65, C 50). **Approve without a reason down to grade**: below it, the approver writes why. **Most one customer may owe**: the single-borrower limit, in loan principal (active loans' balance plus loans approved or applied for); checked when a loan is applied for and approved. **Recommendation needed**: an individual loan is approved only once the loan officer has given a recommendation. |
+| Credit scorecard and limits | **Points for each factor** (repayment history 40, affordability 25, credit bureau 15, identity 10, collateral 10 by default; they must add up to 100) and the **lowest score for each grade** (A 80, B 65, C 50). **Approve without a reason down to grade**: below it, the approver writes why. **Most one customer may owe**: the single-borrower limit, in loan principal (active loans' balance plus loans approved or applied for); checked when a loan is applied for and approved. **Recommendation needed**: an individual loan is approved only once the loan officer has given a recommendation. |
 | Keep customer records for (years) | 6 by default, at least 5: after that the customer can be anonymised (Data retention). |
 | Transaction monitoring | The look-back days and the thresholds of each monitoring rule above. |
 | Days to resolve complaints and requests | Complaint 10, bureau dispute 10, data request 21, data breach 3 by default: the deadline of each new [case](help:cases). |

@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const MANUAL_DIR = path.resolve(here, '../../../../web/src/features/help/content');
 
 // The manual's own contents order (apps/web/src/features/help/articles.js).
-const SECTIONS = ['Getting started', 'Role guides', 'Lending', 'Customers & groups', 'Cash & collections', 'Savings', 'Funding', 'Reports & messages', 'Accounting', 'Finance', 'Compliance', 'Administration', 'Reference'];
+const SECTIONS = ['Getting started', 'Role guides', 'Lending', 'Customers & groups', 'Cash & collections', 'Collateral', 'Funding', 'Reports & messages', 'Accounting', 'Finance', 'Compliance', 'Administration', 'Reference'];
 
 function parse(file, raw) {
   const slug = path.basename(file, '.md');

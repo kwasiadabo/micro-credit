@@ -12,7 +12,7 @@ perms: accounting.view
 
 Every account in the general ledger with its **Code**, **Name**, type and **Balance** today, grouped as assets, liabilities, equity, income and expenses. Click an account to see its ledger (the [general ledger report](help:financial-reports)).
 
-The chart starts with the accounts a micro-credit company needs: cash on hand per branch, bank accounts (one per company bank account), mobile money, the loan portfolio and allowance for loan losses, customer savings and fixed deposits, cash collateral held, borrowings from funders, payables, tax and payroll liabilities, equity, interest, fee, penalty and other income, and expenses.
+The chart starts with the accounts a micro-credit company needs: cash on hand per branch, bank accounts (one per company bank account), mobile money, the loan portfolio and allowance for loan losses, free cash collateral and fixed deposits, cash collateral held, borrowings from funders, payables, tax and payroll liabilities, equity, interest, fee, penalty and other income, and expenses.
 
 ## Adding or editing
 

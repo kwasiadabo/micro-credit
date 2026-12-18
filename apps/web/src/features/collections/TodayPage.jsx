@@ -85,7 +85,7 @@ export default function TodayPage() {
             <Card title="Where it came from">
               <div className="space-y-4">
                 <Split title="How it was paid" total={t.collected} parts={METHODS.map(([m, label]) => [label, t.methods[m]])} />
-                <Split title="What it was for" total={t.collected} parts={[['Loans', t.loans], FEATURES.susu && ['Susu', t.susu], ['Savings', t.savings]].filter(Boolean)} />
+                <Split title="What it was for" total={t.collected} parts={[['Loans', t.loans], FEATURES.susu && ['Susu', t.susu], ['Collateral', t.savings]].filter(Boolean)} />
                 <Split title="Who took it" total={t.collected} parts={[['Loan officers', t.byOfficers], ['Office staff', t.byOffice]]} />
               </div>
             </Card>

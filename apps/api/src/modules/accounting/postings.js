@@ -101,7 +101,7 @@ export async function postSavings(account, { kind, amount, date, userId, referen
   const cash = await cashAccount(account.branchId, t);
   const savings = await systemAccount(account.type === 'SUSU' ? 'SUSU_DEPOSITS' : 'SAVINGS', t);
   const lines = kind === 'deposit' ? [{ account: cash, debit: amount }, { account: savings, credit: amount }] : [{ account: savings, debit: amount }, { account: cash, credit: amount }];
-  return postJournal({ date, branchId: account.branchId, sourceType: 'SAVINGS', sourceId: account.id, narration: `Savings ${kind} – ${account.accountNo}`, reference, lines, userId }, t);
+  return postJournal({ date, branchId: account.branchId, sourceType: 'SAVINGS', sourceId: account.id, narration: `Collateral ${kind} – ${account.accountNo}`, reference, lines, userId }, t);
 }
 
 /** A cancelled cheque puts the money back in the bank and leaves the loan payable to the customer. */

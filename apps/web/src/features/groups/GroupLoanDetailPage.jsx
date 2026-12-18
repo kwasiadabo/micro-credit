@@ -238,7 +238,7 @@ function GroupUpfrontModal({ gl, onClose }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
     <Modal open onClose={onClose} wide title={`Fees & collateral — ${gl.groupLoanNo}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={act.isPending} onClick={() => act.mutate()}>Record {money(gl.upfront.unpaidTotal)}</Button></>}>
-      <p className="mb-3 text-sm text-slate-600">Every member pays a registration fee (not refundable) and a cash collateral, which is held in their own savings account until their loan is repaid.</p>
+      <p className="mb-3 text-sm text-slate-600">Every member pays a registration fee (not refundable) and a cash collateral, which is held in their own collateral account until their loan is repaid.</p>
       <div className="mb-4 overflow-hidden rounded-lg border border-slate-200">
         <table className="w-full text-xs">
           <thead className="bg-slate-50 text-xs text-slate-500">
@@ -257,7 +257,7 @@ function GroupUpfrontModal({ gl, onClose }) {
         </table>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Method"><Select value={f.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From each member's savings" : humanize(m) }))} /></Field>
+        <Field label="Method"><Select value={f.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From each member's collateral" : humanize(m) }))} /></Field>
         <Field label="Payment date"><Input type="date" max={todayIso()} min={gl.applicationDate} value={f.paymentDate} onChange={set('paymentDate')} /></Field>
         {f.method !== 'CASH' && f.method !== 'SAVINGS' && <Field label="Reference"><Input value={f.reference} onChange={set('reference')} /></Field>}
       </div>
@@ -383,7 +383,7 @@ function DisburseModal({ gl, onClose }) {
         <div className="rounded-lg border border-brand-100 bg-brand-50/60 px-3 py-2.5 text-sm sm:col-span-2" aria-live="polite">
           {first.error ? <span className="text-rose-700">{first.error.message}</span> : first.data ? <span className="text-brand-900">First payment <strong>{date(first.data.firstDueDate)}</strong> · last payment {date(first.data.maturityDate)}</span> : <span className="text-slate-500">Calculating first payment…</span>}
         </div>
-        <Field label="Method"><Select value={f.method} onChange={set('method')} options={DISBURSEMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "Credit each member's savings" : m === 'CHEQUE' ? 'Cheque (one per member)' : humanize(m) }))} /></Field>
+        <Field label="Method"><Select value={f.method} onChange={set('method')} options={DISBURSEMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "Credit each member's collateral" : m === 'CHEQUE' ? 'Cheque (one per member)' : humanize(m) }))} /></Field>
         {!isCheque && <Field label="Reference"><Input value={f.reference} onChange={set('reference')} placeholder="MoMo / transfer ref." /></Field>}
         {isCheque && <Field label="Cheque date" hint="Defaults to the disbursement date"><Input type="date" value={f.chequeDate} onChange={set('chequeDate')} /></Field>}
         {needsBank && (

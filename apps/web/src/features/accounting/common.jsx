@@ -21,7 +21,7 @@ export const SOURCE_LABEL = {
   UPFRONT: 'Fee & collateral',
   COLLATERAL: 'Collateral release / lock',
   WRITE_OFF: 'Write-off',
-  SAVINGS: 'Savings deposit / withdrawal',
+  SAVINGS: 'Collateral payment / refund',
   CHEQUE: 'Cheque cancelled / replaced',
   ASSET: 'Fixed asset',
   DEPRECIATION: 'Depreciation',

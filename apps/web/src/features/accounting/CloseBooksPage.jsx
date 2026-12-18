@@ -100,7 +100,7 @@ export default function CloseBooksPage() {
           <div className="grid gap-5 lg:grid-cols-2">
             <Card title="Close a period">
               <p className="mb-3 text-sm text-slate-600">
-                {s.booksClosedThrough ? <>The books are closed through <strong>{date(s.booksClosedThrough)}</strong>.</> : 'No period is closed yet.'} Once closed, no voucher or journal can be dated in it; loan and savings transactions dated there are posted on the first open day.
+                {s.booksClosedThrough ? <>The books are closed through <strong>{date(s.booksClosedThrough)}</strong>.</> : 'No period is closed yet.'} Once closed, no voucher or journal can be dated in it; loan and collateral transactions dated there are posted on the first open day.
               </p>
               <div className="flex flex-wrap items-end gap-2">
                 <Field label="Close through"><Input type="date" min={s.booksOpenedDate} max={todayIso()} value={through} onChange={(e) => setThrough(e.target.value)} /></Field>

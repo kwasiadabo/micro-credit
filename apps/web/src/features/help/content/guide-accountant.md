@@ -9,11 +9,11 @@ roles: ACCOUNTANT
 
 ## Your job in SikaDesk
 
-You keep the company's books for every branch. Loans, repayments, fees, savings, facilities and payroll post to the general ledger automatically — you never re-enter them. You post and approve vouchers and journals (never your own), reconcile the bank, close the month, run payroll and produce the returns.
+You keep the company's books for every branch. Loans, repayments, fees, collateral, facilities and payroll post to the general ledger automatically — you never re-enter them. You post and approve vouchers and journals (never your own), reconcile the bank, close the month, run payroll and produce the returns.
 
 ## Once: open the books
 
-[Opening balances](help:opening-balances): the loan portfolio, savings, collateral, fixed deposits and borrowings from funders come from the records; you add cash, bank, fixed assets, borrowings and capital. The difference goes to opening balance equity. This can only be done once.
+[Opening balances](help:opening-balances): the loan portfolio, cash collateral, fixed deposits and borrowings from funders come from the records; you add cash, bank, fixed assets, borrowings and capital. The difference goes to opening balance equity. This can only be done once.
 
 ## Daily and weekly
 
@@ -30,7 +30,7 @@ You keep the company's books for every branch. Loans, repayments, fees, savings,
 1. Check the **control accounts** on the [Accounting overview](help:accounting-overview): every line should agree with the records.
 2. Run **depreciation** ([Fixed assets](help:fixed-assets)).
 3. Top up the **loan loss provision** ([Month-end & year-end](help:month-end)).
-4. Pay **savings interest** ([Savings → Interest](help:savings#interest)).
+4. Pay **collateral interest** ([Collateral → Interest](help:savings#interest)).
 5. **Payroll**: approve the run prepared on the 25th and record the payment ([Payroll](help:payroll)); pay PAYE (15th) and SSNIT (14th) next month.
 6. Produce **[financial reports](help:financial-reports)** and the **Bank of Ghana returns**; download the **credit bureau file** ([Compliance](help:compliance#credit-bureau-file)).
 7. Check **Software vendor bills** ([report](help:software-vendor#the-report)): what was paid with Paystack's charges (booked to *Bank charges*), anything owing, and what is left in *Prepaid software subscription*. A twelfth of a yearly plan moves to *Software subscription* by itself as each month is billed.

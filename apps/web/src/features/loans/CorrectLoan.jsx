@@ -7,7 +7,7 @@ import { useAction } from '../../lib/hooks.js';
 import { date, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
 import { Button, ErrorBox, Field, Input, Modal, Select, Textarea } from '../../components/ui.jsx';
 
-const PAID_INTO = { CASH: 'the branch cash', MOBILE_MONEY: 'mobile money', BANK_TRANSFER: 'the bank account', CHEQUE: 'the bank account', SAVINGS: "the customer's savings" };
+const PAID_INTO = { CASH: 'the branch cash', MOBILE_MONEY: 'mobile money', BANK_TRANSFER: 'the bank account', CHEQUE: 'the bank account', SAVINGS: "the customer's collateral" };
 const TIMING = { UPFRONT_DEDUCTED: 'taken from the amount paid out', UPFRONT_PAID: 'paid at payout', CAPITALISED: 'spread over the instalments', PER_INSTALMENT: 'on every instalment' };
 const chargeValue = (c) => (c.calcType === 'FIXED' ? moneyPlain(c.amount) : String(Number(c.ratePct ?? 0)));
 const BASIS = { PER_ANNUM: 'a year', PER_MONTH: 'a month', PER_PERIOD: 'per instalment', PER_LOAN: 'for the whole loan' };

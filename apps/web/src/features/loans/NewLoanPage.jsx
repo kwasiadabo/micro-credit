@@ -102,13 +102,13 @@ function UpfrontNowCard({ value: p, onChange, upfront: u, reuse: r }) {
             </label>
           )}
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Field label="Method"><Select value={p.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From the customer's savings" : humanize(m) }))} /></Field>
+            <Field label="Method"><Select value={p.method} onChange={set('method')} options={UPFRONT_PAYMENT_METHODS.map((m) => ({ value: m, label: m === 'SAVINGS' ? "From the customer's collateral" : humanize(m) }))} /></Field>
             {p.method !== 'CASH' && p.method !== 'SAVINGS' && <Field label="Reference"><Input value={p.reference} onChange={set('reference')} placeholder="MoMo / transfer / cheque ref." /></Field>}
           </div>
           <p className="mt-2 text-xs text-slate-500">
             {p.method === 'SAVINGS'
-              ? 'The fee is taken from the savings balance and the collateral is locked where it is.'
-              : 'The collateral goes into the customer\'s savings (opened if they have none) and is locked until the loan is repaid.'}
+              ? 'The fee is taken from the free collateral balance and the collateral is locked where it is.'
+              : 'The collateral goes into the customer\'s collateral account (opened if they have none) and is locked until the loan is repaid.'}
             {' '}Dated today, with a receipt under Receipts. If the payment can't be taken, the application isn't saved either.
           </p>
         </>
@@ -299,7 +299,7 @@ export default function NewLoanPage() {
                   {upfront?.total > 0 && (
                     <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
                       <Wallet className="mt-0.5 size-4 shrink-0" />
-                      <span>Before approval the customer pays <strong>{money(upfront.fee)}</strong> in fees (registration {money(upfront.registrationFee)}{upfront.supportFee ? ` + software support ${money(upfront.supportFee)}` : ''}){upfront.collateral ? <> and cash collateral of <strong>{money(upfront.collateral)}</strong>, held in their savings until the loan is repaid</> : ''} — total {money(upfront.total)}.</span>
+                      <span>Before approval the customer pays <strong>{money(upfront.fee)}</strong> in fees (registration {money(upfront.registrationFee)}{upfront.supportFee ? ` + software support ${money(upfront.supportFee)}` : ''}){upfront.collateral ? <> and cash collateral of <strong>{money(upfront.collateral)}</strong>, held in their collateral account until the loan is repaid</> : ''} — total {money(upfront.total)}.</span>
                     </p>
                   )}
                   {upfront?.collateral > 0 && reuse?.usable > 0 && (
@@ -307,7 +307,7 @@ export default function NewLoanPage() {
                       <Lock className="mt-0.5 size-4 shrink-0" />
                       <span>
                         The customer already has <strong>{money(reuse.usable)}</strong> that can be used as collateral for this loan
-                        {' '}({[reuse.carry > 0 && `${money(reuse.carry)} held on ${reuse.carriedFrom.loanNo}`, reuse.fromSavings > 0 && `${money(reuse.fromSavings)} free in savings`].filter(Boolean).join('; ')}).{' '}
+                        {' '}({[reuse.carry > 0 && `${money(reuse.carry)} held on ${reuse.carriedFrom.loanNo}`, reuse.fromSavings > 0 && `${money(reuse.fromSavings)} free in collateral`].filter(Boolean).join('; ')}).{' '}
                         {reuse.topUp > 0 ? <>Ask them to use it, with a <strong>collateral top-up of {money(reuse.topUp)}</strong>.</> : <>Ask them to use it: no new collateral is needed.</>}
                         {' '}You choose this when recording the fee &amp; collateral.
                       </span>

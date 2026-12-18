@@ -119,7 +119,7 @@ function keyRows(loan, d) {
     ['Late payment', penaltyText(loan.terms?.penalty)],
     ['Default', `The loan is in default when a payment is ${loan.terms?.defaultDpdThreshold ?? 30} days late. The lender may then demand the full balance, apply the cash collateral and pursue the guarantor.`],
     ['Paying early', d.rebatePct > 0 ? `Allowed at any time. Interest and charges not yet due are reduced by ${d.rebatePct}%.` : 'Allowed at any time; interest not yet due is still payable.'],
-    ['Cash collateral', d.collateral > 0 ? `${money(d.collateral)} held in your savings account until the loan is repaid; it may be used to cover missed payments.` : 'None'],
+    ['Cash collateral', d.collateral > 0 ? `${money(d.collateral)} held in your collateral account until the loan is repaid; it may be used to cover missed payments.` : 'None'],
     ['Guarantor', loan.guarantor ? `${loan.guarantor.name} (${loan.guarantor.phone})` : loan.groupLoanId ? 'Group members guarantee each other' : 'None'],
     ['Credit reporting', 'Your repayment record will be reported to licensed credit bureaus, as the law requires.'],
     ['Complaints', `Contact ${d.settings.companyName}${d.settings.phone ? ` on ${d.settings.phone}` : ''}. If not resolved within 30 days you may complain to the Bank of Ghana Office of Complaints.`],
@@ -156,7 +156,7 @@ export function offerLetterPdf(doc, loan, d) {
   para(doc, 'Conditions before the loan is paid out:', { bold: true });
   const conds = [
     d.processingFee > 0 && `Payment of the registration fee${d.supportFee ? ' and software support fee' : ''} of ${money(d.processingFee)} (not refundable).`,
-    d.collateral > 0 && `Payment of cash collateral of ${money(d.collateral)}, held in your savings account until the loan is repaid.`,
+    d.collateral > 0 && `Payment of cash collateral of ${money(d.collateral)}, held in your collateral account until the loan is repaid.`,
     loan.guarantor && `A signed guarantee from ${loan.guarantor.name}.`,
     'Signing the loan agreement and the key facts statement.',
     'Approval by the lender in line with its credit policy.',
@@ -179,7 +179,7 @@ export function agreementPdf(doc, loan, d) {
     ['Repayment', `The Borrower will repay ${money(d.cost.totalRepayable)} in ${loan.instalments} ${freqText[loan.frequency]} instalments on the dates in the attached schedule, starting ${displayDate(d.schedule.firstDueDate)} and ending ${displayDate(d.schedule.maturityDate)}. Payments are applied first to ${allocationText(loan.terms?.allocationOrder)}.`],
     ['Late payment', penaltyText(loan.terms?.penalty)],
     ['Default', `If any instalment is ${loan.terms?.defaultDpdThreshold ?? 30} days late, or the Borrower gave false information, the Lender may demand the whole balance at once, apply the cash collateral, call on the guarantor and take lawful recovery action. Reasonable recovery costs may be charged.`],
-    ['Collateral', d.collateral > 0 ? `The Borrower's cash collateral of ${money(d.collateral)} is held in their savings account and may not be withdrawn until the loan is repaid. The Lender may apply it to overdue amounts.` : 'No cash collateral is required.'],
+    ['Collateral', d.collateral > 0 ? `The Borrower's cash collateral of ${money(d.collateral)} is held in their collateral account and may not be refunded until the loan is repaid. The Lender may apply it to overdue amounts.` : 'No cash collateral is required.'],
     ['Early repayment', d.rebatePct > 0 ? `The Borrower may repay early at any time; interest and charges not yet due will be reduced by ${d.rebatePct}%.` : 'The Borrower may repay early at any time.'],
     ['Credit information', 'The Borrower agrees that the Lender may check their credit history with licensed credit bureaus and will report this loan and its repayment to them, as required by the Credit Reporting Act, 2007 (Act 726).'],
     ['Data protection', 'The Lender will use the Borrower\'s personal information only to manage this loan and meet legal duties, in line with the Data Protection Act, 2012 (Act 843).'],

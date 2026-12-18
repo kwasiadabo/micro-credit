@@ -35,7 +35,7 @@ export async function saveProduct(req, id, input) {
   if (terms && terms.some((t) => !Number.isInteger(t) || t < 1 || t > 120)) throw badRequest('Terms are whole months from 1 to 120');
   const data = { ...input, terms: terms ? terms.sort((a, b) => a - b).join(',') : null };
   const p = id ? await SavingsProduct.findByPk(id) : null;
-  if (id && !p) throw notFound('Savings product');
+  if (id && !p) throw notFound('Collateral product');
   if (!data.code) {
     if (p) delete data.code;
     else data.code = await codeFor(SavingsProduct, data, { max: 12 });
@@ -50,7 +50,7 @@ export async function saveProduct(req, id, input) {
 export async function assertProduct(productId, kind, transaction) {
   if (!productId) return null;
   const p = await SavingsProduct.findByPk(productId, { transaction });
-  if (!p || !p.active) throw badRequest('Choose an active savings product');
+  if (!p || !p.active) throw badRequest('Choose an active collateral product');
   if (p.kind !== kind) throw badRequest(`That product is for ${p.kind.replace('_', ' ').toLowerCase()} accounts`);
   return p;
 }
@@ -69,7 +69,7 @@ export async function assertMinimum(account, amount, transaction) {
 export async function assertNoActiveLoan(account, transaction) {
   if (account.type !== 'SAVINGS') return;
   const loans = await Loan.findAll({ where: { customerId: account.customerId, status: 'ACTIVE' }, attributes: ['loanNo'], transaction });
-  if (loans.length) throw conflict(`Savings can't be withdrawn while the customer is repaying a loan (${loans.map((l) => l.loanNo).join(', ')}). The savings can be used to pay the loan instead.`, 'LOAN_IN_PROGRESS');
+  if (loans.length) throw conflict(`Collateral can't be refunded while the customer is repaying a loan (${loans.map((l) => l.loanNo).join(', ')}). The collateral can be used to pay the loan instead.`, 'LOAN_IN_PROGRESS');
 }
 
 // --- Monthly interest on savings ---------------------------------------------------------------------
@@ -126,7 +126,7 @@ export async function runInterest(req, period) {
     }
     const [exp, sav] = await Promise.all([systemAccount('SAVINGS_INTEREST', transaction), systemAccount('SAVINGS', transaction)]);
     for (const [branchId, amount] of byBranch) {
-      await postJournal({ date: end, branchId, sourceType: 'SAVINGS_INTEREST', narration: `Interest on savings for ${period}`, lines: [{ account: exp, debit: amount }, { account: sav, credit: amount }], userId: req.user.id }, transaction);
+      await postJournal({ date: end, branchId, sourceType: 'SAVINGS_INTEREST', narration: `Interest on cash collateral for ${period}`, lines: [{ account: exp, debit: amount }, { account: sav, credit: amount }], userId: req.user.id }, transaction);
     }
     const run = await SavingsRun.create({ kind: 'INTEREST', period, total: preview.total, accounts: preview.lines.length, lines: preview.lines, createdBy: req.user.id }, { transaction });
     await audit(req, 'savings.interest_run', 'SavingsRun', run.id, { period, total: preview.total, accounts: preview.lines.length }, transaction);
@@ -156,7 +156,7 @@ export async function openFixedDeposit(req, input) {
     let debit;
     if (input.fundedFrom === 'SAVINGS') {
       const s = await Account.findOne({ where: { customerId: customer.id, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
-      if (!s) throw badRequest('The customer has no active savings account');
+      if (!s) throw badRequest('The customer has no active collateral account');
       const locked = await findForUpdate(Account, { id: s.id }, { transaction });
       await assertNoActiveLoan(locked, transaction);
       await assertMinimum(locked, input.amount, transaction);
@@ -207,7 +207,7 @@ export async function closeFixedDeposit(req, id, { paidTo, rollover = false, ter
       lines.push({ account: FD, credit: amount });
     } else if (paidTo === 'SAVINGS') {
       const s = await Account.findOne({ where: { customerId: fd.customerId, type: 'SAVINGS', status: 'ACTIVE' }, transaction });
-      if (!s) throw badRequest('The customer has no active savings account');
+      if (!s) throw badRequest('The customer has no active collateral account');
       const locked = await findForUpdate(Account, { id: s.id }, { transaction });
       await post(locked, { type: 'FD_PAYOUT', direction: 'CREDIT', amount: q.total, txnDate: date, userId: req.user.id, reference: fd.depositNo, narration: `Fixed deposit ${fd.depositNo}: ${ghs(fd.amount)} + interest ${ghs(q.interest)}` }, transaction);
       lines.push({ account: await systemAccount('SAVINGS', transaction), credit: q.total });

@@ -29,7 +29,7 @@ async function loadAccounts(ids, transaction) {
     const a = accounts.get(id);
     if (!a) throw badRequest('Unknown ledger account');
     if (!a.active) throw badRequest(`${a.code} ${a.name} is inactive`);
-    if (CONTROL_KEYS.includes(a.systemKey)) throw badRequest(`${a.name} is kept by the loan and savings records and can't be posted to by hand`);
+    if (CONTROL_KEYS.includes(a.systemKey)) throw badRequest(`${a.name} is kept by the loan and collateral records and can't be posted to by hand`);
   }
   return accounts;
 }
@@ -160,7 +160,7 @@ export async function reverseEntry(req, id, { reason, date }) {
   return sequelize.transaction(async (transaction) => {
     const j = await findForUpdate(Journal, { id }, { transaction });
     if (!j) throw notFound('Journal');
-    if (!ENTERED_TYPES.includes(j.sourceType) && j.sourceType !== 'CASH_COUNT') throw badRequest('Automatic postings are corrected by reversing the loan or savings transaction itself');
+    if (!ENTERED_TYPES.includes(j.sourceType) && j.sourceType !== 'CASH_COUNT') throw badRequest('Automatic postings are corrected by reversing the loan or collateral transaction itself');
     if (j.status !== 'POSTED') throw conflict('Only posted entries can be reversed', 'INVALID_STATUS');
     if (j.reversalOfId) throw conflict('This entry is itself a reversal', 'INVALID_STATUS');
     if (await Journal.findOne({ where: { reversalOfId: j.id }, transaction })) throw conflict('This entry has already been reversed', 'ALREADY_REVERSED');

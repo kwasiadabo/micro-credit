@@ -332,14 +332,14 @@ export function upfrontReceiptPdf(doc, loan, receiver, settings) {
     ['Cash collateral', money(loan.collateralAmount - (loan.collateralAdded ?? 0))],
     ...(reused ? [
       ...(loan.collateralCarried ? [['  Moved from the loan topped up', money(loan.collateralCarried)]] : []),
-      ...(loan.collateralFromSavings && loan.upfrontMethod !== 'SAVINGS' ? [['  Already in savings', money(loan.collateralFromSavings)]] : []),
+      ...(loan.collateralFromSavings && loan.upfrontMethod !== 'SAVINGS' ? [['  Already in collateral', money(loan.collateralFromSavings)]] : []),
       ['  Top-up paid now', money(collateral - reused)],
     ] : []),
     ['Total received', money(loan.processingFee + (loan.supportFee ?? 0) + collateral - reused)],
     ['Received by', receiver?.name],
   ], doc.page.margins.left, doc.y, doc.page.width - doc.page.margins.left - doc.page.margins.right);
   doc.font('Helvetica').fontSize(8).fillColor('#555').text(
-    'The fees are not refundable. The cash collateral is held in the customer\'s savings account until the loan is fully repaid (or the application is declined), and may be applied to the loan if repayments fall behind.',
+    'The fees are not refundable. The cash collateral is held in the customer\'s collateral account until the loan is fully repaid (or the application is declined), and may be applied to the loan if repayments fall behind.',
     doc.page.margins.left, end + 8, { width: doc.page.width - doc.page.margins.left - doc.page.margins.right },
   );
 }

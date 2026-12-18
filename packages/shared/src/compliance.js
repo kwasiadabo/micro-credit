@@ -45,7 +45,7 @@ export function formatBureauDate(iso, format = 'YYYY-MM-DD') {
 }
 
 export const SCORE_FACTORS = ['history', 'affordability', 'bureau', 'identity', 'savings'];
-export const SCORE_FACTOR_LABELS = { history: 'Repayment history', affordability: 'Affordability', bureau: 'Credit bureau', identity: 'Identity', savings: 'Savings' };
+export const SCORE_FACTOR_LABELS = { history: 'Repayment history', affordability: 'Affordability', bureau: 'Credit bureau', identity: 'Identity', savings: 'Cash collateral' };
 /** The loan officer's recommendation on an application. */
 export const RECOMMENDATIONS = ['RECOMMEND', 'RECOMMEND_REDUCED', 'NOT_RECOMMENDED'];
 export const RECOMMENDATION_LABELS = { RECOMMEND: 'Recommended', RECOMMEND_REDUCED: 'Recommended for a smaller amount', NOT_RECOMMENDED: 'Not recommended' };
@@ -222,7 +222,7 @@ export function creditScore({ history, dtiPct, bureau, idVerified, kycVerified, 
 
   // Savings
   const s = savingsRatio >= 0.2 ? 10 : savingsRatio >= 0.1 ? 7 : savingsRatio >= 0.05 ? 4 : 0;
-  factors.push({ key: 'savings', label: 'Savings', points: s, max: 10, note: `Savings equal to ${Math.round(savingsRatio * 100)}% of the loan` });
+  factors.push({ key: 'savings', label: 'Cash collateral', points: s, max: 10, note: `Collateral equal to ${Math.round(savingsRatio * 100)}% of the loan` });
 
   const weights = { ...DEFAULT_COMPLIANCE_SETTINGS.scorecard.weights, ...(card?.weights ?? {}) };
   for (const f of factors) {

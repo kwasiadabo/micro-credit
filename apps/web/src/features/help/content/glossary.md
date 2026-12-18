@@ -14,7 +14,7 @@ summary: The terms used in SikaDesk and this manual, in plain words.
 | Arrears brought forward (b/f) | Arrears from earlier days added to what is due today on the collection list. |
 | Backdating | Recording a transaction with an earlier date. More than three days needs permission. |
 | Capitalised charge | A charge spread evenly over the instalments. |
-| Cash collateral | Money the customer pays (or has in savings) that is locked against their loan until it's repaid. |
+| Cash collateral | Money the customer pays (or has in collateral) that is locked against their loan until it's repaid. |
 | Collection rate | Of what fell due in a period, the share paid. |
 | Control check | Comparing ledger account balances with the records they summarise; every line should agree. |
 | Credit committee | Loans at or above a set amount need two different approvers. |

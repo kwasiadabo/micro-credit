@@ -24,8 +24,8 @@ const dayMs = 86_400_000;
 
 /** What each entry is, in words. */
 export const ENTRY = {
-  DEPOSIT: 'Deposit', WITHDRAWAL: 'Withdrawal', SUSU_CONTRIBUTION: 'Susu contribution', INTEREST: 'Interest', COLLATERAL_DEPOSIT: 'Cash collateral paid in',
-  COLLATERAL_APPLIED: 'Collateral applied to a loan', FEE_PAYMENT: 'Fee paid from savings', LOAN_REPAYMENT: 'Loan repayment from savings', LOAN_DISBURSEMENT: 'Loan paid into savings',
+  DEPOSIT: 'Paid in', WITHDRAWAL: 'Refund', SUSU_CONTRIBUTION: 'Susu contribution', INTEREST: 'Interest', COLLATERAL_DEPOSIT: 'Cash collateral paid in',
+  COLLATERAL_APPLIED: 'Collateral applied to a loan', FEE_PAYMENT: 'Fee paid from collateral', LOAN_REPAYMENT: 'Loan repayment from collateral', LOAN_DISBURSEMENT: 'Loan paid into the collateral account',
   FD_PLACEMENT: 'Moved to a fixed deposit', FD_PAYOUT: 'Fixed deposit paid in', REVERSAL: 'Reversal', BALANCE_BROUGHT_FORWARD: 'Balance brought over (import)', SUSU_COMMISSION: 'Susu commission',
 };
 const entryLabel = (t) => ENTRY[t] ?? t.replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
@@ -50,9 +50,9 @@ function accountQuery(user, f, { under = null } = {}) {
 
 export const SAVINGS_REPORTS = {
   'savings-accounts': {
-    title: 'Savings accounts',
-    description: `Each ${FEATURES.susu ? 'savings and susu' : 'savings'} account for a period: opening balance, money in, money out, closing balance, cash collateral locked in it, what the customer can withdraw, and the last activity (to spot dormant accounts).`,
-    category: 'Savings',
+    title: 'Collateral accounts',
+    description: `Each ${FEATURES.susu ? 'collateral and susu' : 'savings'} account for a period: opening balance, money in, money out, closing balance, cash collateral locked in it, what the customer can withdraw, and the last activity (to spot dormant accounts).`,
+    category: 'Collateral',
     filters: FILTERS,
     async run(user, f) {
       const from = f.from ?? monthStart();
@@ -107,7 +107,7 @@ export const SAVINGS_REPORTS = {
         const lastActivity = last.get(a.id) ?? null;
         return {
           accountNo: a.accountNo, customer: name(a.customer), customerNo: a.customer?.customerNo, phone: a.customer?.phone ?? '', branch: a.branch?.name ?? '', officer: a.customer?.officer?.name ?? 'Unassigned',
-          kind: a.type === 'SUSU' ? 'Susu' : a.savingsProduct?.name ?? 'Savings',
+          kind: a.type === 'SUSU' ? 'Susu' : a.savingsProduct?.name ?? 'Collateral',
           opening: closing - m.in + m.out, moneyIn: m.in, moneyOut: m.out, closing, collateral: k, available: a.balance - k,
           lastActivity, idle: lastActivity ? Math.max(0, Math.round((asOf - Date.parse(lastActivity)) / dayMs)) : null,
           status: a.status === 'ACTIVE' ? 'Active' : a.status.charAt(0) + a.status.slice(1).toLowerCase(),
@@ -128,9 +128,9 @@ export const SAVINGS_REPORTS = {
   },
 
   'savings-transactions': {
-    title: 'Savings deposits and withdrawals',
-    description: `Every entry on ${FEATURES.susu ? 'savings and susu accounts' : 'savings accounts'} in a period — deposits, withdrawals, interest, collateral, fees and loan repayments from savings, reversals — with the balance after it and who posted it.`,
-    category: 'Savings',
+    title: 'Collateral payments and refunds',
+    description: `Every entry on ${FEATURES.susu ? 'collateral and susu accounts' : 'collateral accounts'} in a period — payments in, refunds, interest, locks, fees and loan repayments from the account, reversals — with the balance after it and who posted it.`,
+    category: 'Collateral',
     filters: FILTERS,
     async run(user, f) {
       const from = f.from ?? monthStart();
@@ -162,8 +162,8 @@ export const SAVINGS_REPORTS = {
         columns, rows, totals: { ...totalsFor(rows, columns), balance: null }, filtersApplied: { from, to },
         summary: [
           { label: 'Entries', value: rows.length, type: 'int' },
-          { label: 'Deposits', value: byType(['DEPOSIT', 'SUSU_CONTRIBUTION']), type: 'money' },
-          { label: 'Withdrawals', value: -byType(['WITHDRAWAL']), type: 'money' },
+          { label: 'Paid in', value: byType(['DEPOSIT', 'SUSU_CONTRIBUTION']), type: 'money' },
+          { label: 'Refunds', value: -byType(['WITHDRAWAL']), type: 'money' },
           { label: 'Net money in', value: sum(rows.map((r) => r.moneyIn - r.moneyOut)), type: 'money' },
         ],
       };

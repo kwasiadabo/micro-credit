@@ -17,9 +17,9 @@ summary: The controls built into SikaDesk — what is refused, and why.
 | Affordability | If repayments take more than the debt-to-income limit (50%) of income, approving needs a written reason. |
 | Credit bureau | Loans from the amount set in Compliance settings need a bureau check from the last 90 days, taken with the customer's written consent. |
 | Sanctions screening | A possible match on a sanctions or PEP list stops new loans until compliance decides. A confirmed sanctions match blacklists the customer. |
-| Collateral is locked | Cash collateral stays in the customer's savings, locked, until the loan is repaid or rejected; it can't be withdrawn, and can be applied to arrears or before a write-off. |
-| Savings during a loan | No withdrawals (and no fixed deposit from savings) while the customer is repaying a loan; savings can pay the loan. |
-| Collateral already held counts | A new loan's collateral can use money free in the customer's savings and, on a top-up, the collateral of the loan it replaces; only the difference is collected. |
+| Collateral is locked | Cash collateral stays in the customer's collateral account, locked, until the loan is repaid or rejected; it can't be refunded, and can be applied to arrears or before a write-off. |
+| Collateral during a loan | No refunds while the customer is repaying a loan; collateral can pay the loan. |
+| Collateral already held counts | A new loan's collateral can use money free in the customer's collateral and, on a top-up, the collateral of the loan it replaces; only the difference is collected. |
 | Backdating | Only roles with *Backdate transactions* (branch managers, administrators) can record anything dated more than three days in the past. |
 | Second approver | Reversing a repayment, group payment, previous-system payment or collateral payment, restructuring a loan and writing one off wait for a second person who may do the same (Operations settings → Approvals; on by default). The one who asked can't approve it. |
 | Terms accepted before payout | A loan is paid out only once the key facts statement and loan agreement have been issued for its current terms (kept exactly as issued) and the customer's acceptance is recorded, with the witness (Compliance settings). |

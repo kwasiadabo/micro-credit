@@ -3,8 +3,8 @@ title: Overpayments
 section: Cash & collections
 order: 9
 routes: /overpayments
-who: Cashiers and loan officers see and record them; branch managers, accountants and administrators refund them or move them to savings
-summary: Money customers paid beyond what they owed, held for them until it is refunded or moved to their savings.
+who: Cashiers and loan officers see and record them; branch managers, accountants and administrators refund them or move them to collateral
+summary: Money customers paid beyond what they owed, held for them until it is refunded or moved to their collateral.
 perms: repayments.post, refunds.manage
 ---
 
@@ -16,11 +16,11 @@ perms: repayments.post, refunds.manage
 
 The money is in the books as owed to the customer (*2040 Customer overpayments*), not as income.
 
-## Refund or move to savings
+## Refund or move to collateral
 
 *Branch managers, accountants and administrators (Refund overpayments); never the person who recorded it.* Click a held overpayment:
 
 - **Refund**: choose how it is paid back (cash, mobile money, bank transfer or cheque — then the company account it leaves from) and the reference.
-- **Move to savings**: deposits it in the customer's active savings account (open one first if they have none).
+- **Move to collateral**: pays it into the customer's active collateral account (open one first if they have none).
 
-Settled overpayments stay listed under **Refunded** and **Moved to savings**, with who settled them and when. *Accounting → ledger checks* compares the 2040 balance with the overpayments still held.
+Settled overpayments stay listed under **Refunded** and **Moved to collateral**, with who settled them and when. *Accounting → ledger checks* compares the 2040 balance with the overpayments still held.

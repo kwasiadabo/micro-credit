@@ -80,7 +80,7 @@ Coloured labels (badges) show status. As a rule:
 
 | Colour | Meaning | Examples |
 |---|---|---|
-| Green | Good, done, running normally | Active, Paid, Verified, Held in savings |
+| Green | Good, done, running normally | Active, Paid, Verified, Held as collateral |
 | Amber | Waiting for someone, due today | Pending, Awaiting approval, Due, Review |
 | Red | Late, failed, rejected | Overdue, Failed, Rejected, Defaulted |
 | Blue | In progress, informational | Awaiting payout, Copying, Rolled over |

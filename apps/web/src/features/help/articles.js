@@ -14,7 +14,7 @@ import { headingsOf, plainText } from './markdown.jsx';
 
 const files = import.meta.glob('./content/*.md', { query: '?raw', import: 'default', eager: true });
 
-export const SECTIONS = ['Getting started', 'Role guides', 'Lending', 'Customers & groups', 'Cash & collections', 'Savings', 'Funding', 'Reports & messages', 'Accounting', 'Finance', 'Compliance', 'Administration', 'Reference'];
+export const SECTIONS = ['Getting started', 'Role guides', 'Lending', 'Customers & groups', 'Cash & collections', 'Collateral', 'Funding', 'Reports & messages', 'Accounting', 'Finance', 'Compliance', 'Administration', 'Reference'];
 
 function parseFile(path, raw) {
   const slug = path.split('/').pop().replace(/\.md$/, '');

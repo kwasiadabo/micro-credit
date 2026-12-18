@@ -153,9 +153,9 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
     let collateralIn = due.collateral - carried; // collateral paid in now by the method
     if (input.method === 'SAVINGS') {
       const owed = due.fee + collateralIn;
-      if (owed > 0 && (!savings || savings.balance === 0)) throw badRequest('Customer has no savings balance to pay from');
+      if (owed > 0 && (!savings || savings.balance === 0)) throw badRequest('Customer has no collateral balance to pay from');
       const available = owed > 0 ? savings.balance - (await collateralHeld(customer.id, transaction)) : 0;
-      if (available < owed) throw badRequest(`Savings available (${fmt(Math.max(0, available))}) do not cover the fee and collateral of ${fmt(owed)}`);
+      if (available < owed) throw badRequest(`Collateral available (${fmt(Math.max(0, available))}) do not cover the fee and collateral of ${fmt(owed)}`);
       if (due.fee > 0) await post(savings, { ...base, type: 'FEE_PAYMENT', direction: 'DEBIT', amount: due.fee, narration: `Registration and support fee for ${loan.loanNo}` }, transaction);
       fromSavings = collateralIn;
     } else {
@@ -201,7 +201,7 @@ export async function payUpfront(req, loanId, input, { transaction: outer } = {}
       await postUpfront(loan, { fee: due.registrationFee, supportFee: due.supportFee, collateral: due.collateral - carried, method: input.method, date: paymentDate, receiptNo, userId: req.user.id }, transaction);
     } else {
       await postUpfront(loan, { fee: due.registrationFee, supportFee: due.supportFee, collateral: collateralIn, method: input.method, date: paymentDate, receiptNo, userId: req.user.id }, transaction);
-      if (fromSavings) await postCollateralMove(loan, -fromSavings, { date: paymentDate, userId: req.user.id, why: `collateral from savings, ${receiptNo}` }, transaction);
+      if (fromSavings) await postCollateralMove(loan, -fromSavings, { date: paymentDate, userId: req.user.id, why: `collateral from the free balance, ${receiptNo}` }, transaction);
     }
     await audit(req, 'loan.upfront_paid', 'Loan', loan.id, { receiptNo, registrationFee: due.registrationFee, supportFee: due.supportFee, collateral: due.collateral, method: input.method, ...(reuse && { fromSavings, carried, carriedFrom: reuse.carriedFrom?.loanNo ?? null, toppedUp: collateralIn }) }, transaction);
     return loan;
@@ -230,8 +230,8 @@ export async function addCashCollateral(req, loanId, input, { transaction: outer
     const savings = await savingsFor(customer, req.user.id, date, transaction, { open: input.method !== 'SAVINGS' });
     if (input.method === 'SAVINGS') {
       const free = savings ? savings.balance - (await collateralHeld(customer.id, transaction)) : 0;
-      if (free < amount) throw badRequest(`Savings available (${fmt(Math.max(0, free))}) do not cover collateral of ${fmt(amount)}`);
-      await postCollateralMove(loan, -amount, { date, userId: req.user.id, why: `collateral from savings, ${receiptNo}` }, transaction);
+      if (free < amount) throw badRequest(`Collateral available (${fmt(Math.max(0, free))}) do not cover collateral of ${fmt(amount)}`);
+      await postCollateralMove(loan, -amount, { date, userId: req.user.id, why: `collateral from the free balance, ${receiptNo}` }, transaction);
     } else {
       const how = input.method.replace('_', ' ').toLowerCase();
       await post(savings, { loanId: loan.id, txnDate: date, userId: req.user.id, reference: receiptNo, type: 'COLLATERAL_DEPOSIT', direction: 'CREDIT', amount, narration: `Cash collateral for ${loan.loanNo} (${how})` }, transaction);
@@ -312,7 +312,7 @@ export async function reverseCashCollateral(req, loanId, receiptNo, { reason }, 
       if (j) await reverseJournal(j, { date, userId: req.user.id, narration: `Collateral ${receiptNo} reversed – ${loan.loanNo}: ${reason}`.slice(0, 255) }, transaction);
     } else {
       const deposit = await AccountTransaction.findOne({ where: { loanId: loan.id, type: 'COLLATERAL_DEPOSIT', reference: receiptNo }, transaction });
-      if (!deposit) throw conflict(`The savings deposit for ${receiptNo} was not found`, 'NOT_FOUND');
+      if (!deposit) throw conflict(`The collateral payment for ${receiptNo} was not found`, 'NOT_FOUND');
       const savings = await findForUpdate(Account, { id: deposit.accountId }, { transaction });
       // Unlock first, so the ledger lets this collateral leave savings.
       await loan.update({ collateralHeld: loan.collateralHeld - pay.amount }, { transaction });
