@@ -678,7 +678,7 @@ describe('the yearly SikaDesk plan in the books', () => {
     };
     const lines = async (j) => (await JournalLine.findAll({ where: { journalId: j.id }, include: [{ model: GlAccount, as: 'account' }] })).map((l) => ({ key: l.account.systemKey, debit: Number(l.debit), credit: Number(l.credit) }));
     await clean();
-    Object.assign(env, { PAYSTACK_SECRET_KEY: 'sk_test_0123456789abcdef', PAYSTACK_CHARGE_PCT: 1.95, PAYSTACK_EMAIL: 'accounts@company.test' });
+    Object.assign(env, { PAYSTACK_SECRET_KEY: 'sk_test_0123456789abcdef', PAYSTACK_CHARGE_PCT: 1.95, PAYSTACK_EMAIL: 'accounts@company.com' });
     const ps = await fakePaystack();
     try {
       const y = (await admin.post('/vendor/year')).body.data;

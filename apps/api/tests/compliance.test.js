@@ -518,8 +518,16 @@ describe('the SikaDesk plan and the vendor bill', () => {
       // Paid through Paystack, Variable-X's account; off until it is set up.
       expect((await accountant().post(`/vendor/bills/${disc.id}/paystack`)).status).toBe(403);
       expect((await admin.post(`/vendor/bills/${disc.id}/paystack`)).body.error.code).toBe('PAYSTACK_OFF');
-      Object.assign(env, { PAYSTACK_SECRET_KEY: 'sk_test_0123456789abcdef', PAYSTACK_CHARGE_PCT: 1.95, PAYSTACK_EMAIL: 'accounts@company.test', VENDOR_ALERT_PHONE: '0241119999' });
+      Object.assign(env, { PAYSTACK_SECRET_KEY: 'sk_test_0123456789abcdef', PAYSTACK_CHARGE_PCT: 1.95, VENDOR_ALERT_PHONE: '0241119999' });
       const ps = await fakePaystack();
+      // Paystack needs a real email for its receipt: not a sign-in like admin@company.local.
+      if (!(await admin.get('/calendar/settings')).body.data?.email) {
+        const noEmail = await admin.post(`/vendor/bills/${disc.id}/paystack`);
+        expect(noEmail.status).toBe(400);
+        expect(noEmail.body.error.message).toMatch(/company email under Settings/);
+        expect(ps.started).toHaveLength(0);
+      }
+      env.PAYSTACK_EMAIL = 'accounts@company.com';
       expect((await admin.get('/vendor')).body.data.vendor).toMatchObject({ paystack: true, chargePct: 1.95 });
       const start = async () => {
         const r = await admin.post(`/vendor/bills/${disc.id}/paystack`);
@@ -533,7 +541,7 @@ describe('the SikaDesk plan and the vendor bill', () => {
       const s0 = await start();
       expect(s0).toMatchObject({ billAmount: disc.amount, penalty: 0, charge: gross - disc.amount, amount: gross, checkoutUrl: `https://checkout.paystack.test/${s0.reference}` });
       expect(s0.reference).toMatch(new RegExp(`^VXP-${disc.id}-[0-9a-f]{12}$`));
-      expect(ps.started.at(-1)).toMatchObject({ amount: gross, email: 'accounts@company.test', callbackUrl: expect.stringMatching(/\/admin\/vendor$/), metadata: { invoiceNo: `VX-${period.replace('-', '')}` } });
+      expect(ps.started.at(-1)).toMatchObject({ amount: gross, email: 'accounts@company.com', callbackUrl: expect.stringMatching(/\/admin\/vendor$/), metadata: { invoiceNo: `VX-${period.replace('-', '')}` } });
       // Not paid yet: the bill stays due. Not paid in 2 days: the daily run marks the payment abandoned.
       expect((await check(s0.reference)).body.data).toMatchObject({ status: 'STARTED', paystackStatus: 'ongoing', bill: { status: 'DUE' } });
       expect((await check(`VXP-${disc.id}-000000000000`)).status).toBe(404);
@@ -630,7 +638,7 @@ describe('the yearly plan', () => {
       await dropBills({ period: [period, yearPeriod, ...(hadPrev ? [] : [prev])] });
     };
     await clean();
-    Object.assign(env, { PAYSTACK_SECRET_KEY: 'sk_test_0123456789abcdef', PAYSTACK_CHARGE_PCT: 1.95, PAYSTACK_EMAIL: 'accounts@company.test', VENDOR_ALERT_PHONE: '0241118888' });
+    Object.assign(env, { PAYSTACK_SECRET_KEY: 'sk_test_0123456789abcdef', PAYSTACK_CHARGE_PCT: 1.95, PAYSTACK_EMAIL: 'accounts@company.com', VENDOR_ALERT_PHONE: '0241118888' });
     const ps = await fakePaystack();
     try {
       const q = await svc.yearQuote();
@@ -729,7 +737,7 @@ describe('texts above the monthly allowance', () => {
       expect(inv.amount).toBe(inv.planFee + 15);
       expect((await admin.get(`/vendor/bills/${inv.id}/invoice`)).status).toBe(200);
 
-      Object.assign(env, { PAYSTACK_SECRET_KEY: 'sk_test_0123456789abcdef', PAYSTACK_CHARGE_PCT: 1.95, PAYSTACK_EMAIL: 'accounts@company.test' });
+      Object.assign(env, { PAYSTACK_SECRET_KEY: 'sk_test_0123456789abcdef', PAYSTACK_CHARGE_PCT: 1.95, PAYSTACK_EMAIL: 'accounts@company.com' });
       const ps = await fakePaystack();
       const started = (await admin.post(`/vendor/bills/${inv.id}/paystack`)).body.data;
       ps.pay(started.reference);

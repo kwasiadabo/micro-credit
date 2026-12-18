@@ -110,7 +110,8 @@ const schema = z.object({
 });
 
 // Compose passes unset optional settings as empty strings: treat those as not set.
-const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO|NALO|VENDOR|SOFTWARE|TOTP|BACKUP|PLAN|PAYSTACK)_/.test(k))));
+// Tests never use a developer's Paystack account (they set a stand-in themselves).
+const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO|NALO|VENDOR|SOFTWARE|TOTP|BACKUP|PLAN|PAYSTACK)_/.test(k)) && !(process.env.NODE_ENV === 'test' && k.startsWith('PAYSTACK_'))));
 const parsed = schema.safeParse(raw);
 if (!parsed.success) {
   console.error('Invalid environment configuration', parsed.error.flatten().fieldErrors);

@@ -329,7 +329,9 @@ export async function startPayment(req, id) {
   const due = withAmountDue(inv, asOf);
   const { amount, charge } = withCharge(due.totalDue);
   const s = await getSettings();
-  const email = env.PAYSTACK_EMAIL ?? s.email ?? req.user?.email;
+  // Paystack needs a real address for its receipt (it refuses ones like admin@company.local).
+  const real = (e) => typeof e === 'string' && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e.trim()) && !/\.(local|localhost|test|invalid|example|internal)$/i.test(e.trim());
+  const email = [env.PAYSTACK_EMAIL, s.email, req.user?.email].find(real)?.trim();
   if (!email) throw badRequest('Paystack sends the receipt by email: add the company email under Settings first');
   const reference = `VXP-${inv.id}-${crypto.randomBytes(6).toString('hex')}`;
   const pay = await VendorPayment.create({ invoiceId: inv.id, reference, status: 'STARTED', billAmount: due.totalDue, penalty: due.penalty, charge, amount, startedBy: req.user.id });
