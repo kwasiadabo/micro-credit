@@ -80,7 +80,10 @@ const PHASES = [
     ['BM', '07:00 <b>Messages → Review</b>: untick anyone who should not get a reminder, then <b>Send selected</b>.'],
     ['LO', 'Opens the <b>Field app</b> with signal; records payments and visits, even offline.'],
     ['CASH', 'Counter payments, payouts, savings; records every till expense with its receipt.'],
-    ['BM ACC', '<b>Daily accounts</b>: each loan officer hands over the day\'s cash; differences are settled.'],
+    ['LO COLL', 'Hand over the day\'s money, split by cash and MoMo; every payment taken is posted first.'],
+    ['BM ACC', '<b>Daily accounts</b>: count each officer\'s money per method. Less cash counts as short even when the total agrees.'],
+    ['SYS', '18:00: a text to managers names officers with days not accounted for; the dashboard shows the same. Optionally, an officer with an old open day is stopped from collecting.'],
+    ['BM ACC', '<b>Shortages</b>: paid back, taken from pay, or written off with a reason. <b>Overages</b>: accounted for (post the missing payment), refunded, or kept as income with a second approver.'],
     ['CASH', 'Marks cleared cheques; counts the till (<b>Cash count</b>).'],
     ['BM', 'Approves the cash count (a difference posts only then) and branch vouchers within the limit.'],
     ['ACC', 'Reconciles bank and MoMo statements against what was recorded.'],
@@ -109,8 +112,9 @@ const PHASES = [
     ['CASH BM', '<b>Payouts due → Pay</b>: the payment advice (IP…) prints; the investor is texted.'],
   ]],
   ['7. Payroll and month-end', 'The books close only when the control accounts agree.', [
-    ['SYS ACC', 'The 25th: the payroll is prepared; the accountant checks it.'],
+    ['SYS ACC', 'The 25th: the payroll is prepared, with collection shortages marked <i>From pay</i> deducted; the accountant checks it.'],
     ['MD ADMIN', 'Reviews; a second person approves it; the accountant records the payment.'],
+    ['ACC', 'Open shortages and overages reviewed against <i>Cash variances</i> (5110).'],
     ['ACC', 'Control accounts, depreciation, loan loss provision, savings interest; SSNIT by the 14th and PAYE by the 15th of the next month.'],
     ['ACC', 'Checks <b>Software vendor bills</b>: the Paystack payment, its charge in <i>Bank charges</i>, prepaid software left.'],
     ['ACC', '<b>Close the month</b>; only an administrator can reopen it.'],
@@ -137,12 +141,12 @@ const PHASES = [
 ];
 
 const CALENDAR = [
-  ['Every day', 'BM reviews reminders at 07:00 · approvals (BM, MD, ADMIN) · COMP name matches, alerts, cases · CASH count and BM approval · daily accounts · IT backups and end of day'],
-  ['Every week', 'BM staff performance and arrears · ACC bank and MoMo reconciliation, supplier bills · RISK PAR movement'],
+  ['Every day', 'BM reviews reminders at 07:00 · approvals (BM, MD, ADMIN) · COMP name matches, alerts, cases · CASH count and BM approval · BM daily accounts, with the 18:00 text of missed days · IT backups and end of day'],
+  ['Every week', 'BM staff performance and arrears, open shortages and overages · ACC bank and MoMo reconciliation, supplier bills · RISK PAR movement'],
   ['1st–12th', 'ADMIN pays the SikaDesk bill through Paystack (5% a day from the 13th)'],
   ['14th / 15th', 'ACC pays SSNIT / PAYE for last month'],
-  ['25th', 'Payroll prepared (ACC; second approver) · next SikaDesk bill card turns light red'],
-  ['Month-end', 'ACC control accounts, depreciation, provision, savings interest, close · REP and COMP returns, bureau file, FIC filings · MD and RISK review · IT restore test'],
+  ['25th', 'Payroll prepared with shortage deductions (ACC; second approver) · next SikaDesk bill card turns light red'],
+  ['Month-end', 'ACC shortages, overages and 5110, control accounts, depreciation, provision, savings interest, close · REP and COMP returns, bureau file, FIC filings · MD and RISK review · IT restore test'],
   ['Year-end', 'ACC year-end close · ADMIN reviews products, limits, roles, holidays, the SikaDesk yearly plan · COMP full KYC refresh of high-risk customers'],
 ];
 
