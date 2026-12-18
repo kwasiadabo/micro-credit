@@ -1,7 +1,7 @@
 /**
  * For the software vendor (Variable-X), not the company's staff: see the bill payments waiting for confirmation and
  * confirm or refuse each one. Authorised by the vendor's own key (VENDOR_CONFIRM_KEY, header X-Vendor-Key); there
- * is no sign-in. Without a key set the routes don't exist.
+ * is no sign-in. Without a key set the routes answer 404 VENDOR_CONFIRM_OFF.
  *
  *   curl -H "X-Vendor-Key: $KEY" https://<company>/api/v1/vendor-confirm
  *   curl -H "X-Vendor-Key: $KEY" -H 'Content-Type: application/json' \
@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import env from '../../config/env.js';
-import { notFound, unauthorized } from '../../lib/errors.js';
+import { AppError, unauthorized } from '../../lib/errors.js';
 import { asyncHandler, ok } from '../../lib/response.js';
 import { idParam } from '../../lib/schemas.js';
 import { validate } from '../../middleware/validate.js';
@@ -21,7 +21,7 @@ const digest = (v) => crypto.createHash('sha256').update(String(v ?? '')).digest
 
 /** The vendor's key, compared in constant time. */
 export function vendorKey(req, _res, next) {
-  if (!env.VENDOR_CONFIRM_KEY) return next(notFound('Page'));
+  if (!env.VENDOR_CONFIRM_KEY) return next(new AppError(404, 'VENDOR_CONFIRM_OFF', 'Confirming bill payments is not set up on this server (VENDOR_CONFIRM_KEY)'));
   if (!crypto.timingSafeEqual(digest(req.get('x-vendor-key')), digest(env.VENDOR_CONFIRM_KEY))) return next(unauthorized('Vendor key required'));
   req.vendor = true;
   next();

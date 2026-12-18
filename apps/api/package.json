@@ -15,7 +15,8 @@
     "db:reset": "node scripts/db-reset.js",
     "eod": "node scripts/run-eod.js",
     "test": "vitest run",
-    "db:seed:demo": "node scripts/seed-demo.js"
+    "db:seed:demo": "node scripts/seed-demo.js",
+    "vendor:console": "node scripts/vendor-console.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
