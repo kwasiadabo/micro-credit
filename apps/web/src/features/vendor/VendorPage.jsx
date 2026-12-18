@@ -69,7 +69,7 @@ function Line({ label, how, amount, strong, tone }) {
 /** Where a bill stands: paid, due (and how long is left), late, or nothing to pay. */
 function BillStatus({ b }) {
   if (b.status === 'PAID') return <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><b>Paid</b> {money(b.paidAmount)} on {date(b.paidDate)} · MoMo {b.momoReference}{b.receiptNo && <> · receipt {b.receiptNo} confirmed</>}</p>;
-  if (b.status === 'CONFIRMING') return <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900"><b>Waiting for the vendor to confirm:</b> {money(b.paidAmount)} paid on {date(b.paidDate)} · MoMo {b.momoReference} · receipt {b.receiptNo}. It counts as paid once the vendor confirms this receipt number.</p>;
+  if (b.status === 'CONFIRMING') return <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900"><b>Waiting for the vendor to confirm:</b> {money(b.paidAmount)} paid on {date(b.paidDate)} · MoMo {b.momoReference} · receipt {b.receiptNo}. It counts as paid once the vendor checks the money arrived and confirms it.</p>;
   if (b.status === 'NIL') return <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600"><b>Nothing to pay</b> for this month.</p>;
   const left = daysUntil(b.dueDate);
   const refused = b.rejectedReason && <p className="mb-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800"><b>The vendor did not confirm the last payment recorded:</b> {b.rejectedReason}</p>;
@@ -185,7 +185,7 @@ export function VendorDueCard() {
       ) : bill.overdue ? (
         <p className="mt-0.5 text-sm font-medium">{bill.daysLate} day{bill.daysLate === 1 ? '' : 's'} late: 5% of the bill is added every day until it is paid.</p>
       ) : (
-        <p className="mt-0.5 text-sm opacity-80">{bill.kind === 'YEAR' ? `12 months for the price of ${VENDOR_YEAR_MONTHS_CHARGED}. Pay by ${date(bill.dueDate)} or the offer lapses` : `Due by ${date(bill.dueDate)}`}. Pay by MoMo to {data.vendor.momoNumber}, then record it with the vendor's receipt number.</p>
+        <p className="mt-0.5 text-sm opacity-80">{bill.kind === 'YEAR' ? `12 months for the price of ${VENDOR_YEAR_MONTHS_CHARGED}. Pay by ${date(bill.dueDate)} or the offer lapses` : `Due by ${date(bill.dueDate)}`}. Pay by MoMo to {data.vendor.momoNumber}, then record it with the MoMo ID.</p>
       )}
       {bill.status === 'DUE' && bill.rejectedReason && <p className="mt-1 text-sm">The vendor did not confirm the last payment recorded: {bill.rejectedReason}</p>}
       {data.open.length + data.awaiting.length > 1 && <p className="mt-1 text-sm opacity-80">Owing in all today: {money(data.owing)}.</p>}
@@ -250,23 +250,23 @@ export default function VendorPage() {
   const { can } = useAuth();
   const { data, isLoading } = useApi('vendor', '/vendor');
   const [pay, setPay] = useState(null);
-  const [f, setF] = useState({ momoReference: '', receiptNo: '', paidDate: todayIso() });
+  const [f, setF] = useState({ momoReference: '', paidDate: todayIso() });
   const ask = useAction(() => api.post('/vendor/year'), { success: (r) => `Yearly invoice ${r.invoiceNo} raised: ${money(r.amount)}, due by ${date(r.dueDate)}`, invalidate: ['vendor', 'vendor-due'] });
   const withdraw = useAction((y) => api.post(`/vendor/bills/${y.id}/cancel`), { success: 'Yearly invoice withdrawn', invalidate: ['vendor', 'vendor-due'] });
-  const act = useAction(() => api.post(`/vendor/bills/${pay.id}/pay`, f), { success: (r) => `Payment of ${money(r.paidAmount)} recorded: waiting for the vendor to confirm receipt ${r.receiptNo}`, invalidate: ['vendor', 'vendor-due'], onSuccess: () => setPay(null) });
+  const act = useAction(() => api.post(`/vendor/bills/${pay.id}/pay`, f), { success: (r) => `Payment of ${money(r.paidAmount)} recorded, receipt ${r.receiptNo}: waiting for the vendor to confirm it`, invalidate: ['vendor', 'vendor-due'], onSuccess: () => setPay(null) });
   if (isLoading) return <Loading />;
   const v = data.vendor;
   return (
     <>
-      <PageHeader title="Software vendor" subtitle={`SikaDesk is paid as one monthly fee set by the number of active loans (loans with money still owed) on the last day of the month, with texts included. On the 1st of each month ${v.name} invoices the previous month: the plan fee plus any texts sent above the allowance. It is due by the ${v.paymentDays}th; after that 5% of the bill is added every day. It counts as paid once ${v.name} confirms the receipt number it issued for the payment. Paying for a whole year at once costs only ${VENDOR_YEAR_MONTHS_CHARGED} months: see Yearly plan.`} />
+      <PageHeader title="Software vendor" subtitle={`SikaDesk is paid as one monthly fee set by the number of active loans (loans with money still owed) on the last day of the month, with texts included. On the 1st of each month ${v.name} invoices the previous month: the plan fee plus any texts sent above the allowance. It is due by the ${v.paymentDays}th; after that 5% of the bill is added every day. Each payment gets a receipt number from SikaDesk's register and counts as paid once ${v.name} confirms it. Paying for a whole year at once costs only ${VENDOR_YEAR_MONTHS_CHARGED} months: see Yearly plan.`} />
       <div className="mb-5 grid gap-4 lg:grid-cols-2">
-        <LatestBill data={data} onPay={can('vendor.pay') ? (b) => { setPay(b); setF({ momoReference: '', receiptNo: '', paidDate: todayIso() }); } : null} />
+        <LatestBill data={data} onPay={can('vendor.pay') ? (b) => { setPay(b); setF({ momoReference: '', paidDate: todayIso() }); } : null} />
         <NextBill data={data} />
       </div>
       <YearPlan
         data={data}
         busy={ask.isPending || withdraw.isPending}
-        onPay={can('vendor.pay') ? (b) => { setPay(b); setF({ momoReference: '', receiptNo: '', paidDate: todayIso() }); } : null}
+        onPay={can('vendor.pay') ? (b) => { setPay(b); setF({ momoReference: '', paidDate: todayIso() }); } : null}
         onAsk={can('vendor.pay') ? () => ask.mutate() : null}
         onWithdraw={can('vendor.pay') ? (y) => withdraw.mutate(y) : null}
       />
@@ -288,7 +288,7 @@ export default function VendorPage() {
               render: (b) => (
                 <span className="flex justify-end gap-2">
                   <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${b.id}/invoice`)}>Invoice</Button>
-                  {b.status === 'DUE' && can('vendor.pay') && <Button size="sm" onClick={() => { setPay(b); setF({ momoReference: '', receiptNo: '', paidDate: todayIso() }); }}>Record payment</Button>}
+                  {b.status === 'DUE' && can('vendor.pay') && <Button size="sm" onClick={() => { setPay(b); setF({ momoReference: '', paidDate: todayIso() }); }}>Record payment</Button>}
                 </span>
               ),
             },
@@ -296,13 +296,12 @@ export default function VendorPage() {
           empty={<p className="py-10 text-center text-sm text-slate-500">No bills yet. The first is raised on the 1st of next month.</p>}
         />
       </Card>
-      <Modal open={!!pay} onClose={() => setPay(null)} title={pay ? (pay.kind === 'YEAR' ? `Pay the yearly plan ${pay.invoiceNo}` : `Pay the ${monthName(pay.period)} bill`) : ''} footer={<><Button variant="secondary" onClick={() => setPay(null)}>Cancel</Button><Button loading={act.isPending} disabled={f.momoReference.trim().length < 4 || f.receiptNo.trim().length < 3} onClick={() => act.mutate()}>Record payment</Button></>}>
+      <Modal open={!!pay} onClose={() => setPay(null)} title={pay ? (pay.kind === 'YEAR' ? `Pay the yearly plan ${pay.invoiceNo}` : `Pay the ${monthName(pay.period)} bill`) : ''} footer={<><Button variant="secondary" onClick={() => setPay(null)}>Cancel</Button><Button loading={act.isPending} disabled={f.momoReference.trim().length < 4} onClick={() => act.mutate()}>Record payment</Button></>}>
         {pay && (
           <>
-            <p className="mb-3 text-sm text-slate-600">Send <b>{money(pay.totalDue)}</b>{pay.penalty ? ` (bill ${money(pay.amount)} + late charge ${money(pay.penalty)})` : ''} by mobile money to <b>{v.momoNumber}</b> ({v.name}), then enter the MoMo transaction ID and the receipt number {v.name} issues for it. The amount is worked out for the payment date. The bill counts as paid once {v.name} confirms the receipt number.</p>
+            <p className="mb-3 text-sm text-slate-600">Send <b>{money(pay.totalDue)}</b>{pay.penalty ? ` (bill ${money(pay.amount)} + late charge ${money(pay.penalty)})` : ''} by mobile money to <b>{v.momoNumber}</b> ({v.name}), then enter the MoMo transaction ID. The amount is worked out for the payment date. SikaDesk gives the payment a receipt number from this month's register and sends the details to {v.name}, who checks the money arrived. The bill counts as paid once {v.name} confirms it.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="MoMo transaction ID *"><Input value={f.momoReference} onChange={(e) => setF({ ...f, momoReference: e.target.value })} /></Field>
-              <Field label={`${v.name} receipt number *`}><Input value={f.receiptNo} onChange={(e) => setF({ ...f, receiptNo: e.target.value })} /></Field>
               <Field label="Paid on"><Input type="date" max={todayIso()} value={f.paidDate} onChange={(e) => setF({ ...f, paidDate: e.target.value })} /></Field>
             </div>
           </>

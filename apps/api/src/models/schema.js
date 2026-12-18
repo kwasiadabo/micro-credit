@@ -1899,5 +1899,31 @@ export function defineSchema(DataTypes) {
       },
       indexes: [{ fields: ['testedOn'], name: 'ix_restore_tests_date' }],
     },
+    {
+      // v60: receipt numbers for paying the software vendor, issued by the system each month. A payment recorded
+      // takes the next unused one of its month; the vendor checks it (the register, or the link in its text) and
+      // confirms or refuses. A number is never used twice.
+      model: 'VendorReceipt',
+      table: 'VendorReceipts',
+      addedIn: 60,
+      attributes: {
+        id,
+        receiptNo: str(20, false), // VXR-YYMM-XXXXXX
+        period: str(7, false), // the month it was issued for (YYYY-MM)
+        status: str(10, false, { defaultValue: 'UNUSED' }), // UNUSED | ASSIGNED | CONFIRMED | REFUSED
+        invoiceId: fk('VendorInvoices', true),
+        amount: money('amount'),
+        momoReference: str(80),
+        paidDate: date(),
+        assignedAt: ts(),
+        assignedBy: fk('Users', true),
+        checkTokenHash: str(64), // SHA-256 of the code in the vendor's link (the code itself is only in the text)
+        checkExpiresAt: ts(),
+        decidedAt: ts(),
+        decidedVia: str(10), // LINK | KEY (the vendor console)
+        refusedReason: str(300),
+      },
+      indexes: [{ unique: true, fields: ['receiptNo'], name: 'ux_vendor_receipts_no' }, { fields: ['period', 'status'], name: 'ix_vendor_receipts_period' }, { fields: ['checkTokenHash'], name: 'ix_vendor_receipts_token' }],
+    },
   ];
 }

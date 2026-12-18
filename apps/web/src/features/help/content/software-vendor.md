@@ -4,7 +4,7 @@ section: Administration
 order: 12
 routes: /admin/vendor
 who: Administrators pay; accountants view
-summary: The monthly SikaDesk bill from Variable-X Solutions, its price bands, paying with the vendor's receipt number, the yearly plan (12 months for 10) and the report.
+summary: The monthly SikaDesk bill from Variable-X Solutions, its price bands, paying (a receipt number from SikaDesk, confirmed by Variable-X), the yearly plan (12 months for 10) and the report.
 perms: vendor.billing
 ---
 
@@ -61,15 +61,16 @@ Your band includes a number of texts every month (see [Messages](help:messages))
 ## Paying
 
 1. Pay the amount shown by **mobile money to 050 000 8001** (Variable-X Solutions) **by the 12th**.
-2. Variable-X Solutions gives you a **receipt number** for the payment.
-3. **Record payment** → **MoMo transaction ID** *, **Variable-X Solutions receipt number** * and **Paid on**.
+2. **Record payment** → **MoMo transaction ID** * and **Paid on**.
 
-The bill now shows **Confirming**: the money has left and late charges stop at the payment date. It counts as **paid** only when **Variable-X confirms that receipt number**. Variable-X is told by text when you record a payment, and reminded daily if it waits 2 days or more.
+SikaDesk gives the payment a **receipt number** (e.g. *VXR-2612-K7M4QP*) from this month's **receipt register**. At the start of each month the system issues a batch of these numbers. Each is used once, and Variable-X can see every number issued. The bill now shows **Confirming**: the money has left and late charges stop at the payment date.
+
+Variable-X gets a text with the payment details, the receipt number and a **link**. The link shows that the receipt number came from your SikaDesk, together with the amount, MoMo ID and date. Variable-X checks its mobile money for the payment, then **confirms** or **refuses** it through the link (or its vendor console). It's reminded daily while a payment waits 2 days or more. The bill counts as **paid** once confirmed.
 
 > [!warning]
-> Enter the receipt number exactly as Variable-X gave it. A wrong number is refused, and you'll have to record the payment again.
+> Enter the MoMo transaction ID exactly as it appears on the payment message: that's what Variable-X looks for.
 
-If Variable-X **refuses** the payment (for example, no money arrived with that MoMo ID, or the receipt isn't theirs), the bill is **due again**, with the reason shown in red. The payment is taken out of the books, and administrators get a text. Check with Variable-X, then record the payment again with the right details.
+If Variable-X **refuses** the payment (for example, no money arrived with that MoMo ID), the bill is **due again**, with the reason shown in red. The payment is taken out of the books, and administrators get a text. The receipt number stays in the register marked *refused*. Check with Variable-X, then record the payment again: it gets a new receipt number.
 
 From the **13th, 5% of the bill is added each day** until it's paid; the dashboard banner turns red.
 
@@ -78,7 +79,7 @@ From the **13th, 5% of the bill is added each day** until it's paid; the dashboa
 Pay for **the whole year at once** and pay for only **10 months** (2 months free). Under **Yearly plan**:
 
 1. **Ask for a yearly invoice** (administrators). It's priced at **today's monthly plan × 10**, and that price holds for the 12 months even if you move up a band. Its number is **VX-Y** and the month you asked for it (e.g. *VX-Y202612*).
-2. Pay it by mobile money **within 12 days** and record it with the MoMo ID and Variable-X's receipt number, as above. There's no late charge. If it isn't paid by its date, **the offer lapses** and billing stays monthly. You can ask again later at the plan then. **Withdraw** takes back a yearly invoice you won't pay.
+2. Pay it by mobile money **within 12 days** and record it with the MoMo ID, as above: it gets a receipt number and Variable-X confirms it. There's no late charge. If it isn't paid by its date, **the offer lapses** and billing stays monthly. You can ask again later at the plan then. **Withdraw** takes back a yearly invoice you won't pay.
 3. Its **12 months start from the month you record the payment** (or after a yearly plan already running). For those months the monthly bill charges only **extra texts above the allowance**, shown as *Plan paid in the yearly plan*.
 
 If Variable-X refuses a yearly payment, its months are no longer covered and their unpaid monthly bills get the plan fee back.

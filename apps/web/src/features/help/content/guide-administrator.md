@@ -37,7 +37,7 @@ You set up the company and its rules, create staff accounts and roles, approve l
 ## Every month
 
 - **25th**: the SikaDesk bill card turns light red on the dashboard. Get the money ready.
-- **1st–12th**: pay the [software vendor](help:software-vendor) bill by MoMo, then **Record payment** with the MoMo ID and **Variable-X's receipt number** (5% is added each day from the 13th). The card stays until Variable-X confirms it. If Variable-X refuses, its reason shows on the bill: put it right and record the payment again.
+- **1st–12th**: pay the [software vendor](help:software-vendor) bill by MoMo, then **Record payment** with the MoMo ID (5% is added each day from the 13th). SikaDesk gives it a receipt number and sends the details to Variable-X. The card stays until Variable-X confirms it. If Variable-X refuses, its reason shows on the bill: put it right and record the payment again.
 - To save two months, **ask for a yearly invoice** under Software vendor → Yearly plan and pay it within 12 days ([The yearly plan](help:software-vendor#the-yearly-plan)).
 - Check **[End of day](help:end-of-day)** ran every night.
 - Review roles and users: switch off people who have left, move their customers ([Transfer customers](help:transfer-customers)).

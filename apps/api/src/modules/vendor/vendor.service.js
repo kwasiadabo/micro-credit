@@ -8,8 +8,9 @@
  * due by the 12th and paid to the vendor by mobile money (VENDOR_MOMO_NUMBER). From the 13th, 5% of the bill is
  * added for every day it stays unpaid.
  *
- * The bill counts as paid only when the vendor confirms it: the company records the MoMo payment with the receipt
- * number Variable-X issued for it (status CONFIRMING; the money has left, so the journal is posted and late charges
+ * The bill counts as paid only when the vendor confirms it: the company records the MoMo payment and the system gives
+ * it the next receipt number of the month from its register (receipts.js) and texts the vendor the details with a link
+ * to check and decide (status CONFIRMING; the money has left, so the journal is posted and late charges
  * stop at the payment date), then Variable-X confirms that receipt number (PAID) or refuses the payment (the journal
  * is reversed and the bill is DUE again, with the vendor's reason).
  *
@@ -43,6 +44,7 @@ import { roleCodesWith } from '../../lib/roles.js';
 import { textsFor } from '../sms/allowance.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { activeLoansNow, planFor } from './plan.js';
+import { assignReceipt, checkLink, ensureMonthReceipts, settleReceipt } from './receipts.js';
 
 const ghs = (m) => `GH¢${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
 const monthEnd = (p) => new Date(Date.UTC(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -255,10 +257,12 @@ export async function vendorDaily(asOf = today()) {
   const inv = await raiseInvoice(previousMonth(asOf));
   // A yearly invoice not paid by its date: the offer lapses.
   await VendorInvoice.update({ status: 'CANCELLED' }, { where: { kind: 'YEAR', status: 'DUE', dueDate: { [Op.lt]: asOf } } });
+  // This month's receipt numbers, issued on its first run of the month.
+  await ensureMonthReceipts(asOf.slice(0, 7)).catch((err) => logger.error({ err }, 'issuing vendor receipt numbers failed'));
   // Payments waiting 2 days or more for the vendor to confirm: one reminder to the vendor a day.
   const stale = await VendorInvoice.findAll({ where: { status: 'CONFIRMING', receiptEnteredAt: { [Op.lte]: new Date(Date.now() - 2 * 86_400_000) } }, order: [['period', 'ASC']] });
   if (stale.length) {
-    await alertVendor(`${stale.length} payment${stale.length === 1 ? '' : 's'} waiting 2+ days for your confirmation: ${stale.map((b) => `${invoiceNo(b.period)} ${ghs(b.paidAmount)} receipt ${b.receiptNo}`).join('; ')}. Confirm or refuse in the vendor console.`, `vendor-wait:${asOf}`)
+    await alertVendor(`${stale.length} payment${stale.length === 1 ? '' : 's'} waiting 2+ days for your confirmation: ${stale.map((b) => `${invoiceNo(b.period)} ${ghs(b.paidAmount)} receipt ${b.receiptNo}`).join('; ')}. Use the links in the earlier texts or the vendor console.`, `vendor-wait:${asOf}`)
       .catch((err) => logger.error({ err }, 'vendor waiting reminder failed'));
   }
   const due = await VendorInvoice.findAll({ where: { status: 'DUE', kind: 'MONTH' } });
@@ -336,14 +340,14 @@ export async function vendorDue(asOf = today()) {
  * Record that a bill was paid to the vendor by mobile money, with the receipt number the vendor issued for it.
  * It waits for the vendor to confirm that receipt (CONFIRMING) before it counts as paid.
  */
-export async function payInvoice(req, id, { momoReference, receiptNo, paidDate }) {
-  const out = await recordPayment(req, id, { momoReference, receiptNo, paidDate });
-  await alertVendor(`${out.invoiceNo}${out.kind === 'YEAR' ? ` (yearly plan, ${out.coversFrom} to ${out.coversTo})` : ` (${out.period})`} paid ${ghs(out.paidAmount)} by MoMo ${out.momoReference} on ${out.paidDate}, your receipt ${out.receiptNo}. Confirm or refuse in the vendor console.`, `vendor-paid:${out.id}:${out.receiptNo}:${Date.now()}`)
+export async function payInvoice(req, id, { momoReference, paidDate }) {
+  const { out, code } = await recordPayment(req, id, { momoReference, paidDate });
+  await alertVendor(`${out.invoiceNo}${out.kind === 'YEAR' ? ` (yearly plan, ${out.coversFrom} to ${out.coversTo})` : ` (${out.period})`} paid ${ghs(out.paidAmount)} by MoMo ${out.momoReference} on ${out.paidDate}. Receipt ${out.receiptNo}. Check and confirm: ${checkLink(code)}`, `vendor-paid:${out.id}:${out.receiptNo}`)
     .catch((err) => logger.error({ err }, 'vendor payment alert failed'));
   return out;
 }
 
-function recordPayment(req, id, { momoReference, receiptNo, paidDate }) {
+function recordPayment(req, id, { momoReference, paidDate }) {
   return sequelize.transaction(async (transaction) => {
     const inv = await findForUpdate(VendorInvoice, { id }, { transaction });
     if (!inv) throw notFound('Bill');
@@ -371,9 +375,12 @@ function recordPayment(req, id, { momoReference, receiptNo, paidDate }) {
       cover.coversFrom = await coverageFrom(today(), transaction);
       cover.coversTo = addMonths(cover.coversFrom, VENDOR_YEAR_MONTHS - 1);
     }
+    // The next receipt number of the month, with the payment's details; the vendor's link code goes only in its text.
+    const { receipt, code } = await assignReceipt({ invoiceId: inv.id, amount: d.total, momoReference, paidDate: date, userId: req.user.id }, transaction);
+    const receiptNo = receipt.receiptNo;
     await inv.update({ status: 'CONFIRMING', paidDate: date, paidAmount: d.total, penaltyPaid: d.penalty, momoReference, receiptNo, receiptEnteredAt: new Date(), paidBy: req.user.id, ...cover }, { transaction });
     await audit(req, 'vendor.bill_paid', 'VendorInvoice', inv.id, { period: inv.period, amount: d.total, penalty: d.penalty, momoReference, receiptNo }, transaction);
-    return withAmountDue(inv, date);
+    return { out: withAmountDue(inv, date), code };
   });
 }
 
@@ -393,17 +400,19 @@ export async function awaitingConfirmation() {
  * The vendor confirms a payment (the receipt number must be the one the company entered: PAID), or refuses it
  * with a reason: the payment journal is reversed and the bill is due again, late charges counting from its due date.
  */
-export async function confirmInvoice(req, id, { action, receiptNo, reason }) {
+export async function confirmInvoice(req, id, { action, receiptNo, reason, via = 'KEY' }) {
   const done = await sequelize.transaction(async (transaction) => {
     const inv = await findForUpdate(VendorInvoice, { id }, { transaction });
     if (!inv) throw notFound('Bill');
     if (inv.status !== 'CONFIRMING') throw conflict('This bill has no payment waiting for confirmation', 'NOT_CONFIRMING');
     if (action === 'CONFIRM') {
-      if (!sameReceipt(receiptNo, inv.receiptNo)) throw conflict('That is not the receipt number the company entered for this bill', 'RECEIPT_MISMATCH');
+      if (!sameReceipt(receiptNo, inv.receiptNo)) throw conflict('That is not the receipt number given to this payment', 'RECEIPT_MISMATCH');
       await inv.update({ status: 'PAID', confirmedAt: new Date(), rejectedReason: null }, { transaction });
+      await settleReceipt(inv.id, { status: 'CONFIRMED', via }, transaction);
       await audit(req, 'vendor.bill_confirmed', 'VendorInvoice', inv.id, { period: inv.period, receiptNo: inv.receiptNo, amount: inv.paidAmount }, transaction);
       return inv;
     }
+    await settleReceipt(inv.id, { status: 'REFUSED', via, reason }, transaction);
     const journals = await Journal.findAll({ where: { sourceType: 'VENDOR', sourceId: String(inv.id) }, order: [['id', 'ASC']], transaction });
     const reversed = new Set(journals.map((j) => j.reversalOfId).filter(Boolean));
     const payment = journals.filter((j) => !j.reversalOfId && !reversed.has(j.id)).at(-1);
