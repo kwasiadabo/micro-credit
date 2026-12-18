@@ -85,7 +85,7 @@ describe('the workbook', () => {
   });
 
   it('names the management and staff typed in, completed from payroll', async () => {
-    const emp = async (b) => { const r = await admin.post('/finance/employees', { basicSalary: '1000', ...b }); expect(r.status, JSON.stringify(r.body)).toBe(201); return r.body.data; };
+    const emp = async (b) => { const r = await admin.post('/employees', { basicSalary: '1000', ...b }); expect(r.status, JSON.stringify(r.body)).toBe(201); return r.body.data; };
     await emp({ firstName: 'Rita', lastName: 'Returnhead', position: 'Branch Manager', ghanaCard: 'GHA-1', startDate: '2024-01-05' });
     await emp({ firstName: 'Teller', lastName: 'Returnson', position: 'Teller', startDate: '2024-01-05' });
     await emp({ firstName: 'Gone', lastName: 'Returnleft', position: 'Clerk', active: false, endDate: '2025-01-31' });

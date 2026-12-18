@@ -162,7 +162,7 @@ function UserModal({ user, onClose }) {
         <Field
           label={needsEmployee ? 'Employee *' : 'Employee (optional)'}
           className="sm:col-span-2"
-          hint={needsEmployee ? 'Apart from administrators, only active employees of the company can use the app. Add new staff under Payroll → Employees first.' : 'Administrators may have an account without being on the payroll.'}
+          hint={needsEmployee ? 'Apart from administrators, only active employees of the company can use the app. Capture new staff under Employees first.' : 'Administrators may have an account without being on the payroll.'}
         >
           <Select value={f.employeeId} onChange={pickEmployee} placeholder={needsEmployee ? 'Choose the employee…' : 'Not an employee'} options={choices.map((e) => ({ value: e.id, label: `${e.firstName} ${e.lastName}${e.staffNo ? ` (${e.staffNo})` : ''}${e.position ? ` — ${e.position}` : ''}` }))} />
         </Field>

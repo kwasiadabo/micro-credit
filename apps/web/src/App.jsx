@@ -18,6 +18,7 @@ import ProductsPage from './features/products/ProductsPage.jsx';
 import ProductFormPage from './features/products/ProductFormPage.jsx';
 import BranchesPage from './features/admin/BranchesPage.jsx';
 import UsersPage from './features/admin/UsersPage.jsx';
+import EmployeesPage from './features/admin/EmployeesPage.jsx';
 import CalendarPage from './features/admin/CalendarPage.jsx';
 import EodPage from './features/admin/EodPage.jsx';
 import BackupsPage from './features/admin/BackupsPage.jsx';
@@ -132,6 +133,7 @@ export default function App() {
         <Route path="products/:id" element={<Guard perm="products.manage"><ProductFormPage /></Guard>} />
         <Route path="admin/branches" element={<Guard perm="branches.manage"><BranchesPage /></Guard>} />
         <Route path="admin/users" element={<Guard perm="users.manage"><UsersPage /></Guard>} />
+        <Route path="employees" element={<AnyGuard perms={['employees.view', 'payroll.view']}><EmployeesPage /></AnyGuard>} />
         <Route path="admin/roles" element={<AnyGuard perms={['roles.manage', 'users.manage']}><RolesPage /></AnyGuard>} />
         <Route path="admin/calendar" element={<Guard perm="calendar.manage"><CalendarPage /></Guard>} />
         <Route path="admin/company" element={<Guard perm="company.manage"><CompanyPage /></Guard>} />

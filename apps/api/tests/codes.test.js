@@ -26,7 +26,7 @@ it('branches, savings products, ledger accounts and staff numbers', async () => 
   const acc = await admin.post('/accounting/accounts', { name: 'Security services', type: 'EXPENSE' });
   expect(acc.status, JSON.stringify(acc.body)).toBe(201);
   expect(acc.body.data.code).toMatch(/^5\d{3}$/);
-  const e = await admin.post('/finance/employees', { firstName: 'Ama', lastName: 'Staff', basicSalary: '2000', active: false }); // inactive: stays out of other suites' payroll runs
+  const e = await admin.post('/employees', { firstName: 'Ama', lastName: 'Staff', basicSalary: '2000', active: false }); // inactive: stays out of other suites' payroll runs
   expect(e.status, JSON.stringify(e.body)).toBe(201);
   expect(e.body.data.staffNo).toMatch(/^EMP\d{4}$/);
 });

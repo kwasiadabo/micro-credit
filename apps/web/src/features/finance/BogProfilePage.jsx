@@ -34,7 +34,7 @@ export default function BogProfilePage() {
   };
   const add = (kind, extra) => manage && <Button size="sm" variant="secondary" icon={Plus} onClick={() => setOpen({ kind, person: { ...blank, entry: null, ...extra } })}>Add</Button>;
   const columns = (kind) => [
-    { key: 'name', label: 'Name', primary: true, render: (p) => <><span className="font-medium text-slate-900">{p.name}</span>{p.left && <Badge tone="red" className="ml-2">Left, not in the return</Badge>}{kind === 'staff' && p.entry == null && <span className="block text-xs font-normal text-slate-500">From payroll</span>}</> },
+    { key: 'name', label: 'Name', primary: true, render: (p) => <><span className="font-medium text-slate-900">{p.name}</span>{p.left && <Badge tone="red" className="ml-2">Left, not in the return</Badge>}{kind === 'staff' && p.entry == null && <span className="block text-xs font-normal text-slate-500">From the employee register</span>}</> },
     { key: 'designation', label: 'Designation', render: (p) => p.designation || '—' },
     { key: 'qualification', label: 'Qualification', render: (p) => p.qualification || <span className="text-amber-700">Missing</span> },
     { key: 'appointed', label: 'Appointed', render: (p) => (p.appointed ? date(p.appointed) : <span className="text-amber-700">Missing</span>) },

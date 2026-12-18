@@ -8,7 +8,7 @@ import { api, as, login } from './helpers.js';
 
 const PASS = 'Staff-pass-2026!';
 let admin, branchId;
-const employee = async (extra = {}) => (await admin.post('/finance/employees', { firstName: 'Abla', lastName: `Staff${Math.random().toString(36).slice(2, 6)}`, branchId, basicSalary: '1000', ...extra })).body.data;
+const employee = async (extra = {}) => (await admin.post('/employees', { firstName: 'Abla', lastName: `Staff${Math.random().toString(36).slice(2, 6)}`, branchId, basicSalary: '1000', ...extra })).body.data;
 // Straight to the API, without the test helper that makes an employee for every new account.
 const createUser = (body) => api().post('/api/v1/users').set('Authorization', admin.token).send({ mustChangePassword: false, password: PASS, ...body });
 const signIn = (email) => api().post('/api/v1/auth/login').send({ email, password: PASS });
@@ -53,7 +53,7 @@ describe('only employees use the app', () => {
     const me = () => api().get('/api/v1/auth/me').set('Authorization', `Bearer ${token}`);
     expect((await me()).status).toBe(200);
 
-    await admin.put(`/finance/employees/${e.id}`, { active: false });
+    await admin.put(`/employees/${e.id}`, { active: false });
     expect((await me()).status).toBe(401);
     const refused = await signIn('emp.leaving@test.local');
     // Same answer as a wrong password: sign-in doesn't confirm a former employee's password.
@@ -62,10 +62,10 @@ describe('only employees use the app', () => {
     expect((await admin.get('/users')).body.data.find((x) => x.id === u.id)).toMatchObject({ employed: false, canSignIn: false });
 
     // Back at work: in again.
-    await admin.put(`/finance/employees/${e.id}`, { active: true });
+    await admin.put(`/employees/${e.id}`, { active: true });
     expect((await signIn('emp.leaving@test.local')).status).toBe(200);
     // An end date that has passed counts as having left.
-    await admin.put(`/finance/employees/${e.id}`, { endDate: addDays(today(), -1) });
+    await admin.put(`/employees/${e.id}`, { endDate: addDays(today(), -1) });
     expect((await signIn('emp.leaving@test.local')).status).toBe(401);
   });
 
@@ -77,7 +77,7 @@ describe('only employees use the app', () => {
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     expect(changed.body.data.employee.id).toBe(e.id);
     // An account belongs to one employee: the payroll page can't give it to a second one.
-    expect((await admin.put(`/finance/employees/${(await employee()).id}`, { userId: a.id })).status).toBe(409);
+    expect((await admin.put(`/employees/${(await employee()).id}`, { userId: a.id })).status).toBe(409);
   });
 
   it('going live links existing accounts to the employee with the same email or phone', async () => {
@@ -93,5 +93,44 @@ describe('only employees use the app', () => {
     expect((await Employee.findByPk(e2.id)).userId).toBe(byPhone.id);
     expect(await Employee.findOne({ where: { userId: nobody.id } })).toBeNull();
     expect((await admin.get('/users')).body.data.find((x) => x.id === nobody.id)).toMatchObject({ canSignIn: false });
+  });
+});
+
+describe('the employee register stands apart from payroll', () => {
+  it('staff are captured without pay; pay is seen and set only by payroll', async () => {
+    // An HR role: manages employees, sees no payroll.
+    const role = (await admin.post('/roles', { name: 'People Officer', code: 'PEOPLE', scope: 'COMPANY', permissions: ['employees.view', 'employees.manage'] })).body.data;
+    expect(role.code).toBe('PEOPLE');
+    const self = await employee({ email: 'hr.officer@test.local' });
+    expect((await createUser({ name: 'Hr Officer', email: 'hr.officer@test.local', role: 'PEOPLE', employeeId: self.id })).status).toBe(201);
+    const hr = as(await login('hr.officer@test.local', PASS));
+
+    const e = await hr.post('/employees', { firstName: 'New', lastName: 'Joiner', branchId, position: 'Teller', startDate: today() });
+    expect(e.status, JSON.stringify(e.body)).toBe(201);
+    expect(e.body.data).toMatchObject({ hasPay: false, staffNo: expect.stringMatching(/^EMP/) });
+    expect(e.body.data).not.toHaveProperty('basicSalary');
+    expect((await hr.post('/employees', { firstName: 'Paid', lastName: 'Joiner', basicSalary: '900' })).status).toBe(403);
+    expect((await hr.put(`/employees/${e.body.data.id}`, { basicSalary: '900' })).status).toBe(403);
+    expect((await hr.put(`/employees/${e.body.data.id}`, { position: 'Senior teller' })).body.data.position).toBe('Senior teller');
+    const listed = (await hr.get('/employees')).body.data;
+    expect(listed.length).toBeGreaterThan(1);
+    expect(listed.every((x) => !('basicSalary' in x) && !('bankAccount' in x))).toBe(true);
+    expect((await hr.get('/finance/payroll')).status).toBe(403);
+
+    // Payroll sets the pay; the register shows it to payroll only.
+    const paid = await admin.put(`/employees/${e.body.data.id}`, { basicSalary: '1500', bankName: 'GCB', bankAccount: '1234' });
+    expect(paid.body.data).toMatchObject({ basicSalary: 150000, hasPay: true, bankAccount: '1234' });
+    expect((await hr.get(`/employees/${e.body.data.id}`)).body.data).toMatchObject({ hasPay: true, position: 'Senior teller' });
+
+    // Ending employment from the register stops the app account, as before.
+    const left = await hr.put(`/employees/${self.id}`, { active: false });
+    expect(left.status).toBe(200);
+    expect((await hr.get('/employees')).status).toBe(401);
+  });
+
+  it('roles that ran payroll keep managing employees; others do not see the register', async () => {
+    const roles = (await admin.get('/roles')).body.data;
+    expect(roles.find((r) => r.code === 'ACCOUNTANT').permissions).toEqual(expect.arrayContaining(['employees.view', 'employees.manage']));
+    expect(roles.find((r) => r.code === 'IT_ADMIN').permissions).not.toContain('employees.manage');
   });
 });

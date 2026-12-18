@@ -20,7 +20,7 @@ export async function login(email, password) {
 async function withEmployee(token, body) {
   if (body.role === 'ADMIN' || body.employeeId !== undefined) return body;
   const [firstName, ...rest] = String(body.name || 'Test Staff').split(' ');
-  const e = await api().post('/api/v1/finance/employees').set('Authorization', `Bearer ${token}`)
+  const e = await api().post('/api/v1/employees').set('Authorization', `Bearer ${token}`)
     .send({ firstName, lastName: rest.join(' ') || 'Staff', branchId: body.branchId ?? null, email: body.email, phone: body.phone, basicSalary: '0' });
   return e.status === 201 ? { ...body, employeeId: e.body.data.id } : body;
 }

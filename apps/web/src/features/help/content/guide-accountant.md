@@ -19,6 +19,7 @@ You keep the company's books for every branch. Loans, repayments, fees, savings,
 
 - **[Today's collections](help:todays-collections)**: the money received so far, by officer and method.
 - **[Daily accounts](help:daily-accounts)**: check the money loan officers hand over against what was recorded. Review the **[Shortages](help:daily-accounts#shortages)** and **[Overages](help:daily-accounts#overages)** registers before month-end: money paid back reduces *Cash shortages and overages* (5110), shortages agreed to come from pay are deducted in the payroll, a refunded overage is paid out of 5110, and one kept as income needs a second person's approval.
+- **[Employees](help:employees)**: capture joiners before IT makes their account, and give leavers their last day (it stops their account). Then set a joiner's salary under [Payroll → Pay](help:payroll#pay): until it's set they are left out of the payroll.
 - **[Vouchers & journals](help:vouchers-journals)**: payment, receipt, transfer vouchers and journals. Above the limit they wait for someone else; journals always do.
 - **[Bank reconciliation](help:bank-reconciliation)**: load the statement, match it, record bank charges and interest.
 - **[Suppliers & bills](help:suppliers-bills)**: bills with VAT, NHIL and GETFund; payments with withholding tax.

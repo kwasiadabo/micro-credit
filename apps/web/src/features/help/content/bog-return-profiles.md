@@ -12,7 +12,7 @@ Enter these once and keep them up to date. They are printed on the [full return]
 
 ## Management and staff
 
-Active employees in [Payroll](help:payroll) are listed by themselves, marked **From payroll**. Payroll doesn't hold qualifications, so press the pencil beside each person, add the **Educational qualification** and save.
+Active employees from the [Employees](help:employees) register are listed by themselves, marked **From the employee register**. The register doesn't hold qualifications, so press the pencil beside each person, add the **Educational qualification** and save.
 
 - **Key management staff** and **Other staff** are the two lists on the return's staff sheet. Tick **Key management staff** on a person to move them.
 - Until you add or tick a key manager, employees whose position is a manager, director, head or chief are listed as management. After that, only those you ticked are.

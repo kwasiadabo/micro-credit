@@ -1,30 +1,31 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CalendarClock, FileDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, FileDown, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { employed } from '../admin/EmployeesPage.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { toOptions, useBranches } from '../../lib/lookups.js';
 import { date, money, moneyPlain, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs } from '../../components/ui.jsx';
 import { AccountSelect, useGlAccounts } from '../accounting/common.jsx';
 
 const inv = ['payroll', 'payroll-status', 'payroll-run', 'employees', 'users', 'user-employees', 'accounting-dashboard', 'gl-accounts', 'journals'];
-const empty = { userId: '', staffNo: '', firstName: '', lastName: '', branchId: '', position: '', phone: '', email: '', ghanaCard: '', ssnitNo: '', bankName: '', bankAccount: '', momoNumber: '', basicSalary: '', allowances: [], deductions: [], ssnitExempt: false, startDate: '', active: true };
+const emptyPay = { bankName: '', bankAccount: '', momoNumber: '', basicSalary: '', allowances: [], deductions: [], ssnitExempt: false };
 
-function EmployeeModal({ employee, onClose }) {
-  const branches = useBranches();
-  const users = useApi('users', '/users', { active: 'true' });
-  const [f, setF] = useState(() => (employee ? { ...empty, ...Object.fromEntries(Object.entries(employee).map(([k, v]) => [k, v ?? ''])), basicSalary: moneyPlain(employee.basicSalary), allowances: (employee.allowances ?? []).map((a) => ({ ...a, amount: moneyPlain(a.amount) })), deductions: (employee.deductions ?? []).map((d) => ({ ...d, amount: moneyPlain(d.amount) })) } : empty));
+/** An employee's pay: confidential, so kept here rather than in the employee register. */
+function PayModal({ employee, onClose }) {
+  const [f, setF] = useState(() => ({
+    ...emptyPay,
+    ...Object.fromEntries(Object.keys(emptyPay).map((k) => [k, employee[k] ?? emptyPay[k]])),
+    basicSalary: employee.basicSalary ? moneyPlain(employee.basicSalary) : '',
+    allowances: (employee.allowances ?? []).map((a) => ({ ...a, amount: moneyPlain(a.amount) })),
+    deductions: (employee.deductions ?? []).map((d) => ({ ...d, amount: moneyPlain(d.amount) })),
+  }));
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
-  const save = useAction(() => {
-    const body = {
-      userId: f.userId ? Number(f.userId) : null, staffNo: f.staffNo || null, firstName: f.firstName, lastName: f.lastName, branchId: f.branchId ? Number(f.branchId) : null, position: f.position || null, phone: f.phone || null, email: f.email || null,
-      ghanaCard: f.ghanaCard || null, ssnitNo: f.ssnitNo || null, bankName: f.bankName || null, bankAccount: f.bankAccount || null, momoNumber: f.momoNumber || null,
-      basicSalary: f.basicSalary || '0', allowances: f.allowances.filter((a) => a.name && a.amount), deductions: f.deductions.filter((d) => d.name && d.amount), ssnitExempt: !!f.ssnitExempt, startDate: f.startDate || null, active: !!f.active,
-    };
-    return employee ? api.put(`/finance/employees/${employee.id}`, body) : api.post('/finance/employees', body);
-  }, { success: 'Employee saved', invalidate: inv, onSuccess: onClose });
+  const save = useAction(() => api.put(`/employees/${employee.id}`, {
+    bankName: f.bankName || null, bankAccount: f.bankAccount || null, momoNumber: f.momoNumber || null,
+    basicSalary: f.basicSalary || '0', allowances: f.allowances.filter((a) => a.name && a.amount), deductions: f.deductions.filter((d) => d.name && d.amount), ssnitExempt: !!f.ssnitExempt,
+  }), { success: 'Pay saved', invalidate: inv, onSuccess: onClose });
   const list = (key, withTax) => (
     <div className="space-y-2 sm:col-span-3">
       {f[key].map((x, i) => (
@@ -39,28 +40,18 @@ function EmployeeModal({ employee, onClose }) {
     </div>
   );
   return (
-    <Modal open wide onClose={onClose} title={employee ? `Edit ${employee.firstName} ${employee.lastName}` : 'New employee'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!f.firstName || !f.lastName} loading={save.isPending} onClick={() => save.mutate()}>Save</Button></>}>
+    <Modal open wide onClose={onClose} title={`Pay: ${employee.firstName} ${employee.lastName} (${employee.staffNo})`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={() => save.mutate()}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Staff no." hint={employee ? undefined : 'Blank: the next EMP number'}><Input value={f.staffNo} onChange={set('staffNo')} placeholder="Automatic" /></Field>
-        <Field label="First name *"><Input value={f.firstName} onChange={set('firstName')} /></Field>
-        <Field label="Last name *"><Input value={f.lastName} onChange={set('lastName')} /></Field>
-        <Field label="Branch"><Select value={f.branchId} onChange={set('branchId')} placeholder="Head office" options={toOptions(branches.data)} /></Field>
-        <Field label="Position"><Input value={f.position} onChange={set('position')} /></Field>
-        <Field label="Start date"><Input type="date" value={f.startDate} onChange={set('startDate')} /></Field>
-        <Field label="App account" className="sm:col-span-3" hint="The account this employee signs in with. Apart from administrators, only active employees can use the app, so ending or deactivating an employee also stops their account. Approved commission is added to the pay of the linked account."><Select value={f.userId} onChange={set('userId')} placeholder="Does not use the app" options={(users.data ?? []).filter((u) => !u.employee || u.employee.id === employee?.id).map((u) => ({ value: u.id, label: `${u.name} (${u.email})` }))} /></Field>
-        <Field label="Ghana Card (TIN)"><Input value={f.ghanaCard} onChange={set('ghanaCard')} /></Field>
-        <Field label="SSNIT number"><Input value={f.ssnitNo} onChange={set('ssnitNo')} /></Field>
-        <Field label="Phone"><Input value={f.phone} onChange={set('phone')} /></Field>
+        <Field label="Basic salary (GH₵ a month) *"><Input inputMode="decimal" value={f.basicSalary} onChange={set('basicSalary')} /></Field>
+        <label className="flex items-center gap-2 self-end pb-2 text-sm sm:col-span-2"><input type="checkbox" className="size-4 accent-brand-700" checked={!!f.ssnitExempt} onChange={set('ssnitExempt')} />No SSNIT (e.g. pensioner)</label>
         <Field label="Bank"><Input value={f.bankName} onChange={set('bankName')} /></Field>
         <Field label="Account number"><Input value={f.bankAccount} onChange={set('bankAccount')} /></Field>
         <Field label="Mobile money"><Input value={f.momoNumber} onChange={set('momoNumber')} /></Field>
-        <Field label="Basic salary (GH₵ a month) *"><Input inputMode="decimal" value={f.basicSalary} onChange={set('basicSalary')} /></Field>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={!!f.ssnitExempt} onChange={set('ssnitExempt')} />No SSNIT (e.g. pensioner)</label>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={!!f.active} onChange={set('active')} />Active</label>
         <p className="text-sm font-medium text-slate-700 sm:col-span-3">Allowances</p>
         {list('allowances', true)}
         <p className="text-sm font-medium text-slate-700 sm:col-span-3">Deductions after tax (staff loan, welfare, union dues)</p>
         {list('deductions', false)}
+        <p className="text-xs text-slate-500 sm:col-span-3">Name, job, branch, start and leaving dates are kept under <Link className="text-brand-700 underline" to="/employees">Employees</Link>. Approved commission and collection shortages are added to each payroll by themselves.</p>
       </div>
     </Modal>
   );
@@ -84,18 +75,20 @@ export default function PayrollPage() {
   const nav = useNavigate();
   const { can } = useAuth();
   const [sp, setSp] = useSearchParams();
-  const tab = sp.get('tab') ?? 'runs';
+  const tab = sp.get('tab') === 'employees' ? 'pay' : sp.get('tab') ?? 'runs';
   const runs = useApi('payroll', '/finance/payroll');
-  const employees = useApi('employees', '/finance/employees');
+  const employees = useApi('employees', '/employees');
   const [modal, setModal] = useState(null);
   const [period, setPeriod] = useState(todayIso().slice(0, 7));
   const create = useAction(() => api.post('/finance/payroll', { period }), { success: (r) => `Payroll for ${r.period} prepared`, invalidate: inv, onSuccess: (r) => nav(`/finance/payroll/${r.id}`) });
   const manage = can('payroll.manage');
   if (runs.isLoading || employees.isLoading) return <Loading />;
+  const current = employees.data.filter(employed);
+  const noPay = current.filter((e) => !e.hasPay);
   return (
     <>
-      <PageHeader title="Payroll" subtitle="Monthly salaries with PAYE and SSNIT. Confidential: only the accountant, administrators and the auditor see it." actions={manage && <Button variant="secondary" icon={Plus} onClick={() => setModal({})}>Employee</Button>} />
-      <Tabs value={tab} onChange={(v) => setSp({ tab: v }, { replace: true })} tabs={[{ value: 'runs', label: 'Payroll months' }, { value: 'employees', label: 'Employees', count: employees.data.filter((e) => e.active).length }]} />
+      <PageHeader title="Payroll" subtitle="Monthly salaries with PAYE and SSNIT. Confidential: only the accountant, administrators and the auditor see it." actions={<Link to="/employees"><Button variant="secondary" icon={Users}>Employees</Button></Link>} />
+      <Tabs value={tab} onChange={(v) => setSp({ tab: v }, { replace: true })} tabs={[{ value: 'runs', label: 'Payroll months' }, { value: 'pay', label: 'Pay', count: current.length }]} />
       {tab === 'runs' ? (
         <>
           {manage && (
@@ -124,23 +117,30 @@ export default function PayrollPage() {
           </Card>
         </>
       ) : (
+        <>
+        {noPay.length > 0 && (
+          <div className="mb-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+            {noPay.length === 1 ? '1 employee has' : `${noPay.length} employees have`} no pay set and {noPay.length === 1 ? 'is' : 'are'} left out of the payroll: {noPay.map((e) => `${e.firstName} ${e.lastName}`).join(', ')}.{manage && ' Click Set pay on each.'}
+          </div>
+        )}
         <Card bodyClassName="p-0">
           <Table
-            rows={employees.data}
+            rows={current}
             columns={[
               { key: 'no', label: 'Staff no.', render: (e) => <span className="font-mono text-xs">{e.staffNo}</span> },
-              { key: 'name', label: 'Name', primary: true, render: (e) => <span className={e.active ? '' : 'text-slate-400 line-through'}>{e.firstName} {e.lastName}<span className="block text-xs text-slate-500">{e.position}</span></span> },
+              { key: 'name', label: 'Name', primary: true, render: (e) => <span>{e.firstName} {e.lastName}<span className="block text-xs text-slate-500">{e.position}</span></span> },
               { key: 'branch', label: 'Branch', hideOnMobile: true, render: (e) => e.branch?.name ?? 'Head office' },
-              { key: 'basic', label: 'Basic', align: 'right', emphasis: true, render: (e) => money(e.basicSalary) },
+              { key: 'basic', label: 'Basic', align: 'right', emphasis: true, render: (e) => (e.hasPay ? money(e.basicSalary) : <Badge tone="amber">Not set</Badge>) },
               { key: 'allow', label: 'Allowances', align: 'right', render: (e) => money((e.allowances ?? []).reduce((a, x) => a + x.amount, 0)) },
               { key: 'flags', label: '', render: (e) => e.ssnitExempt && <Badge>No SSNIT</Badge> },
-              { key: 'a', label: '', align: 'right', render: (e) => manage && <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setModal({ employee: e })}>Edit</Button> },
+              { key: 'a', label: '', align: 'right', render: (e) => manage && <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setModal({ employee: e })}>{e.hasPay ? 'Edit pay' : 'Set pay'}</Button> },
             ]}
-            empty={<p className="py-10 text-center text-sm text-slate-500">No employees yet.</p>}
+            empty={<p className="py-10 text-center text-sm text-slate-500">No current employees. Capture staff under <Link className="text-brand-700 underline" to="/employees">Employees</Link>.</p>}
           />
         </Card>
+        </>
       )}
-      {modal && <EmployeeModal employee={modal.employee} onClose={() => setModal(null)} />}
+      {modal && <PayModal employee={modal.employee} onClose={() => setModal(null)} />}
     </>
   );
 }

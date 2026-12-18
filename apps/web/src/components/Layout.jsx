@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeftRight, Banknote, DatabaseBackup, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, X, Moon,
+  AlertTriangle, ArrowLeftRight, Banknote, DatabaseBackup, BarChart3, Building2, Landmark, Settings, Wallet, CalendarDays, ClipboardCheck, FileClock, HandCoins, LayoutDashboard, Megaphone, Menu, Package, Receipt, Sparkles, Users, UsersRound, UserCog, IdCard, X, Moon,
   BookOpenCheck, Calculator, Coins, FileSpreadsheet, ListTree, NotebookTabs, Scale,
   Armchair, Download, FileText, FileUp, PiggyBank, ReceiptText, Tags, SlidersHorizontal, Truck,
   MessageSquare, MessagesSquare, PhoneCall, Smartphone, Trophy, Workflow, ChevronDown, ShieldAlert, MessageSquareWarning, KeyRound, Search, BookOpen, CircleHelp, TrendingUp, Contact, CircleDollarSign, Layers,
@@ -67,9 +67,10 @@ const NAV = [
   { to: '/finance/settings', keys: 'tax paye ssnit vat', label: 'Tax & payroll settings', icon: SlidersHorizontal, perm: 'accounting.view' },
   { to: '/finance/bog-profile', keys: 'bank of ghana management staff advisory committee proprietor mcag', label: 'BoG return profiles', icon: Contact, perm: 'accounting.view' },
   { to: '/finance/export', label: 'Export (QuickBooks / Xero)', icon: Download, perm: 'accounting.manage' },
-  { section: 'Administration', anyPerm: ['products.manage', 'users.manage', 'roles.manage', 'audit.view', 'vendor.billing'] },
+  { section: 'Administration', anyPerm: ['products.manage', 'users.manage', 'employees.view', 'roles.manage', 'audit.view', 'vendor.billing'] },
   { to: '/products', keys: 'loan products interest rates charges', label: 'Credit products', icon: Package, perm: 'products.manage' },
   { to: '/admin/branches', label: 'Branches', icon: Building2, perm: 'branches.manage' },
+  { to: '/employees', keys: 'staff employees hr personnel join leave', label: 'Employees', icon: IdCard, anyPerm: ['employees.view', 'payroll.view'] },
   { to: '/admin/users', keys: 'staff accounts passwords', label: 'Users', icon: UserCog, perm: 'users.manage' },
   { to: '/admin/roles', keys: 'permissions access', label: 'Roles & responsibilities', icon: KeyRound, anyPerm: ['roles.manage', 'users.manage'] },
   { to: '/admin/company', keys: 'settings logo registration fee', label: 'Company settings', icon: Settings, perm: 'company.manage' },

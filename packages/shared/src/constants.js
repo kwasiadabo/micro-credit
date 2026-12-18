@@ -105,7 +105,11 @@ export const PERMISSIONS = {
   'accounting.manage': ['ADMIN', 'ACCOUNTANT'], // chart of accounts, opening balances, provisioning, period close
   // Payroll is confidential: not visible to branch managers.
   'payroll.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'MANAGING_DIRECTOR'],
-  'payroll.manage': ['ADMIN', 'ACCOUNTANT'], // employees, payroll runs; approval by a second person
+  'employees.view': ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'MANAGING_DIRECTOR'], // the staff register, without pay
+  // Capture staff, their job and status (who may use the app). Not the IT administrator: whoever creates accounts
+  // must not also be able to make up the employee an account needs.
+  'employees.manage': ['ADMIN', 'ACCOUNTANT'],
+  'payroll.manage': ['ADMIN', 'ACCOUNTANT'], // pay details, payroll runs; approval by a second person
   'data.import': ['ADMIN'], // bring customers, savings and loans in progress over from a previous system
   // Arrears follow-up: officers work their own portfolio; managers assign recovery staff.
   'followup.log': ['ADMIN', 'BRANCH_MANAGER', 'LOAN_OFFICER', 'CASHIER', 'COLLECTIONS_OFFICER'],
@@ -222,8 +226,8 @@ const ALL_PERMISSION_GROUPS = [
     ['expenses.record', 'Record expenses', 'Branch staff pay from their own branch\'s cash; above the voucher limit, someone else approves'],
     ['accounting.manage', 'Chart of accounts, opening balances, period close', ''],
     ['accounting.reopen', 'Re-open a closed period', ''],
-    ['payroll.view', 'View payroll', 'Confidential'],
-    ['payroll.manage', 'Run payroll', 'Employees, monthly runs'],
+    ['payroll.view', 'View payroll', 'Confidential: includes each employee\'s pay and bank details'],
+    ['payroll.manage', 'Run payroll', 'Salaries, allowances and deductions; monthly runs'],
     ['commission.manage', 'Officer commission', ''],
     ['vendor.billing', 'See the software vendor bill', ''],
     ['vendor.pay', 'Pay the software vendor', ''],
@@ -244,6 +248,8 @@ const ALL_PERMISSION_GROUPS = [
     ['cases.manage', 'Handle complaints and requests', 'Assign, resolve and close cases; the monthly report'],
   ]],
   ['Administration', [
+    ['employees.view', 'View employees', 'The staff register: names, jobs, branches, status. Pay is shown only with View payroll'],
+    ['employees.manage', 'Manage employees', 'Capture staff and end their employment, which decides who may use the app'],
     ['users.manage', 'Users', 'Create staff accounts, reset passwords and two-step sign-in'],
     ['roles.manage', 'Roles', 'Create roles and change their responsibilities'],
     ['branches.manage', 'Branches', ''],

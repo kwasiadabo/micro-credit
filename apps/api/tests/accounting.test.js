@@ -556,11 +556,11 @@ describe('phase 2: suppliers, bills and withholding tax', () => {
 describe('phase 2: payroll', () => {
   let runId;
   it('employees are confidential to payroll roles', async () => {
-    expect((await manager.get('/finance/employees')).status).toBe(403);
-    const a = await accountant.post('/finance/employees', { staffNo: 'E001', firstName: 'Kwaku', lastName: 'Ansah', branchId, position: 'Loan officer', ghanaCard: 'GHA-123456789-0', ssnitNo: 'C123456789', basicSalary: '3000', allowances: [{ name: 'Transport', amount: '500', taxable: true }], deductions: [{ name: 'Staff loan', amount: '100' }] });
+    expect((await manager.get('/employees')).status).toBe(403);
+    const a = await accountant.post('/employees', { staffNo: 'E001', firstName: 'Kwaku', lastName: 'Ansah', branchId, position: 'Loan officer', ghanaCard: 'GHA-123456789-0', ssnitNo: 'C123456789', basicSalary: '3000', allowances: [{ name: 'Transport', amount: '500', taxable: true }], deductions: [{ name: 'Staff loan', amount: '100' }] });
     expect(a.status, JSON.stringify(a.body)).toBe(201);
-    expect((await accountant.post('/finance/employees', { staffNo: 'E002', firstName: 'Ama', lastName: 'Pensioner', branchId, basicSalary: '1000', ssnitExempt: true })).status).toBe(201);
-    expect((await accountant.post('/finance/employees', { staffNo: 'E002', firstName: 'Dup', lastName: 'Licate', basicSalary: '1' })).status).toBe(409);
+    expect((await accountant.post('/employees', { staffNo: 'E002', firstName: 'Ama', lastName: 'Pensioner', branchId, basicSalary: '1000', ssnitExempt: true })).status).toBe(201);
+    expect((await accountant.post('/employees', { staffNo: 'E002', firstName: 'Dup', lastName: 'Licate', basicSalary: '1' })).status).toBe(409);
   });
 
   it('a monthly run computes PAYE and SSNIT, is approved by someone else and paid', async () => {

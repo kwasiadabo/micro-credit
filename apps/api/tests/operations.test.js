@@ -371,7 +371,7 @@ describe('monthly payroll schedule', () => {
     const phone = `0244${String(Math.floor(100000 + Math.random() * 899999))}`;
     const u = await admin.post('/users', { mustChangePassword: false, name: 'Payroll Texted', email: `o.payroll${Date.now()}@test.local`, role: 'ADMIN', phone, password: PASS });
     expect(u.status, JSON.stringify(u.body)).toBe(201);
-    const emp = await admin.post('/finance/employees', { staffNo: `S${ref()}`.slice(0, 20), firstName: 'Sched', lastName: 'Uled', branchId, basicSalary: '2000' });
+    const emp = await admin.post('/employees', { staffNo: `S${ref()}`.slice(0, 20), firstName: 'Sched', lastName: 'Uled', branchId, basicSalary: '2000' });
     expect(emp.status).toBe(201);
     const texts = async () => (await SmsMessage.findAll({ where: { event: 'PAYROLL', phone: `233${phone.slice(1)}` } })).map((m) => m.body);
 

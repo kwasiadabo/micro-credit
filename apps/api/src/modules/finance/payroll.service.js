@@ -29,15 +29,17 @@ export async function createRun(req, { period }) {
     if (await PayrollRun.findOne({ where: { period }, transaction })) throw conflict(`There is already a payroll for ${period}`, 'DUPLICATE_PERIOD');
     const end = periodEnd(period);
     const start = `${period}-01`;
-    const employees = await Employee.findAll({
+    const commission = await commissionFor(period, transaction); // approved officer commission for the month
+    const staff = await Employee.findAll({
       where: { active: true, [Op.and]: [{ [Op.or]: [{ startDate: null }, { startDate: { [Op.lte]: end } }] }, { [Op.or]: [{ endDate: null }, { endDate: { [Op.gte]: start } }] }] },
       order: [['staffNo', 'ASC']],
       transaction,
     });
-    if (!employees.length) throw badRequest('No active employees for this month');
+    // Staff are captured in the employee register first; only those whose pay has been set are on the payroll.
+    const employees = staff.filter((e) => e.basicSalary > 0 || (e.allowances ?? []).length || (e.userId && commission.get(e.userId)));
+    if (!employees.length) throw badRequest(staff.length ? 'No active employee has pay set yet: set each one\'s salary under Payroll → Pay' : 'No active employees for this month');
     const { payroll } = await financeSettings(transaction);
     const run = await PayrollRun.create({ period, status: 'DRAFT', rates: payroll, createdBy: req.user?.id ?? null }, { transaction }); // null = prepared by the schedule
-    const commission = await commissionFor(period, transaction); // approved officer commission for the month
     const owed = await shortagesForPay(employees.map((e) => e.userId).filter(Boolean), transaction); // collection shortages agreed to come from pay
     const slips = [];
     for (const e of employees) {

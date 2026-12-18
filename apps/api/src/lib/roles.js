@@ -36,14 +36,17 @@ async function grantNewPermissions() {
   for (const role of await Role.findAll()) {
     // Built-in roles get a new permission by their defaults; a permission that only splits up what everyone could
     // already do (EVERYONE_HAD) goes to every role, custom ones included, so nobody loses access by an upgrade.
-    const add = fresh.filter((p) => (role.isSystem ? PERMISSIONS[p].includes(role.code) : EVERYONE_HAD.includes(p)) && !(role.permissions ?? []).includes(p));
+    const has = role.permissions ?? [];
+    const add = fresh.filter((p) => (role.isSystem ? PERMISSIONS[p].includes(role.code) : EVERYONE_HAD.includes(p) || (SPLIT_FROM[p] && has.includes(SPLIT_FROM[p]))) && !has.includes(p));
     if (add.length) await role.update({ permissions: [...(role.permissions ?? []), ...add] });
   }
   await settings.update({ knownPermissions: all });
 }
 
 /** Permissions introduced after roles moved into the database (v15); newest last. */
-const LATER_PERMISSIONS = ['loans.correct', 'sms.broadcast', 'collections.account', 'expenses.record', 'vendor.due'];
+const LATER_PERMISSIONS = ['loans.correct', 'sms.broadcast', 'collections.account', 'expenses.record', 'vendor.due', 'employees.view', 'employees.manage'];
+/** Permissions split off an older one: a custom role that had the older one gets the new one too. */
+const SPLIT_FROM = { 'employees.view': 'payroll.view', 'employees.manage': 'payroll.manage' };
 /** Permissions over things every signed-in user could do before they existed. */
 const EVERYONE_HAD = ['business.view'];
 

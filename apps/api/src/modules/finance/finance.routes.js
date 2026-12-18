@@ -148,66 +148,10 @@ router.post('/budgets', requirePermission('accounting.manage'), validate({ body:
 router.put('/budgets/:id', requirePermission('accounting.manage'), validate({ params: idParam, body: budgetBody }), asyncHandler(async (req, res) => ok(res, await saveBudget(req, req.params.id, req.body))));
 router.post('/budgets/:id/approve', requirePermission('accounting.manage'), validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await approveBudget(req, req.params.id))));
 
-// --- Employees and payroll ---------------------------------------------------------------------------
+// --- Payroll ---------------------------------------------------------------------------
 const pview = requirePermission('payroll.view');
 const pmanage = requirePermission('payroll.manage');
-const employeeBody = z.object({
-  staffNo: z.string().trim().max(20).optional().nullable(), // blank = next EMP number
-  firstName: z.string().trim().min(1).max(80),
-  lastName: z.string().trim().min(1).max(80),
-  branchId: id.optional().nullable(),
-  userId: id.optional().nullable(),
-  position: optionalString(120),
-  phone: optionalString(40),
-  email: optionalString(150),
-  ghanaCard: optionalString(40),
-  ssnitNo: optionalString(40),
-  bankName: optionalString(120),
-  bankAccount: optionalString(40),
-  momoNumber: optionalString(40),
-  basicSalary: moneyInput,
-  allowances: z.array(z.object({ name: z.string().trim().min(1).max(60), amount: moneyInput, taxable: z.boolean().default(true) })).max(20).default([]),
-  deductions: z.array(z.object({ name: z.string().trim().min(1).max(60), amount: moneyInput })).max(20).default([]),
-  ssnitExempt: z.boolean().default(false),
-  startDate: isoDate.optional().nullable(),
-  endDate: isoDate.optional().nullable(),
-  active: z.boolean().default(true),
-});
-/** An account belongs to one employee at most. */
-async function oneAccountEach(userId, employeeId) {
-  if (!userId) return;
-  const other = await Employee.findOne({ where: { userId, ...(employeeId && { id: { [Op.ne]: employeeId } }) } });
-  if (other) throw conflict(`That account already belongs to ${other.firstName} ${other.lastName} (${other.staffNo})`, 'DUPLICATE');
-}
-router.get('/employees', pview, asyncHandler(async (_req, res) => ok(res, await Employee.findAll({ include: [{ model: Branch, as: 'branch', attributes: ['id', 'name'] }], order: [['active', 'DESC'], ['staffNo', 'ASC']] }))));
-router.post('/employees', pmanage, validate({ body: employeeBody }), asyncHandler(async (req, res) => {
-  if (!req.body.staffNo) {
-    // Next EMP number, skipping any number typed in by hand before.
-    do req.body.staffNo = await nextNumber('employee', { prefix: 'EMP', width: 4 });
-    while (await Employee.findOne({ where: { staffNo: req.body.staffNo } }));
-  }
-  if (await Employee.findOne({ where: { staffNo: req.body.staffNo } })) throw conflict(`Staff number ${req.body.staffNo} is already used`, 'DUPLICATE');
-  await oneAccountEach(req.body.userId, null);
-  const e = await Employee.create(req.body);
-  await audit(req, 'employee.create', 'Employee', e.id, { staffNo: e.staffNo });
-  created(res, e);
-}));
-router.put('/employees/:id', pmanage, validate({ params: idParam, body: employeeBody.partial() }), asyncHandler(async (req, res) => {
-  const e = await Employee.findByPk(req.params.id);
-  if (!e) throw notFound('Employee');
-  if (!req.body.staffNo) delete req.body.staffNo;
-  await oneAccountEach(req.body.userId, e.id);
-  const before = { userId: e.userId, active: e.active, endDate: e.endDate };
-  const changed = changes(e, req.body);
-  await e.update(req.body);
-  // Leaving, being switched off or moved to another account ends the old account's sessions at once:
-  // apart from administrators, only active employees may use the app.
-  if (before.userId && (before.userId !== e.userId || (before.active && !e.active) || (e.endDate && e.endDate !== before.endDate && e.endDate < today()))) {
-    await User.increment('sessionVersion', { where: { id: before.userId } });
-  }
-  await audit(req, 'employee.update', 'Employee', e.id, { changes: changed });
-  ok(res, e);
-}));
+// Employees themselves are kept under /employees (their own register); payroll reads them from there.
 
 router.get('/payroll/status', pview, asyncHandler(async (_req, res) => ok(res, await payrollStatus())));
 router.get('/payroll', pview, asyncHandler(async (_req, res) => ok(res, await PayrollRun.findAll({ include: [{ model: User, as: 'creator', attributes: ['id', 'name'] }, { model: User, as: 'approver', attributes: ['id', 'name'] }], order: [['period', 'DESC']] }))));

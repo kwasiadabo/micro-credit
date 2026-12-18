@@ -8,7 +8,7 @@ summary: Staff accounts: only for active employees (administrators excepted); cr
 perms: users.manage
 ---
 
-> Apart from administrators, **only active employees of the company can use the app**. Every other account belongs to an employee in [Payroll](help:payroll) → **Employees**. When the employee is deactivated or their end date passes, their account stops working at once — they are signed out and can't sign in again.
+> Apart from administrators, **only active employees of the company can use the app**. Every other account belongs to an employee in the [Employees](help:employees) register. When the employee is deactivated or their end date passes, their account stops working at once — they are signed out and can't sign in again.
 
 ## The list
 
@@ -18,7 +18,7 @@ perms: users.manage
 
 ## Add or edit a user
 
-Add the person under [Payroll](help:payroll) → **Employees** first if they aren't there yet.
+Add the person under [Employees](help:employees) first if they aren't there yet (an accountant or administrator does this).
 
 | Field | Notes |
 |---|---|
@@ -51,7 +51,7 @@ At least every quarter, open **Reports → User access review**. It lists every 
 
 ## When someone leaves
 
-1. In [Payroll](help:payroll) → **Employees**, give them an end date or untick **Active**: their account stops working straight away. You can also untick **Active** here (their history stays either way).
+1. In [Employees](help:employees), give them a last day or untick **Active**: their account stops working straight away. You can also untick **Active** here (their history stays either way).
 2. Loan officer: under their role, the **Move customers** link opens [Customers](help:customers) filtered to them with all their customers ticked → **Assign officer**; or use [Transfer customers](help:transfer-customers).
 
 ## Location
