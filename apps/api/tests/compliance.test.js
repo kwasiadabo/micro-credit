@@ -514,11 +514,54 @@ describe('the SikaDesk plan and the vendor bill', () => {
       expect(due.open[0]).not.toHaveProperty('momoReference');
       expect((await manager.get('/vendor')).status).toBe(403);
       expect((await accountant().get('/vendor')).status).toBe(200);
-      expect((await accountant().post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP123456' })).status).toBe(403);
-      const pay = await admin.post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP26120112345' });
+      expect((await accountant().post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP123456', receiptNo: 'VXR-0101' })).status).toBe(403);
+      expect((await admin.post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP26120112345' })).status, 'the vendor receipt number is required').toBe(422);
+      // Recorded with the vendor's receipt number: waiting for the vendor to confirm it, still on the dashboard.
+      const pay = await admin.post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP26120112345', receiptNo: 'VXR-0101' });
       expect(pay.status, JSON.stringify(pay.body)).toBe(200);
-      expect(pay.body.data).toMatchObject({ status: 'PAID', paidAmount: disc.amount, penaltyPaid: 0 });
-      expect((await admin.post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP26120112345' })).status).toBe(409);
+      expect(pay.body.data).toMatchObject({ status: 'CONFIRMING', receiptNo: 'VXR-0101', paidAmount: disc.amount, penaltyPaid: 0, totalDue: 0 });
+      expect((await admin.post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP26120112345', receiptNo: 'VXR-0101' })).status).toBe(409);
+      const waiting = (await manager.get('/vendor/due')).body.data;
+      expect(waiting.awaiting.find((b) => b.id === disc.id)).toMatchObject({ status: 'CONFIRMING', receiptNo: 'VXR-0101', paidAmount: disc.amount });
+      expect(waiting.show).toBe(true);
+
+      // The vendor's own endpoint: its key, no sign-in; off when no key is set.
+      const vendor = (method, path = '', body, key = env.VENDOR_CONFIRM_KEY) => {
+        const r = api()[method](`/api/v1/vendor-confirm${path}`);
+        if (key) r.set('X-Vendor-Key', key);
+        return body ? r.send(body) : r;
+      };
+      expect((await vendor('get')).status).toBe(404);
+      env.VENDOR_CONFIRM_KEY = 'vx-test-key-0123456789abcdef';
+      expect((await vendor('get', '', undefined, null)).status).toBe(401);
+      expect((await vendor('get', '', undefined, 'not-the-key-0123456789abcdef')).status).toBe(401);
+      expect((await admin.get('/vendor-confirm')).status, 'a company sign-in is not the vendor key').toBe(401);
+      expect((await vendor('get')).body.data.find((b) => b.id === disc.id)).toMatchObject({ receiptNo: 'VXR-0101', momoReference: 'MP26120112345', paidAmount: disc.amount, enteredBy: expect.any(String) });
+
+      // Refused: the payment journal is reversed and the bill is due again, with the reason.
+      const refused = await vendor('post', `/${disc.id}`, { action: 'REJECT', reason: 'No MoMo payment with this ID reached us' });
+      expect(refused.status, JSON.stringify(refused.body)).toBe(200);
+      expect(refused.body.data).toMatchObject({ status: 'DUE', receiptNo: null, momoReference: null, rejectedReason: 'No MoMo payment with this ID reached us' });
+      const vjournals = await Journal.findAll({ where: { sourceType: 'VENDOR', sourceId: String(disc.id) } });
+      if (vjournals.length) expect(vjournals.filter((j) => j.reversalOfId)).toHaveLength(1);
+      expect((await manager.get('/vendor/due')).body.data.open.find((b) => b.id === disc.id)).toMatchObject({ rejectedReason: 'No MoMo payment with this ID reached us' });
+      expect((await vendor('post', `/${disc.id}`, { action: 'CONFIRM', receiptNo: 'VXR-0101' })).body.error.code).toBe('NOT_CONFIRMING');
+
+      // Paid again; confirmed only with the receipt number the company entered.
+      expect((await admin.post(`/vendor/bills/${disc.id}/pay`, { momoReference: 'MP26120199999', receiptNo: 'VXR-0102' })).status).toBe(200);
+      expect((await vendor('post', `/${disc.id}`, { action: 'CONFIRM', receiptNo: 'VXR-9999' })).body.error.code).toBe('RECEIPT_MISMATCH');
+      const confirmed = await vendor('post', `/${disc.id}`, { action: 'CONFIRM', receiptNo: ' vxr-0102 ' });
+      expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
+      expect(confirmed.body.data).toMatchObject({ status: 'PAID', receiptNo: 'VXR-0102', rejectedReason: null });
+      expect((await VendorInvoice.findByPk(disc.id)).confirmedAt).toBeTruthy();
+      expect((await vendor('get')).body.data.some((b) => b.id === disc.id)).toBe(false);
+
+      // The dashboard: from the 25th, and while a bill is not confirmed paid; off once confirmed until the 25th.
+      const { vendorDue } = await import('../src/modules/vendor/vendor.service.js');
+      const tenth = await vendorDue(`${period}-10`);
+      expect(tenth.show).toBe(tenth.open.length + tenth.awaiting.length > 0);
+      expect(tenth.open.concat(tenth.awaiting).some((b) => b.id === disc.id)).toBe(false);
+      expect((await vendorDue(`${period}-25`)).show).toBe(true);
       const journal = await Journal.findOne({ where: { sourceType: 'VENDOR', sourceId: String(disc.id) } });
       if (journal) { // only when the books are open
         const lines = await JournalLine.findAll({ where: { journalId: journal.id }, include: [{ model: GlAccount, as: 'account' }] });
@@ -527,6 +570,7 @@ describe('the SikaDesk plan and the vendor bill', () => {
       }
     } finally {
       env.PLAN_DISCOUNT_PCT = 0;
+      delete env.VENDOR_CONFIRM_KEY;
       await VendorInvoice.destroy({ where: { period } });
       await admin.put('/calendar/settings', { registrationFee: '0' }); // back to the test default (0)
     }
@@ -556,7 +600,7 @@ describe('texts above the monthly allowance', () => {
       expect(inv.amount).toBe(inv.planFee + 15);
       expect((await admin.get(`/vendor/bills/${inv.id}/invoice`)).status).toBe(200);
 
-      const pay = await admin.post(`/vendor/bills/${inv.id}/pay`, { momoReference: 'MPTEXTS001' });
+      const pay = await admin.post(`/vendor/bills/${inv.id}/pay`, { momoReference: 'MPTEXTS001', receiptNo: 'VXR-TEXTS' });
       expect(pay.status, JSON.stringify(pay.body)).toBe(200);
       const journal = await Journal.findOne({ where: { sourceType: 'VENDOR', sourceId: String(inv.id) } });
       if (journal) { // only when the books are open

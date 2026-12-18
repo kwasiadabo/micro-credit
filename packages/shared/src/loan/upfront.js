@@ -32,6 +32,11 @@ export function companyFeeChargeProblem(name) {
 /** Software vendor (SikaDesk plan) bill: due on the 12th of the following month; from the 13th it grows by 5% of the bill a day. */
 export const VENDOR_PAYMENT_DAYS = 12;
 export const VENDOR_LATE_PCT_PER_DAY = 5;
+/** From this day of the month the bill shows on the dashboard (light red), until it is confirmed paid. */
+export const VENDOR_ALERT_DAY = 25;
+/** Paying the SikaDesk plan for a whole year at once: 12 months for the price of 10 (two months free). */
+export const VENDOR_YEAR_MONTHS = 12;
+export const VENDOR_YEAR_MONTHS_CHARGED = 10;
 
 export function vendorAmountDue({ amount, dueDate }, asOf) {
   const late = Math.max(0, Math.round((Date.parse(`${asOf}T00:00:00Z`) - Date.parse(`${dueDate}T00:00:00Z`)) / 86_400_000));

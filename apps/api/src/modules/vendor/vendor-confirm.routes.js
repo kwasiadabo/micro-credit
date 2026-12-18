@@ -1,0 +1,45 @@
+/**
+ * For the software vendor (Variable-X), not the company's staff: see the bill payments waiting for confirmation and
+ * confirm or refuse each one. Authorised by the vendor's own key (VENDOR_CONFIRM_KEY, header X-Vendor-Key); there
+ * is no sign-in. Without a key set the routes don't exist.
+ *
+ *   curl -H "X-Vendor-Key: $KEY" https://<company>/api/v1/vendor-confirm
+ *   curl -H "X-Vendor-Key: $KEY" -H 'Content-Type: application/json' \
+ *     -d '{"action":"CONFIRM","receiptNo":"VXR-0012"}' https://<company>/api/v1/vendor-confirm/7
+ */
+import crypto from 'node:crypto';
+import { Router } from 'express';
+import { z } from 'zod';
+import env from '../../config/env.js';
+import { notFound, unauthorized } from '../../lib/errors.js';
+import { asyncHandler, ok } from '../../lib/response.js';
+import { idParam } from '../../lib/schemas.js';
+import { validate } from '../../middleware/validate.js';
+import { awaitingConfirmation, confirmInvoice } from './vendor.service.js';
+
+const digest = (v) => crypto.createHash('sha256').update(String(v ?? '')).digest();
+
+/** The vendor's key, compared in constant time. */
+export function vendorKey(req, _res, next) {
+  if (!env.VENDOR_CONFIRM_KEY) return next(notFound('Page'));
+  if (!crypto.timingSafeEqual(digest(req.get('x-vendor-key')), digest(env.VENDOR_CONFIRM_KEY))) return next(unauthorized('Vendor key required'));
+  req.vendor = true;
+  next();
+}
+
+const router = Router();
+router.use(vendorKey);
+router.get('/', asyncHandler(async (_req, res) => ok(res, await awaitingConfirmation())));
+router.post(
+  '/:id',
+  validate({
+    params: idParam,
+    body: z.discriminatedUnion('action', [
+      z.object({ action: z.literal('CONFIRM'), receiptNo: z.string().trim().min(1).max(40) }),
+      z.object({ action: z.literal('REJECT'), reason: z.string().trim().min(3).max(300) }),
+    ]),
+  }),
+  asyncHandler(async (req, res) => ok(res, await confirmInvoice(req, req.params.id, req.body))),
+);
+
+export default router;

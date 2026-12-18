@@ -18,6 +18,8 @@ const schema = z.object({
   VENDOR_NAME: z.string().default('Variable-X Solutions'),
   VENDOR_MOMO_NUMBER: z.string().default('0500008001'),
   VENDOR_ADDRESS: z.string().default('No. 2 Saxel Street, Tesano, Accra'),
+  // The vendor's key for confirming bill payments (header X-Vendor-Key on /vendor-confirm). Unset: confirming is off.
+  VENDOR_CONFIRM_KEY: z.string().min(24).optional(),
   TOTP_ENCRYPTION_KEY: z.string().min(32).optional(), // encrypts two-step sign-in secrets; default: derived from JWT_SECRET
   JWT_EXPIRES_IN: z.string().default('8h'),
   DB_HOST: z.string(),

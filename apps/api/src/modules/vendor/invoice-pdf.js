@@ -3,7 +3,7 @@
  * the SikaDesk plan for the month (price band by active loans; old bills: N loans × the support fee), any texts above
  * the month's allowance, the due date and how to pay, what is late or paid, and the loans it covers.
  */
-import { displayDate } from '@mc/shared';
+import { VENDOR_YEAR_MONTHS, VENDOR_YEAR_MONTHS_CHARGED, displayDate } from '@mc/shared';
 import { drawTable, pdfMoney as money } from '../reports/export.js';
 
 const monthName = (p) => new Date(`${p}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -33,7 +33,7 @@ export function vendorInvoicePdf(doc, d, company) {
     ['Invoice date', displayDate(b.createdAt ? new Date(b.createdAt).toISOString().slice(0, 10) : `${b.period}-01`)],
     ['For', `${b.band ? 'SikaDesk plan' : 'Software support'}, ${monthName(b.period)}`],
     ['Due by', displayDate(b.dueDate)],
-    ['Status', b.status === 'PAID' ? `Paid ${displayDate(b.paidDate)}` : b.status === 'NIL' ? 'Nothing to pay' : b.overdue ? `Overdue (${b.daysLate} day${b.daysLate === 1 ? '' : 's'})` : 'Due'],
+    ['Status', b.status === 'PAID' ? `Paid ${displayDate(b.paidDate)}` : b.status === 'CONFIRMING' ? `Paid ${displayDate(b.paidDate)}, awaiting confirmation` : b.status === 'NIL' ? 'Nothing to pay' : b.overdue ? `Overdue (${b.daysLate} day${b.daysLate === 1 ? '' : 's'})` : 'Due'],
   ];
   let fy = y;
   for (const [k, val] of facts) {
@@ -61,14 +61,15 @@ export function vendorInvoicePdf(doc, d, company) {
 
   // Totals.
   doc.moveDown(0.6);
-  const late = b.status === 'PAID' ? b.penaltyPaid ?? 0 : b.penalty ?? 0;
+  const paid = b.status === 'PAID' || b.status === 'CONFIRMING';
+  const late = paid ? b.penaltyPaid ?? 0 : b.penalty ?? 0;
   const totals = [
     b.band
       ? [`Plan${b.planDiscount ? ' (after discount)' : ''}`, money(b.planFee)]
       : [`${b.loans} loan${b.loans === 1 ? '' : 's'}${b.feeEach != null && b.loans ? ` × ${money(b.feeEach)}` : ''}`, money(b.fees)],
     ...(b.textsAmount ? [[`${b.extraTexts.toLocaleString('en-GB')} extra text${b.extraTexts === 1 ? '' : 's'} × ${money(b.textRate)}`, money(b.textsAmount)]] : []),
-    ...(late ? [[b.status === 'PAID' ? 'Late charge paid' : `Late charge to date (5% a day, ${b.daysLate} day${b.daysLate === 1 ? '' : 's'})`, money(late)]] : []),
-    [b.status === 'PAID' ? 'Total paid' : 'Total to pay', money(b.status === 'PAID' ? b.paidAmount : b.status === 'NIL' ? 0 : b.totalDue)],
+    ...(late ? [[paid ? 'Late charge paid' : `Late charge to date (5% a day, ${b.daysLate} day${b.daysLate === 1 ? '' : 's'})`, money(late)]] : []),
+    [paid ? 'Total paid' : 'Total to pay', money(paid ? b.paidAmount : b.status === 'NIL' ? 0 : b.totalDue)],
   ];
   for (const [i, [k, val]] of totals.entries()) {
     const last = i === totals.length - 1;
@@ -82,13 +83,24 @@ export function vendorInvoicePdf(doc, d, company) {
   doc.moveDown(0.8);
   const box = doc.y;
   const msg = b.status === 'PAID'
-    ? `Paid by mobile money on ${displayDate(b.paidDate)}, transaction ${b.momoReference}. Thank you.`
+    ? `Paid by mobile money on ${displayDate(b.paidDate)}, transaction ${b.momoReference}, receipt ${b.receiptNo ?? '-'}. Thank you.`
+    : b.status === 'CONFIRMING'
+      ? `Paid by mobile money on ${displayDate(b.paidDate)}, transaction ${b.momoReference}, receipt ${b.receiptNo}: waiting for ${v.name} to confirm the receipt.`
     : b.status === 'NIL'
       ? 'Nothing was billed this month: nothing to pay.'
-      : `Please pay ${money(b.totalDue)} by mobile money to ${v.momoNumber} (${v.name}) by ${displayDate(b.dueDate)}, then record the payment in SikaDesk under Administration > Software vendor with the MoMo transaction ID. From the day after the due date, 5% of the bill is added for every day it stays unpaid.`;
+      : `Please pay ${money(b.totalDue)} by mobile money to ${v.momoNumber} (${v.name}) by ${displayDate(b.dueDate)}, then record the payment in SikaDesk under Administration > Software vendor with the MoMo transaction ID and the receipt number ${v.name} gives you. It counts as paid once ${v.name} confirms the receipt. From the day after the due date, 5% of the bill is added for every day it stays unpaid.`;
   doc.font('Helvetica').fontSize(9).fillColor(INK).text(msg, left + 10, box + 8, { width: width - 20 });
   doc.rect(left, box, width, doc.y - box + 8).strokeColor('#ccd3e0').stroke();
   doc.y += 18;
+
+  // The yearly offer: a whole year paid at once costs 10 months of the plan.
+  if (b.band) {
+    const free = VENDOR_YEAR_MONTHS - VENDOR_YEAR_MONTHS_CHARGED;
+    const fee = b.planFee ?? 0;
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(BLUE).text(`Pay for the whole year and pay for only ${VENDOR_YEAR_MONTHS_CHARGED} months (${free} months free).`, left, doc.y, { width });
+    doc.font('Helvetica').fontSize(9).fillColor(INK).text(`${fee ? `At this plan: ${money(fee * VENDOR_YEAR_MONTHS_CHARGED)} for 12 months instead of ${money(fee * VENDOR_YEAR_MONTHS)}. ` : ''}Ask ${v.name} for a yearly invoice; extra texts are still billed monthly.`, left, doc.y, { width });
+    doc.y += 14;
+  }
 
   // The loans this invoice covers.
   if (!b.band && loans.length) {

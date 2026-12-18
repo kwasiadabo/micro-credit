@@ -8,6 +8,11 @@
  * due by the 12th and paid to the vendor by mobile money (VENDOR_MOMO_NUMBER). From the 13th, 5% of the bill is
  * added for every day it stays unpaid.
  *
+ * The bill counts as paid only when the vendor confirms it: the company records the MoMo payment with the receipt
+ * number Variable-X issued for it (status CONFIRMING; the money has left, so the journal is posted and late charges
+ * stop at the payment date), then Variable-X confirms that receipt number (PAID) or refuses the payment (the journal
+ * is reversed and the bill is DUE again, with the vendor's reason).
+ *
  * Until 2026-12 every loan carried a software support fee instead (booked to "Software support fees payable" when
  * the customer paid it). Old bills keep their loans × fee; fees still held from that time are used towards the first
  * plan bills.
@@ -17,15 +22,15 @@
  * Paying an old bill:  Dr Software support fees payable (the fees)  Dr Software support late charges  Cr Mobile money wallet
  */
 import { Op } from 'sequelize';
-import { ENTERPRISE_BAND, PLAN_BANDS, VENDOR_PAYMENT_DAYS, addDays, vendorAmountDue } from '@mc/shared';
+import { ENTERPRISE_BAND, PLAN_BANDS, VENDOR_ALERT_DAY, VENDOR_PAYMENT_DAYS, addDays, vendorAmountDue } from '@mc/shared';
 import env from '../../config/env.js';
 import { audit } from '../../lib/audit.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { findForUpdate } from '../../lib/locking.js';
 import logger from '../../lib/logger.js';
 import { today } from '../../lib/time.js';
-import { sequelize, Branch, Customer, Loan, User, VendorInvoice } from '../../models/index.js';
-import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
+import { sequelize, Branch, Customer, Journal, Loan, User, VendorInvoice } from '../../models/index.js';
+import { paymentAccount, postJournal, reverseJournal, systemAccount } from '../accounting/gl.service.js';
 import { queueSms } from '../sms/sms.service.js';
 import { roleCodesWith } from '../../lib/roles.js';
 import { textsFor } from '../sms/allowance.js';
@@ -143,6 +148,7 @@ export async function vendorStatus() {
   const asOf = today();
   const bills = (await VendorInvoice.findAll({ include: [{ model: User, as: 'payer', attributes: ['id', 'name'] }], order: [['period', 'DESC']], limit: 36 })).map((i) => withAmountDue(i, asOf));
   const open = bills.filter((b) => b.status === 'DUE');
+  const awaiting = bills.filter((b) => b.status === 'CONFIRMING');
   // This month so far: next month's bill if the month ended today.
   const period = asOf.slice(0, 7);
   const plan = await planFor(period, await activeLoansNow());
@@ -152,6 +158,7 @@ export async function vendorStatus() {
     owing: open.reduce((t, b) => t + b.totalDue, 0),
     overdue: open.some((b) => b.overdue),
     open,
+    awaiting,
     bills,
     thisMonth: { period, activeLoans: plan.activeLoans, band: plan.band, listFee: plan.listFee, discount: plan.discount, discountPct: plan.discountPct, fee: plan.fee, texts, amount: plan.fee + texts.extraCost },
   };
@@ -160,13 +167,16 @@ export async function vendorStatus() {
 /**
  * What the company owes Variable-X this month, for the dashboard of branch managers and administrators: the bill to
  * pay (or the last one, paid) and this month's bill so far. Amounts only: no loans or payment details.
+ * `show`: the dashboard shows the bill from the VENDOR_ALERT_DAY (25th) of the month, and while a bill is not yet
+ * confirmed paid (due by the 12th of the next month, and on until it is); once confirmed it comes off until the 25th.
  */
-export async function vendorDue() {
+export async function vendorDue(asOf = today()) {
   const s = await vendorStatus();
   const pick = (b) => b && {
     id: b.id, invoiceNo: b.invoiceNo, period: b.period, status: b.status, amount: b.amount, planFee: b.planFee, planBand: b.planBand,
     activeLoans: b.activeLoans, loans: b.loans, extraTexts: b.extraTexts, textsAmount: b.textsAmount, penalty: b.penalty,
     totalDue: b.totalDue, dueDate: b.dueDate, daysLate: b.daysLate, overdue: !!b.overdue, paidAmount: b.paidAmount, paidDate: b.paidDate,
+    receiptNo: b.receiptNo, rejectedReason: b.status === 'DUE' ? b.rejectedReason : null,
   };
   const t = s.thisMonth;
   return {
@@ -175,16 +185,22 @@ export async function vendorDue() {
     overdue: s.overdue,
     latest: pick(s.bills[0]) ?? null,
     open: s.open.map(pick),
+    awaiting: s.awaiting.map(pick),
+    show: s.open.length + s.awaiting.length > 0 || Number(asOf.slice(8, 10)) >= VENDOR_ALERT_DAY,
+    alertDay: VENDOR_ALERT_DAY,
     thisMonth: { period: t.period, activeLoans: t.activeLoans, band: t.band, fee: t.fee, amount: t.amount, texts: { used: t.texts.used, allowance: t.texts.allowance, extra: t.texts.extra, extraCost: t.texts.extraCost } },
   };
 }
 
-/** Record that a bill was paid to the vendor by mobile money. */
-export async function payInvoice(req, id, { momoReference, paidDate }) {
+/**
+ * Record that a bill was paid to the vendor by mobile money, with the receipt number the vendor issued for it.
+ * It waits for the vendor to confirm that receipt (CONFIRMING) before it counts as paid.
+ */
+export async function payInvoice(req, id, { momoReference, receiptNo, paidDate }) {
   return sequelize.transaction(async (transaction) => {
     const inv = await findForUpdate(VendorInvoice, { id }, { transaction });
     if (!inv) throw notFound('Bill');
-    if (inv.status !== 'DUE') throw conflict(`This bill is ${inv.status === 'PAID' ? 'already paid' : 'nil'}`, 'NOT_DUE');
+    if (inv.status !== 'DUE') throw conflict(`This bill is ${{ PAID: 'already paid', CONFIRMING: 'paid and waiting for the vendor to confirm it' }[inv.status] ?? 'nil'}`, 'NOT_DUE');
     const date = paidDate ?? today();
     if (date > today()) throw badRequest('The payment date cannot be in the future');
     const d = vendorAmountDue(inv, date);
@@ -201,8 +217,53 @@ export async function payInvoice(req, id, { momoReference, paidDate }) {
     if (d.penalty) lines.push({ account: await systemAccount('SOFTWARE_LATE_CHARGES', transaction), debit: d.penalty });
     lines.push({ account: await paymentAccount('MOBILE_MONEY', {}, transaction), credit: d.total });
     await postJournal({ date, sourceType: 'VENDOR', sourceId: inv.id, narration: `${env.VENDOR_NAME} SikaDesk ${inv.band ? 'plan' : 'software support'} for ${inv.period} (MoMo ${momoReference})`, reference: momoReference, lines, userId: req.user.id }, transaction);
-    await inv.update({ status: 'PAID', paidDate: date, paidAmount: d.total, penaltyPaid: d.penalty, momoReference, paidBy: req.user.id }, { transaction });
-    await audit(req, 'vendor.bill_paid', 'VendorInvoice', inv.id, { period: inv.period, amount: d.total, penalty: d.penalty, momoReference }, transaction);
+    await inv.update({ status: 'CONFIRMING', paidDate: date, paidAmount: d.total, penaltyPaid: d.penalty, momoReference, receiptNo, receiptEnteredAt: new Date(), paidBy: req.user.id }, { transaction });
+    await audit(req, 'vendor.bill_paid', 'VendorInvoice', inv.id, { period: inv.period, amount: d.total, penalty: d.penalty, momoReference, receiptNo }, transaction);
     return withAmountDue(inv, date);
   });
+}
+
+const sameReceipt = (a, b) => String(a ?? '').trim().toUpperCase() === String(b ?? '').trim().toUpperCase();
+
+/** For the vendor: bills whose payment waits for it to confirm the receipt number. */
+export async function awaitingConfirmation() {
+  const bills = await VendorInvoice.findAll({ where: { status: 'CONFIRMING' }, include: [{ model: User, as: 'payer', attributes: ['name'] }], order: [['period', 'ASC']] });
+  return bills.map((b) => ({
+    id: b.id, invoiceNo: invoiceNo(b.period), period: b.period, amount: b.amount, penaltyPaid: b.penaltyPaid, paidAmount: b.paidAmount,
+    paidDate: b.paidDate, momoReference: b.momoReference, receiptNo: b.receiptNo, receiptEnteredAt: b.receiptEnteredAt, enteredBy: b.payer?.name ?? null,
+  }));
+}
+
+/**
+ * The vendor confirms a payment (the receipt number must be the one the company entered: PAID), or refuses it
+ * with a reason: the payment journal is reversed and the bill is due again, late charges counting from its due date.
+ */
+export async function confirmInvoice(req, id, { action, receiptNo, reason }) {
+  const done = await sequelize.transaction(async (transaction) => {
+    const inv = await findForUpdate(VendorInvoice, { id }, { transaction });
+    if (!inv) throw notFound('Bill');
+    if (inv.status !== 'CONFIRMING') throw conflict('This bill has no payment waiting for confirmation', 'NOT_CONFIRMING');
+    if (action === 'CONFIRM') {
+      if (!sameReceipt(receiptNo, inv.receiptNo)) throw conflict('That is not the receipt number the company entered for this bill', 'RECEIPT_MISMATCH');
+      await inv.update({ status: 'PAID', confirmedAt: new Date(), rejectedReason: null }, { transaction });
+      await audit(req, 'vendor.bill_confirmed', 'VendorInvoice', inv.id, { period: inv.period, receiptNo: inv.receiptNo, amount: inv.paidAmount }, transaction);
+      return inv;
+    }
+    const journals = await Journal.findAll({ where: { sourceType: 'VENDOR', sourceId: String(inv.id) }, order: [['id', 'ASC']], transaction });
+    const reversed = new Set(journals.map((j) => j.reversalOfId).filter(Boolean));
+    const payment = journals.filter((j) => !j.reversalOfId && !reversed.has(j.id)).at(-1);
+    if (payment) await reverseJournal(payment, { date: today(), narration: `${env.VENDOR_NAME} did not confirm the payment for ${inv.period} (MoMo ${inv.momoReference}): ${reason}`, userId: null }, transaction);
+    const was = { momoReference: inv.momoReference, receiptNo: inv.receiptNo, paidAmount: inv.paidAmount, paidDate: inv.paidDate };
+    await inv.update({ status: 'DUE', paidDate: null, paidAmount: 0, penaltyPaid: 0, momoReference: null, receiptNo: null, receiptEnteredAt: null, paidBy: null, rejectedReason: reason }, { transaction });
+    await audit(req, 'vendor.bill_rejected', 'VendorInvoice', inv.id, { period: inv.period, reason, ...was }, transaction);
+    return inv;
+  });
+  if (action === 'REJECT') {
+    const admins = await User.findAll({ where: { role: await roleCodesWith('vendor.pay'), active: true, phone: { [Op.ne]: null } } });
+    const body = `${env.VENDOR_NAME} did not confirm the payment recorded for the SikaDesk bill ${invoiceNo(done.period)}: ${reason}. The bill is due again: see Administration > Software vendor.`;
+    for (const a of admins) {
+      await queueSms({ customer: { id: null, firstName: a.name, phone: a.phone, smsOptOut: false }, event: 'VENDOR_BILL', body, dedupeKey: `vendor:${done.period}:rejected:${Date.now()}:${a.id}` }).catch((err) => logger.error({ err }, 'vendor rejection text failed'));
+    }
+  }
+  return withAmountDue(done);
 }
