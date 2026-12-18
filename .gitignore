@@ -15,3 +15,4 @@ docs/*Credentials*
 .env.production
 /backups/
 .env.dokploy
+docs/workflow/workflow.html
