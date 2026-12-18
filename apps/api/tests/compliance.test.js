@@ -577,6 +577,94 @@ describe('the SikaDesk plan and the vendor bill', () => {
   });
 });
 
+describe('the yearly plan', () => {
+  it('12 months for the price of 10: asked for, paid with the vendor receipt, covering the monthly plan fee; refused or lapsed, monthly again', async () => {
+    const svc = await import('../src/modules/vendor/vendor.service.js');
+    const { GlAccount, Journal, JournalLine, VendorInvoice } = await import('../src/models/index.js');
+    const env = (await import('../src/config/env.js')).default;
+    const { Op } = await import('sequelize');
+    const { addDays } = await import('@mc/shared');
+    const period = new Date().toISOString().slice(0, 7);
+    const yearPeriod = `Y${period.replace('-', '')}`;
+    const prev = (() => { const d = new Date(`${period}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
+    const plus11 = (() => { const d = new Date(`${period}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 11); return d.toISOString().slice(0, 7); })();
+    const hadPrev = !!(await VendorInvoice.findOne({ where: { period: prev } }));
+    const clean = async () => {
+      await VendorInvoice.update({ coveredById: null }, { where: { coveredById: { [Op.ne]: null } } });
+      await VendorInvoice.destroy({ where: { period: [period, yearPeriod, ...(hadPrev ? [] : [prev])] } });
+    };
+    await clean();
+    env.VENDOR_CONFIRM_KEY = 'vx-test-key-0123456789abcdef';
+    const vendor = (path, body) => api().post(`/api/v1/vendor-confirm${path}`).set('X-Vendor-Key', env.VENDOR_CONFIRM_KEY).send(body);
+    try {
+      const q = await svc.yearQuote();
+      expect(q).toMatchObject({ months: 12, monthsCharged: 10, freeMonths: 2, amount: q.monthlyFee * 10, saving: q.monthlyFee * 2 });
+      expect((await manager.get('/vendor/due')).body.data.yearQuote).toMatchObject({ amount: q.amount, saving: q.saving });
+
+      // Asked for: due within 12 days, no late charge; one at a time; only whoever pays the bill.
+      expect((await accountant().post('/vendor/year')).status).toBe(403);
+      const asked = await admin.post('/vendor/year');
+      expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+      const y = asked.body.data;
+      expect(y).toMatchObject({ kind: 'YEAR', invoiceNo: `VX-${yearPeriod}`, status: 'DUE', amount: q.amount, totalDue: q.amount, yearMonthlyFee: q.monthlyFee, overdue: false, coversFrom: null });
+      expect(y.dueDate).toBe(addDays(new Date().toISOString().slice(0, 10), 12));
+      expect((await admin.post('/vendor/year')).body.error.code).toBe('YEAR_PENDING');
+      const due = (await manager.get('/vendor/due')).body.data;
+      expect(due.open.find((b) => b.id === y.id)).toMatchObject({ kind: 'YEAR', totalDue: q.amount });
+      expect(due.show).toBe(true);
+      const detail = await svc.invoiceDetail(y.id);
+      expect(detail.lines).toMatchObject([{ year: true, count: 12, fee: q.monthlyFee, amount: q.monthlyFee * 12 }, { free: true, count: 2, amount: -q.monthlyFee * 2 }]);
+      expect((await admin.get(`/vendor/bills/${y.id}/invoice`)).status).toBe(200);
+
+      // Withdrawn, then asked for again (the same invoice number).
+      expect((await admin.post(`/vendor/bills/${y.id}/cancel`)).body.data.status).toBe('CANCELLED');
+      expect((await admin.post(`/vendor/bills/${y.id}/pay`, { momoReference: 'MPYEAR0001', receiptNo: 'VXR-Y1' })).status).toBe(409);
+      const again = (await admin.post('/vendor/year')).body.data;
+      expect(again).toMatchObject({ id: y.id, status: 'DUE' });
+
+      // Not paid by its date: the offer lapses.
+      await VendorInvoice.update({ dueDate: addDays(new Date().toISOString().slice(0, 10), -1) }, { where: { id: y.id } });
+      await svc.vendorDaily();
+      expect((await VendorInvoice.findByPk(y.id)).status).toBe('CANCELLED');
+      expect((await admin.post('/vendor/year')).status).toBe(201);
+
+      // Paid: 12 months from this month, waiting for the vendor; booked to Software subscription.
+      const paid = await admin.post(`/vendor/bills/${y.id}/pay`, { momoReference: 'MPYEAR0001', receiptNo: 'VXR-Y1' });
+      expect(paid.status, JSON.stringify(paid.body)).toBe(200);
+      expect(paid.body.data).toMatchObject({ status: 'CONFIRMING', paidAmount: q.amount, penaltyPaid: 0, coversFrom: period, coversTo: plus11 });
+      const journal = await Journal.findOne({ where: { sourceType: 'VENDOR', sourceId: String(y.id) } });
+      if (journal) {
+        const lines = await JournalLine.findAll({ where: { journalId: journal.id }, include: [{ model: GlAccount, as: 'account' }] });
+        expect(lines.find((l) => l.account.systemKey === 'SOFTWARE_SUBSCRIPTION')).toMatchObject({ debit: q.amount });
+      }
+      const status = (await admin.get('/vendor')).body.data;
+      expect(status.thisMonth).toMatchObject({ fee: 0, coveredBy: { id: y.id, coversFrom: period, coversTo: plus11 } });
+      expect(status.year).toMatchObject({ id: y.id, status: 'CONFIRMING' });
+
+      // The month's bill charges only the extra texts.
+      const month = await svc.raiseInvoice(period);
+      expect(month).toMatchObject({ planFee: 0, coveredById: y.id, amount: month.textsAmount });
+      expect((await svc.invoiceDetail(month.id)).lines.find((l) => l.covered)).toMatchObject({ invoiceNo: `VX-${yearPeriod}`, amount: -(month.planListFee - month.planDiscount) });
+      expect((await admin.get(`/vendor/bills/${month.id}/invoice`)).status).toBe(200);
+
+      // Refused by the vendor: no cover; the month's bill gets its plan fee back.
+      expect((await vendor(`/${y.id}`, { action: 'REJECT', reason: 'Receipt number not ours' })).body.data).toMatchObject({ status: 'DUE', coversFrom: null });
+      const back = await VendorInvoice.findByPk(month.id);
+      expect(back.coveredById).toBeNull();
+      expect(back.planFee).toBe(back.planListFee - back.planDiscount);
+      expect(back.amount).toBe(back.planFee + back.textsAmount);
+
+      // Paid again and confirmed.
+      expect((await admin.post(`/vendor/bills/${y.id}/pay`, { momoReference: 'MPYEAR0002', receiptNo: 'VXR-Y2' })).status).toBe(200);
+      expect((await vendor(`/${y.id}`, { action: 'CONFIRM', receiptNo: 'VXR-Y2' })).body.data).toMatchObject({ status: 'PAID', coversFrom: period, coversTo: plus11 });
+      expect((await admin.post('/vendor/year')).status, 'one yearly plan a month').toBe(409);
+    } finally {
+      delete env.VENDOR_CONFIRM_KEY;
+      await clean();
+    }
+  });
+});
+
 describe('texts above the monthly allowance', () => {
   it('are added to the month\'s bill at the company\'s price and booked to Communication when paid', async () => {
     const { raiseInvoice, invoiceDetail } = await import('../src/modules/vendor/vendor.service.js');

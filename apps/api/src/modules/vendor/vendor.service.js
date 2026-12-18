@@ -13,6 +13,11 @@
  * stop at the payment date), then Variable-X confirms that receipt number (PAID) or refuses the payment (the journal
  * is reversed and the bill is DUE again, with the vendor's reason).
  *
+ * The yearly plan: the company can ask for a yearly invoice, 12 months of the plan at today's monthly fee for the price
+ * of 10 (VENDOR_YEAR_MONTHS_CHARGED). It is due within VENDOR_PAYMENT_DAYS of being asked for, without late charges;
+ * not paid by then, the offer lapses (CANCELLED). Its 12 months start when its payment is recorded (the month then,
+ * or after a yearly plan already running); the monthly bills for those months charge only the texts above the allowance.
+ *
  * Until 2026-12 every loan carried a software support fee instead (booked to "Software support fees payable" when
  * the customer paid it). Old bills keep their loans × fee; fees still held from that time are used towards the first
  * plan bills.
@@ -22,7 +27,7 @@
  * Paying an old bill:  Dr Software support fees payable (the fees)  Dr Software support late charges  Cr Mobile money wallet
  */
 import { Op } from 'sequelize';
-import { ENTERPRISE_BAND, PLAN_BANDS, VENDOR_ALERT_DAY, VENDOR_PAYMENT_DAYS, addDays, vendorAmountDue } from '@mc/shared';
+import { ENTERPRISE_BAND, PLAN_BANDS, VENDOR_ALERT_DAY, VENDOR_PAYMENT_DAYS, VENDOR_YEAR_MONTHS, VENDOR_YEAR_MONTHS_CHARGED, addDays, vendorAmountDue } from '@mc/shared';
 import env from '../../config/env.js';
 import { audit } from '../../lib/audit.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
@@ -38,6 +43,11 @@ import { activeLoansNow, planFor } from './plan.js';
 
 const ghs = (m) => `GH¢${(m / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`;
 const monthEnd = (p) => new Date(Date.UTC(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0)).toISOString().slice(0, 10);
+const addMonths = (period, n) => {
+  const d = new Date(`${period}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 7);
+};
 const previousMonth = (iso) => {
   const d = new Date(`${iso.slice(0, 7)}-01T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() - 1);
@@ -61,16 +71,81 @@ export async function raiseInvoice(period, transaction) {
   const loans = await Loan.findAll({ where: { upfrontPaidDate: { [Op.between]: [`${period}-01`, monthEnd(period)] }, supportFee: { [Op.gt]: 0 } }, attributes: ['loanNo', 'supportFee'], order: [['id', 'ASC']], transaction });
   const plan = await planFor(period, await activeLoansNow(transaction), transaction);
   const texts = await textsFor(period, plan);
-  const amount = plan.fee + texts.extraCost;
+  const cover = await yearCovering(period, transaction);
+  const planFee = cover ? 0 : plan.fee;
+  const amount = planFee + texts.extraCost;
   return VendorInvoice.create({
     period, amount, dueDate: dueDateFor(period), status: amount > 0 ? 'DUE' : 'NIL',
     loans: loans.length, loanNos: loans.map((l) => l.loanNo).join(','), feesCollected: loans.reduce((t, l) => t + l.supportFee, 0),
-    activeLoans: plan.activeLoans, band: plan.band.code, planListFee: plan.listFee, planDiscount: plan.discount, planFee: plan.fee,
+    activeLoans: plan.activeLoans, band: plan.band.code, planListFee: plan.listFee, planDiscount: plan.discount, planFee, coveredById: cover?.id ?? null,
     textsIncluded: texts.allowance, textsSent: texts.used, extraTexts: texts.extra, textRate: texts.rate, textsAmount: texts.extraCost,
   }, { transaction });
 }
 
-/** The invoice number shown to the company: VX-YYYYMM. */
+/** The yearly plan paying for a month's plan fee: recorded paid (confirmed or waiting for the vendor) and covering it. */
+export const yearCovering = (period, transaction) => VendorInvoice.findOne({
+  where: { kind: 'YEAR', status: { [Op.in]: ['CONFIRMING', 'PAID'] }, coversFrom: { [Op.lte]: period }, coversTo: { [Op.gte]: period } },
+  transaction,
+});
+
+/** What a yearly plan would cost today: 12 months of this month's plan fee for the price of 10. */
+export async function yearQuote(asOf = today(), transaction) {
+  const plan = await planFor(asOf.slice(0, 7), await activeLoansNow(transaction), transaction);
+  const free = VENDOR_YEAR_MONTHS - VENDOR_YEAR_MONTHS_CHARGED;
+  return { band: plan.band, activeLoans: plan.activeLoans, monthlyFee: plan.fee, listFee: plan.listFee, months: VENDOR_YEAR_MONTHS, monthsCharged: VENDOR_YEAR_MONTHS_CHARGED, freeMonths: free, amount: plan.fee * VENDOR_YEAR_MONTHS_CHARGED, fullPrice: plan.fee * VENDOR_YEAR_MONTHS, saving: plan.fee * free };
+}
+
+/** Ask for a yearly invoice at today's plan. One at a time: not while one is waiting to be paid or confirmed. */
+export async function requestYearInvoice(req, asOf = today()) {
+  return sequelize.transaction(async (transaction) => {
+    const pending = await VendorInvoice.findOne({ where: { kind: 'YEAR', status: { [Op.in]: ['DUE', 'CONFIRMING'] } }, transaction });
+    if (pending) throw conflict(`The yearly invoice ${invoiceNo(pending.period)} is ${pending.status === 'DUE' ? 'still to be paid' : 'waiting for the vendor to confirm its payment'}`, 'YEAR_PENDING');
+    const q = await yearQuote(asOf, transaction);
+    if (!q.monthlyFee) throw badRequest('There is no plan fee to pay for a year');
+    const period = `Y${asOf.slice(0, 7).replace('-', '')}`;
+    const fields = {
+      kind: 'YEAR', amount: q.amount, dueDate: addDays(asOf, VENDOR_PAYMENT_DAYS), status: 'DUE', loans: 0, loanNos: null, feesCollected: 0,
+      activeLoans: q.activeLoans, band: q.band.code, planListFee: q.listFee, planDiscount: q.listFee - q.monthlyFee, planFee: q.amount, yearMonthlyFee: q.monthlyFee,
+      textsIncluded: null, textsSent: 0, extraTexts: 0, textRate: 0, textsAmount: 0, coversFrom: null, coversTo: null, rejectedReason: null,
+    };
+    const lapsed = await VendorInvoice.findOne({ where: { period }, transaction });
+    if (lapsed && lapsed.status !== 'CANCELLED') throw conflict('A yearly plan was already bought this month', 'YEAR_PENDING');
+    const inv = lapsed ? await lapsed.update(fields, { transaction }) : await VendorInvoice.create({ period, ...fields }, { transaction });
+    await audit(req, 'vendor.year_requested', 'VendorInvoice', inv.id, { invoiceNo: invoiceNo(period), amount: q.amount, monthlyFee: q.monthlyFee, band: q.band.code }, transaction);
+    return withAmountDue(inv, asOf);
+  });
+}
+
+/** Withdraw a yearly invoice not yet paid. */
+export async function cancelYearInvoice(req, id) {
+  return sequelize.transaction(async (transaction) => {
+    const inv = await findForUpdate(VendorInvoice, { id }, { transaction });
+    if (!inv || inv.kind !== 'YEAR') throw notFound('Yearly invoice');
+    if (inv.status !== 'DUE') throw conflict('Only a yearly invoice not yet paid can be withdrawn', 'NOT_DUE');
+    await inv.update({ status: 'CANCELLED' }, { transaction });
+    await audit(req, 'vendor.year_cancelled', 'VendorInvoice', inv.id, { invoiceNo: invoiceNo(inv.period) }, transaction);
+    return withAmountDue(inv);
+  });
+}
+
+/** The months a yearly plan paid now covers: from this month, or after a yearly plan already running. */
+async function coverageFrom(asOf, transaction) {
+  const running = await VendorInvoice.max('coversTo', { where: { kind: 'YEAR', status: { [Op.in]: ['CONFIRMING', 'PAID'] } }, transaction });
+  const now = asOf.slice(0, 7);
+  return running && running >= now ? addMonths(running, 1) : now;
+}
+
+/** Bills it covered get their plan fee back when a yearly plan's payment is refused (only those not paid yet). */
+async function uncover(year, transaction) {
+  const covered = await VendorInvoice.findAll({ where: { coveredById: year.id, status: { [Op.in]: ['DUE', 'NIL'] } }, transaction });
+  for (const m of covered) {
+    const plan = await planFor(m.period, m.activeLoans, transaction);
+    const amount = plan.fee + (m.textsAmount ?? 0);
+    await m.update({ coveredById: null, planListFee: plan.listFee, planDiscount: plan.discount, planFee: plan.fee, amount, status: amount > 0 ? 'DUE' : 'NIL' }, { transaction });
+  }
+}
+
+/** The invoice number shown to the company: VX-YYYYMM (a yearly plan: VX-YYYYYMM, Y and the month it was asked for). */
 export const invoiceNo = (period) => `VX-${period.replace('-', '')}`;
 
 /**
@@ -90,9 +165,18 @@ export async function invoiceDetail(id) {
     })
     : [];
   const lines = [];
-  if (inv.band) {
+  if (inv.kind === 'YEAR') {
+    const free = VENDOR_YEAR_MONTHS - VENDOR_YEAR_MONTHS_CHARGED;
+    lines.push({ year: true, band: bandOf(inv.band), count: VENDOR_YEAR_MONTHS, fee: inv.yearMonthlyFee, amount: inv.yearMonthlyFee * VENDOR_YEAR_MONTHS, coversFrom: inv.coversFrom, coversTo: inv.coversTo });
+    lines.push({ free: true, count: free, fee: -inv.yearMonthlyFee, amount: -inv.yearMonthlyFee * free });
+  } else if (inv.band) {
     lines.push({ plan: true, band: bandOf(inv.band), activeLoans: inv.activeLoans, count: 1, fee: inv.planListFee, amount: inv.planListFee });
     if (inv.planDiscount) lines.push({ discount: true, count: 1, fee: -inv.planDiscount, amount: -inv.planDiscount });
+    if (inv.coveredById) {
+      const year = await VendorInvoice.findByPk(inv.coveredById, { attributes: ['period'] });
+      const fee = inv.planListFee - inv.planDiscount;
+      lines.push({ covered: true, invoiceNo: year ? invoiceNo(year.period) : null, count: 1, fee: -fee, amount: -fee });
+    }
   } else {
     const byFee = new Map();
     for (const l of loans) byFee.set(l.supportFee, (byFee.get(l.supportFee) ?? 0) + 1);
@@ -112,6 +196,7 @@ export function withAmountDue(inv, asOf = today()) {
   plain.invoiceNo = invoiceNo(plain.period);
   delete plain.loanNos;
   if (plain.status !== 'DUE') return { ...plain, daysLate: 0, penalty: plain.penaltyPaid ?? 0, totalDue: 0 };
+  if (plain.kind === 'YEAR') return { ...plain, daysLate: 0, penalty: 0, totalDue: plain.amount, overdue: false }; // no late charge: the offer lapses
   const d = vendorAmountDue(plain, asOf);
   return { ...plain, daysLate: d.daysLate, penalty: d.penalty, totalDue: d.total, overdue: d.daysLate > 0 };
 }
@@ -135,7 +220,9 @@ async function remind(inv, asOf, why) {
  */
 export async function vendorDaily(asOf = today()) {
   const inv = await raiseInvoice(previousMonth(asOf));
-  const due = await VendorInvoice.findAll({ where: { status: 'DUE' } });
+  // A yearly invoice not paid by its date: the offer lapses.
+  await VendorInvoice.update({ status: 'CANCELLED' }, { where: { kind: 'YEAR', status: 'DUE', dueDate: { [Op.lt]: asOf } } });
+  const due = await VendorInvoice.findAll({ where: { status: 'DUE', kind: 'MONTH' } });
   for (const i of due) {
     const why = asOf === `${asOf.slice(0, 7)}-01` && i.period === previousMonth(asOf) ? 'raised' : asOf === addDays(i.dueDate, -2) ? 'two-days' : asOf === addDays(i.dueDate, 1) ? 'late' : null;
     if (why) await remind(i, asOf, why).catch((err) => logger.error({ err, period: i.period }, 'vendor reminder failed'));
@@ -146,13 +233,18 @@ export async function vendorDaily(asOf = today()) {
 /** Bills, newest first, and what is owed today. */
 export async function vendorStatus() {
   const asOf = today();
-  const bills = (await VendorInvoice.findAll({ include: [{ model: User, as: 'payer', attributes: ['id', 'name'] }], order: [['period', 'DESC']], limit: 36 })).map((i) => withAmountDue(i, asOf));
-  const open = bills.filter((b) => b.status === 'DUE');
-  const awaiting = bills.filter((b) => b.status === 'CONFIRMING');
-  // This month so far: next month's bill if the month ended today.
+  const payer = [{ model: User, as: 'payer', attributes: ['id', 'name'] }];
+  const bills = (await VendorInvoice.findAll({ where: { kind: 'MONTH' }, include: payer, order: [['period', 'DESC']], limit: 36 })).map((i) => withAmountDue(i, asOf));
+  const years = (await VendorInvoice.findAll({ where: { kind: 'YEAR' }, include: payer, order: [['period', 'DESC']], limit: 12 })).map((i) => withAmountDue(i, asOf));
+  const open = [...years, ...bills].filter((b) => b.status === 'DUE');
+  const awaiting = [...years, ...bills].filter((b) => b.status === 'CONFIRMING');
+  // This month so far: next month's bill if the month ended today (only the extra texts in a month a yearly plan covers).
   const period = asOf.slice(0, 7);
   const plan = await planFor(period, await activeLoansNow());
   const texts = await textsFor(period, plan);
+  const cover = years.find((y) => ['CONFIRMING', 'PAID'].includes(y.status) && y.coversFrom <= period && y.coversTo >= period);
+  // The yearly plan to show: one waiting to be paid or confirmed, else the one running (or paid ahead).
+  const year = years.find((y) => ['DUE', 'CONFIRMING'].includes(y.status)) ?? years.find((y) => y.status === 'PAID' && y.coversTo >= period) ?? null;
   return {
     vendor: await vendorDetails(),
     owing: open.reduce((t, b) => t + b.totalDue, 0),
@@ -160,7 +252,13 @@ export async function vendorStatus() {
     open,
     awaiting,
     bills,
-    thisMonth: { period, activeLoans: plan.activeLoans, band: plan.band, listFee: plan.listFee, discount: plan.discount, discountPct: plan.discountPct, fee: plan.fee, texts, amount: plan.fee + texts.extraCost },
+    years,
+    year,
+    yearQuote: await yearQuote(asOf),
+    thisMonth: {
+      period, activeLoans: plan.activeLoans, band: plan.band, listFee: plan.listFee, discount: plan.discount, discountPct: plan.discountPct, fee: cover ? 0 : plan.fee, texts,
+      amount: (cover ? 0 : plan.fee) + texts.extraCost, coveredBy: cover ? { id: cover.id, invoiceNo: cover.invoiceNo, coversFrom: cover.coversFrom, coversTo: cover.coversTo, status: cover.status } : null,
+    },
   };
 }
 
@@ -176,7 +274,7 @@ export async function vendorDue(asOf = today()) {
     id: b.id, invoiceNo: b.invoiceNo, period: b.period, status: b.status, amount: b.amount, planFee: b.planFee, planBand: b.planBand,
     activeLoans: b.activeLoans, loans: b.loans, extraTexts: b.extraTexts, textsAmount: b.textsAmount, penalty: b.penalty,
     totalDue: b.totalDue, dueDate: b.dueDate, daysLate: b.daysLate, overdue: !!b.overdue, paidAmount: b.paidAmount, paidDate: b.paidDate,
-    receiptNo: b.receiptNo, rejectedReason: b.status === 'DUE' ? b.rejectedReason : null,
+    receiptNo: b.receiptNo, rejectedReason: b.status === 'DUE' ? b.rejectedReason : null, kind: b.kind, coversFrom: b.coversFrom, coversTo: b.coversTo,
   };
   const t = s.thisMonth;
   return {
@@ -186,9 +284,12 @@ export async function vendorDue(asOf = today()) {
     latest: pick(s.bills[0]) ?? null,
     open: s.open.map(pick),
     awaiting: s.awaiting.map(pick),
-    show: s.open.length + s.awaiting.length > 0 || Number(asOf.slice(8, 10)) >= VENDOR_ALERT_DAY,
+    // A month a yearly plan covers with no extra texts so far: nothing to show from the 25th.
+    show: s.open.length + s.awaiting.length > 0 || (Number(asOf.slice(8, 10)) >= VENDOR_ALERT_DAY && s.thisMonth.amount > 0),
     alertDay: VENDOR_ALERT_DAY,
-    thisMonth: { period: t.period, activeLoans: t.activeLoans, band: t.band, fee: t.fee, amount: t.amount, texts: { used: t.texts.used, allowance: t.texts.allowance, extra: t.texts.extra, extraCost: t.texts.extraCost } },
+    thisMonth: { period: t.period, activeLoans: t.activeLoans, band: t.band, fee: t.fee, amount: t.amount, coveredBy: t.coveredBy, texts: { used: t.texts.used, allowance: t.texts.allowance, extra: t.texts.extra, extraCost: t.texts.extraCost } },
+    year: pick(s.year),
+    yearQuote: { monthlyFee: s.yearQuote.monthlyFee, amount: s.yearQuote.amount, fullPrice: s.yearQuote.fullPrice, saving: s.yearQuote.saving, monthsCharged: s.yearQuote.monthsCharged, freeMonths: s.yearQuote.freeMonths },
   };
 }
 
@@ -200,9 +301,10 @@ export async function payInvoice(req, id, { momoReference, receiptNo, paidDate }
   return sequelize.transaction(async (transaction) => {
     const inv = await findForUpdate(VendorInvoice, { id }, { transaction });
     if (!inv) throw notFound('Bill');
-    if (inv.status !== 'DUE') throw conflict(`This bill is ${{ PAID: 'already paid', CONFIRMING: 'paid and waiting for the vendor to confirm it' }[inv.status] ?? 'nil'}`, 'NOT_DUE');
+    if (inv.status !== 'DUE') throw conflict(`This bill is ${{ PAID: 'already paid', CONFIRMING: 'paid and waiting for the vendor to confirm it', CANCELLED: 'withdrawn' }[inv.status] ?? 'nil'}`, 'NOT_DUE');
     const date = paidDate ?? today();
     if (date > today()) throw badRequest('The payment date cannot be in the future');
+    if (inv.kind === 'YEAR' && date > inv.dueDate) throw badRequest(`The yearly price had to be paid by ${inv.dueDate}; ask for a new yearly invoice`);
     const d = vendorAmountDue(inv, date);
     const lines = [];
     if (inv.band) {
@@ -216,8 +318,13 @@ export async function payInvoice(req, id, { momoReference, receiptNo, paidDate }
     if (inv.textsAmount) lines.push({ account: await systemAccount('COMMUNICATION', transaction), debit: inv.textsAmount });
     if (d.penalty) lines.push({ account: await systemAccount('SOFTWARE_LATE_CHARGES', transaction), debit: d.penalty });
     lines.push({ account: await paymentAccount('MOBILE_MONEY', {}, transaction), credit: d.total });
-    await postJournal({ date, sourceType: 'VENDOR', sourceId: inv.id, narration: `${env.VENDOR_NAME} SikaDesk ${inv.band ? 'plan' : 'software support'} for ${inv.period} (MoMo ${momoReference})`, reference: momoReference, lines, userId: req.user.id }, transaction);
-    await inv.update({ status: 'CONFIRMING', paidDate: date, paidAmount: d.total, penaltyPaid: d.penalty, momoReference, receiptNo, receiptEnteredAt: new Date(), paidBy: req.user.id }, { transaction });
+    await postJournal({ date, sourceType: 'VENDOR', sourceId: inv.id, narration: `${env.VENDOR_NAME} SikaDesk ${inv.kind === 'YEAR' ? `yearly plan ${invoiceNo(inv.period)}` : inv.band ? `plan for ${inv.period}` : `software support for ${inv.period}`} (MoMo ${momoReference})`, reference: momoReference, lines, userId: req.user.id }, transaction);
+    const cover = {};
+    if (inv.kind === 'YEAR') {
+      cover.coversFrom = await coverageFrom(today(), transaction);
+      cover.coversTo = addMonths(cover.coversFrom, VENDOR_YEAR_MONTHS - 1);
+    }
+    await inv.update({ status: 'CONFIRMING', paidDate: date, paidAmount: d.total, penaltyPaid: d.penalty, momoReference, receiptNo, receiptEnteredAt: new Date(), paidBy: req.user.id, ...cover }, { transaction });
     await audit(req, 'vendor.bill_paid', 'VendorInvoice', inv.id, { period: inv.period, amount: d.total, penalty: d.penalty, momoReference, receiptNo }, transaction);
     return withAmountDue(inv, date);
   });
@@ -231,6 +338,7 @@ export async function awaitingConfirmation() {
   return bills.map((b) => ({
     id: b.id, invoiceNo: invoiceNo(b.period), period: b.period, amount: b.amount, penaltyPaid: b.penaltyPaid, paidAmount: b.paidAmount,
     paidDate: b.paidDate, momoReference: b.momoReference, receiptNo: b.receiptNo, receiptEnteredAt: b.receiptEnteredAt, enteredBy: b.payer?.name ?? null,
+    kind: b.kind, coversFrom: b.coversFrom, coversTo: b.coversTo,
   }));
 }
 
@@ -254,7 +362,10 @@ export async function confirmInvoice(req, id, { action, receiptNo, reason }) {
     const payment = journals.filter((j) => !j.reversalOfId && !reversed.has(j.id)).at(-1);
     if (payment) await reverseJournal(payment, { date: today(), narration: `${env.VENDOR_NAME} did not confirm the payment for ${inv.period} (MoMo ${inv.momoReference}): ${reason}`, userId: null }, transaction);
     const was = { momoReference: inv.momoReference, receiptNo: inv.receiptNo, paidAmount: inv.paidAmount, paidDate: inv.paidDate };
-    await inv.update({ status: 'DUE', paidDate: null, paidAmount: 0, penaltyPaid: 0, momoReference: null, receiptNo: null, receiptEnteredAt: null, paidBy: null, rejectedReason: reason }, { transaction });
+    if (inv.kind === 'YEAR') await uncover(inv, transaction);
+    await inv.update({ status: 'DUE', paidDate: null, paidAmount: 0, penaltyPaid: 0, momoReference: null, receiptNo: null, receiptEnteredAt: null, paidBy: null, rejectedReason: reason, coversFrom: null, coversTo: null,
+      // A yearly plan refused after its date: time to put the payment right before the offer lapses.
+      ...(inv.kind === 'YEAR' && inv.dueDate < addDays(today(), VENDOR_PAYMENT_DAYS) ? { dueDate: addDays(today(), VENDOR_PAYMENT_DAYS) } : {}) }, { transaction });
     await audit(req, 'vendor.bill_rejected', 'VendorInvoice', inv.id, { period: inv.period, reason, ...was }, transaction);
     return inv;
   });

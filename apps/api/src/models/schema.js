@@ -1375,7 +1375,7 @@ export function defineSchema(DataTypes) {
         loans: int(0),
         amount: money('amount'),
         dueDate: date(false),
-        status: str(10, false, { defaultValue: 'DUE' }), // DUE | CONFIRMING (payment recorded, waiting for the vendor) | PAID | NIL
+        status: str(10, false, { defaultValue: 'DUE' }), // DUE | CONFIRMING (payment recorded, waiting for the vendor) | PAID | NIL | CANCELLED (a yearly plan not paid in time)
         paidDate: date(),
         paidAmount: money('paidAmount'),
         penaltyPaid: money('penaltyPaid'),
@@ -1401,6 +1401,13 @@ export function defineSchema(DataTypes) {
         receiptEnteredAt: { ...ts(), addedIn: 58 },
         confirmedAt: { ...ts(), addedIn: 58 },
         rejectedReason: { ...str(300), addedIn: 58 }, // the vendor's reason when it last refused a payment
+        // v59: the yearly plan (12 months for the price of 10). Its period is Y + the month it was asked for (Y202612);
+        // its 12 months start when it is paid. A monthly bill for a month it covers charges only the extra texts.
+        kind: { ...str(5, false, { defaultValue: 'MONTH' }), addedIn: 59 }, // MONTH | YEAR
+        coversFrom: { ...str(7), addedIn: 59 }, // YEAR: first and last month covered (YYYY-MM)
+        coversTo: { ...str(7), addedIn: 59 },
+        yearMonthlyFee: { ...money('yearMonthlyFee'), addedIn: 59 }, // YEAR: the monthly plan fee it was priced at
+        coveredById: { ...fk('VendorInvoices', true), addedIn: 59 }, // MONTH: the yearly plan that paid its plan fee
       },
       indexes: [{ unique: true, fields: ['period'], name: 'ux_vendor_invoices_period' }],
     },
