@@ -12,7 +12,7 @@ import { dailyReminders, dispatch } from './modules/sms/sms.service.js';
 import { pollPending } from './modules/momo/momo.service.js';
 import { payrollDaily } from './modules/finance/payroll.service.js';
 import { holidayGreetings } from './modules/sms/holiday.service.js';
-import { vendorDaily } from './modules/vendor/vendor.service.js';
+import { checkStartedPayments, vendorDaily } from './modules/vendor/vendor.service.js';
 import { purgeIdempotencyKeys } from './middleware/idempotency.js';
 import { runBackup } from './modules/backups/backup.service.js';
 import { BACKUP_QUEUE } from './lib/queue.js';
@@ -24,7 +24,7 @@ const queue = new Queue('eod', { connection });
 await sequelize.authenticate();
 await queue.upsertJobScheduler('daily-eod', { pattern: env.EOD_CRON, tz: env.TZ_BUSINESS }, { name: 'run-eod', opts: { attempts: 3, backoff: { type: 'exponential', delay: 60_000 } } });
 
-// Every minute: send queued text messages and check pending MTN MoMo transactions. Daily at 07:00: reminders.
+// Every minute: send queued text messages, check pending MTN MoMo transactions and recent Paystack payments. Daily at 07:00: reminders.
 await queue.upsertJobScheduler('every-minute', { pattern: '0 * * * * *', tz: env.TZ_BUSINESS }, { name: 'minute' });
 await queue.upsertJobScheduler('daily-reminders', { pattern: '0 0 7 * * *', tz: env.TZ_BUSINESS }, { name: 'reminders' });
 // Daily at 08:00: on a public holiday, greet customers (once per holiday). If the worker was down at 08:00 and
@@ -36,7 +36,7 @@ if (hourNow >= 8 && hourNow < 20) await queue.add('holiday-greetings', {}, { job
 const worker = new Worker(
   'eod',
   async (job) => {
-    if (job.name === 'minute') return { sms: await dispatch(), momo: await pollPending(), audit: await sealAuditLog().catch((err) => logger.error({ err }, 'audit seal failed')) };
+    if (job.name === 'minute') return { sms: await dispatch(), momo: await pollPending(), paystack: await checkStartedPayments().catch((err) => logger.error({ err }, 'Paystack check failed')), audit: await sealAuditLog().catch((err) => logger.error({ err }, 'audit seal failed')) };
     if (job.name === 'holiday-greetings') return holidayGreetings();
     if (job.name === 'reminders') {
       const r = await dailyReminders();

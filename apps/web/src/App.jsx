@@ -3,7 +3,6 @@ import { useAuth } from './lib/auth.jsx';
 import { Loading } from './components/ui.jsx';
 import Layout from './components/Layout.jsx';
 import LoginPage from './features/auth/LoginPage.jsx';
-import VendorCheckPage from './features/vendor/VendorCheckPage.jsx';
 import DashboardPage from './features/dashboard/DashboardPage.jsx';
 import CustomersPage from './features/customers/CustomersPage.jsx';
 import CustomerFormPage from './features/customers/CustomerFormPage.jsx';
@@ -96,9 +95,6 @@ function AnyGuard({ perms, children }) {
 export default function App() {
   const { user, loading } = useAuth();
   const location = useLocationStatus();
-  // The software vendor's link from its text: no sign-in, whoever is (or isn't) signed in on this browser.
-  const vendorCheck = /^\/vendor-check\/([A-Za-z0-9_-]{43})$/.exec(window.location.pathname);
-  if (vendorCheck) return <VendorCheckPage code={vendorCheck[1]} />;
   if (loading) return <Loading />;
   if (!user) return <LoginPage />;
   if (user.mustChangePassword) return <ChoosePasswordPage />; // a password set by someone else is replaced first

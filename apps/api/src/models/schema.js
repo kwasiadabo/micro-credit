@@ -1408,6 +1408,7 @@ export function defineSchema(DataTypes) {
         coversTo: { ...str(7), addedIn: 59 },
         yearMonthlyFee: { ...money('yearMonthlyFee'), addedIn: 59 }, // YEAR: the monthly plan fee it was priced at
         coveredById: { ...fk('VendorInvoices', true), addedIn: 59 }, // MONTH: the yearly plan that paid its plan fee
+        paymentCharge: { ...money('paymentCharge'), addedIn: 61 }, // Paystack's charge added to the payment (paid by the company)
       },
       indexes: [{ unique: true, fields: ['period'], name: 'ux_vendor_invoices_period' }],
     },
@@ -1924,6 +1925,32 @@ export function defineSchema(DataTypes) {
         refusedReason: str(300),
       },
       indexes: [{ unique: true, fields: ['receiptNo'], name: 'ux_vendor_receipts_no' }, { fields: ['period', 'status'], name: 'ix_vendor_receipts_period' }, { fields: ['checkTokenHash'], name: 'ix_vendor_receipts_token' }],
+    },
+    {
+      // v61: paying the software vendor through Paystack. Each try at paying a bill; the bill counts as paid only once
+      // Paystack's verify call says the payment succeeded for this reference, in cedis, for the amount asked.
+      model: 'VendorPayment',
+      table: 'VendorPayments',
+      addedIn: 61,
+      attributes: {
+        id,
+        invoiceId: fk('VendorInvoices'),
+        reference: str(60, false), // ours, sent to Paystack: VXP-<invoice>-<random>
+        status: str(10, false, { defaultValue: 'STARTED' }), // STARTED | SUCCESS | FAILED | ABANDONED
+        billAmount: money('billAmount'), // the bill (with any late charge) when the payment was started
+        penalty: money('penalty'),
+        charge: money('charge'), // Paystack's charge added so the vendor receives the whole bill
+        amount: money('amount'), // what the company is asked to pay (bill + charge)
+        fees: int(null, true), // what Paystack actually kept (pesewas), from its verify call
+        channel: str(20), // mobile_money | card | ...
+        paystackId: str(30),
+        gatewayResponse: str(200),
+        paidAt: ts(),
+        startedBy: fk('Users', true),
+        verifiedAt: ts(),
+        duplicate: bool(false), // paid after the bill was already paid: Variable-X refunds it
+      },
+      indexes: [{ unique: true, fields: ['reference'], name: 'ux_vendor_payments_ref' }, { fields: ['invoiceId'], name: 'ix_vendor_payments_invoice' }, { fields: ['status'], name: 'ix_vendor_payments_status' }],
     },
   ];
 }

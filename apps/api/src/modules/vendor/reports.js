@@ -36,9 +36,10 @@ export const VENDOR_REPORTS = {
         total: b.status === 'PAID' || b.status === 'CONFIRMING' ? b.paidAmount : b.status === 'DUE' ? b.totalDue : 0,
         status: b.kind !== 'YEAR' && b.coveredById && b.status === 'NIL' ? 'In the yearly plan' : b.status === 'DUE' && b.overdue ? `Late (${b.daysLate} days)` : STATUS[b.status] ?? b.status,
         paidDate: b.paidDate,
-        receiptNo: b.receiptNo ?? (b.momoReference ? `MoMo ${b.momoReference}` : ''),
+        charge: b.paymentCharge ?? 0,
+        receiptNo: b.momoReference?.startsWith('VXP-') ? `Paystack ${b.momoReference}` : b.receiptNo ?? (b.momoReference ? `MoMo ${b.momoReference}` : ''),
       }));
-      const paidIn = await VendorInvoice.findAll({ where: { status: { [Op.in]: ['PAID', 'CONFIRMING'] }, paidDate: { [Op.gte]: from, [Op.lte]: to } }, attributes: ['paidAmount', 'status'] });
+      const paidIn = await VendorInvoice.findAll({ where: { status: { [Op.in]: ['PAID', 'CONFIRMING'] }, paidDate: { [Op.gte]: from, [Op.lte]: to } }, attributes: ['paidAmount', 'paymentCharge', 'status'] });
       const sum = (xs, k) => xs.reduce((t, x) => t + (Number(x[k]) || 0), 0);
       const s = await vendorStatus();
       const prepaid = await systemAccount('PREPAID_SOFTWARE');
@@ -53,16 +54,19 @@ export const VENDOR_REPORTS = {
           { key: 'texts', label: 'Extra texts', type: 'money' },
           { key: 'late', label: 'Late charge', type: 'money' },
           { key: 'total', label: 'Paid / to pay', type: 'money' },
+          { key: 'charge', label: 'Paystack charge', type: 'money' },
           { key: 'status', label: 'Status', type: 'text', width: 1.5 },
           { key: 'paidDate', label: 'Paid on', type: 'date' },
-          { key: 'receiptNo', label: 'Vendor receipt', type: 'text', width: 1.1 },
+          { key: 'receiptNo', label: 'Payment', type: 'text', width: 1.6 },
         ],
         rows,
         filtersApplied: { from, to },
         summary: [
           { label: 'Billed in the period', value: sum(bills, 'amount'), type: 'money' },
           { label: 'Paid in the period', value: sum(paidIn, 'paidAmount'), type: 'money' },
-          { label: 'Waiting for the vendor to confirm', value: sum(s.awaiting, 'paidAmount'), type: 'money' },
+          { label: 'Paystack charges in the period', value: sum(paidIn, 'paymentCharge'), type: 'money' },
+          // Paid by MoMo before Paystack and still waiting for the vendor (none once those are settled).
+          ...(s.awaiting.length ? [{ label: 'Waiting for the vendor to confirm', value: sum(s.awaiting, 'paidAmount'), type: 'money' }] : []),
           { label: 'Owing today', value: s.owing, type: 'money' },
           { label: `Prepaid (yearly plan) left on ${displayDate(to)}`, value: t.debit - t.credit, type: 'money' },
           { label: 'Yearly plan covers', value: year ? `${monthName(year.coversFrom)} to ${monthName(year.coversTo)}${year.status === 'CONFIRMING' ? ' (waiting for the vendor)' : ''}` : 'No yearly plan running', type: 'text' },

@@ -43,9 +43,7 @@ import caseRoutes from './modules/cases/cases.routes.js';
 import overpaymentRoutes from './modules/repayments/overpayments.routes.js';
 import { reportLog } from './middleware/report-log.js';
 import savingsRoutes from './modules/savings/savings.routes.js';
-import vendorRoutes from './modules/vendor/vendor.routes.js';
-import vendorConfirmRoutes from './modules/vendor/vendor-confirm.routes.js';
-import vendorCheckRoutes from './modules/vendor/vendor-check.routes.js';
+import vendorRoutes, { paystackWebhook } from './modules/vendor/vendor.routes.js';
 import rolesRoutes from './modules/roles/roles.routes.js';
 import backupRoutes from './modules/backups/backups.routes.js';
 import investmentRoutes from './modules/investments/investments.routes.js';
@@ -59,7 +57,8 @@ export function createApp() {
   app.set('trust proxy', /^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY);
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cors({ origin: env.WEB_ORIGIN.split(','), exposedHeaders: ['Content-Disposition', 'X-Document-Title'] }));
-  app.use(express.json({ limit: '1mb' }));
+  // The raw body is kept for Paystack's webhook, whose signature is over the exact bytes sent.
+  app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/api/v1/paystack/')) req.rawBody = buf; } }));
   if (!env.isTest) app.use(pinoHttp({ logger, genReqId: () => crypto.randomUUID(), autoLogging: { ignore: (req) => req.url === '/api/health' || req.url === '/api/ready' } }));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true })); // process is up (liveness)
@@ -85,8 +84,7 @@ export function createApp() {
   v1.use('/branding', brandingRoutes); // public reads (sign-in page); writes require an administrator
   v1.use('/sms/delivery', smsDeliveryRouter); // SMS delivery reports from the provider (secret in the path)
   v1.use('/momo/callback', momoCallbackRouter); // MTN MoMo callbacks: only trigger a status check with MTN
-  v1.use('/vendor-confirm', vendorConfirmRoutes); // Variable-X confirms bill payments (its own key, no sign-in)
-  v1.use('/vendor-check', vendorCheckRoutes); // the vendor's link from its text: check a receipt and decide (one-off code)
+  v1.use('/paystack/webhook', paystackWebhook); // Paystack: payments to the software vendor (signed; only triggers a check with Paystack)
   v1.use(authenticate);
   v1.use(idempotency); // a save sent twice (Idempotency-Key) is done once
   v1.use(reportLog); // reports viewed and exported go to the audit log

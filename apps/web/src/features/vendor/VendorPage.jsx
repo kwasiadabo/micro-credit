@@ -1,18 +1,26 @@
-import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { AlertTriangle, FileText, Receipt, Smartphone } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, CreditCard, FileText, Receipt } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { ENTERPRISE_BAND, PLAN_BANDS, VENDOR_YEAR_MONTHS_CHARGED, bandFor } from '@mc/shared';
 import { date, money, todayIso } from '../../lib/format.js';
-import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, StatusBadge, Table } from '../../components/ui.jsx';
+import { Badge, Button, Card, Loading, Modal, PageHeader, StatusBadge, Table } from '../../components/ui.jsx';
 
 const monthName = (p) => new Date(`${p}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 const nf = (n) => Number(n ?? 0).toLocaleString('en-GB');
 const daysUntil = (iso) => Math.round((new Date(`${iso}T00:00:00Z`) - new Date(`${todayIso()}T00:00:00Z`)) / 86_400_000);
 const nextMonthFirst = (period) => { const d = new Date(`${period}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 10); };
+
+/** What the company pays through Paystack for `bill`: Paystack's charge is added so the vendor receives the whole bill. */
+const withCharge = (bill, pct) => {
+  if (!bill || !pct) return { amount: bill, charge: 0 };
+  const amount = Math.ceil(bill / (1 - pct / 100));
+  return { amount, charge: amount - bill };
+};
+const paystackRef = (r) => (r?.startsWith('VXP-') ? `Paystack ${r}` : `MoMo ${r}`);
 
 /** What a bill is: a month's bill, or the yearly plan and the months it covers. */
 const billName = (b) => (b.kind === 'YEAR' ? `Yearly plan${b.coversFrom ? ` (${monthName(b.coversFrom)} to ${monthName(b.coversTo)})` : ''}` : monthName(b.period));
@@ -39,17 +47,17 @@ function YearPlan({ data, onPay, onAsk, onWithdraw, busy }) {
     <Card title="Yearly plan" className="mb-5" actions={y && <span className="flex items-center gap-2"><span className="font-mono text-xs text-slate-500">{y.invoiceNo}</span><StatusBadge status={y.status} /></span>}>
       {y?.status === 'DUE' && (
         <>
-          <p className="text-sm text-slate-700">Yearly invoice: <b>{money(y.amount)}</b>, 12 months of the {y.planBand?.label ?? y.band} plan at {money(y.yearMonthlyFee)} a month for the price of {VENDOR_YEAR_MONTHS_CHARGED}. Pay it by <b>{date(y.dueDate)}</b> or the offer lapses and the plan is billed monthly. The 12 months start from the month the payment is recorded.</p>
+          <p className="text-sm text-slate-700">Yearly invoice: <b>{money(y.amount)}</b>, 12 months of the {y.planBand?.label ?? y.band} plan at {money(y.yearMonthlyFee)} a month for the price of {VENDOR_YEAR_MONTHS_CHARGED}. Pay it by <b>{date(y.dueDate)}</b> or the offer lapses and the plan is billed monthly. The 12 months start from the month it is paid.</p>
           {y.rejectedReason && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800"><b>The vendor did not confirm the last payment recorded:</b> {y.rejectedReason}</p>}
         </>
       )}
       {y?.status === 'CONFIRMING' && <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900"><b>Waiting for the vendor to confirm:</b> {money(y.paidAmount)} paid on {date(y.paidDate)} · receipt {y.receiptNo}. It covers <b>{monthName(y.coversFrom)} to {monthName(y.coversTo)}</b>: the monthly bills for those months charge only texts above the allowance.</p>}
-      {y?.status === 'PAID' && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><b>Paid for {monthName(y.coversFrom)} to {monthName(y.coversTo)}</b> ({money(y.paidAmount)}, receipt {y.receiptNo}). The monthly bills for those months charge only texts above the allowance.</p>}
+      {y?.status === 'PAID' && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><b>Paid for {monthName(y.coversFrom)} to {monthName(y.coversTo)}</b> ({money(y.paidAmount)}, {paystackRef(y.momoReference)}). The monthly bills for those months charge only texts above the allowance.</p>}
       {!pending && <p className={`${y ? 'mt-3 ' : ''}rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900`}><YearOfferText q={q} /> {y?.status === 'PAID' ? `A new yearly plan starts after ${monthName(y.coversTo)}.` : 'The price stays the same for the 12 months, whatever the band.'} Extra texts are still billed monthly.</p>}
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {y && y.status !== 'CANCELLED' && <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${y.id}/invoice`)}>Invoice</Button>}
         {y?.status === 'DUE' && onWithdraw && <Button size="sm" variant="secondary" loading={busy} onClick={() => onWithdraw(y)}>Withdraw</Button>}
-        {y?.status === 'DUE' && onPay && <Button size="sm" onClick={() => onPay(y)}>Record payment</Button>}
+        {y?.status === 'DUE' && onPay && <Button size="sm" icon={CreditCard} onClick={() => onPay(y)}>Pay</Button>}
         {!pending && onAsk && q.monthlyFee > 0 && <Button size="sm" loading={busy} onClick={onAsk}>Ask for a yearly invoice</Button>}
       </div>
     </Card>
@@ -68,7 +76,7 @@ function Line({ label, how, amount, strong, tone }) {
 
 /** Where a bill stands: paid, due (and how long is left), late, or nothing to pay. */
 function BillStatus({ b }) {
-  if (b.status === 'PAID') return <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><b>Paid</b> {money(b.paidAmount)} on {date(b.paidDate)} · MoMo {b.momoReference}{b.receiptNo && <> · receipt {b.receiptNo} confirmed</>}</p>;
+  if (b.status === 'PAID') return <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><b>Paid</b> {money(b.paidAmount)}{b.paymentCharge > 0 && <> + Paystack charge {money(b.paymentCharge)}</>} on {date(b.paidDate)} · {paystackRef(b.momoReference)}{b.receiptNo && <> · receipt {b.receiptNo}</>}</p>;
   if (b.status === 'CONFIRMING') return <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900"><b>Waiting for the vendor to confirm:</b> {money(b.paidAmount)} paid on {date(b.paidDate)} · MoMo {b.momoReference} · receipt {b.receiptNo}. It counts as paid once the vendor checks the money arrived and confirms it.</p>;
   if (b.status === 'NIL') return <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600"><b>Nothing to pay</b> for this month.</p>;
   const left = daysUntil(b.dueDate);
@@ -111,10 +119,10 @@ function LatestBill({ data, onPay }) {
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <span><Smartphone className="mr-1 inline size-3.5 align-[-2px]" />Pay by mobile money to <b className="text-slate-700">{v.momoNumber}</b> ({v.name})</span>
+        <span><CreditCard className="mr-1 inline size-3.5 align-[-2px]" />Paid to {v.name} through Paystack (mobile money or card){v.chargePct ? `; Paystack's ${v.chargePct}% charge is added` : ''}</span>
         <span className="flex gap-2">
           <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${b.id}/invoice`)}>Invoice</Button>
-          {b.status === 'DUE' && onPay && <Button size="sm" onClick={() => onPay(b)}>Record payment</Button>}
+          {b.status === 'DUE' && onPay && <Button size="sm" icon={CreditCard} onClick={() => onPay(b)}>Pay</Button>}
         </span>
       </div>
     </Card>
@@ -185,7 +193,7 @@ export function VendorDueCard() {
       ) : bill.overdue ? (
         <p className="mt-0.5 text-sm font-medium">{bill.daysLate} day{bill.daysLate === 1 ? '' : 's'} late: 5% of the bill is added every day until it is paid.</p>
       ) : (
-        <p className="mt-0.5 text-sm opacity-80">{bill.kind === 'YEAR' ? `12 months for the price of ${VENDOR_YEAR_MONTHS_CHARGED}. Pay by ${date(bill.dueDate)} or the offer lapses` : `Due by ${date(bill.dueDate)}`}. Pay by MoMo to {data.vendor.momoNumber}, then record it with the MoMo ID.</p>
+        <p className="mt-0.5 text-sm opacity-80">{bill.kind === 'YEAR' ? `12 months for the price of ${VENDOR_YEAR_MONTHS_CHARGED}. Pay by ${date(bill.dueDate)} or the offer lapses` : `Due by ${date(bill.dueDate)}`}. Pay it through Paystack (mobile money or card) on the Software vendor page.</p>
       )}
       {bill.status === 'DUE' && bill.rejectedReason && <p className="mt-1 text-sm">The vendor did not confirm the last payment recorded: {bill.rejectedReason}</p>}
       {data.open.length + data.awaiting.length > 1 && <p className="mt-1 text-sm opacity-80">Owing in all today: {money(data.owing)}.</p>}
@@ -238,10 +246,43 @@ export function VendorDueAlert() {
         <b>SikaDesk bill: {money(data.owing)} to pay {data.vendor.name}.</b>{' '}
         {data.overdue
           ? `${b.daysLate} day${b.daysLate === 1 ? '' : 's'} late: 5% of the bill is added every day until it is paid.`
-          : `Due ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `by ${date(b.dueDate)} (${days} days)`}, by MoMo to ${data.vendor.momoNumber}.`}
+          : `Due ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `by ${date(b.dueDate)} (${days} days)`}, through Paystack.`}
       </span>
-      {can('vendor.billing') && <Link to="/admin/vendor" className="font-medium underline">{can('vendor.pay') ? 'Record payment' : 'Open'}</Link>}
+      {can('vendor.billing') && <Link to="/admin/vendor" className="font-medium underline">{can('vendor.pay') ? 'Pay' : 'Open'}</Link>}
       {!data.overdue && <button type="button" className="font-medium opacity-70 hover:opacity-100" onClick={() => { localStorage.setItem(key, '1'); setHidden(true); }}>Hide for today</button>}
+    </div>
+  );
+}
+
+/** What paying a bill through Paystack costs today: the bill, any late charge, Paystack's charge, the total. */
+function PayDetails({ bill, vendor }) {
+  const { amount, charge } = withCharge(bill.totalDue, vendor.chargePct);
+  if (!vendor.paystack) return <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Paying through Paystack is not set up on this server yet. Contact {vendor.name}.</p>;
+  return (
+    <>
+      <Line label={bill.kind === 'YEAR' ? 'Yearly plan' : 'Bill'} amount={bill.amount} />
+      {bill.penalty > 0 && <Line label="Late charge to date" how={`5% a day × ${bill.daysLate} day${bill.daysLate === 1 ? '' : 's'}`} amount={bill.penalty} tone="text-rose-600" />}
+      <Line label="Paystack charge" how={`${vendor.chargePct}%, added so that ${vendor.name} receives the whole bill`} amount={charge} />
+      <Line label="You pay" amount={amount} strong />
+      <p className="mt-3 text-sm text-slate-600">You go to Paystack's secure page to pay by mobile money or card, then come back here. The bill is marked paid as soon as Paystack confirms the payment, and Paystack emails a receipt.</p>
+    </>
+  );
+}
+
+/** The payment just made, as Paystack reports it. */
+function PaymentResult({ r, onClose }) {
+  const tone = r.status === 'SUCCESS' && !r.duplicate ? 'bg-emerald-50 text-emerald-900 ring-emerald-200' : r.status === 'STARTED' ? 'bg-sky-50 text-sky-900 ring-sky-200' : 'bg-amber-50 text-amber-900 ring-amber-200';
+  const text = r.status === 'SUCCESS'
+    ? r.duplicate
+      ? `Paystack took ${money(r.amount)}, but this bill was already paid. The vendor has been told and will refund it.`
+      : `Paid: ${money(r.amount)} through Paystack${r.channel ? ` (${r.channel.replace('_', ' ')})` : ''}. ${r.bill?.invoiceNo ?? 'The bill'} is marked paid.`
+    : r.status === 'STARTED'
+      ? 'Paystack has not confirmed the payment yet (a mobile money approval can take a minute). This page checks again every few seconds; if you approved it, there is nothing more to do. If it is not shown here, the bill is updated within the day.'
+      : `The payment did not go through${r.gatewayResponse ? `: ${r.gatewayResponse}` : ''}. The bill is still due; you can try again.`;
+  return (
+    <div role="status" className={`mb-4 flex items-start gap-3 rounded-lg px-4 py-2.5 text-sm ring-1 ${tone}`}>
+      <span className="flex-1">{text}</span>
+      <button type="button" className="font-medium opacity-70 hover:opacity-100" onClick={onClose}>Close</button>
     </div>
   );
 }
@@ -250,23 +291,43 @@ export default function VendorPage() {
   const { can } = useAuth();
   const { data, isLoading } = useApi('vendor', '/vendor');
   const [pay, setPay] = useState(null);
-  const [f, setF] = useState({ momoReference: '', paidDate: todayIso() });
+  const [search, setSearch] = useSearchParams();
+  const [result, setResult] = useState(null); // the payment just made, back from Paystack's checkout
   const ask = useAction(() => api.post('/vendor/year'), { success: (r) => `Yearly invoice ${r.invoiceNo} raised: ${money(r.amount)}, due by ${date(r.dueDate)}`, invalidate: ['vendor', 'vendor-due'] });
   const withdraw = useAction((y) => api.post(`/vendor/bills/${y.id}/cancel`), { success: 'Yearly invoice withdrawn', invalidate: ['vendor', 'vendor-due'] });
-  const act = useAction(() => api.post(`/vendor/bills/${pay.id}/pay`, f), { success: (r) => `Payment of ${money(r.paidAmount)} recorded, receipt ${r.receiptNo}: waiting for the vendor to confirm it`, invalidate: ['vendor', 'vendor-due'], onSuccess: () => setPay(null) });
+  // To Paystack's checkout; it sends the company back here with ?reference=…
+  const start = useAction(() => api.post(`/vendor/bills/${pay.id}/paystack`), { onSuccess: (r) => window.location.assign(r.checkoutUrl) });
+  const check = useAction((reference) => api.post('/vendor/payments/check', { reference }), { invalidate: ['vendor', 'vendor-due'], onSuccess: setResult });
+  const returned = search.get('reference') ?? search.get('trxref');
+  const asked = useRef(null);
+  useEffect(() => {
+    if (!returned || asked.current === returned) return;
+    asked.current = returned;
+    check.mutate(returned);
+    setSearch({}, { replace: true });
+  }, [returned]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Not confirmed yet (a mobile money approval can take a minute): ask again every 10 seconds, for up to 2 minutes.
+  const tries = useRef(0);
+  useEffect(() => {
+    if (result?.status !== 'STARTED' || tries.current >= 12) return undefined;
+    const t = setTimeout(() => { tries.current += 1; check.mutate(result.reference); }, 10_000);
+    return () => clearTimeout(t);
+  }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
   if (isLoading) return <Loading />;
   const v = data.vendor;
   return (
     <>
-      <PageHeader title="Software vendor" subtitle={`SikaDesk is paid as one monthly fee set by the number of active loans (loans with money still owed) on the last day of the month, with texts included. On the 1st of each month ${v.name} invoices the previous month: the plan fee plus any texts sent above the allowance. It is due by the ${v.paymentDays}th; after that 5% of the bill is added every day. Each payment gets a receipt number from SikaDesk's register and counts as paid once ${v.name} confirms it. Paying for a whole year at once costs only ${VENDOR_YEAR_MONTHS_CHARGED} months: see Yearly plan.`} />
+      <PageHeader title="Software vendor" subtitle={`SikaDesk is paid as one monthly fee set by the number of active loans (loans with money still owed) on the last day of the month, with texts included. On the 1st of each month ${v.name} invoices the previous month: the plan fee plus any texts sent above the allowance. It is due by the ${v.paymentDays}th; after that 5% of the bill is added every day. Bills are paid through Paystack (mobile money or card), with Paystack's charge added, and are marked paid as soon as Paystack confirms the payment. Paying for a whole year at once costs only ${VENDOR_YEAR_MONTHS_CHARGED} months: see Yearly plan.`} />
+      {check.isPending && !result && <p className="mb-4 rounded-lg bg-sky-50 px-4 py-2.5 text-sm text-sky-900">Checking your payment with Paystack…</p>}
+      {result && <PaymentResult r={result} onClose={() => setResult(null)} />}
       <div className="mb-5 grid gap-4 lg:grid-cols-2">
-        <LatestBill data={data} onPay={can('vendor.pay') ? (b) => { setPay(b); setF({ momoReference: '', paidDate: todayIso() }); } : null} />
+        <LatestBill data={data} onPay={can('vendor.pay') ? setPay : null} />
         <NextBill data={data} />
       </div>
       <YearPlan
         data={data}
         busy={ask.isPending || withdraw.isPending}
-        onPay={can('vendor.pay') ? (b) => { setPay(b); setF({ momoReference: '', paidDate: todayIso() }); } : null}
+        onPay={can('vendor.pay') ? setPay : null}
         onAsk={can('vendor.pay') ? () => ask.mutate() : null}
         onWithdraw={can('vendor.pay') ? (y) => withdraw.mutate(y) : null}
       />
@@ -281,14 +342,14 @@ export default function VendorPage() {
             { key: 'amount', label: 'Bill', align: 'right', render: (b) => money(b.amount) },
             { key: 'due', label: 'Due by', render: (b) => date(b.dueDate) },
             { key: 'late', label: 'Late charge', align: 'right', render: (b) => (b.penalty ? <span className="text-rose-600">{money(b.penalty)}{b.status === 'DUE' ? ` (${b.daysLate} days)` : ''}</span> : '—') },
-            { key: 'total', label: 'To pay / paid', align: 'right', emphasis: true, render: (b) => money(b.status === 'PAID' || b.status === 'CONFIRMING' ? b.paidAmount : b.totalDue) },
-            { key: 'status', label: 'Status', render: (b) => <span><StatusBadge status={b.status === 'DUE' && b.overdue ? 'OVERDUE' : b.status} />{b.momoReference && <span className="block text-xs text-slate-500">{date(b.paidDate)} · {b.momoReference}{b.receiptNo ? ` · receipt ${b.receiptNo}` : ''}</span>}</span> },
+            { key: 'total', label: 'To pay / paid', align: 'right', emphasis: true, render: (b) => (b.status === 'PAID' || b.status === 'CONFIRMING' ? <span>{money(b.paidAmount + (b.paymentCharge ?? 0))}{b.paymentCharge > 0 && <span className="block text-xs font-normal text-slate-500">with {money(b.paymentCharge)} Paystack charge</span>}</span> : money(b.totalDue)) },
+            { key: 'status', label: 'Status', render: (b) => <span><StatusBadge status={b.status === 'DUE' && b.overdue ? 'OVERDUE' : b.status} />{b.momoReference && <span className="block text-xs text-slate-500">{date(b.paidDate)} · {paystackRef(b.momoReference)}</span>}</span> },
             {
               key: 'a', label: '', align: 'right',
               render: (b) => (
                 <span className="flex justify-end gap-2">
                   <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${b.id}/invoice`)}>Invoice</Button>
-                  {b.status === 'DUE' && can('vendor.pay') && <Button size="sm" onClick={() => { setPay(b); setF({ momoReference: '', paidDate: todayIso() }); }}>Record payment</Button>}
+                  {b.status === 'DUE' && can('vendor.pay') && <Button size="sm" icon={CreditCard} onClick={() => setPay(b)}>Pay</Button>}
                 </span>
               ),
             },
@@ -296,16 +357,8 @@ export default function VendorPage() {
           empty={<p className="py-10 text-center text-sm text-slate-500">No bills yet. The first is raised on the 1st of next month.</p>}
         />
       </Card>
-      <Modal open={!!pay} onClose={() => setPay(null)} title={pay ? (pay.kind === 'YEAR' ? `Pay the yearly plan ${pay.invoiceNo}` : `Pay the ${monthName(pay.period)} bill`) : ''} footer={<><Button variant="secondary" onClick={() => setPay(null)}>Cancel</Button><Button loading={act.isPending} disabled={f.momoReference.trim().length < 4} onClick={() => act.mutate()}>Record payment</Button></>}>
-        {pay && (
-          <>
-            <p className="mb-3 text-sm text-slate-600">Send <b>{money(pay.totalDue)}</b>{pay.penalty ? ` (bill ${money(pay.amount)} + late charge ${money(pay.penalty)})` : ''} by mobile money to <b>{v.momoNumber}</b> ({v.name}), then enter the MoMo transaction ID. The amount is worked out for the payment date. SikaDesk gives the payment a receipt number from this month's register and sends the details to {v.name}, who checks the money arrived. The bill counts as paid once {v.name} confirms it.</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="MoMo transaction ID *"><Input value={f.momoReference} onChange={(e) => setF({ ...f, momoReference: e.target.value })} /></Field>
-              <Field label="Paid on"><Input type="date" max={todayIso()} value={f.paidDate} onChange={(e) => setF({ ...f, paidDate: e.target.value })} /></Field>
-            </div>
-          </>
-        )}
+      <Modal open={!!pay} onClose={() => setPay(null)} title={pay ? (pay.kind === 'YEAR' ? `Pay the yearly plan ${pay.invoiceNo}` : `Pay the ${monthName(pay.period)} bill`) : ''} footer={<><Button variant="secondary" onClick={() => setPay(null)}>Cancel</Button><Button icon={CreditCard} loading={start.isPending} disabled={!v.paystack} onClick={() => start.mutate()}>Continue to Paystack</Button></>}>
+        {pay && <PayDetails bill={pay} vendor={v} />}
       </Modal>
     </>
   );

@@ -18,12 +18,14 @@ const schema = z.object({
   VENDOR_NAME: z.string().default('Variable-X Solutions'),
   VENDOR_MOMO_NUMBER: z.string().default('0500008001'),
   VENDOR_ADDRESS: z.string().default('No. 2 Saxel Street, Tesano, Accra'),
-  // The vendor's key for confirming bill payments (header X-Vendor-Key on /vendor-confirm). Unset: confirming is off.
-  VENDOR_CONFIRM_KEY: z.string().min(24).optional(),
-  // The vendor's phone: a text when a company records a bill payment, and daily while one waits 2+ days for confirmation.
+  // The vendor's phone: a text when a company pays a bill.
   VENDOR_ALERT_PHONE: z.string().optional(),
-  // Receipt numbers issued each month for paying the vendor (more are issued if a month needs them).
-  VENDOR_RECEIPTS_PER_MONTH: z.coerce.number().int().min(1).max(100).default(5),
+  // Paystack (Variable-X's account): bills are paid through it. Unset: paying is off.
+  PAYSTACK_SECRET_KEY: z.string().regex(/^sk_(test|live)_\w+$/, 'must be a Paystack secret key (sk_test_… or sk_live_…)').optional(),
+  // Paystack's charge on Variable-X's account, in percent (e.g. 1.95), added to each payment so the vendor receives the whole bill.
+  PAYSTACK_CHARGE_PCT: z.coerce.number().min(0).max(10).optional(),
+  // The email Paystack sends the company's payment receipt to (default: the company's email in Settings).
+  PAYSTACK_EMAIL: z.string().email().optional(),
   TOTP_ENCRYPTION_KEY: z.string().min(32).optional(), // encrypts two-step sign-in secrets; default: derived from JWT_SECRET
   JWT_EXPIRES_IN: z.string().default('8h'),
   DB_HOST: z.string(),
@@ -108,7 +110,7 @@ const schema = z.object({
 });
 
 // Compose passes unset optional settings as empty strings: treat those as not set.
-const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO|NALO|VENDOR|SOFTWARE|TOTP|BACKUP|PLAN)_/.test(k))));
+const raw = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !(v === '' && /^(SMS|MOMO|NALO|VENDOR|SOFTWARE|TOTP|BACKUP|PLAN|PAYSTACK)_/.test(k))));
 const parsed = schema.safeParse(raw);
 if (!parsed.success) {
   console.error('Invalid environment configuration', parsed.error.flatten().fieldErrors);
