@@ -35,7 +35,7 @@ Every figure covers only what your role reaches. Point at any card (or tap its �
 |---|---|
 | Outstanding portfolio | Principal still owed on all running loans (interest not included), and how many active loans. The money the company has out with customers. |
 | PAR > 30 days | Share of that principal on loans more than 30 days late. Below it: total arrears (overdue principal, interest, charges and penalties). |
-| To collect today (*My collections today* for officers) | Instalments due today plus arrears carried from earlier; below it what has been collected today and how many customers owe. Opens [Collections](help:collections). |
+| To collect today (*My collections today* for officers) | Instalments due today plus arrears carried from earlier; below it what has been collected today and how many customers owe. The bar fills as the day's money comes in. Opens [Collections](help:collections). |
 | Disbursed this month | Principal paid out since the 1st, and how many loans. |
 
 ## Quick links (second row)
@@ -52,8 +52,8 @@ Every figure covers only what your role reaches. Point at any card (or tap its �
 
 ## Charts
 
-- **Disbursements vs collections (6 months)**: principal paid out (blue) and repayments received (orange) each month. Collections steadily below disbursements means the book is growing; a sudden drop in collections is an early warning.
-- **Portfolio quality**: principal outstanding by days late (Current, 1–30, 31–60, 61–90, over 90) with each share. A healthy book has nearly everything in Current. **PAR report** opens the full report.
+- **Disbursements vs collections (6 months)**: principal paid out (blue) and repayments received (orange) each month. Collections steadily below disbursements means the book is growing; a sudden drop in collections is an early warning. Click **Disbursed** or **Collected** to hide or show it. Above the chart is the latest month's money out and in and how much the book grew or shrank; point at another month to see its figures.
+- **Portfolio quality**: principal outstanding by days late (Current, 1–30, 31–60, 61–90, over 90) with each share. A healthy book has nearly everything in Current. Point at a band to bring it forward. **PAR report** opens the full report.
 
 ## Defaulters
 

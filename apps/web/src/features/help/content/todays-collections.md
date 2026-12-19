@@ -10,7 +10,7 @@ perms: collections.account
 
 ## What it shows
 
-All the money received from customers so far today, before the loan officers come to account for it. Branch managers see their branch; accountants and administrators see every branch, or one they choose. It refreshes every minute. Choose another **Day** to look back.
+All the money received from customers so far today, before the loan officers come to account for it. Branch managers see their branch; accountants and administrators see every branch, or one they choose. It refreshes every minute: the green dot by the heading shows when it last did, and **Refresh** updates it at once. The figures count up to their new values, and payments that have just come in flash green in the list. Choose another **Day** to look back.
 
 Choose a **Loan officer** to see only theirs, on the whole page: what the officer entered, plus what their customers paid to anyone else, such as the cashier. So **Collected** can be more than the officer hands over; their **Total** under *By loan officer* is what they entered.
 
@@ -25,11 +25,11 @@ Reversed receipts are left out. So are repayments from free collateral, locked c
 | Customers paid | Of the customers with something due, how many have paid anything. |
 | Yet to account | What officers have recorded and not yet accounted for, including money that came in after their account was taken. |
 
-**How it was paid** splits the total into cash, mobile money, bank transfer and cheque. **What it was for** splits it into loans and collateral. **Who took it** separates loan officers from office staff such as cashiers.
+**How it was paid** splits the total into cash, mobile money, bank transfer and cheque; click a method to list only those payments under **Payments**, and click it again for all. **What it was for** splits it into loans and collateral. **Who took it** separates loan officers from office staff such as cashiers.
 
 ## Through the day
 
-The money received in each hour, by the time it was entered. Payments dated this day but entered on another day are noted under the chart.
+The money received in each hour, by the time it was entered. On today's page the darker bar is the hour now. Click an hour to list only its payments under **Payments**; click it again, or the hour's button, for all. Payments dated this day but entered on another day are noted under the chart.
 
 ## By loan officer
 
@@ -44,7 +44,7 @@ Every payment of the day, newest first: time, customer, loan or account, method,
 
 - **Total**: the number of payments and their total, at the top of the list and again at the bottom. With a filter on, it is the total of what is shown.
 - **By branch** (when payments came in at more than one branch): each branch's total and number of payments. Click a branch to show only its payments; click it again for all.
-- Filter by **Branch**, who entered it or **Method**, or search.
+- Filter by **Branch**, who entered it or **Method**, or search. An hour chosen on the chart shows as a button beside the search; click it to show every hour.
 - The statement icon at the end of a loan payment opens that **Loan statement** (every payment and the balance after it). Collateral payments have none.
 
 ## Still to collect

@@ -91,9 +91,9 @@ export function Hint({ text, className }) {
   );
 }
 
-export function Card({ title, actions, children, className, bodyClassName, hint }) {
+export function Card({ title, actions, children, className, bodyClassName, hint, id, style }) {
   return (
-    <section className={cx('card', className)}>
+    <section id={id} style={style} className={cx('card', className)}>
       {(title || actions) && (
         <header className={cx('flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3', hint && 'group/hint relative')}>
           <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">{title}{hint && <Hint text={hint} className="max-w-md" />}</h2>
@@ -182,7 +182,7 @@ export function ErrorBox({ error }) {
  *                   other unlabeled columns (badges) sit under the title.
  *   mobile="scroll" keeps the table, pins the first column and shows a swipe hint (wide reports).
  */
-export function Table({ columns, rows, onRowClick, empty, footer, rowKey = 'id', dense, numbered = true, startIndex = 0, mobile = 'cards' }) {
+export function Table({ columns, rows, onRowClick, empty, footer, rowKey = 'id', dense, numbered = true, startIndex = 0, mobile = 'cards', rowClassName }) {
   const cols = numbered
     ? [{ key: '__no', label: '#', align: 'right', className: 'w-10 text-xs text-slate-400', render: (_r, i) => startIndex + i + 1, hideOnMobile: true }, ...columns]
     : columns;
@@ -201,7 +201,7 @@ export function Table({ columns, rows, onRowClick, empty, footer, rowKey = 'id',
       <tbody className="divide-y divide-slate-100 bg-white">
         {rows?.length ? (
           rows.map((r, i) => (
-            <tr key={r[rowKey] ?? i} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cx(onRowClick && 'cursor-pointer hover:bg-brand-50/40')}>
+            <tr key={r[rowKey] ?? i} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cx(onRowClick && 'cursor-pointer hover:bg-brand-50/40', rowClassName?.(r))}>
               {cols.map((c, ci) => (
                 <td key={c.key} className={cx('td', dense && 'py-1.5', c.align === 'right' && 'num', mobile === 'scroll' && ci === 0 && 'max-lg:sticky max-lg:left-0 max-lg:z-10 max-lg:bg-white max-lg:shadow-[1px_0_0_#f1f5f9]', c.className)}>
                   {cell(c, r, i)}
@@ -248,7 +248,7 @@ export function Table({ columns, rows, onRowClick, empty, footer, rowKey = 'id',
             {rows.map((r, i) => {
               const act = actions && cell(actions, r, i);
               return (
-                <li key={r[rowKey] ?? i} className="flex flex-col bg-white">
+                <li key={r[rowKey] ?? i} className={cx('flex flex-col bg-white', rowClassName?.(r))}>
                   <div
                     {...(onRowClick
                       ? { role: 'button', tabIndex: 0, onClick: () => onRowClick(r), onKeyDown: (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onRowClick(r)) }
@@ -374,15 +374,16 @@ export function Tabs({ tabs, value, onChange }) {
   );
 }
 
-export function Stat({ label, value, sub, tone, icon: Icon, hint }) {
+export function Stat({ label, value, sub, tone, icon: Icon, hint, children, className, style }) {
   return (
-    <div className={cx('card p-4', hint && 'group/hint relative')}>
+    <div style={style} className={cx('card p-4', hint && 'group/hint relative', className)}>
       <div className="flex items-start justify-between gap-2">
         <p className="flex min-w-0 items-center gap-1 text-xs font-medium text-slate-500"><span className="truncate">{label}</span>{hint && <Hint text={hint} />}</p>
         {Icon && <Icon className="size-4 shrink-0 text-slate-400" />}
       </div>
       <p className={cx('mt-1.5 text-xl font-semibold tabular-nums tracking-tight', tone === 'red' ? 'text-rose-600' : tone === 'green' ? 'text-emerald-600' : 'text-slate-900')}>{value}</p>
       {sub && <p className="mt-0.5 text-xs text-slate-500">{sub}</p>}
+      {children}
     </div>
   );
 }

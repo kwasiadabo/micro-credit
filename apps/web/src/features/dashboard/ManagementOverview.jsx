@@ -8,6 +8,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { useBranches, toOptions } from '../../lib/lookups.js';
 import { date, money, pct } from '../../lib/format.js';
 import { Badge, Card, ErrorBox, Hint, Loading, Select, Table, cx } from '../../components/ui.jsx';
+import { GrowBar } from '../../components/motion.jsx';
 
 // Validated with the dataviz palette checker (blue/orange categorical pair; one-hue ordinal ramp).
 const SERIES = { collected: '#257de0', expected: '#f47230' };
@@ -42,7 +43,7 @@ function Delta({ value, goodWhenUp = true }) {
 
 function Kpi({ label, value, sub, delta, tone, hint }) {
   return (
-    <div className={cx('card p-4', hint && 'group/hint relative')}>
+    <div className={cx('card rise lift p-4', hint && 'group/hint relative')}>
       <p className="flex items-center gap-1 text-xs font-medium text-slate-500">{label}{hint && <Hint text={hint} />}</p>
       <p className={cx('mt-1.5 text-xl font-semibold tabular-nums tracking-tight', tone === 'red' ? 'text-rose-600' : 'text-slate-900')}>{value}</p>
       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
@@ -70,9 +71,7 @@ function ShareBars({ rows, valueKey = 'amount', format = money, color = SERIES.c
             <span className="truncate text-slate-700">{r.name ?? r.label}</span>
             <span className="shrink-0 tabular-nums text-slate-900">{format(r[valueKey])}{extra?.(r)}</span>
           </div>
-          <div className="h-2 rounded-full bg-slate-100">
-            <div className="h-2 rounded-full" style={{ width: `${(r[valueKey] / max) * 100}%`, background: Array.isArray(color) ? color[i] : color }} />
-          </div>
+          <GrowBar share={(r[valueKey] / max) * 100} color={Array.isArray(color) ? color[i] : color} delay={i * 70} />
         </li>
       ))}
     </ul>
@@ -172,7 +171,7 @@ export default function ManagementOverview() {
                   <YAxis tickFormatter={short} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} width={48} />
                   <Tooltip formatter={(v, n) => [money(v), n]} labelFormatter={(v) => (v.length === 7 ? date(`${v}-01`).replace(/^\S+ /, '') : date(v))} cursor={{ fill: '#f1f5f9' }} />
                   <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="collected" name="Collected" fill={SERIES.collected} radius={[4, 4, 0, 0]} maxBarSize={22} />
+                  <Bar dataKey="collected" name="Collected" fill={SERIES.collected} radius={[4, 4, 0, 0]} maxBarSize={22} animationDuration={800} />
                   <Line dataKey="expected" name="Due (instalments)" stroke={SERIES.expected} strokeWidth={2} dot={d.collections.series.length <= 12 ? { r: 4, strokeWidth: 2, fill: '#fff' } : false} activeDot={{ r: 5 }} type="monotone" />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -197,7 +196,7 @@ export default function ManagementOverview() {
                     const max = Math.max(1, ...d.officers.map((x) => x.portfolio));
                     return (
                       <div className="flex items-center justify-end gap-2">
-                        <div className="hidden h-1.5 w-20 rounded-full bg-slate-100 sm:block"><div className="h-1.5 rounded-full" style={{ width: `${(o.portfolio / max) * 100}%`, background: SERIES.collected }} /></div>
+                        <GrowBar className="hidden h-1.5 w-20 sm:block" share={(o.portfolio / max) * 100} color={SERIES.collected} />
                         {money(o.portfolio)}
                       </div>
                     );
