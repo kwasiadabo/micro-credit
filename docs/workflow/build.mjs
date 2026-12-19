@@ -122,6 +122,7 @@ const PHASES = [
     ['REP COMP', 'Bank of Ghana returns and the credit bureau file; FIC filings.'],
     ['COMP', '<b>No deposit taking</b>: customers\' money held only as cash collateral, no new fixed deposits, every new funder a shareholder, related company or institution.'],
     ['MD RISK', 'Financial reports, staff performance and commission, borrowings from funders; the risk note.'],
+    ['MD RISK BM', '<b>Dashboard → date box</b>: the last day of the month, to see the portfolio, PAR, arrears and defaulters as they stood then and compare with the month before (unpaid penalties left out).'],
     ['AUD', 'Samples from the audit log: four eyes, reversals with reasons, backdating, receipt numbers.'],
   ]],
   ['8. The SikaDesk bill, paid through Paystack', 'Variable-X receives the whole bill: Paystack\'s charge is added on top.', [
@@ -144,7 +145,7 @@ const PHASES = [
 
 const CALENDAR = [
   ['Every day', 'BM reviews reminders at 07:00 · approvals (BM, MD, ADMIN) · COMP name matches, alerts, cases · CASH count and BM approval · BM daily accounts, with the 18:00 text of missed days · IT backups and end of day'],
-  ['Every week', 'BM staff performance and arrears, open shortages and overages · ACC bank and MoMo reconciliation, supplier bills · RISK PAR movement'],
+  ['Every week', 'BM staff performance and arrears, open shortages and overages · ACC bank and MoMo reconciliation, supplier bills · RISK PAR movement (dashboard date box: this week against last)'],
   ['1st–12th', 'ADMIN pays the SikaDesk bill through Paystack (5% a day from the 13th)'],
   ['14th / 15th', 'ACC pays SSNIT / PAYE for last month'],
   ['25th', 'Payroll prepared with shortage deductions (ACC; second approver) · next SikaDesk bill card turns light red'],
