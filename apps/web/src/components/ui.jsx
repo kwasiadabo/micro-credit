@@ -1,4 +1,5 @@
-import { forwardRef, useEffect, useRef, useId } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useRef, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import { ChevronLeft, ChevronRight, Info, Loader2, X } from 'lucide-react';
 
@@ -68,25 +69,87 @@ export const Textarea = forwardRef(function Textarea({ className, ...props }, re
  * An explanation shown on hover (and when its ⓘ is focused or tapped) for the nearest `group/hint` ancestor:
  * put `group/hint relative` on the card and <Hint> inside it.
  */
+/**
+ * The (i) beside a label, and its explanation. It shows while the pointer is over the hint's card (the nearest
+ * group/hint) or the button has focus. The explanation is drawn on top of the page, not inside the card,
+ * so no other card, table edge or animation can cover or cut it; it sits under the card, or above it near the bottom of the screen.
+ */
 export function Hint({ text, className }) {
   const id = useId();
+  const btn = useRef(null);
+  const tip = useRef(null);
+  const [pos, setPos] = useState(null);
+  useEffect(() => {
+    const el = btn.current;
+    const host = el?.closest('.group\\/hint') ?? el?.parentElement;
+    if (!host) return undefined;
+    let hovered = false;
+    let focused = false;
+    const place = () => {
+      const r = host.getBoundingClientRect();
+      const left = Math.max(8, r.left + 8);
+      const width = Math.max(200, Math.min(r.width - 16, window.innerWidth - left - 8));
+      setPos({ left, width, below: r.bottom + 6, above: r.top - 6 });
+    };
+    const update = () => {
+      if (hovered || focused) {
+        place();
+        window.addEventListener('scroll', place, true);
+        window.addEventListener('resize', place);
+      } else {
+        setPos(null);
+        window.removeEventListener('scroll', place, true);
+        window.removeEventListener('resize', place);
+      }
+    };
+    const on = (set) => () => { set(); update(); };
+    const enter = on(() => { hovered = true; });
+    const leave = on(() => { hovered = false; });
+    const fin = on(() => { focused = true; });
+    const fout = on(() => { focused = false; });
+    host.addEventListener('mouseenter', enter);
+    host.addEventListener('mouseleave', leave);
+    el.addEventListener('focus', fin);
+    el.addEventListener('blur', fout);
+    return () => {
+      host.removeEventListener('mouseenter', enter);
+      host.removeEventListener('mouseleave', leave);
+      el.removeEventListener('focus', fin);
+      el.removeEventListener('blur', fout);
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, []);
+  // Under the card if it fits on screen, otherwise above it.
+  const [top, setTop] = useState(null);
+  useLayoutEffect(() => {
+    if (!pos || !tip.current) return;
+    const h = tip.current.offsetHeight;
+    setTop(pos.below + h > window.innerHeight - 8 && pos.above - h > 8 ? pos.above - h : pos.below);
+  }, [pos, text]);
   if (!text) return null;
+  const open = pos && top != null;
   return (
     <>
-      <button type="button" aria-describedby={id} aria-label="What is this?" className="shrink-0 rounded-full text-slate-300 transition-colors hover:text-slate-500 focus-visible:text-brand-600 focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:outline-none" onClick={(e) => { e.preventDefault(); e.stopPropagation(); e.currentTarget.focus(); }}>
+      <button ref={btn} type="button" aria-describedby={id} aria-label="What is this?" className="shrink-0 rounded-full text-slate-300 transition-colors hover:text-slate-500 focus-visible:text-brand-600 focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:outline-none" onClick={(e) => { e.preventDefault(); e.stopPropagation(); e.currentTarget.focus(); }}>
         <Info className="size-3.5" />
       </button>
-      <span
-        id={id}
-        role="tooltip"
-        className={cx(
-          'pointer-events-none invisible absolute inset-x-2 top-full z-30 mt-1.5 rounded-lg bg-slate-900 px-3 py-2 text-left text-xs font-normal leading-relaxed text-white normal-case tracking-normal opacity-0 shadow-lg transition-opacity duration-150',
-          'group-hover/hint:visible group-hover/hint:opacity-100 group-focus-within/hint:visible group-focus-within/hint:opacity-100',
-          className,
-        )}
-      >
-        {text}
-      </span>
+      {createPortal(
+        <span
+          ref={tip}
+          id={id}
+          role="tooltip"
+          style={pos ? { left: pos.left, width: pos.width, top: top ?? pos.below } : { left: 0, top: 0 }}
+          className={cx(
+            'pointer-events-none fixed z-[1000] rounded-lg bg-slate-900 px-3 py-2 text-left text-xs font-normal leading-relaxed text-white normal-case tracking-normal shadow-lg transition-opacity duration-150',
+            open ? 'visible opacity-100' : 'invisible opacity-0',
+            className,
+          )}
+        >
+          {text}
+        </span>,
+        document.body,
+      )}
     </>
   );
 }
