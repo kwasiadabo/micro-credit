@@ -8,13 +8,13 @@
  * Balances are as at the end of the period, also when it is in the past. All money is in minor units.
  */
 import { Op } from 'sequelize';
-import { can, companyWide, loanPosition, periodYearFraction, sum } from '@mc/shared';
+import { can, companyWide, periodYearFraction, sum } from '@mc/shared';
 import { badRequest } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
-import { Branch, CompanyBankAccount, Customer, FixedAsset, GlAccount, Investment, Investor, Journal, JournalLine, Loan, LoanSchedule, Repayment, RepaymentAllocation } from '../../models/index.js';
+import { Branch, CompanyBankAccount, Customer, FixedAsset, GlAccount, Investment, Investor, Journal, JournalLine, Loan, Repayment } from '../../models/index.js';
 import { accountTotals, bookSettings, signedBalance } from '../accounting/gl.service.js';
 import { financialYearStart } from '../accounting/reports.js';
-import { toEngine } from '../loans/loans.service.js';
+import { bookAsOf } from '../loans/book-asof.service.js';
 import { seesStaff, staffForReturn } from './bog-profile.service.js';
 import { financeSettings } from './settings.js';
 
@@ -99,43 +99,16 @@ const loanRow = (l, daysInYear) => ({ client: personName(l.customer), principal:
 const customer = { model: Customer, as: 'customer', attributes: ['firstName', 'otherNames', 'lastName'] };
 const LOAN_ORDER = [['disbursementDate', 'ASC'], ['id', 'ASC']];
 
-/** Queries `ids` a thousand at a time (a long list is more than SQL Server takes in one go). */
-async function inBatches(ids, find) {
-  const out = [];
-  for (let i = 0; i < ids.length; i += 1000) out.push(...(await find(ids.slice(i, i + 1000))));
-  return out;
-}
-
 /** Loans still owed at the end of `asOf`, with the principal left and the days late on that day. */
 async function loansOwed(asOf, branchId, daysInYear) {
-  const now = asOf >= today();
-  const running = now ? { status: 'ACTIVE' } : { [Op.or]: [{ status: 'ACTIVE' }, { status: ['CLOSED', 'RESTRUCTURED'], closedDate: { [Op.gt]: asOf } }, { status: 'WRITTEN_OFF', writtenOffDate: { [Op.gt]: asOf } }] };
-  const loans = await Loan.findAll({ where: { ...running, disbursementDate: { [Op.lte]: asOf }, ...(branchId && { branchId }) }, include: [customer], order: LOAN_ORDER });
-  if (now) return loans.map((l) => ({ ...loanRow(l, daysInYear), balance: l.principalOutstanding, daysLate: l.daysPastDue })).filter((l) => l.balance > 0);
-
+  const where = branchId ? { branchId } : {};
+  if (asOf >= today()) {
+    const loans = await Loan.findAll({ where: { ...where, status: 'ACTIVE', disbursementDate: { [Op.lte]: asOf } }, include: [customer], order: LOAN_ORDER });
+    return loans.map((l) => ({ ...loanRow(l, daysInYear), balance: l.principalOutstanding, daysLate: l.daysPastDue })).filter((l) => l.balance > 0);
+  }
   // A past date: today's schedule with the payments made since then taken back off.
-  const ids = loans.map((l) => l.id);
-  const schedules = await inBatches(ids, (loanId) => LoanSchedule.findAll({ where: { loanId } }));
-  const later = await inBatches(ids, (loanId) => Repayment.findAll({ attributes: ['id'], where: { loanId, reversed: false, isRecovery: false, paymentDate: { [Op.gt]: asOf } }, raw: true }));
-  const allocations = await inBatches(later.map((r) => r.id), (repaymentId) => RepaymentAllocation.findAll({ where: { repaymentId } }));
-  const paidLater = new Map();
-  for (const a of allocations) {
-    const p = paidLater.get(a.scheduleId) ?? paidLater.set(a.scheduleId, {}).get(a.scheduleId);
-    const k = `${a.component.toLowerCase()}Paid`;
-    p[k] = (p[k] ?? 0) + a.amount;
-  }
-  const byLoan = new Map();
-  for (const s of schedules) {
-    const row = toEngine(s);
-    for (const [k, v] of Object.entries(paidLater.get(s.id) ?? {})) row[k] -= v;
-    (byLoan.get(s.loanId) ?? byLoan.set(s.loanId, []).get(s.loanId)).push(row);
-  }
-  return loans
-    .map((l) => {
-      const pos = loanPosition(byLoan.get(l.id) ?? [], asOf);
-      return { ...loanRow(l, daysInYear), balance: pos.outstanding.principal, daysLate: pos.daysPastDue };
-    })
-    .filter((l) => l.balance > 0);
+  const book = await bookAsOf(asOf, where, { include: [customer] });
+  return book.map(({ loan, pos }) => ({ ...loanRow(loan, daysInYear), balance: pos.outstanding.principal, daysLate: pos.daysPastDue })).filter((l) => l.balance > 0);
 }
 
 /** Interest on group loans collected in the period (the rest of the interest income is from individuals). */

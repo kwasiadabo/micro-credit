@@ -437,6 +437,32 @@ describe('reports and dashboard', () => {
     expect((await auditor.get('/audit')).body.data.length).toBeGreaterThan(5);
     expect((await officer.get('/audit')).status).toBe(403);
   });
+
+  it('dashboard on an earlier day: the book as it stood then', async () => {
+    const now = (await manager.get('/dashboard')).body.data;
+    expect((await manager.get(`/dashboard?date=${today()}`)).body.data).toMatchObject({ past: false, portfolio: now.portfolio, activeLoans: now.activeLoans });
+    expect((await manager.get(`/dashboard?date=${addDays(today(), 1)}`)).status).toBe(422);
+    const before = (await manager.get('/dashboard?date=2000-01-01')).body.data;
+    expect(before).toMatchObject({ past: true, portfolio: 0, activeLoans: 0, customers: 0, defaultersList: [] });
+    const ov = await manager.get('/dashboard/overview?period=month&date=2000-01-31');
+    expect(ov.status, JSON.stringify(ov.body)).toBe(200);
+    expect(ov.body.data).toMatchObject({ from: '2000-01-01', to: '2000-01-31', past: true });
+
+    // A loan with a payment: the day before it, the principal owed is what its instalments still show plus the principal paid since.
+    const { bookAsOf } = await import('../src/modules/loans/book-asof.service.js');
+    const [pay] = await sequelize.query(
+      `SELECT TOP 1 r.loanId, r.paymentDate FROM Repayments r JOIN Loans l ON l.id = r.loanId
+       WHERE r.reversed = 0 AND r.isRecovery = 0 AND r.principalPaid > 0 AND r.paymentDate > l.disbursementDate AND (l.writtenOffDate IS NULL OR l.writtenOffDate >= r.paymentDate) AND (l.closedDate IS NULL OR l.closedDate >= r.paymentDate) ORDER BY r.id DESC`,
+      { type: sequelize.QueryTypes.SELECT },
+    );
+    expect(pay).toBeTruthy();
+    const day = addDays(pay.paymentDate, -1);
+    const [{ owed }] = await sequelize.query('SELECT SUM(principalDue - principalPaid) AS owed FROM LoanSchedules WHERE loanId = :id', { replacements: { id: pay.loanId }, type: sequelize.QueryTypes.SELECT });
+    const [{ later }] = await sequelize.query('SELECT COALESCE(SUM(principalPaid), 0) AS later FROM Repayments WHERE loanId = :id AND reversed = 0 AND isRecovery = 0 AND paymentDate > :day', { replacements: { id: pay.loanId, day }, type: sequelize.QueryTypes.SELECT });
+    const [then] = await bookAsOf(day, { id: pay.loanId });
+    expect(Number(later)).toBeGreaterThan(0);
+    expect(then.pos.outstanding.principal).toBe(Number(owed) + Number(later));
+  });
 });
 
 describe('grace period before repayment', () => {

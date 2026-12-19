@@ -14,7 +14,7 @@ const KIND = { INTEREST: 'Interest', MATURITY: 'Maturity', EARLY_CLOSE: 'Early c
 const AT_MATURITY = { PAYOUT: 'Pay out', ROLLOVER_PRINCIPAL: 'Roll over principal', ROLLOVER_ALL: 'Roll over all' };
 
 /** Investments on the main dashboard: what is held, what needs doing, the next 30 days and six months of flows. */
-export default function InvestmentsOverview() {
+export default function InvestmentsOverview({ past }) {
   const { data: d } = useApi('investment-dashboard', '/investments/dashboard', undefined, { refetchInterval: 60_000 });
   if (!d) return null;
   const waiting = d.pendingApproval + d.earlyClosePending + d.changePending;
@@ -23,7 +23,7 @@ export default function InvestmentsOverview() {
   return (
     <section className="mt-6" aria-labelledby="dash-investments">
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 id="dash-investments" className="text-lg font-semibold text-slate-900">Funding</h2>
+        <h2 id="dash-investments" className="text-lg font-semibold text-slate-900">Funding{past && <span className="ml-2 text-xs font-normal text-slate-500">as it is now</span>}</h2>
         <Link to="/investments" className="text-xs font-medium text-brand-600 hover:underline">Open facilities</Link>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

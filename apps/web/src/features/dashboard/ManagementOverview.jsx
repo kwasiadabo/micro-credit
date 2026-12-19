@@ -14,10 +14,10 @@ import { GrowBar } from '../../components/motion.jsx';
 const SERIES = { collected: '#257de0', expected: '#f47230' };
 const BUCKET_RAMP = ['#84b9f3', '#338ced', '#1b64be', '#0e3d7e'];
 const PERIODS = [
-  { value: 'month', label: 'This month' },
-  { value: 'last-month', label: 'Last month' },
-  { value: 'quarter', label: 'This quarter' },
-  { value: 'year', label: 'This year' },
+  { value: 'month', label: 'This month', past: 'Month to date' },
+  { value: 'last-month', label: 'Last month', past: 'Month before' },
+  { value: 'quarter', label: 'This quarter', past: 'Quarter to date' },
+  { value: 'year', label: 'This year', past: 'Year to date' },
 ];
 const COMPARE = { month: 'same days last month', 'last-month': 'the month before', quarter: 'same span last quarter', year: 'same span last year' };
 
@@ -87,12 +87,13 @@ function SectionTitle({ children, link }) {
   );
 }
 
-export default function ManagementOverview() {
+/** day: the day the period ends on (default today); the book, arrears and defaulters are as they stood then. */
+export default function ManagementOverview({ day }) {
   const { user } = useAuth();
   const branches = useBranches();
   const [period, setPeriod] = useState('month');
   const [branchId, setBranchId] = useState('');
-  const { data: d, isLoading, error } = useApi('overview', '/dashboard/overview', { period, branchId: branchId || undefined }, { placeholderData: (prev) => prev });
+  const { data: d, isLoading, error } = useApi('overview', '/dashboard/overview', { period, branchId: branchId || undefined, date: day || undefined }, { placeholderData: (prev) => prev });
   const seeAll = companyWide(user);
 
   return (
@@ -100,7 +101,7 @@ export default function ManagementOverview() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="mgmt-title" className="text-lg font-semibold tracking-tight">Management overview</h2>
-          {d && <p className="text-sm text-slate-500">{date(d.from)} – {date(d.to)} · changes compared with {COMPARE[period]}</p>}
+          {d && <p className="text-sm text-slate-500">{date(d.from)} – {date(d.to)} · changes compared with {COMPARE[period]}{d.past && ' · officers, arrears and defaulters as they stood on the last day'}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {seeAll && <Select className="w-44 py-1.5" value={branchId} onChange={(e) => setBranchId(e.target.value)} placeholder="All branches" options={toOptions(branches.data)} aria-label="Branch" />}
@@ -113,7 +114,7 @@ export default function ManagementOverview() {
                 aria-pressed={period === p.value}
                 className={cx('rounded-md px-3 py-1.5 text-xs font-medium transition', period === p.value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-700')}
               >
-                {p.label}
+                {day ? p.past : p.label}
               </button>
             ))}
           </div>

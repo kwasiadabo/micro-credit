@@ -1,10 +1,11 @@
 import { Op } from 'sequelize';
-import { addDays, addMonths, daysBetween, sum } from '@mc/shared';
+import { AGEING_BUCKETS, addDays, addMonths, ageingBucket, daysBetween, sum } from '@mc/shared';
 import { today } from '../../lib/time.js';
 import { scopeWhere } from '../../middleware/auth.js';
-import { Branch, CreditProduct, Loan, LoanSchedule, Repayment } from '../../models/index.js';
+import { Branch, CreditProduct, Customer, Loan, LoanSchedule, Repayment, User } from '../../models/index.js';
 import { REPORTS } from '../reports/reports.service.js';
 import { arrearsList } from '../arrears/arrears.service.js';
+import { bookAsOf, pipelineOn } from '../loans/book-asof.service.js';
 
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 10000) / 100 : 0);
 const change = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 1000) / 10 : null);
@@ -37,9 +38,15 @@ export function resolvePeriod(period = 'month', asOf = today()) {
   return { period, from, to, prevFrom, prevTo };
 }
 
-/** Management overview: loans given, collections, officer performance, arrears and defaulters. */
-export async function overview(user, { period = 'month', branchId } = {}) {
-  const p = resolvePeriod(period);
+/**
+ * Management overview: loans given, collections, officer performance, arrears and defaulters.
+ * `date` (default today) is the day the period ends on; for an earlier day the officers' books, arrears and
+ * defaulters are as they stood at the end of it (unpaid penalties left out).
+ */
+export async function overview(user, { period = 'month', branchId, date } = {}) {
+  const asOf = date ?? today();
+  const past = asOf < today();
+  const p = resolvePeriod(period, asOf);
   const scope = { ...scopeWhere(user) };
   if (branchId && !scope.branchId) scope.branchId = branchId;
   const f = { from: p.from, to: p.to, branchId };
@@ -73,9 +80,10 @@ export async function overview(user, { period = 'month', branchId } = {}) {
     countChange: change(given.length, prevGiven.length),
     byProduct: groupSum(given, (l) => l.productId, (l) => l.product?.name ?? '—'),
     byBranch: groupSum(given, (l) => l.branchId, (l) => l.branch?.name ?? '—'),
-    pending: await Loan.count({ where: { ...scope, status: 'PENDING' } }),
-    awaitingDisbursement: await Loan.count({ where: { ...scope, status: 'APPROVED' } }),
   };
+  const pipe = await pipelineOn(asOf, scope);
+  loansGiven.pending = pipe.pending;
+  loansGiven.awaitingDisbursement = pipe.approved;
 
   // --- Collections (period) ---------------------------------------------------------------------
   const coll = await REPORTS['officer-collections'].run(user, { ...f, groupBy: 'officer' });
@@ -111,8 +119,33 @@ export async function overview(user, { period = 'month', branchId } = {}) {
     series: [...series.values()],
   };
 
+  // --- The book on the day: today's loans, or rebuilt for an earlier day --------------------------
+  const book = past
+    ? (await bookAsOf(asOf, scope, { include: [{ model: Customer, as: 'customer', attributes: ['id', 'firstName', 'lastName'] }, { model: User, as: 'officer', attributes: ['name'] }] }))
+        .filter((b) => b.pos.outstanding.total - b.pos.outstanding.penalty > 0)
+    : null;
+
   // --- Officer performance (book quality + period collections, side by side) --------------------
   const port = await REPORTS['officer-portfolio'].run(user, { ...f, groupBy: 'officer' });
+  if (book) {
+    // The book columns as they stood on the day; what was given in the period stays from the report.
+    const byOfficer = new Map();
+    for (const { loan, pos, arrearsExPenalty, defaulted } of book) {
+      const k = loan.officer?.name ?? 'Unassigned';
+      const o = byOfficer.get(k) ?? byOfficer.set(k, { active: 0, portfolio: 0, arrears: 0, par30Amt: 0, defaulters: 0 }).get(k);
+      o.active += 1;
+      o.portfolio += pos.outstanding.principal;
+      o.arrears += arrearsExPenalty;
+      if (pos.daysPastDue > 30) o.par30Amt += pos.outstanding.principal;
+      if (defaulted) o.defaulters += 1;
+    }
+    for (const r of port.rows) Object.assign(r, { active: 0, portfolio: 0, arrears: 0, par30: 0, defaulters: 0 });
+    for (const [k, o] of byOfficer) {
+      let r = port.rows.find((x) => x.group === k);
+      if (!r) port.rows.push((r = { group: k, disbursedCount: 0, disbursed: 0 }));
+      Object.assign(r, { active: o.active, portfolio: o.portfolio, arrears: o.arrears, par30: pct(o.par30Amt, o.portfolio), defaulters: o.defaulters });
+    }
+  }
   const collBy = new Map(coll.rows.map((r) => [r.group, r]));
   const officers = port.rows
     .map((r) => {
@@ -134,8 +167,8 @@ export async function overview(user, { period = 'month', branchId } = {}) {
     })
     .sort((a, b) => b.portfolio - a.portfolio);
 
-  // --- Arrears & defaulters (current position) ----------------------------------------------------
-  const arr = await arrearsList(user, { branchId });
+  // --- Arrears & defaulters (on the day) -----------------------------------------------------------
+  const arr = book ? arrearsOn(book, asOf) : await arrearsList(user, { branchId });
   const defaultRows = arr.rows.filter((r) => r.isDefaulted);
   const newDefaulters = await Loan.findAll({
     where: { ...scope, isDefaulted: true, status: 'ACTIVE', defaultedDate: { [Op.between]: [p.from, p.to] } },
@@ -143,11 +176,12 @@ export async function overview(user, { period = 'month', branchId } = {}) {
   });
   const top = (rows) =>
     rows.slice(0, 5).map((r) => ({ loanId: r.loanId, loanNo: r.loanNo, customer: r.customer, officer: r.officer, daysPastDue: r.daysPastDue, arrears: r.arrears, outstanding: r.outstanding }));
-  const active = await Loan.findAll({ where: { ...scope, status: 'ACTIVE' }, attributes: ['principalOutstanding'] });
-  const portfolio = sum(active.map((l) => l.principalOutstanding));
+  const portfolio = book ? sum(book.map((b) => b.pos.outstanding.principal)) : sum((await Loan.findAll({ where: { ...scope, status: 'ACTIVE' }, attributes: ['principalOutstanding'] })).map((l) => l.principalOutstanding));
 
   return {
     ...p,
+    asOf,
+    past,
     loansGiven,
     collections,
     officers,
@@ -170,3 +204,29 @@ export async function overview(user, { period = 'month', branchId } = {}) {
   };
 }
 
+
+/** The arrears list's summary, worked out from a rebuilt book (see bookAsOf) instead of today's loans. */
+function arrearsOn(book, asOf) {
+  const rows = book
+    .filter((b) => b.arrearsExPenalty > 0)
+    .map(({ loan, pos, arrearsExPenalty, defaulted }) => ({
+      loanId: loan.id,
+      loanNo: loan.loanNo,
+      customerId: loan.customerId,
+      customer: [loan.customer?.firstName, loan.customer?.lastName].filter(Boolean).join(' '),
+      officer: loan.officer?.name ?? 'Unassigned',
+      daysPastDue: pos.daysPastDue,
+      bucket: ageingBucket(pos.daysPastDue),
+      arrears: arrearsExPenalty,
+      arrearsPrincipal: pos.arrears.principal,
+      arrearsPenalty: 0,
+      outstanding: pos.outstanding.total - pos.outstanding.penalty,
+      isDefaulted: defaulted,
+    }))
+    .sort((a, b) => b.daysPastDue - a.daysPastDue);
+  const buckets = AGEING_BUCKETS.map((b) => {
+    const list = rows.filter((r) => r.bucket === b.key);
+    return { key: b.key, label: b.label, loans: list.length, arrears: sum(list.map((r) => r.arrears)), outstanding: sum(list.map((r) => r.outstanding)) };
+  });
+  return { asOf, rows, buckets, totals: { loans: rows.length, arrears: sum(rows.map((r) => r.arrears)), arrearsPrincipal: sum(rows.map((r) => r.arrearsPrincipal)), arrearsPenalty: 0 } };
+}

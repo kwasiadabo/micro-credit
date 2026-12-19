@@ -15,18 +15,20 @@ import { Badge, Button, Card, Table } from '../../components/ui.jsx';
 const SHOWN = 10;
 const sumOf = (rows, k) => rows.reduce((t, r) => t + (Number(r[k]) || 0), 0);
 
-export default function DefaultersCard() {
+/** day and rows: a past day's defaulters, worked out by the dashboard; without them, today's from the Defaulters list report. */
+export default function DefaultersCard({ day, rows: pastRows }) {
   const { user } = useAuth();
   const nav = useNavigate();
-  const { data, isLoading } = useApi('dashboard-defaulters', '/reports/defaulters', { format: 'json' });
-  const rows = data?.rows ?? [];
+  const live = useApi('dashboard-defaulters', '/reports/defaulters', { format: 'json' }, { enabled: !day });
+  const isLoading = day ? !pastRows : live.isLoading;
+  const rows = (day ? pastRows : live.data?.rows) ?? [];
   const mine = portfolioOnly(user);
   return (
     <Card
       className="mt-5"
-      title={mine ? 'My defaulters' : 'Defaulters'}
+      title={`${mine ? 'My defaulters' : 'Defaulters'}${day ? ` on ${date(day)}` : ''}`}
       hint="Running loans past their product's default threshold (for example 30 days late), longest overdue first: the Defaulters list report. Click a loan to open it. Follow up through the loan's Collections actions and the guarantor."
-      actions={(
+      actions={day ? null : (
         <>
           <Button size="sm" variant="ghost" icon={FileText} disabled={!rows.length} onClick={() => api.file('/reports/defaulters', { format: 'pdf' })}>PDF</Button>
           <Button size="sm" variant="ghost" icon={FileSpreadsheet} disabled={!rows.length} onClick={() => api.file('/reports/defaulters', { format: 'xlsx' }, { download: true })}>Excel</Button>
@@ -45,7 +47,7 @@ export default function DefaultersCard() {
         rowKey="loanNo"
         rows={isLoading ? undefined : rows.slice(0, SHOWN)}
         onRowClick={(r) => r.loanId && nav(`/loans/${r.loanId}`)}
-        empty={<p className="py-8 text-center text-sm text-slate-500">No loans are past their default threshold.</p>}
+        empty={<p className="py-8 text-center text-sm text-slate-500">{day ? `No loans were past their default threshold on ${date(day)}.` : 'No loans are past their default threshold.'}</p>}
         columns={[
           { key: 'loanNo', label: 'Loan', render: (r) => <span className="font-medium text-brand-700">{r.loanNo}</span> },
           { key: 'customer', label: 'Customer', render: (r) => <><p className="font-medium text-slate-900">{r.customer}</p><p className="text-xs text-slate-500">{r.phone}</p></> },
@@ -59,7 +61,7 @@ export default function DefaultersCard() {
       />
       {rows.length > SHOWN && (
         <p className="border-t border-slate-100 px-4 py-2.5 text-sm text-slate-600">
-          Showing the {SHOWN} longest overdue of {rows.length}. <Link to="/reports/defaulters" className="font-medium text-brand-700 hover:underline">See them all</Link>
+          Showing the {SHOWN} longest overdue of {rows.length}.{!day && <> <Link to="/reports/defaulters" className="font-medium text-brand-700 hover:underline">See them all</Link></>}
         </p>
       )}
     </Card>

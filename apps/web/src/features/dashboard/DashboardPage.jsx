@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, Banknote, CalendarClock, ClipboardCheck, HandCoins, TrendingUp, Users, Wallet } from 'lucide-react';
-import { PAR_BUCKETS, portfolioOnly } from '@mc/shared';
+import { AlertTriangle, Banknote, CalendarClock, ChevronLeft, ChevronRight, ClipboardCheck, HandCoins, History, TrendingUp, Users, Wallet } from 'lucide-react';
+import { PAR_BUCKETS, addDays, portfolioOnly } from '@mc/shared';
 import { useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { date, money, pct } from '../../lib/format.js';
-import { Card, Hint, Loading, PageHeader, Stat, ErrorBox, cx } from '../../components/ui.jsx';
+import { date, money, pct, todayIso } from '../../lib/format.js';
+import { Button, Card, Hint, Input, Loading, PageHeader, Spinner, Stat, ErrorBox, cx } from '../../components/ui.jsx';
 import { CountUp, GrowBar, Rise } from '../../components/motion.jsx';
 import { VendorDueCard } from '../vendor/VendorPage.jsx';
 import { PayrollBanner } from '../finance/PayrollPage.jsx';
@@ -43,10 +43,18 @@ function SystemHome() {
 
 function BusinessDashboard() {
   const { user, can } = useAuth();
-  const { data, isLoading, error } = useApi('dashboard', '/dashboard');
-  const today = useApi('collections', '/collections');
+  // The day shown: today unless one is chosen (kept in the address, so Back and a shared link keep it).
+  const [params, setParams] = useSearchParams();
+  const now = todayIso();
+  const day = params.get('date') && params.get('date') < now ? params.get('date') : now;
+  const past = day < now;
+  const setDay = (d) => setParams(d && d < now ? { date: d } : {}, { replace: true });
+  const keep = { placeholderData: (prev) => prev };
+  const { data, isLoading, isFetching, error } = useApi('dashboard', '/dashboard', past ? { date: day } : undefined, keep);
+  const today = useApi('collections', '/collections', past ? { date: day } : undefined, keep);
   if (isLoading) return <Loading />;
-  if (error) return <ErrorBox error={error} />;
+  if (error && !data) return <ErrorBox error={error} />;
+  const monthName = new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
 
   const parTotal = Object.values(data.parBuckets).reduce((a, b) => a + b, 0);
   const c = today.data?.totals;
@@ -56,8 +64,17 @@ function BusinessDashboard() {
     <>
       <PageHeader
         title={`Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${user.name.split(' ')[0]}`}
-        subtitle={`Portfolio position as of ${date(data.asOf)}${data.lastEodDate ? ` · last end-of-day run ${date(data.lastEodDate)}` : ' · end of day has not run yet'}`}
+        subtitle={past ? `As it stood at the end of ${date(day)}` : `Portfolio position as of ${date(data.asOf)}${data.lastEodDate ? ` · last end-of-day run ${date(data.lastEodDate)}` : ' · end of day has not run yet'}`}
+        actions={<DayPicker day={day} now={now} onChange={setDay} busy={isFetching || today.isFetching} />}
       />
+      {error && <div className="mb-3"><ErrorBox error={error} /></div>}
+      {past && (
+        <div className="rise mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          <History className="size-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1">Showing <b>{date(day)}</b>: loans, arrears and collections as they stood at the end of that day. Unpaid penalties are left out of that day's arrears. Alerts and funding are as they are now.</span>
+          <button type="button" onClick={() => setDay(null)} className="font-medium text-amber-900 underline hover:no-underline">Back to today</button>
+        </div>
+      )}
       <VendorDueCard />
       <PayrollBanner />
       <AccountsBanner />
@@ -68,7 +85,7 @@ function BusinessDashboard() {
         <Link to="/collections" className="rise block" style={{ animationDelay: '120ms' }}>
           <Stat
             className="lift h-full"
-            label={portfolioOnly(user) ? 'My collections today' : 'To collect today'}
+            label={past ? `To collect on ${date(day)}` : portfolioOnly(user) ? 'My collections today' : 'To collect today'}
             value={c ? <CountUp value={c.toCollect} format={money} /> : '…'}
             sub={c ? `Collected ${money(c.collected)} · ${c.customers} customer${c.customers === 1 ? '' : 's'}` : undefined}
             icon={CalendarClock}
@@ -77,7 +94,7 @@ function BusinessDashboard() {
             {collectedShare != null && <GrowBar className="mt-2 h-1.5" barClassName="bg-emerald-500" share={collectedShare} title={`${Math.round(collectedShare)}% collected`} />}
           </Stat>
         </Link>
-        <Stat className="rise lift" style={{ animationDelay: '180ms' }} label="Disbursed this month" value={<CountUp value={data.disbursedThisMonth} format={money} />} sub={<><CountUp value={data.disbursedThisMonthCount} /> loans</>} icon={Banknote} hint="Principal paid out to customers since the 1st of this month, and the number of loans." />
+        <Stat className="rise lift" style={{ animationDelay: '180ms' }} label={past ? `Disbursed in ${monthName}` : 'Disbursed this month'} value={<CountUp value={data.disbursedThisMonth} format={money} />} sub={<><CountUp value={data.disbursedThisMonthCount} /> loans{past && ` by ${date(day)}`}</>} icon={Banknote} hint="Principal paid out to customers since the 1st of this month, and the number of loans." />
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -98,10 +115,23 @@ function BusinessDashboard() {
           </div>
         </Card>
       </div>
-      {can('reports.view') && <DefaultersCard />}
-      {can('investments.view') && <InvestmentsOverview />}
-      {can('performance.view') && <ManagementOverview />}
+      {can('reports.view') && <DefaultersCard day={past ? day : null} rows={past ? data.defaultersList : undefined} />}
+      {can('investments.view') && <InvestmentsOverview past={past} />}
+      {can('performance.view') && <ManagementOverview day={past ? day : null} />}
     </>
+  );
+}
+
+/** Choose the day the dashboard shows: the arrows step a day, the box picks any day up to today. */
+function DayPicker({ day, now, onChange, busy }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      {busy && <Spinner className="size-4" />}
+      <Button variant="secondary" size="sm" icon={ChevronLeft} onClick={() => onChange(addDays(day, -1))} aria-label="Previous day" title="Previous day" />
+      <Input type="date" aria-label="Day shown" className="w-40 py-1.5" max={now} value={day} onChange={(e) => e.target.value && onChange(e.target.value)} />
+      <Button variant="secondary" size="sm" icon={ChevronRight} onClick={() => onChange(addDays(day, 1))} disabled={day >= now} aria-label="Next day" title="Next day" />
+      {day < now && <Button size="sm" onClick={() => onChange(null)}>Today</Button>}
+    </div>
   );
 }
 
@@ -149,7 +179,7 @@ function TrendCard({ trend }) {
           <p className="text-xs text-slate-500">
             <span className="font-medium text-slate-700">{new Date(`${m.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</span>
             {' · '}out <CountUp value={m.disbursed} format={money} />, in <CountUp value={m.collected} format={money} />
-            {' · '}<span className={net > 0 ? 'text-brand-700' : 'text-emerald-700'}>{net > 0 ? 'book grew' : 'book shrank'} by <CountUp value={Math.abs(net)} format={money} /></span>
+            {' · '}{net === 0 ? <span>no change in the book</span> : <span className={net > 0 ? 'text-brand-700' : 'text-emerald-700'}>{net > 0 ? 'book grew' : 'book shrank'} by <CountUp value={Math.abs(net)} format={money} /></span>}
           </p>
         )}
       </div>
@@ -158,7 +188,7 @@ function TrendCard({ trend }) {
           <BarChart data={trend} margin={{ left: -10, right: 4 }} onMouseMove={(s) => s?.activeTooltipIndex != null && setActive(Number(s.activeTooltipIndex))} onMouseLeave={() => setActive(null)}>
             <CartesianGrid vertical={false} stroke="#e2e8f0" />
             <XAxis dataKey="month" tickFormatter={monthLabel} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
-            <YAxis tickFormatter={short} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
+            <YAxis tickFormatter={short} domain={[0, (max) => Math.max(max, 100000)]} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
             <Tooltip formatter={(v) => money(v)} labelFormatter={monthLabel} cursor={{ fill: '#f1f5f9' }} />
             {SERIES.map(([key, label, color]) => !hidden[key] && (
               <Bar key={key} dataKey={key} name={label} fill={color} radius={[4, 4, 0, 0]} maxBarSize={28} animationDuration={800} animationEasing="ease-out">

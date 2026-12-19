@@ -21,6 +21,20 @@ Every figure covers only what your role reaches. Point at any card (or tap its �
 
 *Portfolio position as of [date] · last end-of-day run [date]*. Days late, arrears, penalties, PAR and defaulters are brought up to date by the [end-of-day](help:end-of-day) run each night (a payment updates its own loan at once). If the last run is not yesterday, those figures are out of date — tell an administrator. *End of day has not run yet* appears on a new system.
 
+## Looking at an earlier day
+
+The date box at the top right chooses the day shown; the arrows step back or forward a day, and **Today** (or *Back to today* in the yellow note) returns to now. The day stays in the page's address, so Back, a refresh or a shared link keeps it.
+
+On an earlier day the dashboard shows the end of that day:
+
+- **Outstanding portfolio**, **PAR**, arrears, **Portfolio quality** and **Defaulters**: the loans running that day and what was owed on them then, worked out from each loan's instalments with the payments made since taken back off. Unpaid penalties are left out, because when a penalty was charged is not kept.
+- **To collect** and collected: that day's collections.
+- **Disbursed in** the month, up to that day, and the six months of the chart ending with it.
+- **Pending approval**, **Awaiting disbursement** and **Customers**: as they were at the end of the day.
+- The **Management overview** periods end on that day (*Month to date*, *Quarter to date* and so on), with the officers' books, arrears and defaulters as they stood then.
+
+Banners and the **Funding** section stay as they are now.
+
 ## Banners
 
 | Banner | Means |
