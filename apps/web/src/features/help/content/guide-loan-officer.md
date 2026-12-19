@@ -17,12 +17,12 @@ You find and serve customers: register them, take loan applications, collect rep
 ## Start of the day
 
 1. **Dashboard → My collections today**: what your customers should pay today. A banner shows any of your days not yet accounted for, and whether you are stopped from collecting.
-2. Open the **[Field app](help:field-app)** while you have signal: it downloads your collection list for the day.
+2. If your company has switched the **[Field app](help:field-app)** on, open it while you have signal: it downloads your collection list for the day. It is off until an administrator makes it available; while it is off it is not in your menu.
 3. **[Follow-up](help:follow-up)** → *Due today*: promises to pay that fall today.
 
 ## In the field
 
-- **Collect**: in the Field app, record each payment (cash or MoMo) and visit; it works without signal and sends everything once you're back online. Or use **[Loan repayment](help:loan-repayment)** when online.
+- **Collect**: with **[Loan repayment](help:loan-repayment)** or [Collections](help:collections) when online. Where the Field app is switched on, record each payment (cash or MoMo) and visit in it instead; it works without signal and sends everything once you're back online. If it is switched off while payments are still on your phone, open it and press **Send** when you have signal.
 - **MoMo request**: on a loan, send a payment prompt to the customer's MTN phone ([Loan actions](help:loan-actions#momo-request)).
 - **Log follow-up**: every call, visit and promise ([Follow-up](help:follow-up)).
 
