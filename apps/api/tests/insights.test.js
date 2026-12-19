@@ -70,11 +70,25 @@ beforeAll(async () => {
   await admin.post('/users', { mustChangePassword: false, name: 'Insight Officer', email: 'ai.off@test.local', role: 'LOAN_OFFICER', branchId: branchA.id, password: 'Insight-pass-2026' });
   manager = as(await login('ai.mgr@test.local', 'Insight-pass-2026'));
   officer = as(await login('ai.off@test.local', 'Insight-pass-2026'));
+  await admin.put('/ops/settings', { askSikaDesk: { enabled: true } }); // off until an administrator switches it on
 });
 
 afterAll(() => _setClientForTests(undefined));
 
 describe('Ask SikaDesk', () => {
+  it('is off until someone with Operations settings switches it on', async () => {
+    const { DEFAULT_OPS_SETTINGS } = await import('@mc/shared');
+    expect(DEFAULT_OPS_SETTINGS.askSikaDesk).toEqual({ enabled: false });
+    expect((await admin.put('/ops/settings', { askSikaDesk: { enabled: false } })).status).toBe(200);
+    const off = await admin.post('/insights/ask', { question: 'How are we doing?' });
+    expect(off.status).toBe(403);
+    expect(off.body.error.message).toMatch(/Ask SikaDesk is switched off/);
+    expect((await manager.put('/ops/settings', { askSikaDesk: { enabled: true } })).status).toBe(403);
+    const on = await admin.put('/ops/settings', { askSikaDesk: { enabled: true } });
+    expect(on.body.data.askSikaDesk).toEqual({ enabled: true });
+    expect(on.body.data.sikaba).toBeDefined(); // the other switch is left as it was
+  });
+
   it('is for managers and administrators only', async () => {
     expect((await api().get('/api/v1/insights/status')).status).toBe(401);
     expect((await officer.get('/insights/status')).status).toBe(403);

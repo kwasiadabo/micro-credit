@@ -60,6 +60,8 @@ router.put(
       }).optional(),
       repayments: z.object({ onlyWhenDue: z.boolean() }).optional(),
       fieldApp: z.object({ enabled: z.boolean() }).optional(),
+      askSikaDesk: z.object({ enabled: z.boolean() }).optional(),
+      sikaba: z.object({ enabled: z.boolean() }).optional(),
       settlement: z.object({ rebatePct: z.coerce.number().min(0).max(100) }).optional(),
       collections: z.object({
         eveningAlert: z.boolean().optional(),

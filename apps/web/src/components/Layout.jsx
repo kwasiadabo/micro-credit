@@ -16,14 +16,14 @@ import { InlineDocument } from './DocumentViewer.jsx';
 import Sikaba from '../features/sikaba/Sikaba.jsx';
 import { VendorDueAlert } from '../features/vendor/VendorPage.jsx';
 import { useBranding } from '../lib/branding.js';
-import { useFieldAppOn } from '../lib/fieldApp.js';
+import { useAskSikaDeskOn, useFieldAppOn, useSikabaOn } from '../lib/fieldApp.js';
 import { articleForPath } from '../features/help/articles.js';
 
 const NAV = [
   { section: 'Operations' },
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/collections/today', keys: 'collection dashboard officers cash momo received so far branch hour', label: "Today's collections", icon: CircleDollarSign, perm: 'collections.account', notPortfolio: true },
-  { to: '/ask', keys: 'ai assistant question insights', label: 'Ask SikaDesk', icon: Sparkles, perm: 'insights.ask' },
+  { to: '/ask', keys: 'ai assistant question insights', label: 'Ask SikaDesk', icon: Sparkles, perm: 'insights.ask', askSikaDesk: true }, // hidden until switched on in Operations settings
   { to: '/collections', keys: 'collect today due', label: 'Collections', icon: Wallet, end: true, perm: 'reports.view' },
   { to: '/collections/accounts', keys: 'officer cash handover remittance reconcile shortage account for collections', label: 'Daily accounts', icon: BookOpenCheck, perm: 'collections.account', notPortfolio: true },
   { to: '/arrears', keys: 'overdue late par', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view', badge: 'arrears' },
@@ -150,7 +150,9 @@ export default function Layout() {
   const [pwOpen, setPwOpen] = useState(false);
   const loc = useLocation();
   const fieldAppOn = useFieldAppOn();
-  const visible = NAV.filter((n) => (n.fieldApp && !fieldAppOn ? false : n.notPortfolio && user && portfolioOnly(user) ? false : n.perm ? can(n.perm) : n.anyPerm ? n.anyPerm.some(can) : true));
+  const askOn = useAskSikaDeskOn();
+  const sikabaOn = useSikabaOn();
+  const visible = NAV.filter((n) => ((n.fieldApp && !fieldAppOn) || (n.askSikaDesk && !askOn) ? false : n.notPortfolio && user && portfolioOnly(user) ? false : n.perm ? can(n.perm) : n.anyPerm ? n.anyPerm.some(can) : true));
   const groups = [];
   visible.forEach((n) => (n.section ? groups.push({ section: n.section, items: [] }) : groups.at(-1)?.items.push(n)));
   const shown = groups.filter((g) => g.items.length);
@@ -329,7 +331,7 @@ export default function Layout() {
               </Link>
             );
           })()}
-          <Sikaba />
+          {sikabaOn && <Sikaba />}
           <UserMenu onChangePassword={() => setPwOpen(true)} />
         </div>
       </header>
@@ -345,7 +347,7 @@ export default function Layout() {
         <InlineDocument />
         <Outlet />
       </main>
-      <BottomNav onMore={() => setOpen(true)} tabs={can('insights.ask') ? MANAGER_TABS : TABS} />
+      <BottomNav onMore={() => setOpen(true)} tabs={can('insights.ask') && askOn ? MANAGER_TABS : TABS} />
       <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
     </div>
   );

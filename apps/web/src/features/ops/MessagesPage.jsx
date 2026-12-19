@@ -113,7 +113,7 @@ export function OpsSettingsPage() {
   const [f, setF] = useState(null);
   const [tab, setTab] = useState('sms');
   useEffect(() => {
-    if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { secondApprover: data.approvals.secondApprover !== false, committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])), productLimits: Object.fromEntries(Object.entries(data.approvals.productLimits ?? {}).map(([k, v]) => [k, cedi(v)])), branchLimits: Object.fromEntries(Object.entries(data.approvals.branchLimits ?? {}).map(([k, v]) => [k, cedi(v)])), approverCannotDisburse: !!data.approvals.approverCannotDisburse, restructureHeadOfficeFrom: cedi(data.approvals.restructureHeadOfficeFrom) }, repayments: { onlyWhenDue: data.repayments?.onlyWhenDue !== false }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])), collections: { eveningAlert: data.collections?.eveningAlert !== false, eveningAt: data.collections?.eveningAt ?? '18:00', block: data.collections?.blockAfterDays != null, blockAfterDays: String(data.collections?.blockAfterDays ?? 1), blockSince: data.collections?.blockSince ?? null }, fieldApp: { enabled: data.fieldApp?.enabled === true } });
+    if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { secondApprover: data.approvals.secondApprover !== false, committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])), productLimits: Object.fromEntries(Object.entries(data.approvals.productLimits ?? {}).map(([k, v]) => [k, cedi(v)])), branchLimits: Object.fromEntries(Object.entries(data.approvals.branchLimits ?? {}).map(([k, v]) => [k, cedi(v)])), approverCannotDisburse: !!data.approvals.approverCannotDisburse, restructureHeadOfficeFrom: cedi(data.approvals.restructureHeadOfficeFrom) }, repayments: { onlyWhenDue: data.repayments?.onlyWhenDue !== false }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])), collections: { eveningAlert: data.collections?.eveningAlert !== false, eveningAt: data.collections?.eveningAt ?? '18:00', block: data.collections?.blockAfterDays != null, blockAfterDays: String(data.collections?.blockAfterDays ?? 1), blockSince: data.collections?.blockSince ?? null }, fieldApp: { enabled: data.fieldApp?.enabled === true }, askSikaDesk: { enabled: data.askSikaDesk?.enabled === true }, sikaba: { enabled: data.sikaba?.enabled === true } });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
     sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, quietHours: f.sms.quietHours, receiptCheck: f.sms.receiptCheck, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
@@ -132,6 +132,8 @@ export function OpsSettingsPage() {
     commission: Object.fromEntries(Object.entries(f.commission).map(([k, v]) => [k, Number(v)])),
     collections: { eveningAlert: f.collections.eveningAlert, eveningAt: f.collections.eveningAt, blockAfterDays: f.collections.block ? Number(f.collections.blockAfterDays) : null },
     fieldApp: { enabled: f.fieldApp.enabled },
+    askSikaDesk: { enabled: f.askSikaDesk.enabled },
+    sikaba: { enabled: f.sikaba.enabled },
   }), { success: 'Operations settings saved', invalidate: ['ops-settings'] });
   if (isLoading || !f) return <Loading />;
   const senderBad = !!(f.sms.senderId ?? '').trim() && !SENDER_ID_RE.test((f.sms.senderId ?? '').trim());
@@ -139,7 +141,7 @@ export function OpsSettingsPage() {
   return (
     <>
       <PageHeader title="Operations settings" subtitle="Customer messages, loan approval limits, daily accounts, early settlement and officer commission." actions={<Button loading={save.isPending} disabled={senderBad} onClick={() => save.mutate()}>Save</Button>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'sms', label: 'Text messages' }, { value: 'approvals', label: 'Approval limits' }, { value: 'collections', label: 'Daily accounts & Field app' }, { value: 'money', label: 'Settlement & commission' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'sms', label: 'Text messages' }, { value: 'approvals', label: 'Approval limits' }, { value: 'collections', label: 'Daily accounts & apps' }, { value: 'money', label: 'Settlement & commission' }]} />
       {tab === 'sms' && (
         <Card>
           <TextAllowance />
@@ -214,6 +216,11 @@ export function OpsSettingsPage() {
         </Card>
         <Card title="Field app">
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.fieldApp.enabled} onChange={(e) => set('fieldApp.enabled', e.target.checked)} /><span>Make the Field app available<span className="block text-xs text-slate-500">Off: the Field app is hidden from the menu, phones can't download a collection list and nothing new can be recorded in it. Payments already recorded on a phone can still be sent to the office. On: officers who can take payments get <i>Field app (offline)</i> to collect and record visits without signal. Every change is in the audit log.</span></span></label>
+        </Card>
+        <Card title="AI helpers">
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.askSikaDesk.enabled} onChange={(e) => set('askSikaDesk.enabled', e.target.checked)} /><span>Make Ask SikaDesk available<span className="block text-xs text-slate-500">Off: <i>Ask SikaDesk</i> is hidden from the menu and the phone's bottom bar, and no questions can be asked. On: staff whose role has the <i>Ask SikaDesk</i> responsibility (managers and administrators as installed) can ask about loans, collections, arrears and staff performance in plain English.</span></span></label>
+          <label className="mt-5 flex items-start gap-2 border-t border-slate-100 pt-4 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.sikaba.enabled} onChange={(e) => set('sikaba.enabled', e.target.checked)} /><span>Make Sikaba available<span className="block text-xs text-slate-500">Off: the <i>Sikaba</i> button in the top bar and <i>Ask Sikaba</i> at the bottom of the screen are hidden, and no questions can be asked. Help &amp; manual still has every answer. On: everyone signed in can ask Sikaba how to use SikaDesk. Past conversations stay under Sikaba chat history either way.</span></span></label>
+          <p className="mt-4 text-xs text-slate-500">Both use the company's AI allowance and need the Anthropic API key in the server settings. Every change is in the audit log.</p>
         </Card>
         </div>
       )}

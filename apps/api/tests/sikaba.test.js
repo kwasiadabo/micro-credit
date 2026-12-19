@@ -45,10 +45,22 @@ beforeAll(async () => {
   const branchId = (await admin.get('/branches')).body.data[0].id;
   await admin.post('/users', { mustChangePassword: false, name: 'Sikaba Officer', email: 'sikaba.off@test.local', role: 'LOAN_OFFICER', branchId, password: 'Sikaba-pass-2026' });
   officer = as(await login('sikaba.off@test.local', 'Sikaba-pass-2026'));
+  await admin.put('/ops/settings', { sikaba: { enabled: true } }); // off until an administrator switches it on
 });
 afterAll(() => _setClientForTests(undefined));
 
 describe('Sikaba', () => {
+  it('is off until someone with Operations settings switches it on', async () => {
+    const { DEFAULT_OPS_SETTINGS } = await import('@mc/shared');
+    expect(DEFAULT_OPS_SETTINGS.sikaba).toEqual({ enabled: false });
+    expect((await admin.put('/ops/settings', { sikaba: { enabled: false } })).status).toBe(200);
+    const off = await officer.post('/sikaba/ask', { turns: [{ role: 'user', content: 'How do I take a repayment?' }] });
+    expect(off.status).toBe(403);
+    expect(off.body.error.message).toMatch(/Sikaba is switched off/);
+    expect((await officer.put('/ops/settings', { sikaba: { enabled: true } })).status).toBe(403);
+    expect((await admin.put('/ops/settings', { sikaba: { enabled: true } })).body.data.sikaba).toEqual({ enabled: true });
+  });
+
   it('gives each role only the chapters for its screens, its own guide and the chapters for everyone', async () => {
     const { chaptersFor } = await import('../src/modules/sikaba/manual.js');
     const { defaultPermissions } = await import('@mc/shared');

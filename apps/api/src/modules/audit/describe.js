@@ -316,6 +316,7 @@ const LABELS = {
   registration: 'Registration fee', firstName: 'First name', lastName: 'Last name', otherNames: 'Other names', idNumber: 'ID number', idType: 'ID type', address: 'Address', city: 'Town', gender: 'Gender',
   dateOfBirth: 'Date of birth', altPhone: 'Other phone', occupation: 'Occupation', monthlyIncome: 'Monthly income', monthlyExpenses: 'Monthly expenses', bankName: 'Bank', bankBranch: 'Bank branch',
   accountName: 'Account name', accountNumber: 'Account number', companyName: 'Company name', acceptedDate: 'Accepted on', witnessName: 'Witness', kinds: 'Consent given for', previous: 'Before',
+  fieldApp: 'Field app', askSikaDesk: 'Ask SikaDesk', sikaba: 'Sikaba', enabled: 'Switched on',
   monthlyFee: 'Monthly fee', band: 'Price band', type: 'Type', terms: 'Terms', minAmount: 'Smallest amount', maxAmount: 'Largest amount', earlyRatePct: 'Early-closing rate (%)', payoutOptions: 'Interest paid',
 };
 /** Details kept for IT and auditors only: ids and fingerprints that mean nothing to a reader. */

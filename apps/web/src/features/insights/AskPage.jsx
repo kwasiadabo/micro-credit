@@ -3,10 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowUp, Download, History, Loader2, MessageSquarePlus, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { Link } from 'react-router-dom';
 import { displayDate } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { saveBlob } from '../../lib/files.js';
 import { useAuth } from '../../lib/auth.jsx';
+import { useSwitch } from '../../lib/fieldApp.js';
 import { dateTime } from '../../lib/format.js';
 import { cx, ErrorBox, Loading } from '../../components/ui.jsx';
 
@@ -266,6 +268,7 @@ function HistoryList({ conversations, activeId, onOpen, onNew, onDelete }) {
 
 export default function AskPage() {
   const { user, can } = useAuth();
+  const [switchedOn, switchKnown] = useSwitch('askSikaDesk');
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['insights', 'status'], queryFn: () => api.get('/insights/status') });
   const conversations = useQuery({ queryKey: ['insights', 'conversations'], queryFn: () => api.get('/insights/conversations') });
@@ -391,7 +394,16 @@ export default function AskPage() {
           </div>
         </header>
 
-        {!s.enabled ? (
+        {switchKnown && !switchedOn ? (
+          <div className="card p-6 text-sm text-slate-600">
+            <p className="font-medium text-slate-900">Ask SikaDesk is switched off.</p>
+            <p className="mt-1">
+              {can('ops.settings')
+                ? <>Switch it on under <Link className="text-brand-700 underline" to="/admin/operations">Operations settings → Daily accounts &amp; apps</Link>.</>
+                : 'An administrator can make it available.'}
+            </p>
+          </div>
+        ) : !s.enabled ? (
           <div className="card p-6 text-sm text-slate-600">
             <p className="font-medium text-slate-900">Ask SikaDesk is not switched on yet.</p>
             <p className="mt-1">

@@ -8,6 +8,9 @@ summary: Asking questions about the business in plain English and getting answer
 perms: insights.ask
 ---
 
+> [!note]
+> Ask SikaDesk is **off until an administrator switches it on** (Operations settings → *Daily accounts & apps* → **Make Ask SikaDesk available**). While it is off, it is not in the menu and the page says so.
+
 ## What it does
 
 Ask about loans, collections, arrears and staff performance in plain English, for example:

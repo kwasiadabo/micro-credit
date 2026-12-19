@@ -58,7 +58,7 @@ const PHASES = [
     ['ADMIN', '<b>Bank accounts</b>, <b>Credit products</b> (amount range, instalments, frequencies, interest method and rate, grace, collateral %, penalties, default threshold, charges).'],
     ['ACC', 'Adds staff to the <b>Employees</b> register (everyone except administrators and IT administrators), then sets each one\'s pay under <b>Payroll → Pay</b>.'],
     ['ADMIN IT', '<b>Roles &amp; responsibilities</b> and <b>Users</b>: each person with a role and a branch; they choose their own password at first sign-in.'],
-    ['ADMIN', '<b>Operations settings</b>: message wording and review, approval limits, credit committee amount, rebate, commission; the <b>Field app</b> stays off until the company decides to make it available.'],
+    ['ADMIN', '<b>Operations settings</b>: message wording and review, approval limits, credit committee amount, rebate, commission; the <b>Field app</b>, <b>Ask SikaDesk</b> and <b>Sikaba</b> stay off until the company decides to make them available.'],
     ['ADMIN COMP', '<b>Compliance → Settings and Watchlists</b>: debt-to-income limit, bureau threshold, cash transaction threshold, two-step sign-in roles; UN sanctions and PEP lists.'],
     ['ADMIN', '<b>Collateral products</b> and <b>Funding products</b>, if used; <b>Data import</b> from the old system.'],
     ['ACC', '<b>Opening balances</b> (once): cash, bank, fixed assets, borrowings and capital.'],

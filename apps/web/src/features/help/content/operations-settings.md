@@ -64,6 +64,12 @@ The largest loan (or group loan total) each role may approve alone; blank = no l
 
 - **Make the Field app available**: off by default. While off, *Field app (offline)* is hidden from the menu, phones can't download a collection list and nothing new can be recorded in it; payments and visits already recorded on a phone can still be sent, so no money collected is lost, and the list is removed from phones once they have signal. Switch it on when the company decides officers may collect in the field without signal. Only someone with Operations settings (an administrator unless roles are changed) can change it; every change is in the audit log.
 
+## AI helpers
+
+- **Make Ask SikaDesk available**: off by default. While off, *Ask SikaDesk* is hidden from the menu and the phone's bottom bar and no questions can be asked. On: staff whose role has the *Ask SikaDesk* responsibility (managers and administrators as installed) can ask about the business in plain English. See [Ask SikaDesk](help:ask-sikadesk).
+- **Make Sikaba available**: off by default. While off, the *Sikaba* button in the top bar and *Ask Sikaba* at the bottom of the screen are hidden and no questions can be asked; Help & manual still has every answer. On: everyone signed in can ask Sikaba how to use SikaDesk. Past conversations stay under [Sikaba chat history](help:sikaba-history) either way. See [Sikaba](help:sikaba).
+- Both use the company's AI allowance and need the Anthropic API key in the server settings. Only someone with Operations settings (an administrator unless roles are changed) can switch them; every change is in the audit log.
+
 ## Settlement & commission
 
 - **Rebate on interest and charges not yet due (%)** — for early settlement and top-ups. 100 = the customer pays no interest for the remaining term.

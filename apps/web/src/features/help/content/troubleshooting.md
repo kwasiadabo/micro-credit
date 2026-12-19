@@ -68,6 +68,7 @@ summary: What a message or a greyed-out button means, and what to do.
 | SikaDesk bill still shows *Confirming* | A bill paid by MoMo before Paystack, waiting for Variable-X. Call Variable-X to settle it. |
 | Yearly invoice gone (*withdrawn*) | It wasn't paid within 12 days, so the offer lapsed. Ask for a new yearly invoice. |
 | Field app: "no longer in the system" | The loan was removed at the office. Check with the office, then **Remove** the item from the phone. |
+| Ask SikaDesk missing from the menu, or no Sikaba button | It's switched off. An administrator can switch it on under Operations settings → *Daily accounts & apps* → *AI helpers*. |
 | Ask SikaDesk says it's out of credit | The AI service's balance needs topping up. |
 
 ## Still stuck?

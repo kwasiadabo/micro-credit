@@ -71,6 +71,10 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
     // recorded on a phone can still be sent while it is off, so no money collected is lost.
     enabled: false,
   },
+  // The AI helpers are hidden and refuse questions until someone with the Operations settings responsibility
+  // switches each on: Ask SikaDesk (questions about the business, for managers) and Sikaba (the in-app guide).
+  askSikaDesk: { enabled: false },
+  sikaba: { enabled: false },
   repayments: {
     // The repayment form refuses a payment before the first instalment's due date (paying off early is Settle early).
     onlyWhenDue: true,

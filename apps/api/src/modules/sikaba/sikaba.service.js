@@ -12,10 +12,11 @@ import { Op } from 'sequelize';
 import { PERMISSION_GROUPS, can } from '@mc/shared';
 import env from '../../config/env.js';
 import logger from '../../lib/logger.js';
-import { AppError } from '../../lib/errors.js';
+import { AppError, forbidden } from '../../lib/errors.js';
 import { today } from '../../lib/time.js';
 import { AiUsage, Branch, SikabaMessage, User } from '../../models/index.js';
 import { getSettings } from '../calendar/calendar.service.js';
+import { opsSettings } from '../ops/settings.js';
 import { PRICES, addUsage, aiEnabled, anthropic, emptyUsage, friendlyApiError } from '../insights/insights.service.js';
 import { canRead, chapterForPath, chaptersFor, manualText } from './manual.js';
 
@@ -92,6 +93,7 @@ export async function sikabaStatus(user) {
 }
 
 export async function assertCanAskSikaba(user) {
+  if (!(await opsSettings()).sikaba?.enabled) throw forbidden('Sikaba is switched off. An administrator can switch it on under Operations settings.');
   if (!aiEnabled()) throw unavailable('Sikaba is not set up yet. An administrator needs to add the Anthropic API key (ANTHROPIC_API_KEY) to the server settings. Meanwhile, the Help & manual screen has every answer.');
   if (busy.has(user.id)) throw new AppError(409, 'AI_BUSY', 'Sikaba is still answering your last question.');
   const s = await sikabaStatus(user);

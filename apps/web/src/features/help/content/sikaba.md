@@ -6,6 +6,9 @@ who: Everyone
 summary: Ask Sikaba how to do something in SikaDesk, what a screen or a word means, or who does what. It answers from this manual.
 ---
 
+> [!note]
+> Sikaba is **off until an administrator switches it on** (Operations settings → *Daily accounts & apps* → **Make Sikaba available**). While it is off, the Sikaba button is not in the top bar: use **Help** instead.
+
 ## What Sikaba does
 
 **Sikaba** answers questions about using SikaDesk, in plain words:

@@ -15,6 +15,7 @@ import { today } from '../../lib/time.js';
 import { AiConversation, AiUsage, Branch } from '../../models/index.js';
 import { REPORTS } from '../reports/reports.service.js';
 import { getSettings } from '../calendar/calendar.service.js';
+import { opsSettings } from '../ops/settings.js';
 import { TOOLS, toolDefinitions } from './tools.js';
 
 const MAX_TOOL_ROUNDS = 10; // tool-calling turns per question
@@ -93,6 +94,7 @@ export async function usageStatus(user) {
 }
 
 export async function assertCanAsk(user) {
+  if (!(await opsSettings()).askSikaDesk?.enabled) throw forbidden('Ask SikaDesk is switched off. An administrator can switch it on under Operations settings.');
   if (!aiEnabled()) throw unavailable('Ask SikaDesk is not set up yet. An administrator needs to add the Anthropic API key (ANTHROPIC_API_KEY) to the server settings.');
   if (busy.has(user.id)) throw new AppError(409, 'AI_BUSY', 'Your previous question is still being answered.');
   const s = await usageStatus(user);

@@ -9,7 +9,7 @@ perms: repayments.post
 ---
 
 > [!note]
-> The Field app is **off until an administrator switches it on** (Operations settings → *Daily accounts & Field app* → **Make the Field app available**). While it is off, *Field app (offline)* is not in the menu and the page says so; anything already recorded on your phone can still be sent with **Send**, so take payments at the branch or through Collections.
+> The Field app is **off until an administrator switches it on** (Operations settings → *Daily accounts & apps* → **Make the Field app available**). While it is off, *Field app (offline)* is not in the menu and the page says so; anything already recorded on your phone can still be sent with **Send**, so take payments at the branch or through Collections.
 
 ## How it works
 
