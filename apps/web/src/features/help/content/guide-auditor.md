@@ -29,7 +29,9 @@ You see every branch — loans, customers, books, payroll, compliance and the au
 
 ## Reading the audit log
 
-- Each line: when, user, action, record, details, device (e.g. *Phone · SM-A515F · Android 13 · Chrome 131*), and location if the user allowed it (click to open the map; *Not shared* otherwise).
+- Each entry is a plain sentence, e.g. *Kwasi Adabo (Branch manager) approved loan LN0000002 for Yaw Boakye*, grouped by day with a label for the kind of activity.
+- Click an entry for the details in words, a link to the loan or customer, the device (e.g. *Phone · SM-A515F · Android 13 · Chrome 131*) and the location if the user allowed it. **Technical details** shows the action code, IP address and the details exactly as stored.
+- Use **Person** and **Activity** to follow one member of staff, or one kind of work such as *Repayments and cash*; **Search** finds a loan, receipt, customer or staff name.
 - Device and location are reported by the user's own browser: treat them as evidence, not proof.
 - Corrections keep their before-and-after figures in the details.
 
