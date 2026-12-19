@@ -59,6 +59,7 @@ router.put(
         restructureHeadOfficeFrom: moneyInput.nullable().optional(),
       }).optional(),
       repayments: z.object({ onlyWhenDue: z.boolean() }).optional(),
+      fieldApp: z.object({ enabled: z.boolean() }).optional(),
       settlement: z.object({ rebatePct: z.coerce.number().min(0).max(100) }).optional(),
       collections: z.object({
         eveningAlert: z.boolean().optional(),
@@ -222,6 +223,7 @@ router.delete('/commission/:id', requirePermission('commission.manage'), validat
 
 // --- Field app (works offline; syncs when there is signal) -------------------------------------------
 router.get('/field/bundle', requirePermission('repayments.post'), asyncHandler(async (req, res) => {
+  if (!(await opsSettings()).fieldApp?.enabled) throw forbidden('The Field app is switched off. An administrator can switch it on under Operations settings.');
   const date = today();
   await assertMayCollect(req.user);
   const sheet = await collectionSheet(req.user, { date, ...(portfolioOnly(req.user) ? { officerId: req.user.id } : {}) });

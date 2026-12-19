@@ -65,6 +65,12 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
     approverCannotDisburse: false, // whoever approved a loan may not also pay it out
     restructureHeadOfficeFrom: null, // restructuring a loan with this much principal left or more is done by head office only
   },
+  fieldApp: {
+    // The offline Field app is hidden and can't download a collection list until someone with the Operations
+    // settings responsibility (an administrator unless roles are changed) switches it on. Payments already
+    // recorded on a phone can still be sent while it is off, so no money collected is lost.
+    enabled: false,
+  },
   repayments: {
     // The repayment form refuses a payment before the first instalment's due date (paying off early is Settle early).
     onlyWhenDue: true,

@@ -16,6 +16,7 @@ import { InlineDocument } from './DocumentViewer.jsx';
 import Sikaba from '../features/sikaba/Sikaba.jsx';
 import { VendorDueAlert } from '../features/vendor/VendorPage.jsx';
 import { useBranding } from '../lib/branding.js';
+import { useFieldAppOn } from '../lib/fieldApp.js';
 import { articleForPath } from '../features/help/articles.js';
 
 const NAV = [
@@ -27,7 +28,7 @@ const NAV = [
   { to: '/collections/accounts', keys: 'officer cash handover remittance reconcile shortage account for collections', label: 'Daily accounts', icon: BookOpenCheck, perm: 'collections.account', notPortfolio: true },
   { to: '/arrears', keys: 'overdue late par', label: 'Arrears', icon: AlertTriangle, perm: 'reports.view', badge: 'arrears' },
   { to: '/followup', keys: 'calls visits promises recovery', label: 'Follow-up', icon: PhoneCall, perm: 'followup.log' },
-  { to: '/field', label: 'Field app (offline)', icon: Smartphone, perm: 'repayments.post' },
+  { to: '/field', label: 'Field app (offline)', icon: Smartphone, perm: 'repayments.post', fieldApp: true }, // hidden until switched on in Operations settings
   { to: '/loan-repayment', keys: 'repayment payment pay momo take payment', label: 'Loan repayment', icon: Banknote, perm: 'repayments.post' },
   { to: '/customers', keys: 'clients kyc borrowers', label: 'Customers', icon: Users, perm: 'reports.view', badge: 'customers' },
   { to: '/transfer-customers', keys: 'move officer reassign', label: 'Transfer customers', icon: ArrowLeftRight, perm: 'customers.manage', notPortfolio: true },
@@ -148,7 +149,8 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const loc = useLocation();
-  const visible = NAV.filter((n) => (n.notPortfolio && user && portfolioOnly(user) ? false : n.perm ? can(n.perm) : n.anyPerm ? n.anyPerm.some(can) : true));
+  const fieldAppOn = useFieldAppOn();
+  const visible = NAV.filter((n) => (n.fieldApp && !fieldAppOn ? false : n.notPortfolio && user && portfolioOnly(user) ? false : n.perm ? can(n.perm) : n.anyPerm ? n.anyPerm.some(can) : true));
   const groups = [];
   visible.forEach((n) => (n.section ? groups.push({ section: n.section, items: [] }) : groups.at(-1)?.items.push(n)));
   const shown = groups.filter((g) => g.items.length);

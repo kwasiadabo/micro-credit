@@ -287,6 +287,23 @@ describe('no repayments before the first due date', () => {
 });
 
 describe('field app sync', () => {
+  it('is off until someone with Operations settings switches it on; phones can still send what they recorded', async () => {
+    const loan = await loanInArrears(21, '0');
+    const { DEFAULT_OPS_SETTINGS } = await import('@mc/shared');
+    expect(DEFAULT_OPS_SETTINGS.fieldApp).toEqual({ enabled: false });
+    await admin.put('/ops/settings', { fieldApp: { enabled: false } }); // other test files may have switched it on
+    const off = await admin.get('/ops/field/bundle');
+    expect(off.status).toBe(403);
+    expect(off.body.error.message).toMatch(/Field app is switched off/);
+    const kept = await admin.post('/ops/field/sync', { items: [{ clientRef: `field-off-${Date.now()}`, type: 'ACTION', loanId: loan.id, action: { type: 'CALL', outcome: 'NO_ANSWER' } }] });
+    expect(kept.body.data.results[0]).toMatchObject({ ok: true });
+    expect((await officer.put('/ops/settings', { fieldApp: { enabled: true } })).status).toBe(403);
+    const on = await admin.put('/ops/settings', { fieldApp: { enabled: true } });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    expect(on.body.data.fieldApp).toEqual({ enabled: true });
+    expect((await admin.get('/ops/field/bundle')).status).toBe(200);
+  });
+
   it('payments recorded offline are posted once, however often they are synced', async () => {
     const loan = await loanInArrears(21, '0');
     const bundle = (await admin.get('/ops/field/bundle')).body.data;

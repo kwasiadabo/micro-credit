@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CloudOff, Download, MapPin, Phone, RefreshCw, Search, Wifi } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { askRecordAgain } from '../../lib/confirmDuplicate.js';
 import { useAuth } from '../../lib/auth.jsx';
+import { useFieldApp } from '../../lib/fieldApp.js';
 import { dateTime, money, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Textarea } from '../../components/ui.jsx';
 
@@ -70,6 +71,17 @@ export default function FieldPage() {
   const [modal, setModal] = useState(null);
 
   const saveQueue = (next) => { setQueue(next); write(QUEUE, next); };
+  // Switched off in Operations settings: no list on the phone and nothing new recorded, but what is already
+  // recorded here can still be sent, so money collected reaches the office.
+  const [enabled, confirmed] = useFieldApp();
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  useEffect(() => {
+    if (enabled) { if (navigator.onLine) download(); return; }
+    if (!confirmed) return; // not yet heard from the office: keep the list in case it is still on
+    setBundle(null);
+    try { localStorage.removeItem(BUNDLE); } catch { /* storage blocked */ }
+  }, [enabled, confirmed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const download = useCallback(async () => {
     setBusy(true);
@@ -115,13 +127,13 @@ export default function FieldPage() {
   }, [sendOnce]);
 
   useEffect(() => {
-    const on = () => { setOnline(true); sync().finally(download); };
+    const on = () => { setOnline(true); sync().finally(() => enabledRef.current && download()); };
     const off = () => setOnline(false);
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
     // With signal the list is always fetched afresh, so loans paid off, moved or deleted at the office drop off;
     // the copy on the phone is only for working without signal.
-    if (navigator.onLine) sync().finally(download);
+    if (navigator.onLine) sync(); // the list itself is fetched by the effect above, while the app is switched on
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -171,12 +183,19 @@ export default function FieldPage() {
         actions={
           <>
             <Badge tone={online ? 'green' : 'amber'}>{online ? <span className="inline-flex items-center gap-1"><Wifi className="size-3" />Online</span> : <span className="inline-flex items-center gap-1"><CloudOff className="size-3" />Offline</span>}</Badge>
-            <Button variant="secondary" icon={Download} loading={busy} disabled={!online} onClick={download}>Refresh list</Button>
+            {enabled && <Button variant="secondary" icon={Download} loading={busy} disabled={!online} onClick={download}>Refresh list</Button>}
             <Button icon={RefreshCw} loading={busy} disabled={!online || !pending.length} onClick={sync}>Send {pending.length || ''}</Button>
           </>
         }
       />
+      {!enabled && (
+        <Card className="mb-3">
+          <p className="text-sm font-medium text-slate-900">The Field app is switched off.</p>
+          <p className="mt-1 text-sm text-slate-600">Take payments at the branch or through Collections. An administrator can switch the Field app on under Operations settings.{pending.length ? ` ${pending.length} item${pending.length === 1 ? ' is' : 's are'} still on this phone: press Send when there is signal so they reach the office.` : ''}</p>
+        </Card>
+      )}
       {message && <p className={`mb-3 rounded-lg px-3 py-2 text-sm ring-1 ${message.ok ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : 'bg-amber-50 text-amber-900 ring-amber-200'}`}>{message.text}</p>}
+      {enabled && <>
       <div className="mb-3 grid grid-cols-3 gap-2 text-center text-sm">
         <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200"><p className="text-xs text-slate-500">To visit</p><p className="font-semibold">{bundle?.rows.length ?? 0}</p></div>
         <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200"><p className="text-xs text-slate-500">Collected today</p><p className="font-semibold tabular-nums">{money(total)}</p></div>
@@ -214,6 +233,7 @@ export default function FieldPage() {
           );
         })}
       </ul>
+      </>}
       {queue.length > 0 && (
         <Card title="Recorded on this phone" className="mt-4">
           <ul className="divide-y divide-slate-100 text-sm">

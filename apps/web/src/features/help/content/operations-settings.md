@@ -60,6 +60,10 @@ The largest loan (or group loan total) each role may approve alone; blank = no l
 - **Evening text to managers** and its **Time** (18:00 by default): the people who take [daily accounts](help:daily-accounts) in each branch get a text naming the loan officers who have not accounted for the day, and earlier days still open.
 - **Stop loan officers collecting while an old day is not accounted for**, with the **Days allowed to account** (1 = by the end of the next day). Off by default. While on, a loan officer with an older day not accounted for can't take payments, deposits or susu or download a collection sheet; field app payments taken offline still sync. Only days from when it is switched on count; the page shows the date.
 
+## Field app
+
+- **Make the Field app available**: off by default. While off, *Field app (offline)* is hidden from the menu, phones can't download a collection list and nothing new can be recorded in it; payments and visits already recorded on a phone can still be sent, so no money collected is lost, and the list is removed from phones once they have signal. Switch it on when the company decides officers may collect in the field without signal. Only someone with Operations settings (an administrator unless roles are changed) can change it; every change is in the audit log.
+
 ## Settlement & commission
 
 - **Rebate on interest and charges not yet due (%)** — for early settlement and top-ups. 100 = the customer pays no interest for the remaining term.

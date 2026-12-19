@@ -8,6 +8,9 @@ summary: Collecting payments and recording visits on a phone, with or without si
 perms: repayments.post
 ---
 
+> [!note]
+> The Field app is **off until an administrator switches it on** (Operations settings → *Daily accounts & Field app* → **Make the Field app available**). While it is off, *Field app (offline)* is not in the menu and the page says so; anything already recorded on your phone can still be sent with **Send**, so take payments at the branch or through Collections.
+
 ## How it works
 
 The Field app keeps your collection list on the phone, so you can record payments and visits where there is no signal. Everything you record is **saved on the phone first** and sent to the office when there is signal — each item exactly once.

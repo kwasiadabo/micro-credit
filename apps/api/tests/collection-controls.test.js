@@ -136,6 +136,7 @@ describe('days not accounted for', () => {
     expect(refused.status).toBe(403);
     expect(refused.body.error).toMatchObject({ code: 'ACCOUNT_OVERDUE' });
     expect(refused.body.error.message).toMatch(/have not been accounted for/);
+    expect((await admin.put('/ops/settings', { fieldApp: { enabled: true } })).status).toBe(200);
     expect((await officer.get('/ops/field/bundle')).body.error.code).toBe('ACCOUNT_OVERDUE');
     const clientRef = `cc-offline-${Date.now()}`;
     const synced = await officer.post('/ops/field/sync', { items: [{ clientRef, type: 'PAYMENT', loanId: loan.id, amount: '5', method: 'CASH' }] });
