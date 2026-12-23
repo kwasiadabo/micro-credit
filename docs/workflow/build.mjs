@@ -78,7 +78,7 @@ const PHASES = [
   ]],
   ['3. The day\'s cash', 'Every cedi in or out goes through SikaDesk the moment it moves.', [
     ['BM', '07:00 <b>Messages → Review</b>: untick anyone who should not get a reminder, then <b>Send selected</b>.'],
-    ['LO', 'Takes loan repayments with <b>Loan repayment</b> or Collections. Where an administrator has switched the <b>Field app</b> on, opens it with signal and records repayments and visits, even offline. Collateral is never taken in the Field app: it is paid at the branch.'],
+    ['LO', 'Takes loan repayments with <b>Loan repayment</b> or Collections, on any day once the loan is paid out (before the first due date they count as paid in advance). Where an administrator has switched the <b>Field app</b> on, opens it with signal and records repayments and visits, even offline. Collateral is never taken in the Field app: it is paid at the branch.'],
     ['CASH', 'Counter payments, payouts, collateral payments; records every till expense with its receipt.'],
     ['CASH LO', 'Customers\' money is taken only as <b>cash collateral</b> for their loans (with the fees, on a loan, or <b>Pay in</b>), never as a repayment and never called savings. Refunds only when no loan is being repaid. Collateral handed to an officer goes to the branch that day, apart from collections.'],
     ['LO COLL', 'Hand over the day\'s money, split by cash and MoMo; every payment taken is posted first.'],
