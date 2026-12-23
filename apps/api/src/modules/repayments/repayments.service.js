@@ -1,4 +1,4 @@
-import { allocatePayment, displayDay, instalmentOutstanding, sum } from '@mc/shared';
+import { allocatePayment, instalmentOutstanding, sum } from '@mc/shared';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { findForUpdate } from '../../lib/locking.js';
@@ -15,7 +15,6 @@ import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.ser
 import { Customer } from '../../models/index.js';
 import { ghs, loanValues, queueSms } from '../sms/sms.service.js';
 import { guardDuplicate } from '../../lib/duplicates.js';
-import { opsSettings } from '../ops/settings.js';
 import { assertMayCollect } from '../collections/accounts.service.js';
 
 /** A recovery on a written-off loan is undone on its own: the schedule was never touched. */
@@ -71,21 +70,8 @@ export async function applyAllocations(repayment, rows, result, transaction) {
 
 /** `groupRepaymentId` (set by the group repayment flow) links the member's share to the group receipt. */
 /** `byHand`: entered by a person (the repayment form or the field app), so a likely duplicate is refused unless confirmed. */
-/**
- * No repayment before the first due date: refused (NOT_DUE_YET) while instalment 1 is due after `paymentDate`, unless
- * Operations settings turn the rule off. `rows`: the loan's schedule in instalment order, or its id to load it.
- */
-export async function assertFirstDueReached(rows, paymentDate = today(), transaction) {
-  if (!(await opsSettings(transaction)).repayments.onlyWhenDue) return;
-  const schedule = Array.isArray(rows) ? rows : await loadSchedule(rows, transaction);
-  const first = schedule[0]; // instalment 1
-  if (first && first.dueDate > paymentDate) {
-    throw conflict(`Repayments start on the first due date: the first payment of GH₵${ghs(instalmentOutstanding(toEngine(first)))} is due on ${displayDay(first.dueDate)}. Take the payment from that day. To pay off the whole loan early, use Settle early on the loan’s page.`, 'NOT_DUE_YET', { firstDueDate: first.dueDate });
-  }
-}
-
-/** `onlyWhenDue`: the repayment form and the field app; refused before the first instalment's due date (Operations settings can turn this off). After it, any day. */
-export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null, byHand = false, onlyWhenDue = false, captured = false } = {}) {
+/** A repayment is taken on any day from the payout on: before the first due date it pays the first instalments in advance. */
+export async function postRepayment(req, loanId, input, { transaction: outer, groupRepaymentId = null, byHand = false, captured = false } = {}) {
   return withTx(outer, async (transaction) => {
     // Sent again by the field app or MTN: the first one counts, the rest return it.
     if (input.clientRef) {
@@ -114,7 +100,6 @@ export async function postRepayment(req, loanId, input, { transaction: outer, gr
     assertBackdateAllowed(req.user, paymentDate, today(), 'A repayment dated');
 
     const rows = await loadSchedule(loan.id, transaction);
-    if (onlyWhenDue) await assertFirstDueReached(rows, paymentDate, transaction);
     const outstanding = sum(rows.map((r) => instalmentOutstanding(toEngine(r))));
     // More than is owed: refused, unless the extra is to be held for the customer (refunded or moved to savings later).
     let excess = 0;

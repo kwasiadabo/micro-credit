@@ -58,7 +58,6 @@ router.put(
         approverCannotDisburse: z.boolean().optional(),
         restructureHeadOfficeFrom: moneyInput.nullable().optional(),
       }).optional(),
-      repayments: z.object({ onlyWhenDue: z.boolean() }).optional(),
       fieldApp: z.object({ enabled: z.boolean() }).optional(),
       askSikaDesk: z.object({ enabled: z.boolean() }).optional(),
       sikaba: z.object({ enabled: z.boolean() }).optional(),

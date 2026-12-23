@@ -57,7 +57,6 @@ A customer who wants collateral back can't get it in the field. Refunds are done
 ### When the office refuses a payment
 
 - **The same amount on the same loan again**: saving it on the phone asks first; choose **Record it as well** only if it is a separate payment. If the office already has the same payment (for example taken at the counter), the item shows **Not saved** with **Don't record it** and **Record it as well**.
-- **Before the loan's first due date**: no payment is taken until the first instalment is due. The item shows **Not saved**; tap **Remove** to take it off the phone.
 - **The loan is no longer in the system** (removed at the office, for example after the data was cleared): the item shows that message. Check with the office, then tap **Remove**.
 - **Anything else not saved** is tried again when you send. If it can't be fixed, **Remove** takes it off the phone after a warning. For a payment, hand the cash in so it's recorded at the office.
 

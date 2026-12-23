@@ -1,7 +1,7 @@
 /**
  * Mobile money (MTN MoMo) collections and payouts.
  *
- *   Collect   Staff ask the customer to pay from their phone (not before the loan's first due date); when MTN
+ *   Collect   Staff ask the customer to pay from their phone (any day once the loan is paid out); when MTN
  *             reports SUCCESSFUL the repayment is posted (method MOBILE_MONEY, reference = MTN's transaction id)
  *             exactly once.
  *   Pay out   An approved loan is sent to the customer's wallet; the loan is disbursed only when MTN reports
@@ -18,7 +18,7 @@ import { today } from '../../lib/time.js';
 import { assertInScope } from '../../middleware/auth.js';
 import { sequelize, Customer, Loan, MomoTransaction, User } from '../../models/index.js';
 import { disburse, previewForLoan } from '../loans/loans.service.js';
-import { assertFirstDueReached, postRepayment } from '../repayments/repayments.service.js';
+import { postRepayment } from '../repayments/repayments.service.js';
 import { momoCurrency, momoEnabled, requestToPay, status, transfer } from './momo.client.js';
 
 function ready() {
@@ -37,8 +37,6 @@ export async function startCollection(req, loanId, { amount, phone }) {
   const loan = await loanFor(req, loanId);
   if (loan.status !== 'ACTIVE') throw conflict('Payments can only be requested on an active loan', 'INVALID_STATUS');
   if (amount > loan.totalOutstanding) throw badRequest(`Amount exceeds the outstanding balance of ${(loan.totalOutstanding / 100).toFixed(2)}`);
-  // Checked before the customer is asked to pay: once MTN confirms, the money is in and is always posted.
-  await assertFirstDueReached(loan.id);
   const number = msisdn(phone ?? loan.customer.phone);
   if (!number) throw badRequest('Enter the customer\'s MTN mobile money number');
   const referenceId = crypto.randomUUID();

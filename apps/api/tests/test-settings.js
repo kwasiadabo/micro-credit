@@ -11,7 +11,7 @@ import { bookSettings } from '../src/modules/accounting/gl.service.js';
 
 const s = await bookSettings();
 await s.update({
-  opsSettings: { ...(s.opsSettings ?? {}), repayments: { onlyWhenDue: false }, sms: { ...(s.opsSettings?.sms ?? {}), quietHours: { enabled: false, from: '20:00', to: '07:00' } }, approvals: { ...(s.opsSettings?.approvals ?? {}), secondApprover: false } },
+  opsSettings: { ...(s.opsSettings ?? {}), sms: { ...(s.opsSettings?.sms ?? {}), quietHours: { enabled: false, from: '20:00', to: '07:00' } }, approvals: { ...(s.opsSettings?.approvals ?? {}), secondApprover: false } },
   complianceSettings: { ...(s.complianceSettings ?? {}), kycBeforeLoan: false, consentBeforeLoan: false, acceptanceBeforePayout: false, idleTimeoutMinutes: 0 },
 });
 await sequelize.close();

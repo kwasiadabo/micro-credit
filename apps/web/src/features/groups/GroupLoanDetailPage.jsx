@@ -8,13 +8,12 @@ import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
-import { date, dateDay, fullName, humanize, money, moneyPlain, todayIso, rateText, paidAt } from '../../lib/format.js';
+import { date, fullName, humanize, money, moneyPlain, todayIso, rateText, paidAt } from '../../lib/format.js';
 import CustomerAvatar from '../customers/CustomerAvatar.jsx';
 import { useDebounced } from '../loans/NewLoanPage.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 import { RoleBadge } from './GroupDetailPage.jsx';
 import { UpfrontBadge } from '../loans/ApprovalsPage.jsx';
-import { useOpsSettings } from '../loans/LoanOps.jsx';
 import { PendingRequests, SecondNote, doneOrAsked, useSecondApprover } from '../loans/Requests.jsx';
 
 const inv = ['group-loan', 'group-loans', 'group', 'groups', 'loans', 'loan', 'dashboard', 'cheques'];
@@ -26,7 +25,6 @@ export default function GroupLoanDetailPage() {
   const [tab, setTab] = useState('members');
   const [modal, setModal] = useState(null);
   const { data: gl, isLoading, error } = useApi('group-loan', `/group-loans/${id}`);
-  const ops = useOpsSettings();
   const compliance = useApi('compliance-settings', '/compliance/settings');
   if (isLoading) return <Loading />;
   if (error) return <ErrorBox error={error} />;
@@ -38,8 +36,6 @@ export default function GroupLoanDetailPage() {
   const started = ['ACTIVE', 'CLOSED', 'WRITTEN_OFF'].includes(gl.status);
   // Members whose loan has been paid out have a loan statement.
   const withStatement = gl.members.filter((m) => PAID_OUT.has(m.status));
-  // No group payment before the first due date (the server refuses it too), unless Operations settings turn it off.
-  const notStarted = ops.data?.repayments?.onlyWhenDue !== false && !!gl.firstRepaymentDate && gl.firstRepaymentDate > todayIso();
 
   return (
     <>
@@ -62,9 +58,7 @@ export default function GroupLoanDetailPage() {
               </>
             ))}
             {gl.status === 'APPROVED' && can('loans.disburse') && <Button icon={Banknote} disabled={unverified.length > 0} title={kycWhy} onClick={() => setModal('disburse')}>Disburse to members</Button>}
-            {gl.status === 'ACTIVE' && can('repayments.post') && (notStarted
-              ? <Button icon={Receipt} disabled title={`Repayments start on the first due date, ${dateDay(gl.firstRepaymentDate)}.`}>Record group payment</Button>
-              : <Button icon={Receipt} onClick={() => setModal('repay')}>Record group payment</Button>)}
+            {gl.status === 'ACTIVE' && can('repayments.post') && <Button icon={Receipt} onClick={() => setModal('repay')}>Record group payment</Button>}
             {gl.disbursementDate && (
               <Button
                 variant="secondary"

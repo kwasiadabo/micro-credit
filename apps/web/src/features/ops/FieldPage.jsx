@@ -22,7 +22,8 @@ const toMinor = (v) => Math.round(Number(String(v).replace(/,/g, '')) * 100);
 let sending = null;
 let sendAgain = false;
 /** Refused by the office in a way sending again won't change: they wait for the officer, never resent on their own. */
-const HELD = new Set(['POSSIBLE_DUPLICATE', 'NOT_DUE_YET', 'LOAN_GONE']);
+// Payments once refused as "before the first due date" are no longer held: they are sent again and taken.
+const HELD = new Set(['POSSIBLE_DUPLICATE', 'LOAN_GONE']);
 
 /** Best-effort position (a few seconds at most); null if refused or unavailable. */
 const position = () =>
@@ -159,7 +160,7 @@ export default function FieldPage() {
     if (navigator.onLine) sync();
   };
 
-  /** An item the office refused (likely duplicate, or before the first due date): record it as well, or take it off the phone. */
+  /** An item the office held (likely duplicate, or the loan is gone): record it as well, or take it off the phone. */
   const resolveHeld = (clientRef, yes) => {
     const next = read(QUEUE, []).flatMap((i) => (i.clientRef !== clientRef ? [i] : yes ? [{ ...i, confirmDuplicate: true, code: null, error: null }] : []));
     saveQueue(next);
@@ -246,7 +247,7 @@ export default function FieldPage() {
                       <Button size="sm" variant="secondary" onClick={() => resolveHeld(i.clientRef, true)}>Record it as well</Button>
                     </span>
                   )}
-                  {(i.code === 'NOT_DUE_YET' || i.code === 'LOAN_GONE') && !i.done && (
+                  {i.code === 'LOAN_GONE' && !i.done && (
                     <span className="mt-1 flex gap-2">
                       <Button size="sm" variant="secondary" onClick={() => resolveHeld(i.clientRef, false)}>Remove</Button>
                     </span>

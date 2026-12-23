@@ -75,10 +75,7 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
   // switches each on: Ask SikaDesk (questions about the business, for managers) and Sikaba (the in-app guide).
   askSikaDesk: { enabled: false },
   sikaba: { enabled: false },
-  repayments: {
-    // The repayment form refuses a payment before the first instalment's due date (paying off early is Settle early).
-    onlyWhenDue: true,
-  },
+
   settlement: {
     rebatePct: 100, // share of the not-yet-due interest waived when a loan is settled early
   },

@@ -7,7 +7,7 @@ import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { bankLabel, useBankAccounts } from '../../lib/lookups.js';
 import CustomerAvatar from '../customers/CustomerAvatar.jsx';
-import { FollowUpTab, LoanLinks, LoanOpsActions, useOpsSettings } from './LoanOps.jsx';
+import { FollowUpTab, LoanLinks, LoanOpsActions } from './LoanOps.jsx';
 import { CancelChequeModal, ChequeBadge, ClearChequesModal, ReissueChequeModal } from '../cheques/ChequeModals.jsx';
 import { date, dateDay, dateTime, fullName, graceText, humanize, money, moneyPlain, todayIso, rateText, paidAt } from '../../lib/format.js';
 import DisclosureTab from './DisclosureTab.jsx';
@@ -26,8 +26,6 @@ export default function LoanDetailPage() {
   const { can, user } = useAuth();
   const [tab, setTab] = useState('schedule');
   const [modal, setModal] = useState(null);
-  const ops = useOpsSettings();
-  const onlyWhenDue = ops.data?.repayments?.onlyWhenDue !== false;
   const loan = useApi('loan', `/loans/${id}`);
   const schedule = useApi('schedule', `/loans/${id}/schedule`, undefined, { enabled: !!loan.data?.disbursementDate });
   const repayments = useApi('repayments', `/loans/${id}/repayments`, undefined, { enabled: !!loan.data?.disbursementDate });
@@ -73,10 +71,8 @@ export default function LoanDetailPage() {
             ))}
             {l.status === 'APPROVED' && can('loans.disburse') && !l.groupLoan && <Button icon={Banknote} disabled={kycBlock} title={kycBlock ? kycWhy : undefined} onClick={() => setModal('disburse')}>Disburse</Button>}
             {l.status === 'ACTIVE' && can('loans.writeoff') && <Button variant="secondary" icon={Ban} onClick={() => setModal('writeoff')}>Write off</Button>}
-            {l.status === 'ACTIVE' && can('repayments.post') && (onlyWhenDue && firstDue(schedule.data) > todayIso()
-              ? <Button icon={Receipt} disabled title={`Repayments start on the first due date, ${dateDay(firstDue(schedule.data))}. To pay off the loan early, use Settle early.`}>Post repayment</Button>
-              : <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>)}
-            <LoanOpsActions loan={l} firstDue={firstDue(schedule.data)} />
+            {l.status === 'ACTIVE' && can('repayments.post') && <Button icon={Receipt} onClick={() => setModal('repay')}>Post repayment</Button>}
+            <LoanOpsActions loan={l} />
             <CorrectLoanButton loan={l} />
             {l.status !== 'REJECTED' && (
               <Button
@@ -725,7 +721,6 @@ function DisburseModal({ open, loan, onClose }) {
 
 /** Post a repayment on a running loan (also used by the Loan repayment page). */
 /** Instalment 1's due date: no repayment is taken on the form before it. */
-const firstDue = (rows) => (Array.isArray(rows) ? rows.find((r) => r.instalmentNo === 1)?.dueDate ?? null : null);
 
 export function RepayModal({ open, loan, onClose }) {
   const suggested = loan.arrearsAmount || null;

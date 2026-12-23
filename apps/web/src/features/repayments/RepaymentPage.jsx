@@ -5,15 +5,14 @@ import { api } from '../../lib/api.js';
 import { portfolioOnly } from '@mc/shared';
 import { useList } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { date, dateDay, fullName, money, todayIso } from '../../lib/format.js';
+import { date, fullName, money } from '../../lib/format.js';
 import { Button, Card, Input, PageHeader, Pagination, Table, pageStart } from '../../components/ui.jsx';
 import { RepayModal } from '../loans/LoanDetailPage.jsx';
-import { useOpsSettings } from '../loans/LoanOps.jsx';
 
 /**
  * Loan repayment: running loans only, within the user's reach (a loan officer sees only their own customers,
- * a branch's staff their branch). Find the customer, then Take payment: from the first due date on (the server
- * refuses it before then too); paying off a loan early is Settle early on the loan's page.
+ * a branch's staff their branch). Find the customer, then Take payment, on any
+ * day once the loan is paid out (before the first due date it pays the first instalments in advance).
  */
 /** Red when overdue, amber when due today, green when the next instalment is not yet due. */
 const DUE_STYLE = {
@@ -39,8 +38,6 @@ export default function RepaymentPage() {
   const [p, setP] = useState({ page: 1, q: '', status: 'ACTIVE', withDue: 'true' });
   const { data, isFetching } = useList('loans', '/loans', p);
   const [loan, setLoan] = useState(null);
-  const ops = useOpsSettings();
-  const onlyWhenDue = ops.data?.repayments?.onlyWhenDue !== false;
   const portfolio = !!user && portfolioOnly(user);
   return (
     <>
@@ -80,9 +77,7 @@ export default function RepaymentPage() {
               render: (l) => (
                 <span className="inline-flex items-center justify-end gap-1">
                   <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/loans/${l.id}/statement`, undefined, { title: `Loan statement ${l.loanNo}` })} title={`Loan statement ${l.loanNo}: every payment and the balance`} aria-label={`Loan statement ${l.loanNo}`} />
-                  {onlyWhenDue && l.due?.firstDate > todayIso()
-                    ? <span className="text-xs text-slate-500">First payment {dateDay(l.due.firstDate)}</span>
-                    : <Button size="sm" icon={Receipt} onClick={() => setLoan(l)}>Take payment</Button>}
+                  <Button size="sm" icon={Receipt} onClick={() => setLoan(l)}>Take payment</Button>
                 </span>
               ),
             },

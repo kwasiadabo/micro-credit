@@ -113,7 +113,7 @@ export function OpsSettingsPage() {
   const [f, setF] = useState(null);
   const [tab, setTab] = useState('sms');
   useEffect(() => {
-    if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { secondApprover: data.approvals.secondApprover !== false, committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])), productLimits: Object.fromEntries(Object.entries(data.approvals.productLimits ?? {}).map(([k, v]) => [k, cedi(v)])), branchLimits: Object.fromEntries(Object.entries(data.approvals.branchLimits ?? {}).map(([k, v]) => [k, cedi(v)])), approverCannotDisburse: !!data.approvals.approverCannotDisburse, restructureHeadOfficeFrom: cedi(data.approvals.restructureHeadOfficeFrom) }, repayments: { onlyWhenDue: data.repayments?.onlyWhenDue !== false }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])), collections: { eveningAlert: data.collections?.eveningAlert !== false, eveningAt: data.collections?.eveningAt ?? '18:00', block: data.collections?.blockAfterDays != null, blockAfterDays: String(data.collections?.blockAfterDays ?? 1), blockSince: data.collections?.blockSince ?? null }, fieldApp: { enabled: data.fieldApp?.enabled === true }, askSikaDesk: { enabled: data.askSikaDesk?.enabled === true }, sikaba: { enabled: data.sikaba?.enabled === true } });
+    if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { secondApprover: data.approvals.secondApprover !== false, committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])), productLimits: Object.fromEntries(Object.entries(data.approvals.productLimits ?? {}).map(([k, v]) => [k, cedi(v)])), branchLimits: Object.fromEntries(Object.entries(data.approvals.branchLimits ?? {}).map(([k, v]) => [k, cedi(v)])), approverCannotDisburse: !!data.approvals.approverCannotDisburse, restructureHeadOfficeFrom: cedi(data.approvals.restructureHeadOfficeFrom) }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])), collections: { eveningAlert: data.collections?.eveningAlert !== false, eveningAt: data.collections?.eveningAt ?? '18:00', block: data.collections?.blockAfterDays != null, blockAfterDays: String(data.collections?.blockAfterDays ?? 1), blockSince: data.collections?.blockSince ?? null }, fieldApp: { enabled: data.fieldApp?.enabled === true }, askSikaDesk: { enabled: data.askSikaDesk?.enabled === true }, sikaba: { enabled: data.sikaba?.enabled === true } });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
     sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, quietHours: f.sms.quietHours, receiptCheck: f.sms.receiptCheck, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
@@ -127,7 +127,6 @@ export function OpsSettingsPage() {
       approverCannotDisburse: f.approvals.approverCannotDisburse,
       restructureHeadOfficeFrom: f.approvals.restructureHeadOfficeFrom || null,
     },
-    repayments: { onlyWhenDue: f.repayments.onlyWhenDue },
     settlement: { rebatePct: Number(f.settlement.rebatePct) },
     commission: Object.fromEntries(Object.entries(f.commission).map(([k, v]) => [k, Number(v)])),
     collections: { eveningAlert: f.collections.eveningAlert, eveningAt: f.collections.eveningAt, blockAfterDays: f.collections.block ? Number(f.collections.blockAfterDays) : null },
@@ -263,9 +262,6 @@ export function OpsSettingsPage() {
       )}
       {tab === 'money' && (
         <div className="grid gap-5 lg:grid-cols-2">
-          <Card title="Repayments">
-            <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.repayments.onlyWhenDue} onChange={(e) => set('repayments.onlyWhenDue', e.target.checked)} /><span>No repayments before the first due date<span className="block text-xs text-slate-500">Until a loan's first instalment is due, Take payment, Post repayment, Record group payment and MoMo request are off and field payments are refused; after that, payments are taken any day. Paying off a whole loan early is still done with Settle early.</span></span></label>
-          </Card>
           <Card title="Early settlement">
             <Field label="Rebate on interest and charges not yet due (%)" hint="100 = the customer pays no interest for the remaining term"><Input inputMode="decimal" value={f.settlement.rebatePct} onChange={(e) => set('settlement.rebatePct', e.target.value)} /></Field>
           </Card>

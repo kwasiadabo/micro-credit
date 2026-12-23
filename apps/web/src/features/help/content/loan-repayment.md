@@ -22,7 +22,7 @@ What the customer owes **now**, worked out from the schedule as of today. Its co
 | Amber | Due today, nothing late | Today's instalment. |
 | Green | Nothing due yet | The next instalment and its date. |
 
-**No payment before the first due date.** Until a loan's first instalment is due, there is no **Take payment** button: it shows *First payment* and the date (with its day) instead, **Post repayment** on the loan's page is greyed out, **Record group payment** on a group loan and **MoMo request** are greyed out too, and a payment sent from [Field collections](help:field-app) is refused (the phone shows it with a **Remove** button). From the first due date on, payments are taken any day, also ahead of later instalments. To pay off a whole loan early, use **Settle early** on the loan's page. An administrator can turn this rule off under *Operations settings → Money → Repayments*.
+**Payments on any day.** A repayment is taken on any day once the loan is paid out, including before the first instalment is due: it goes to the first instalment and is counted as paid in advance. The same goes for **Post repayment** on the loan's page, **Record group payment**, **MoMo request** and payments sent from [Field collections](help:field-app). To pay off a whole loan early with the rebate on interest not yet due, use **Settle early** on the loan's page instead.
 
 ## Taking a payment
 

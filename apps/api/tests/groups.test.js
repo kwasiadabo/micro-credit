@@ -150,18 +150,13 @@ describe('group repayments', () => {
     expect((await cashier.get(`/group-loans/${groupLoanId}/repayment-split?amount=99999`)).status).toBe(400);
   });
 
-  it('refuses a group payment dated before the first due date', async () => {
+  it('takes a group payment dated before the first due date', async () => {
     const gl = (await admin.get(`/group-loans/${groupLoanId}`)).body.data;
     expect(gl.disbursementDate < gl.firstRepaymentDate).toBe(true);
-    expect((await admin.put('/ops/settings', { repayments: { onlyWhenDue: true } })).status).toBe(200);
-    try {
-      const early = await admin.post(`/group-loans/${groupLoanId}/repayments`, { amount: '10', method: 'CASH', paymentDate: gl.disbursementDate });
-      expect(early.status, JSON.stringify(early.body)).toBe(409);
-      expect(early.body.error.code).toBe('NOT_DUE_YET');
-      expect(early.body.error.message).toMatch(/first payment is due/);
-    } finally {
-      await admin.put('/ops/settings', { repayments: { onlyWhenDue: false } });
-    }
+    const early = await admin.post(`/group-loans/${groupLoanId}/repayments`, { amount: '10', method: 'CASH', paymentDate: gl.disbursementDate });
+    expect(early.status, JSON.stringify(early.body)).toBe(201);
+    const after = (await admin.get(`/group-loans/${groupLoanId}`)).body.data;
+    expect(after.totalOutstanding ?? 0).toBeLessThanOrEqual(gl.totalOutstanding ?? 0);
   });
 
   it('takes one payment from the group and receipts each member\'s share', async () => {

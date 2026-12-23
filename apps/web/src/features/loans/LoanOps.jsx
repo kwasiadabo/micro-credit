@@ -5,7 +5,7 @@ import { PAYMENT_METHODS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { date, dateDay, dateTime, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
+import { date, dateTime, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
 import { useRoles } from '../../lib/lookups.js';
 import { SecondNote, doneOrAsked, useSecondApprover } from './Requests.jsx';
 import { Button, Card, Field, Input, Loading, Modal, Select, StatusBadge, Table, Textarea } from '../../components/ui.jsx';
@@ -145,8 +145,8 @@ function MomoModal({ loan, payout, onClose }) {
   );
 }
 
-/** Extra actions for the loan page header. `firstDue`: instalment 1's due date (no MoMo request before it). */
-export function LoanOpsActions({ loan: l, firstDue }) {
+/** Extra actions for the loan page header. */
+export function LoanOpsActions({ loan: l }) {
   const nav = useNavigate();
   const { can } = useAuth();
   const ops = useOpsSettings();
@@ -154,13 +154,10 @@ export function LoanOpsActions({ loan: l, firstDue }) {
   const momo = ops.data?.momoMode && ops.data.momoMode !== 'off';
   const close = () => setModal(null);
   const active = l.status === 'ACTIVE';
-  const notStarted = ops.data?.repayments?.onlyWhenDue !== false && !!firstDue && firstDue > todayIso();
   return (
     <>
       {active && can('followup.log') && <Button variant="secondary" icon={PhoneCall} onClick={() => setModal('action')}>Follow-up</Button>}
-      {active && momo && can('momo.use') && (notStarted
-        ? <Button variant="secondary" icon={Smartphone} disabled title={`Repayments start on the first due date, ${dateDay(firstDue)}.`}>MoMo request</Button>
-        : <Button variant="secondary" icon={Smartphone} onClick={() => setModal('momo')}>MoMo request</Button>)}
+      {active && momo && can('momo.use') && <Button variant="secondary" icon={Smartphone} onClick={() => setModal('momo')}>MoMo request</Button>}
       {l.status === 'APPROVED' && momo && can('loans.disburse') && !l.groupLoan && !l.topUpOf && <Button variant="secondary" icon={Smartphone} onClick={() => setModal('payout')}>Pay out by MoMo</Button>}
       {active && can('repayments.post') && <Button variant="secondary" icon={Wallet} onClick={() => setModal('settle')}>Settle early</Button>}
       {active && can('loans.modify') && (l.penaltyOutstanding > 0 || l.interestOutstanding > 0) && <Button variant="secondary" icon={HandHeart} onClick={() => setModal('waiver')}>Waive</Button>}

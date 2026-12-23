@@ -43,7 +43,7 @@ Or take them with the application: on the group loan application, tick **Take th
 
 ## Group payments
 
-**Record group payment**: the **Amount received from the group**, method, date, reference, notes. It is greyed out until the group's **first due date**; from that day on, payments are taken any day (an administrator can turn this rule off under *Operations settings → Money → Repayments*).
+**Record group payment**: the **Amount received from the group**, method, date, reference, notes. Payments are taken on any day once the group loan is paid out, also before the first due date (they are counted as paid in advance).
 
 - **Share automatically** pays what each member has due first (in proportion if the money is short), then spreads any extra over their balances.
 - Or change any member's amount by hand; the shared total must equal the amount received.

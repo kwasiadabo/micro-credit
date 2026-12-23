@@ -254,35 +254,33 @@ describe('MTN MoMo (mock)', () => {
   });
 });
 
-describe('no repayments before the first due date', () => {
-  it('the repayment form, the field app and MoMo requests refuse a payment before the first due date; after it, any day', async () => {
-    expect((await admin.put('/ops/settings', { repayments: { onlyWhenDue: true } })).status).toBe(200);
-    try {
-      const fresh = await activeLoan('500', 4);
-      const early = await cashier.post(`/loans/${fresh.id}/repayments`, { amount: '20', method: 'CASH' });
-      expect(early.status).toBe(409);
-      expect(early.body.error.code).toBe('NOT_DUE_YET');
-      expect(early.body.error.message).toMatch(/first payment/);
-      // The field app too.
-      const field = (await cashier.post('/ops/field/sync', { items: [{ clientRef: `field-${Date.now()}-early`, type: 'PAYMENT', loanId: fresh.id, amount: '20', method: 'CASH', capturedAt: new Date().toISOString() }] })).body.data.results[0];
-      expect(field).toMatchObject({ ok: false, code: 'NOT_DUE_YET' });
-      // MTN MoMo: refused before the customer is asked to pay (no transaction is started).
-      const momo = await cashier.post('/ops/momo/collect', { loanId: fresh.id, amount: '20', phone: '0241112229' });
-      expect(momo.status).toBe(409);
-      expect(momo.body.error.code).toBe('NOT_DUE_YET');
-      const { MomoTransaction } = await import('../src/models/index.js');
-      expect(await MomoTransaction.count({ where: { loanId: fresh.id } })).toBe(0);
-      const late = await loanInArrears(21, '0');
-      expect((await cashier.post(`/loans/${late.id}/repayments`, { amount: '20', method: 'CASH' })).status).toBe(201);
-      // First instalment due 3 days ago and paid, the second not due for 4 days: still taken.
-      const ahead = await loanInArrears(10, '200');
-      expect(ahead.arrearsAmount).toBe(0);
-      expect(ahead.nextDueDate > T).toBe(true);
-      const r = await cashier.post(`/loans/${ahead.id}/repayments`, { amount: '20', method: 'CASH' });
-      expect(r.status, JSON.stringify(r.body)).toBe(201);
-    } finally {
-      await admin.put('/ops/settings', { repayments: { onlyWhenDue: false } });
-    }
+describe('repayments on any day', () => {
+  it('the repayment form, the field app and MoMo requests take a payment before the first due date, and any day after it', async () => {
+    const fresh = await activeLoan('500', 4);
+    const { LoanSchedule } = await import('../src/models/index.js');
+    const first = await LoanSchedule.findOne({ where: { loanId: fresh.id, instalmentNo: 1 } });
+    expect(first.dueDate > T).toBe(true); // nothing due yet
+    const early = await cashier.post(`/loans/${fresh.id}/repayments`, { amount: '20', method: 'CASH' });
+    expect(early.status, JSON.stringify(early.body)).toBe(201);
+    await first.reload();
+    expect(first.principalPaid + first.interestPaid + first.chargesPaid).toBe(2000); // paid ahead on instalment 1
+    // The field app too.
+    const field = (await cashier.post('/ops/field/sync', { items: [{ clientRef: `field-${Date.now()}-early`, type: 'PAYMENT', loanId: fresh.id, amount: '25', method: 'CASH', capturedAt: new Date().toISOString() }] })).body.data.results[0];
+    expect(field, JSON.stringify(field)).toMatchObject({ ok: true });
+    // MTN MoMo: the customer is asked to pay.
+    const momo = await cashier.post('/ops/momo/collect', { loanId: fresh.id, amount: '20', phone: '0241112229' });
+    expect(momo.status, JSON.stringify(momo.body)).toBe(201);
+    const late = await loanInArrears(21, '0');
+    expect((await cashier.post(`/loans/${late.id}/repayments`, { amount: '20', method: 'CASH' })).status).toBe(201);
+    // First instalment due 3 days ago and paid, the second not due for 4 days: still taken.
+    const ahead = await loanInArrears(10, '200');
+    expect(ahead.arrearsAmount).toBe(0);
+    expect(ahead.nextDueDate > T).toBe(true);
+    const r = await cashier.post(`/loans/${ahead.id}/repayments`, { amount: '20', method: 'CASH' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    // The old setting is gone: saving it changes nothing.
+    const { DEFAULT_OPS_SETTINGS } = await import('@mc/shared');
+    expect(DEFAULT_OPS_SETTINGS.repayments).toBeUndefined();
   });
 });
 
