@@ -7,7 +7,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { date, dateTime, humanize, money, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Modal, Select, StatusBadge, Textarea } from '../../components/ui.jsx';
-import { SecondNote, doneOrAsked, mayReverse, useReversalAsked } from '../loans/Requests.jsx';
+import { ReversalNote, doneOrAsked, mayReverse, useOnlyAsks, useReversalAsked } from '../loans/Requests.jsx';
 
 export const STAGE_TONE = { INCOMPLETE: 'slate', PENDING: 'amber', ENHANCED_REVIEW: 'violet', RESTRICTED: 'red', VERIFIED: 'green' };
 const AML_TONE = { CLEAR: 'green', NOT_CHECKED: 'slate', POSSIBLE_MATCH: 'amber', CONFIRMED_MATCH: 'red' };
@@ -343,6 +343,7 @@ function CollateralPayments({ loan }) {
 function ReverseCollateralModal({ loan, payment: p, onClose }) {
   const [reason, setReason] = useState('');
   const ask = useReversalAsked();
+  const onlyAsks = useOnlyAsks();
   const act = useAction(() => api.post(`/loans/${loan.id}/collateral-payments/${p.receiptNo}/reverse`, { reason }), {
     success: doneOrAsked(() => `Collateral payment ${p.receiptNo} reversed`),
     invalidate: ['approval-requests', 'loan', 'loans', 'cash-collateral', 'collateral-payments', 'security', 'accounts', 'customer', 'receipts', 'ledger'],
@@ -353,7 +354,7 @@ function ReverseCollateralModal({ loan, payment: p, onClose }) {
     <Modal
       open
       onClose={onClose}
-      title={`Reverse collateral ${p.receiptNo}`}
+      title={`${onlyAsks ? 'Ask to reverse' : 'Reverse'} collateral ${p.receiptNo}`}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} disabled={reason.trim().length < 5} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : `Reverse ${money(p.amount)}`}</Button></>}
     >
       <p className="mb-3 text-sm text-slate-600">
@@ -362,7 +363,7 @@ function ReverseCollateralModal({ loan, payment: p, onClose }) {
           : <>The {money(p.amount)} taken on {date(p.paymentDate)} ({humanize(p.method).toLowerCase()}) comes out of the customer's collateral again and its accounting entry is reversed, as if it had never been taken. If the money was really received, pay it back to the customer.</>}
         {' '}The payment stays on record, marked reversed with your reason.
       </p>
-      {ask && <SecondNote />}
+      {ask && <ReversalNote />}
       <Field label="Reason *" hint="At least 5 characters; kept in the audit log"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Recorded on the wrong customer" /></Field>
     </Modal>
   );

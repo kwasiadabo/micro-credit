@@ -15,7 +15,7 @@ import CorrectLoanButton from './CorrectLoan.jsx';
 import EditScheduleButton from './EditSchedule.jsx';
 import LoanDates from '../../components/LoanDates.jsx';
 import { AssessmentTab, SecurityTab } from './LoanRisk.jsx';
-import { PendingRequests, SecondNote, doneOrAsked, mayReverse, useReversalAsked, useSecondApprover } from './Requests.jsx';
+import { PendingRequests, ReversalNote, SecondNote, doneOrAsked, mayReverse, useOnlyAsks, useReversalAsked, useSecondApprover } from './Requests.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 
 const methods = PAYMENT_METHODS.map((m) => ({ value: m, label: humanize(m) }));
@@ -790,15 +790,16 @@ function WriteOffModal({ open, loan, onClose }) {
 function ReversePriorModal({ loan, payment, onClose }) {
   const [reason, setReason] = useState('');
   const ask = useReversalAsked();
+  const onlyAsks = useOnlyAsks();
   const act = useAction(() => api.post(`/loans/${loan.id}/prior-payments/${payment.priorId}/reverse`, { reason }), { success: doneOrAsked('Payment reversed'), invalidate: [...inv, 'approval-requests'], onSuccess: () => { setReason(''); onClose(); } });
   return (
-    <Modal open={!!payment} onClose={onClose} title="Reverse a previous-system payment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse payment'}</Button></>}>
+    <Modal open={!!payment} onClose={onClose} title={onlyAsks ? 'Ask to reverse a previous-system payment' : 'Reverse a previous-system payment'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse payment'}</Button></>}>
       {payment && (
         <p className="mb-3 text-sm text-slate-600">
           {money(payment.amount)} paid on {date(payment.paymentDate)} in the previous system{payment.reference ? ` (receipt ${payment.reference})` : ''}. It comes off what was repaid before the import, the customer owes it again, and the schedule is recalculated as if it had never been paid.
         </p>
       )}
-      {ask && <SecondNote />}
+      {ask && <ReversalNote />}
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Paid by another customer; wrongly posted to this loan in the old system" /></Field>
     </Modal>
   );
@@ -807,13 +808,15 @@ function ReversePriorModal({ loan, payment, onClose }) {
 function ReverseModal({ repayment, onClose }) {
   const [reason, setReason] = useState('');
   const ask = useReversalAsked();
+  const onlyAsks = useOnlyAsks();
+  const extraSettled = ['REFUNDED', 'TO_SAVINGS'].includes(repayment?.overpayment?.status);
   const act = useAction(() => api.post(`/repayments/${repayment.id}/reverse`, { reason }), { success: doneOrAsked('Repayment reversed'), invalidate: [...inv, 'approval-requests'], onSuccess: () => { setReason(''); onClose(); } });
   return (
-    <Modal open={!!repayment} onClose={onClose} title={repayment ? `Reverse ${repayment.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse payment'}</Button></>}>
+    <Modal open={!!repayment} onClose={onClose} title={repayment ? `${onlyAsks ? 'Ask to reverse' : 'Reverse'} ${repayment.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} disabled={extraSettled} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse payment'}</Button></>}>
       {repayment && <p className="mb-3 text-sm text-slate-600">{money(repayment.amount)} received on {paidAt(repayment.paymentDate, repayment.createdAt)}. The schedule will be recalculated as if this payment had never been made.</p>}
       {repayment?.overpayment?.status === 'HELD' && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">The {money(repayment.overpayment.amount)} extra held for the customer with this payment (overpayment {repayment.overpayment.overpaymentNo}) is reversed with it.</p>}
       {['REFUNDED', 'TO_SAVINGS'].includes(repayment?.overpayment?.status) && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">The {money(repayment.overpayment.amount)} extra on this payment (overpayment {repayment.overpayment.overpaymentNo}) was already {repayment.overpayment.status === 'REFUNDED' ? 'refunded to the customer' : 'moved to their collateral'}, so this payment can't be reversed on its own.</p>}
-      {ask && <SecondNote />}
+      {ask && <ReversalNote />}
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );

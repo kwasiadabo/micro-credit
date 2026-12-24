@@ -106,6 +106,9 @@ describe('overpayments', () => {
     const rev = await manager.post(`/repayments/${r.body.data.id}/reverse`, { reason: 'Wrong loan, should have been Ama' });
     expect(rev.status).toBe(409);
     expect(rev.body.error.code).toBe('OVERPAYMENT_SETTLED');
+    const asked = await cashier.post(`/repayments/${r.body.data.id}/reverse`, { reason: 'Wrong loan, should have been Ama' });
+    expect(asked.status, 'not even asked for').toBe(409);
+    expect(asked.body.error.code).toBe('OVERPAYMENT_SETTLED');
     expect((await admin.get(`/loans/${loan.id}`)).body.data.status, 'nothing changed').toBe('CLOSED');
   });
 

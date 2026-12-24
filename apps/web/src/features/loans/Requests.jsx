@@ -37,6 +37,19 @@ export const doneOrAsked = (done) => (d) => (d?.requested ? 'Sent for approval: 
 /** Shown in a modal when the action waits for a second person. */
 export const SecondNote = () => <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">This needs a second person: it is sent for approval, and done only when someone else who may do it approves.</p>;
 
+/** True when the user only takes payments: they may ask to reverse one, never reverse it themselves. */
+export function useOnlyAsks() {
+  const { can } = useAuth();
+  return !can('repayments.reverse');
+}
+
+/** Shown in a reversal box when it is asked for: who will approve it. */
+export function ReversalNote() {
+  const onlyAsks = useOnlyAsks();
+  if (!onlyAsks) return <SecondNote />;
+  return <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">This is sent for approval: a branch manager or administrator approves it before it is done. Until then it shows on the loan, and you can withdraw it.</p>;
+}
+
 const inv = ['approval-requests', 'loan', 'loans', 'group-loan', 'group-loans', 'repayments', 'schedule', 'ledger', 'receipts', 'dashboard', 'customer', 'accounts', 'collateral-payments', 'cash-collateral', 'prior-payments'];
 
 function DecideModal({ request: q, mode, onClose }) {

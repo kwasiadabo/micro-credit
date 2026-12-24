@@ -14,7 +14,7 @@ import { useDebounced } from '../loans/NewLoanPage.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 import { RoleBadge } from './GroupDetailPage.jsx';
 import { UpfrontBadge } from '../loans/ApprovalsPage.jsx';
-import { PendingRequests, SecondNote, doneOrAsked, mayReverse, useReversalAsked } from '../loans/Requests.jsx';
+import { PendingRequests, ReversalNote, doneOrAsked, mayReverse, useOnlyAsks, useReversalAsked } from '../loans/Requests.jsx';
 
 const inv = ['group-loan', 'group-loans', 'group', 'groups', 'loans', 'loan', 'dashboard', 'cheques'];
 const toMinor = (v) => Math.round(Number(String(v ?? '').replace(/,/g, '')) * 100);
@@ -488,11 +488,12 @@ function RepayModal({ gl, onClose }) {
 function ReverseModal({ receipt, onClose }) {
   const [reason, setReason] = useState('');
   const ask = useReversalAsked();
+  const onlyAsks = useOnlyAsks();
   const act = useAction(() => api.post(`/group-loans/repayments/${receipt.id}/reverse`, { reason }), { success: doneOrAsked('Group payment reversed'), invalidate: [...inv, 'approval-requests'], onSuccess: () => { setReason(''); onClose(); } });
   return (
-    <Modal open={!!receipt} onClose={onClose} title={receipt ? `Reverse ${receipt.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse group payment'}</Button></>}>
+    <Modal open={!!receipt} onClose={onClose} title={receipt ? `${onlyAsks ? 'Ask to reverse' : 'Reverse'} ${receipt.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse group payment'}</Button></>}>
       {receipt && <p className="mb-3 text-sm text-slate-600">{money(receipt.amount)} received on {paidAt(receipt.paymentDate, receipt.createdAt)}. Every member's share is reversed and their schedules recalculated.</p>}
-      {ask && <SecondNote />}
+      {ask && <ReversalNote />}
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );

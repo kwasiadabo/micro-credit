@@ -6,6 +6,7 @@
  * name, exactly as asked. If it can no longer be done (e.g. the payment was reversed meanwhile), approval fails with
  * the reason and the request stays open to be rejected. The requester may withdraw their own request.
  */
+import { assertExtraNotSettled } from '../repayments/overpayments.service.js';
 import { can } from '@mc/shared';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
@@ -47,6 +48,7 @@ const KINDS = {
       if (!r) throw notFound('Repayment');
       if (r.reversed) throw conflict('This repayment has already been reversed', 'ALREADY_REVERSED');
       if (r.groupRepaymentId) throw conflict('This payment is part of a group receipt. Reverse the group receipt instead.', 'GROUP_REPAYMENT');
+      await assertExtraNotSettled(r.id);
       return { loan: r.loan, amount: r.amount, summary: `Reverse receipt ${r.receiptNo} (${ghs(r.amount)}) on ${r.loan.loanNo}` };
     },
     run: (req, q, transaction) => reverseRepayment(req, Number(q.target), { reason: q.reason }, { transaction }),

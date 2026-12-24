@@ -110,12 +110,18 @@ export async function overpaymentToSavings(req, id, { notes } = {}) {
  * Once refunded or moved to collateral it can't follow the repayment back, so the reversal is refused.
  */
 export async function heldWithRepayment(repaymentId, transaction) {
+  const o = await assertExtraNotSettled(repaymentId, transaction);
+  return o ? findForUpdate(Overpayment, { id: o.id }, { transaction }) : null;
+}
+
+/** Refuse (before a reversal is done or asked for) when the extra held with the payment was already paid out. */
+export async function assertExtraNotSettled(repaymentId, transaction) {
   const o = await Overpayment.findOne({ where: { repaymentId }, transaction });
   if (!o || o.status === 'REVERSED') return null;
   if (o.status !== 'HELD') {
     throw conflict(`The extra on this payment (overpayment ${o.overpaymentNo}) was already ${o.status === 'REFUNDED' ? 'refunded to the customer' : 'moved to their collateral'}, so the payment can't be reversed on its own. If the money really came in, leave it; if not, ask the accountant to correct it with a journal.`, 'OVERPAYMENT_SETTLED');
   }
-  return findForUpdate(Overpayment, { id: o.id }, { transaction });
+  return o;
 }
 
 /** Undo a held overpayment with the repayment it came with: the money was never really received beyond what was owed. */
