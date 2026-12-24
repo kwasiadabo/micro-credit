@@ -81,7 +81,7 @@ From the **13th, 5% of the bill is added each day** until it's paid; the dashboa
 Pay for **the whole year at once** and pay for only **10 months** (2 months free). Under **Yearly plan**:
 
 1. **Ask for a yearly invoice** (administrators). It's priced at **today's monthly plan × 10**, and that price holds for the 12 months even if you move up a band. Its number is **VX-Y** and the month you asked for it (e.g. *VX-Y202612*).
-2. **Pay** it through Paystack **within 12 days**, as above. There's no late charge. If it isn't paid by its date, **the offer lapses** and billing stays monthly. You can ask again later at the plan then. **Withdraw** takes back a yearly invoice you won't pay.
+2. **Pay** it through Paystack **within 12 days**, as above. There's no late charge. If it isn't paid by its date, **the offer lapses** and billing stays monthly. You can ask again later at the plan then. **Withdraw** takes back a yearly invoice you won't pay. It's on the Yearly plan card and beside the invoice in the **Bills** list. SikaDesk asks you to confirm first; the invoice is then cancelled, nothing is owed for it, and the monthly bills carry on. Only an unpaid invoice can be withdrawn: if you've already paid it through Paystack, wait for the payment to be confirmed instead.
 3. Its **12 months start from the month it is paid** (or after a yearly plan already running). For those months the monthly bill charges only **extra texts above the allowance**, shown as *Plan paid in the yearly plan*.
 
 ## In the books

@@ -291,10 +291,11 @@ export default function VendorPage() {
   const { can } = useAuth();
   const { data, isLoading } = useApi('vendor', '/vendor');
   const [pay, setPay] = useState(null);
+  const [withdrawing, setWithdrawing] = useState(null); // the yearly invoice being withdrawn, waiting for confirmation
   const [search, setSearch] = useSearchParams();
   const [result, setResult] = useState(null); // the payment just made, back from Paystack's checkout
   const ask = useAction(() => api.post('/vendor/year'), { success: (r) => `Yearly invoice ${r.invoiceNo} raised: ${money(r.amount)}, due by ${date(r.dueDate)}`, invalidate: ['vendor', 'vendor-due'] });
-  const withdraw = useAction((y) => api.post(`/vendor/bills/${y.id}/cancel`), { success: 'Yearly invoice withdrawn', invalidate: ['vendor', 'vendor-due'] });
+  const withdraw = useAction((y) => api.post(`/vendor/bills/${y.id}/cancel`), { success: (r) => `Yearly invoice ${r.invoiceNo} withdrawn: the monthly bills carry on as before`, invalidate: ['vendor', 'vendor-due'], onSuccess: () => setWithdrawing(null) });
   // To Paystack's checkout; it sends the company back here with ?reference=…
   const start = useAction(() => api.post(`/vendor/bills/${pay.id}/paystack`), { onSuccess: (r) => window.location.assign(r.checkoutUrl) });
   const check = useAction((reference) => api.post('/vendor/payments/check', { reference }), { invalidate: ['vendor', 'vendor-due'], onSuccess: setResult });
@@ -329,7 +330,7 @@ export default function VendorPage() {
         busy={ask.isPending || withdraw.isPending}
         onPay={can('vendor.pay') ? setPay : null}
         onAsk={can('vendor.pay') ? () => ask.mutate() : null}
-        onWithdraw={can('vendor.pay') ? (y) => withdraw.mutate(y) : null}
+        onWithdraw={can('vendor.pay') ? setWithdrawing : null}
       />
       <Bands current={data.thisMonth.band.code} />
       <Card title="Bills" bodyClassName="p-0" actions={can('reports.view') && <Link to="/reports/software-vendor" className="text-sm font-medium text-brand-700 hover:underline">Report: paid, owing and prepaid</Link>}>
@@ -349,6 +350,7 @@ export default function VendorPage() {
               render: (b) => (
                 <span className="flex justify-end gap-2">
                   <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${b.id}/invoice`)}>Invoice</Button>
+                  {b.kind === 'YEAR' && b.status === 'DUE' && can('vendor.pay') && <Button size="sm" variant="secondary" onClick={() => setWithdrawing(b)}>Withdraw</Button>}
                   {b.status === 'DUE' && can('vendor.pay') && <Button size="sm" icon={CreditCard} onClick={() => setPay(b)}>Pay</Button>}
                 </span>
               ),
@@ -357,6 +359,20 @@ export default function VendorPage() {
           empty={<p className="py-10 text-center text-sm text-slate-500">No bills yet. The first is raised on the 1st of next month.</p>}
         />
       </Card>
+      <Modal
+        open={!!withdrawing}
+        onClose={() => setWithdrawing(null)}
+        title={withdrawing ? `Withdraw the yearly invoice ${withdrawing.invoiceNo}?` : ''}
+        footer={<><Button variant="secondary" onClick={() => setWithdrawing(null)}>Keep it</Button><Button variant="danger" loading={withdraw.isPending} onClick={() => withdraw.mutate(withdrawing)}>Withdraw the invoice</Button></>}
+      >
+        {withdrawing && (
+          <div className="space-y-2 text-sm text-slate-700">
+            <p>The yearly plan of {money(withdrawing.amount)} (12 months for the price of {VENDOR_YEAR_MONTHS_CHARGED}) is not bought: the invoice is cancelled, and nothing is paid or owed for it.</p>
+            <p>SikaDesk carries on with the monthly bills as before. You can ask for a new yearly invoice at any time, at the price of the plan then.</p>
+            <p className="text-slate-500">Only an invoice not yet paid can be withdrawn. Already paid it through Paystack? Don't withdraw it: wait for the payment to be confirmed.</p>
+          </div>
+        )}
+      </Modal>
       <Modal open={!!pay} onClose={() => setPay(null)} title={pay ? (pay.kind === 'YEAR' ? `Pay the yearly plan ${pay.invoiceNo}` : `Pay the ${monthName(pay.period)} bill`) : ''} footer={<><Button variant="secondary" onClick={() => setPay(null)}>Cancel</Button><Button icon={CreditCard} loading={start.isPending} disabled={!v.paystack} onClick={() => start.mutate()}>Continue to Paystack</Button></>}>
         {pay && <PayDetails bill={pay} vendor={v} />}
       </Modal>
