@@ -11,6 +11,9 @@ export const dateTime = (iso) =>
   iso ? `${displayDate(iso)}, ${new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' })}` : '—';
 export const fullName = (c) => (c ? [c.firstName, c.otherNames, c.lastName].filter(Boolean).join(' ') : '');
 export const humanize = (s) => (s ? s.replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) : '');
+// The kind of a text message, in words (a few kinds read badly when only humanized).
+const SMS_KIND = { REVERSAL: 'Payment reversed', REVIEW: 'Morning review', DUE_REMINDER: 'Payment due reminder' };
+export const smsKind = (e) => SMS_KIND[e] ?? humanize(e);
 export const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra' }).format(new Date());
 
 const GRACE_WORD = { DAYS: ['day', 'days'], WEEKS: ['week', 'weeks'], MONTHS: ['month', 'months'] };

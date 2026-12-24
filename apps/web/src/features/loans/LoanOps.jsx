@@ -5,7 +5,7 @@ import { PAYMENT_METHODS } from '@mc/shared';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { date, dateTime, humanize, money, moneyPlain, todayIso } from '../../lib/format.js';
+import { date, dateTime, humanize, money, moneyPlain, smsKind, todayIso } from '../../lib/format.js';
 import { useRoles } from '../../lib/lookups.js';
 import { SecondNote, doneOrAsked, useSecondApprover } from './Requests.jsx';
 import { Button, Card, Field, Input, Loading, Modal, Select, StatusBadge, Table, Textarea } from '../../components/ui.jsx';
@@ -244,7 +244,7 @@ export function FollowUpTab({ loan: l }) {
             rows={sms.data ?? []}
             columns={[
               { key: 'at', label: 'When', render: (m) => dateTime(m.createdAt) },
-              { key: 'event', label: 'Kind', render: (m) => humanize(m.event) },
+              { key: 'event', label: 'Kind', render: (m) => smsKind(m.event) },
               { key: 'body', label: 'Message', primary: true, render: (m) => <span className="text-xs">{m.body}</span> },
               { key: 'status', label: 'Status', render: (m) => <span title={m.error ?? ''}><StatusBadge status={m.status} /></span> },
             ]}
