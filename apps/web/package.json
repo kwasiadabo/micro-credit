@@ -15,7 +15,7 @@
     "@mc/shared": "0.1.0",
     "@tanstack/react-query": "^5.62.8",
     "clsx": "^2.1.1",
-    "lucide-react": "^0.468.0",
+    "lucide-react": "^1.94.0",
     "pdfjs-dist": "4.10.38",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
