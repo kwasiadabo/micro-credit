@@ -39,6 +39,8 @@ The count shows how many people, how many SMS in all, and who is left out (opted
 
 Each broadcast: **When**, **By**, **To** (who it went to; *one customer: 024…* for a single number), **People**, **Progress** (sent, sending, failed). **Messages** on a row lists every text in it. Holiday greetings appear here as sent by *System*.
 
+Each broadcast is also in the [audit log](help:audit-log): who sent it, the message, how many people it went to, and every number with its status (open the entry, then **Show all**).
+
 ## Holiday greetings (automatic)
 
 At 08:00 on every public holiday in [Calendar & holidays](help:calendar), every active customer gets a greeting, once per holiday. The default wording is set in [Operations settings → Text messages](help:operations-settings), e.g. *Happy {holiday}, {name}! Thank you for being with us. {company}*; each holiday can have its own message or none.

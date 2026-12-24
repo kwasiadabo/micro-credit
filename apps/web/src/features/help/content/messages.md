@@ -63,6 +63,10 @@ If nothing shows, your plan has no text limit.
 - **Queue today's reminders** — prepares today's reminders now (if they didn't run at 07:00).
 - **Send queued now** — sends anything queued immediately.
 
+## In the audit log
+
+Every text staff send is in the [audit log](help:audit-log) under the person who sent it, with the number and the message. So are the automatic texts an action sends, under that action: a repayment's receipt, a payout's notice. **Audit trail** on a customer's page lists every text sent to them; **Excel** in the audit log has a sheet of every text.
+
 ## Why a customer didn't get a text
 
 Check here: it may still be in review, removed, skipped (opted out, no valid number), failed (with the reason), or sent but **Not delivered** (with the provider's reason). If many are *Not delivered*, ask the SMS provider about the sender ID. Check the phone number on the customer. Networks can delay messages to numbers on *do not disturb*.
