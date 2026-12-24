@@ -9,7 +9,7 @@ roles: CASHIER
 
 ## Your job in SikaDesk
 
-You handle the money at the branch counter. You see everything in your branch. You cannot apply for or approve loans, reverse payments, cancel cheques, or date anything more than three days back.
+You handle the money at the branch counter. You see everything in your branch. You cannot apply for or approve loans, reverse payments yourself (you ask, see below), cancel cheques, or date anything more than three days back.
 
 ## At the counter
 
@@ -52,5 +52,5 @@ Funders are shareholders, related companies and institutions that lend money to 
 
 - Always choose the right **method** (cash, MoMo, bank transfer, cheque, collateral) and put the MoMo transaction ID or slip number in **Reference**.
 - The receipt isn't shown on screen; the confirmation gives its number and it's kept under Receipts.
-- A mistake can't be deleted: tell your branch manager, who reverses it with a reason.
+- A mistake can't be deleted. Open the loan → **Repayments** → **Ask to reverse** on the wrong payment, and say what went wrong (e.g. *Typed 100 instead of 10*). Your branch manager or an administrator approves it; until then it shows in an amber box on the loan, and you can withdraw it. Then post the payment again correctly.
 - A customer who paid an officer but got no text receipt will call the branch: take their details and tell the branch manager at once.

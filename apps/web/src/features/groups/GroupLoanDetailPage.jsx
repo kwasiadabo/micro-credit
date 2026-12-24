@@ -14,7 +14,7 @@ import { useDebounced } from '../loans/NewLoanPage.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 import { RoleBadge } from './GroupDetailPage.jsx';
 import { UpfrontBadge } from '../loans/ApprovalsPage.jsx';
-import { PendingRequests, SecondNote, doneOrAsked, useSecondApprover } from '../loans/Requests.jsx';
+import { PendingRequests, SecondNote, doneOrAsked, mayReverse, useReversalAsked } from '../loans/Requests.jsx';
 
 const inv = ['group-loan', 'group-loans', 'group', 'groups', 'loans', 'loan', 'dashboard', 'cheques'];
 const toMinor = (v) => Math.round(Number(String(v ?? '').replace(/,/g, '')) * 100);
@@ -117,7 +117,7 @@ export default function GroupLoanDetailPage() {
       <div className="mt-5">
         <Tabs value={tab} onChange={setTab} tabs={[{ value: 'members', label: 'Members' }, { value: 'repayments', label: 'Group payments', count: gl.repayments.length }, { value: 'details', label: 'Details' }]} />
         {tab === 'members' && <MembersTab gl={gl} />}
-        {tab === 'repayments' && <RepaymentsTab gl={gl} canReverse={can('repayments.reverse')} onReverse={(r) => setModal({ reverse: r })} />}
+        {tab === 'repayments' && <RepaymentsTab gl={gl} canReverse={mayReverse(can)} askOnly={!can('repayments.reverse')} onReverse={(r) => setModal({ reverse: r })} />}
         {tab === 'details' && <DetailsTab gl={gl} />}
       </div>
 
@@ -260,7 +260,7 @@ function GroupUpfrontModal({ gl, onClose }) {
   );
 }
 
-function RepaymentsTab({ gl, canReverse, onReverse }) {
+function RepaymentsTab({ gl, canReverse, askOnly, onReverse }) {
   return (
     <Card bodyClassName="p-0">
       <Table
@@ -281,7 +281,7 @@ function RepaymentsTab({ gl, canReverse, onReverse }) {
             render: (r) => (
               <span className="inline-flex gap-1">
                 <Button size="sm" variant="ghost" icon={FileDown} onClick={() => api.file(`/group-loans/repayments/${r.id}/receipt`)}>Receipt</Button>
-                {canReverse && !r.reversed && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onReverse(r)}>Reverse</Button>}
+                {canReverse && !r.reversed && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onReverse(r)}>{askOnly ? 'Ask to reverse' : 'Reverse'}</Button>}
               </span>
             ),
           },
@@ -487,7 +487,7 @@ function RepayModal({ gl, onClose }) {
 
 function ReverseModal({ receipt, onClose }) {
   const [reason, setReason] = useState('');
-  const ask = useSecondApprover();
+  const ask = useReversalAsked();
   const act = useAction(() => api.post(`/group-loans/repayments/${receipt.id}/reverse`, { reason }), { success: doneOrAsked('Group payment reversed'), invalidate: [...inv, 'approval-requests'], onSuccess: () => { setReason(''); onClose(); } });
   return (
     <Modal open={!!receipt} onClose={onClose} title={receipt ? `Reverse ${receipt.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse group payment'}</Button></>}>

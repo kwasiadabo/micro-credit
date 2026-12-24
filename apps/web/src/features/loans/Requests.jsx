@@ -10,12 +10,26 @@ import { useAction, useApi } from '../../lib/hooks.js';
 import { dateTime, fullName, money } from '../../lib/format.js';
 import { Button, Field, Modal, Table, Textarea } from '../../components/ui.jsx';
 import { useOpsSettings } from './LoanOps.jsx';
+import { useAuth } from '../../lib/auth.jsx';
 
 /** True when reversals, restructures and write-offs wait for a second person. */
 export function useSecondApprover() {
   const ops = useOpsSettings();
   return ops.data?.approvals?.secondApprover !== false;
 }
+
+/**
+ * True when a reversal is asked for rather than done: Second approver is on, or the user only takes payments
+ * (loan officers, cashiers), who give the reason for a manager or administrator to approve.
+ */
+export function useReversalAsked() {
+  const second = useSecondApprover();
+  const { can } = useAuth();
+  return second || !can('repayments.reverse');
+}
+
+/** Payments: those who may reverse them, and those who take them (who may only ask). */
+export const mayReverse = (can) => can('repayments.reverse') || can('repayments.post');
 
 /** Success message: "sent for approval" when the server recorded a request, else what was done. */
 export const doneOrAsked = (done) => (d) => (d?.requested ? 'Sent for approval: someone else must approve it before it is done. It is on Approvals → Reversals & write-offs.' : typeof done === 'function' ? done(d) : done);

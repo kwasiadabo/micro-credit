@@ -35,7 +35,11 @@ It goes to the **oldest instalment first**, in the product's allocation order (p
 
 ## Reverse a repayment
 
-*Branch managers and administrators.* Repayments tab → **Reverse** → reason → **Reverse payment** (or **Ask to reverse**: while *Second approver* is on, someone else approves it on [Approvals](help:approvals#reversals-restructures-and-write-offs) before it is done). The payment stays listed, struck through, with the reason. The remaining payments are applied again in date order, and arrears, penalties and the books follow. A top-up settlement can't be reversed this way.
+*Branch managers and administrators.* Repayments tab → **Reverse** → reason → **Reverse payment** (or **Ask to reverse**: while *Second approver* is on, someone else approves it on [Approvals](help:approvals#reversals-restructures-and-write-offs) before it is done). Staff who only take payments (loan officers, cashiers, collections officers) see **Ask to reverse**: they give the reason, and a branch manager or administrator approves it on [Approvals](help:approvals#reversals-restructures-and-write-offs), whether Second approver is on or off. The request shows in an amber box on the loan page until it is decided; the person who asked can **Withdraw** it.
+
+The payment stays listed, struck through, with the reason. The remaining payments are applied again in date order, and arrears, penalties and the books follow. A top-up settlement can't be reversed this way.
+
+**More than the balance was paid, and the extra was held for the customer?** The extra ([overpayment](help:overpayments)) is reversed with the payment: the reverse box says so. If the extra was already refunded or moved to collateral, the payment can't be reversed on its own; the box says that too.
 
 ## Settle early
 

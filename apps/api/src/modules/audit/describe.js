@@ -118,7 +118,7 @@ const A = {
 
   // Repayments and cash
   'repayment.post': ['money', 'took a repayment of {amount} on {record}[ (receipt {receiptNo})]'],
-  'repayment.reverse': ['money', 'reversed a repayment on {record}[ (receipt {receiptNo})]'],
+  'repayment.reverse': ['money', 'reversed a repayment on {record}[ (receipt {receiptNo})][, with the extra held for the customer ({overpaymentNo})]'],
   'group_repayment.post': ['money', 'took a group repayment[ of {amount}] on {record}'],
   'group_repayment.reverse': ['money', 'reversed a group repayment on {record}'],
   'field.sync': ['money', 'sent [{items} ]item(s) recorded offline in the Field app'],
@@ -126,6 +126,7 @@ const A = {
   'momo.payout': ['money', 'paid out {record} by mobile money[: {amount}]'],
   'overpayment.hold': ['money', 'held an overpayment'],
   'overpayment.refund': ['money', 'refunded an overpayment[ of {amount}]'],
+  'overpayment.reverse': ['money', 'reversed an overpayment[ of {amount}] with the payment it came with'],
   'overpayment.to_savings': ['money', 'moved an overpayment to the customer\'s collateral account'],
   'collection_account.take': ['money', 'took the daily account of {officer}[ for {date}]: [{status}]'],
   'collection_account.change': ['money', 'changed the daily account of {officer}[ for {date}]: [{status}]'],

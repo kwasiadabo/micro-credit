@@ -48,7 +48,7 @@ The company does not keep savings: the Bank of Ghana does not let a micro-credit
 
 ## What you can't do
 
-Approve or disburse loans, verify KYC, reverse payments, refund collateral, or transfer customers. Ask your branch manager.
+Approve or disburse loans, verify KYC, reverse payments, refund collateral, or transfer customers. Ask your branch manager. For a wrong payment, use **Ask to reverse** on the loan's Repayments tab with the reason: your branch manager approves it.
 
 ## Tips
 

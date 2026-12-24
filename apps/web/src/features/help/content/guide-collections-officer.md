@@ -21,7 +21,7 @@ You recover late loans. Unlike a loan officer you see the **whole branch**, so t
 
 ## What you can't do
 
-Approve, reverse, waive, restructure or write off. Those are branch manager decisions.
+Approve, reverse, waive, restructure or write off. Those are branch manager decisions. For a payment taken in error, use **Ask to reverse** on the loan's Repayments tab and give the reason: your branch manager approves it.
 
 ## Good habits
 

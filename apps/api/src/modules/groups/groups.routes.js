@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import { requestApproval, secondApproverNeeded } from '../requests/requests.service.js';
+import { reversalIsAsked, requestApproval, secondApproverNeeded } from '../requests/requests.service.js';
 import { Op, fn, col } from 'sequelize';
 import { z } from 'zod';
 import { UPFRONT_PAYMENT_METHODS, FREQUENCIES, GROUP_PAYMENT_METHODS, GROUP_ROLES, MEETING_DAYS, MEETING_FREQUENCIES, DISBURSEMENT_METHODS, loanPosition, sum } from '@mc/shared';
-import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
+import { assertInScope, requireAnyPermission, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, notFound } from '../../lib/errors.js';
@@ -323,10 +323,10 @@ groupLoansRouter.get(
 
 groupLoansRouter.post(
   '/repayments/:repaymentId/reverse',
-  requirePermission('repayments.reverse'),
+  requireAnyPermission(['repayments.reverse', 'repayments.post']),
   validate({ params: repParam, body: z.object({ reason: z.string().trim().min(5).max(500) }) }),
   asyncHandler(async (req, res) => {
-    if (await secondApproverNeeded()) return ok(res, { requested: await requestApproval(req, { kind: 'GROUP_REPAYMENT_REVERSAL', target: req.params.repaymentId, reason: req.body.reason }) }, undefined, 202);
+    if (await reversalIsAsked(req.user)) return ok(res, { requested: await requestApproval(req, { kind: 'GROUP_REPAYMENT_REVERSAL', target: req.params.repaymentId, reason: req.body.reason }) }, undefined, 202);
     const gr = await reverseGroupRepayment(req, req.params.repaymentId, req.body);
     ok(res, await loadGroupLoan(req, gr.groupLoanId));
   }),

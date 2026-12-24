@@ -8,7 +8,7 @@ import { today } from '../../lib/time.js';
 import { assertBackdateAllowed, assertInScope } from '../../middleware/auth.js';
 import { sequelize, Account, Loan, LoanSchedule, Repayment, RepaymentAllocation } from '../../models/index.js';
 import { post } from '../accounts/ledger.service.js';
-import { holdOverpayment } from './overpayments.service.js';
+import { heldWithRepayment, holdOverpayment, reverseHeldOverpayment } from './overpayments.service.js';
 import { refreshLoan, toEngine } from '../loans/loans.service.js';
 import { postReallocation, postRepaymentJournal, postRepaymentReversal, repaymentSplit } from '../accounting/postings.js';
 import { paymentAccount, postJournal, systemAccount } from '../accounting/gl.service.js';
@@ -173,6 +173,8 @@ export async function reverseRepayment(req, repaymentId, { reason }, { transacti
     if (!['ACTIVE', 'CLOSED'].includes(loan.status)) throw conflict(`Cannot reverse repayments on a ${loan.status} loan`, 'INVALID_STATUS');
     const repayment = await findForUpdate(Repayment, { id: repaymentId }, { transaction });
     if (repayment.reversed) throw conflict('This repayment has already been reversed', 'ALREADY_REVERSED');
+    // The extra held with it (more than the balance was paid) goes back with it, unless it has already been paid out.
+    const heldExtra = await heldWithRepayment(repayment.id, transaction);
 
     // The split as booked in the ledger, for the reversal and the re-allocation journals.
     const bookedSplit = repaymentSplit(repayment);
@@ -211,6 +213,7 @@ export async function reverseRepayment(req, repaymentId, { reason }, { transacti
     // Collateral paid back while the loan is open is locked again; on a closed loan it lands in free savings.
     await postRepaymentReversal(loan, repayment, bookedSplit, { date: jDate, userId: req.user.id, collateralTo: repayment.method === 'COLLATERAL' && statusBefore !== 'ACTIVE' ? 'SAVINGS' : undefined }, transaction);
     await postReallocation(loan, diff, { date: jDate, userId: req.user.id }, transaction);
+    if (heldExtra) await reverseHeldOverpayment(req, heldExtra, { reason, date: jDate }, transaction);
 
     const account = await findForUpdate(Account, { id: loan.accountId }, { transaction });
     const original = { loanId: loan.id, repaymentId: repayment.id, txnDate: today(), reference: repayment.receiptNo, userId: req.user.id };
@@ -225,7 +228,7 @@ export async function reverseRepayment(req, repaymentId, { reason }, { transacti
 
     await loan.update({ lastRepaymentDate: remaining.length ? remaining[remaining.length - 1].paymentDate : null }, { transaction });
     await refreshLoan(loan, today(), transaction, rows);
-    await audit(req, 'repayment.reverse', 'Loan', loan.id, { receiptNo: repayment.receiptNo, amount: repayment.amount, reason }, transaction);
+    await audit(req, 'repayment.reverse', 'Loan', loan.id, { receiptNo: repayment.receiptNo, amount: repayment.amount, reason, ...(heldExtra && { overpaymentNo: heldExtra.overpaymentNo, overpayment: heldExtra.amount }) }, transaction);
     return repayment;
   });
 }

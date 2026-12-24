@@ -48,7 +48,7 @@ Or take them with the application: on the group loan application, tick **Take th
 - **Share automatically** pays what each member has due first (in proportion if the money is short), then spreads any extra over their balances.
 - Or change any member's amount by hand; the shared total must equal the amount received.
 
-One receipt (GR…) is issued for the group; each member's share prints from their own loan page. A manager can **Reverse group payment** with a reason.
+One receipt (GR…) is issued for the group; each member's share prints from their own loan page. A manager can **Reverse group payment** with a reason; loan officers and cashiers **Ask to reverse** it, with the reason, for a manager or administrator to approve.
 
 ## Group loan page tabs
 

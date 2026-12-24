@@ -356,7 +356,10 @@ describe('processing fee and collateral before approval', () => {
     expect(list[0].recordedBy).toBe('Ursula Cashier');
 
     const reverse = (who, receiptNo, reason = 'Recorded on the wrong customer') => who.post(`/loans/${l.id}/collateral-payments/${receiptNo}/reverse`, { reason });
-    expect((await reverse(cashier, first)).status).toBe(403); // managers and administrators only
+    // A cashier only asks (a manager or administrator decides); withdrawn so the manager reverses it directly.
+    const asked = await reverse(cashier, first);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    expect((await cashier.post(`/approval-requests/${asked.body.data.requested.id}/cancel`, {})).status).toBe(200);
     expect((await reverse(manager, first, 'no')).status).toBe(422); // a reason is required
     expect((await reverse(manager, 'UP9999999')).status).toBe(404);
 

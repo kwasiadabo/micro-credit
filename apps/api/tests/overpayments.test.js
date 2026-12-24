@@ -77,4 +77,59 @@ describe('overpayments', () => {
     const { Account } = await import('../src/models/index.js');
     expect((await Account.findByPk(acc.body.data.id)).balance).toBe(3_000);
   });
+
+  it('reversing a payment entered in error also reverses the extra held with it', async () => {
+    const { loan } = await activeLoan('Esi');
+    const r = await cashier.post(`/loans/${loan.id}/repayments`, { amount: (loan.totalOutstanding + 2_500) / 100, method: 'CASH', holdExcess: true });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const opId = r.body.data.overpayment.id;
+    // The loan's payments show the extra held with each one.
+    const listed = (await manager.get(`/loans/${loan.id}/repayments`)).body.data.find((p) => p.id === r.body.data.id);
+    expect(listed.overpayment).toMatchObject({ id: opId, amount: 2_500, status: 'HELD' });
+
+    const rev = await manager.post(`/repayments/${r.body.data.id}/reverse`, { reason: 'Keyed in by mistake, nothing received' });
+    expect(rev.status, JSON.stringify(rev.body)).toBe(200);
+    expect((await admin.get(`/loans/${loan.id}`)).body.data.status).toBe('ACTIVE');
+    const o = (await manager.get('/overpayments')).body.data.rows.find((x) => x.id === opId);
+    expect(o).toMatchObject({ status: 'REVERSED', settleNotes: 'Keyed in by mistake, nothing received' });
+    expect((await manager.post(`/overpayments/${opId}/refund`, { method: 'CASH' })).status, 'nothing left to refund').toBe(409);
+
+    const audit = (await admin.get(`/audit?entityType=Overpayment&entityId=${opId}`)).body.data;
+    expect((audit.rows ?? audit).some((e) => e.action === 'overpayment.reverse')).toBe(true);
+  });
+
+  it('a payment whose extra was already refunded is not reversed on its own', async () => {
+    const { loan } = await activeLoan('Yaw');
+    const r = await cashier.post(`/loans/${loan.id}/repayments`, { amount: (loan.totalOutstanding + 1_000) / 100, method: 'CASH', holdExcess: true });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect((await manager.post(`/overpayments/${r.body.data.overpayment.id}/refund`, { method: 'CASH' })).status).toBe(200);
+    const rev = await manager.post(`/repayments/${r.body.data.id}/reverse`, { reason: 'Wrong loan, should have been Ama' });
+    expect(rev.status).toBe(409);
+    expect(rev.body.error.code).toBe('OVERPAYMENT_SETTLED');
+    expect((await admin.get(`/loans/${loan.id}`)).body.data.status, 'nothing changed').toBe('CLOSED');
+  });
+
+  it('staff who take payments ask for a reversal with a reason, even with Second approver off; a manager decides', async () => {
+    const { loan } = await activeLoan('Kwame');
+    const r = await cashier.post(`/loans/${loan.id}/repayments`, { amount: '100', method: 'CASH' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect((await cashier.post(`/repayments/${r.body.data.id}/reverse`, { reason: 'x' })).status, 'a reason is needed').toBe(422);
+    const asked = await cashier.post(`/repayments/${r.body.data.id}/reverse`, { reason: 'Typed 100 instead of 10' });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    const q = asked.body.data.requested;
+    expect(q).toMatchObject({ kind: 'REPAYMENT_REVERSAL', status: 'PENDING', reason: 'Typed 100 instead of 10' });
+    const { Repayment } = await import('../src/models/index.js');
+    expect((await Repayment.findByPk(r.body.data.id)).reversed, 'nothing changes yet').toBe(false);
+    // Neither the cashier nor another payment taker can approve it; they can see it, and the cashier can withdraw it.
+    expect((await cashier.post(`/approval-requests/${q.id}/approve`)).status).toBe(403);
+    expect((await officer.post(`/approval-requests/${q.id}/approve`)).status).toBe(403);
+    expect((await cashier.get(`/approval-requests?loanId=${loan.id}`)).body.data[0]).toMatchObject({ id: q.id, canDecide: false, canCancel: true });
+    expect((await manager.get(`/approval-requests?loanId=${loan.id}`)).body.data[0]).toMatchObject({ id: q.id, canDecide: true });
+    const ok = await manager.post(`/approval-requests/${q.id}/approve`, { notes: 'Till slip shows GH¢10' });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect((await Repayment.findByPk(r.body.data.id)).get({ plain: true })).toMatchObject({ reversed: true, reversalReason: 'Typed 100 instead of 10' });
+    // A manager still reverses at once while Second approver is off.
+    const r2 = await cashier.post(`/loans/${loan.id}/repayments`, { amount: '10', method: 'CASH' });
+    expect((await manager.post(`/repayments/${r2.body.data.id}/reverse`, { reason: 'Customer changed their mind' })).status).toBe(200);
+  });
 });

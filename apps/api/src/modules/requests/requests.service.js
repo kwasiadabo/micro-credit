@@ -40,6 +40,7 @@ export async function writeOffLoan(req, loanId, { reason }, { transaction: outer
 const KINDS = {
   REPAYMENT_REVERSAL: {
     permission: 'repayments.reverse',
+    ask: 'repayments.post', // whoever takes payments may ask; a manager or administrator decides
     label: 'Reverse repayment',
     async describe(target) {
       const r = await Repayment.findByPk(target, { include: [{ model: Loan, as: 'loan' }] });
@@ -52,6 +53,7 @@ const KINDS = {
   },
   GROUP_REPAYMENT_REVERSAL: {
     permission: 'repayments.reverse',
+    ask: 'repayments.post', // whoever takes payments may ask; a manager or administrator decides
     label: 'Reverse group receipt',
     async describe(target) {
       const gr = await GroupRepayment.findByPk(target);
@@ -64,6 +66,7 @@ const KINDS = {
   },
   PRIOR_PAYMENT_REVERSAL: {
     permission: 'repayments.reverse',
+    ask: 'repayments.post', // whoever takes payments may ask; a manager or administrator decides
     label: 'Reverse payment from the old system',
     async describe(target, loanId) {
       const p = await PriorPayment.findOne({ where: { id: target, loanId } });
@@ -76,6 +79,7 @@ const KINDS = {
   },
   COLLATERAL_REVERSAL: {
     permission: 'repayments.reverse',
+    ask: 'repayments.post', // whoever takes payments may ask; a manager or administrator decides
     label: 'Reverse collateral payment',
     async describe(target, loanId) {
       const loan = await Loan.findByPk(loanId);
@@ -120,12 +124,20 @@ export async function secondApproverNeeded(transaction) {
 }
 
 /**
+ * A reversal is asked for, not done, while Second approver is on, and always when the user only takes payments
+ * (loan officers, cashiers): they give the reason and someone who may reverse payments approves it.
+ */
+export async function reversalIsAsked(user, transaction) {
+  return !can(user, 'repayments.reverse') || secondApproverNeeded(transaction);
+}
+
+/**
  * Record a request instead of doing it. `target` is what it acts on (see KINDS); `loanId` for the kinds that act on
  * a payment of a loan. Refused if the same thing is already waiting.
  */
 export async function requestApproval(req, { kind, target, loanId = null, reason, payload = null }) {
   const k = KINDS[kind];
-  if (!can(req.user, k.permission)) throw forbidden();
+  if (!can(req.user, k.permission) && !(k.ask && can(req.user, k.ask))) throw forbidden();
   const d = await k.describe(String(target), loanId, payload);
   const scoped = d.loan ?? d.groupLoan;
   assertInScope(req.user, scoped);

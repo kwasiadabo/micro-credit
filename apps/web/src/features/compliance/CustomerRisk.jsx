@@ -7,7 +7,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { date, dateTime, humanize, money, todayIso } from '../../lib/format.js';
 import { Badge, Button, Card, Field, Input, Modal, Select, StatusBadge, Textarea } from '../../components/ui.jsx';
-import { SecondNote, doneOrAsked, useSecondApprover } from '../loans/Requests.jsx';
+import { SecondNote, doneOrAsked, mayReverse, useReversalAsked } from '../loans/Requests.jsx';
 
 export const STAGE_TONE = { INCOMPLETE: 'slate', PENDING: 'amber', ENHANCED_REVIEW: 'violet', RESTRICTED: 'red', VERIFIED: 'green' };
 const AML_TONE = { CLEAR: 'green', NOT_CHECKED: 'slate', POSSIBLE_MATCH: 'amber', CONFIRMED_MATCH: 'red' };
@@ -331,7 +331,7 @@ function CollateralPayments({ loan }) {
               </span>
               {p.reversed && <span className="block text-xs text-rose-700">Reversed {dateTime(p.reversed.at)}{p.reversed.by ? ` by ${p.reversed.by}` : ''}: {p.reversed.reason}</span>}
             </span>
-            {!p.reversed && can('repayments.reverse') && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => setUndo(p)}>Reverse</Button>}
+            {!p.reversed && mayReverse(can) && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => setUndo(p)}>{can('repayments.reverse') ? 'Reverse' : 'Ask to reverse'}</Button>}
           </li>
         ))}
       </ul>
@@ -342,7 +342,7 @@ function CollateralPayments({ loan }) {
 
 function ReverseCollateralModal({ loan, payment: p, onClose }) {
   const [reason, setReason] = useState('');
-  const ask = useSecondApprover();
+  const ask = useReversalAsked();
   const act = useAction(() => api.post(`/loans/${loan.id}/collateral-payments/${p.receiptNo}/reverse`, { reason }), {
     success: doneOrAsked(() => `Collateral payment ${p.receiptNo} reversed`),
     invalidate: ['approval-requests', 'loan', 'loans', 'cash-collateral', 'collateral-payments', 'security', 'accounts', 'customer', 'receipts', 'ledger'],

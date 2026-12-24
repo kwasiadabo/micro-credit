@@ -36,7 +36,7 @@ summary: What a message or a greyed-out button means, and what to do.
 | Asked for a credit bureau check | The amount needs one from the last 90 days; record it on the customer page. |
 | Instalments higher than expected | Check the product's rate basis and charges ([Correct a loan](help:loan-corrections)). |
 | Days late / arrears look stale | End of day hasn't run; see [End of day](help:end-of-day). |
-| A repayment was posted to the wrong loan | A manager reverses it (Repayments → **Reverse**) and it is posted again correctly. |
+| A repayment was posted to the wrong loan | A manager reverses it (Repayments → **Reverse**), or whoever took it uses **Ask to reverse** with the reason for a manager to approve; then it is posted again correctly. If the extra above the balance was held for the customer, it is reversed with it. |
 | "This looks like a payment already recorded" | The same amount was recorded on this loan or account for the same day in the last 10 minutes, or the MoMo/bank reference was used already. Check **Receipts**: if it's the same money, choose **Don't record it**; if the customer really paid twice, **Record it as well**. |
 | "This is already being saved" | The first click is still being saved; wait a moment. Pressing **Post** twice never records a payment twice. |
 | Collateral recorded in error | A manager reverses it: loan → **Security** → **Reverse** ([Fees and collateral](help:fees-and-collateral)). |

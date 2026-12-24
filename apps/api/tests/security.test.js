@@ -193,7 +193,11 @@ describe('authorization', () => {
     expect((await offA.get('/audit')).status).toBe(403);
     expect((await mgrA.post('/bank-accounts', { bankName: 'X', accountName: 'X', accountNumber: '1234' })).status).toBe(403);
     expect((await offA.put('/calendar/settings', { companyName: 'Hacked' })).status).toBe(403);
-    expect((await offA.post(`/repayments/${repaymentId}/reverse`, { reason: 'trying it on' })).status).toBe(403);
+    // An officer can only ask to reverse (202), never reverse or approve it themselves.
+    const asked = await offA.post(`/repayments/${repaymentId}/reverse`, { reason: 'trying it on' });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    expect((await offA.post(`/approval-requests/${asked.body.data.requested.id}/approve`)).status).toBe(403);
+    expect((await offA.post(`/approval-requests/${asked.body.data.requested.id}/cancel`, {})).status).toBe(200);
     expect((await cashA.post(`/loans/${loanId}/write-off`, { reason: 'trying it on' })).status).toBe(403);
   });
 

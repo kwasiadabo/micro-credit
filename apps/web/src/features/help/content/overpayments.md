@@ -23,4 +23,6 @@ The money is in the books as owed to the customer (*2040 Customer overpayments*)
 - **Refund**: choose how it is paid back (cash, mobile money, bank transfer or cheque — then the company account it leaves from) and the reference.
 - **Move to collateral**: pays it into the customer's active collateral account (open one first if they have none).
 
-Settled overpayments stay listed under **Refunded** and **Moved to collateral**, with who settled them and when. *Accounting → ledger checks* compares the 2040 balance with the overpayments still held.
+**Reversed with its payment**: when the repayment an extra came with is reversed (entered in error), the extra is reversed too and taken back out of the books. A payment whose extra was already refunded or moved to collateral can't be reversed on its own.
+
+Settled overpayments stay listed under **Refunded**, **Moved to collateral** and **Reversed with its payment**, with who settled them and when. *Accounting → ledger checks* compares the 2040 balance with the overpayments still held.

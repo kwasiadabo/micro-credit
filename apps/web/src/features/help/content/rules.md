@@ -25,6 +25,7 @@ summary: The controls built into SikaDesk — what is refused, and why.
 | Terms accepted before payout | A loan is paid out only once the key facts statement and loan agreement have been issued for its current terms (kept exactly as issued) and the customer's acceptance is recorded, with the witness (Compliance settings). |
 | Related parties | Loans to directors, shareholders, staff and people close to them are approved by head office only (Compliance settings), never by the insider they are linked to, and are listed in the related-party exposure report. |
 | Complaints and requests | Every complaint, credit bureau dispute, data protection request and data breach is logged as a case with a deadline (Compliance settings) and resolved with the outcome told to the customer. |
+| Asking to reverse | Staff who take payments (loan officers, cashiers, collections officers) ask to reverse a payment, with the reason; a branch manager or administrator approves it, even with Second approver off. |
 | Nothing is deleted | Repayments, collateral payments, entries, vouchers, bills and group payments are reversed with a reason; the original stays on record. Every action is in the audit log. |
 | Closed periods | Nothing can be posted into a closed accounting period; automatic postings move to the next open day with a note. |
 | Product terms are frozen | A loan keeps the rate, charges, penalties and collateral % it was applied for, even if the product changes later. |

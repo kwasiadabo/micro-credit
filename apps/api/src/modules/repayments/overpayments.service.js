@@ -5,6 +5,7 @@
  *   received   Dr cash / MoMo / bank          Cr 2040 Customer overpayments
  *   refunded   Dr 2040 Customer overpayments  Cr cash / MoMo / bank
  *   to savings Dr 2040 Customer overpayments  Cr 2010 Customer savings (and a deposit on the savings account)
+ *   reversed   Dr 2040 Customer overpayments  Cr cash / MoMo / bank (with the repayment it came with, entered in error)
  *
  * Whoever settles an overpayment must not be the person who recorded it.
  */
@@ -61,7 +62,7 @@ async function lockHeld(req, id, transaction) {
   const o = await findForUpdate(Overpayment, { id }, { transaction });
   if (!o) throw notFound('Overpayment');
   assertInScope(req.user, o, { officerField: null });
-  if (o.status !== 'HELD') throw conflict(`Overpayment ${o.overpaymentNo} was already ${o.status === 'REFUNDED' ? 'refunded' : 'moved to collateral'}`, 'ALREADY_SETTLED');
+  if (o.status !== 'HELD') throw conflict(`Overpayment ${o.overpaymentNo} was already ${{ REFUNDED: 'refunded', TO_SAVINGS: 'moved to collateral', REVERSED: 'reversed with its payment' }[o.status]}`, 'ALREADY_SETTLED');
   if (o.createdBy && o.createdBy === req.user.id) throw forbidden('An overpayment is refunded or moved by someone other than the person who recorded it');
   return o;
 }
@@ -102,6 +103,31 @@ export async function overpaymentToSavings(req, id, { notes } = {}) {
     await audit(req, 'overpayment.to_savings', 'Overpayment', o.id, { amount: o.amount, accountNo: savings.accountNo }, transaction);
     return o;
   });
+}
+
+/**
+ * The extra held with a repayment, checked before that repayment is reversed: still held, or nothing to undo.
+ * Once refunded or moved to collateral it can't follow the repayment back, so the reversal is refused.
+ */
+export async function heldWithRepayment(repaymentId, transaction) {
+  const o = await Overpayment.findOne({ where: { repaymentId }, transaction });
+  if (!o || o.status === 'REVERSED') return null;
+  if (o.status !== 'HELD') {
+    throw conflict(`The extra on this payment (overpayment ${o.overpaymentNo}) was already ${o.status === 'REFUNDED' ? 'refunded to the customer' : 'moved to their collateral'}, so the payment can't be reversed on its own. If the money really came in, leave it; if not, ask the accountant to correct it with a journal.`, 'OVERPAYMENT_SETTLED');
+  }
+  return findForUpdate(Overpayment, { id: o.id }, { transaction });
+}
+
+/** Undo a held overpayment with the repayment it came with: the money was never really received beyond what was owed. */
+export async function reverseHeldOverpayment(req, o, { reason, date = today() }, transaction) {
+  await postJournal({
+    date, branchId: o.branchId, sourceType: 'OVERPAYMENT', sourceId: o.id, narration: `Reversal of overpayment ${o.overpaymentNo}, with its payment: ${reason}`, reference: o.reference,
+    lines: [{ account: await systemAccount('OVERPAYMENTS', transaction), debit: o.amount }, { account: await paymentAccount(o.method, { branchId: o.branchId, bankAccountId: o.bankAccountId }, transaction), credit: o.amount }],
+    userId: req.user.id,
+  }, transaction);
+  await o.update({ status: 'REVERSED', settledAt: new Date(), settledBy: req.user.id, settleNotes: reason }, { transaction });
+  await audit(req, 'overpayment.reverse', 'Overpayment', o.id, { overpaymentNo: o.overpaymentNo, amount: o.amount, loanId: o.loanId, reason }, transaction);
+  return o;
 }
 
 /** Overpayments still held, for the ledger check: what the records say 2040 should hold. */

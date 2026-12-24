@@ -27,7 +27,7 @@ export default function OverpaymentsPage() {
       </div>
       <Card bodyClassName="p-0">
         <div className="filter-bar flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
-          <Select className="w-48" value={status} onChange={(e) => setStatus(e.target.value)} options={[{ value: 'HELD', label: 'Held' }, { value: 'REFUNDED', label: 'Refunded' }, { value: 'TO_SAVINGS', label: 'Moved to collateral' }, { value: '', label: 'All' }]} />
+          <Select className="w-48" value={status} onChange={(e) => setStatus(e.target.value)} options={[{ value: 'HELD', label: 'Held' }, { value: 'REFUNDED', label: 'Refunded' }, { value: 'TO_SAVINGS', label: 'Moved to collateral' }, { value: 'REVERSED', label: 'Reversed with its payment' }, { value: '', label: 'All' }]} />
         </div>
         {isLoading ? <Loading /> : (
           <Table

@@ -75,9 +75,11 @@ While **Second approver** is on (Operations settings → Approvals, on by defaul
 - restructuring a loan;
 - writing a loan off.
 
-The button reads **Ask to reverse**, **Ask to restructure** or **Ask to write off**. The request shows in an amber box on the loan (or group loan) page and on this tab: what, the amount, the reason and who asked. Only one request at a time for the same thing.
+The button reads **Ask to reverse**, **Ask to restructure** or **Ask to write off**.
 
-- **Approve** — someone else who may do the same thing (the same permission, within reach) approves it; it is done at once, in the approver's name, exactly as asked. If the loan changed meanwhile so it can no longer be done (say the payment was already reversed), nothing happens and the request stays waiting: reject or withdraw it.
+**Staff who take payments ask too.** Loan officers, cashiers and collections officers can't reverse a payment, but they can **Ask to reverse** one in their reach (a repayment, group payment, previous-system payment or collateral payment), with the reason. This always waits for a branch manager or administrator, even with Second approver off. They see their request on the loan page and can withdraw it; they can't approve their own or anyone else's. The request shows in an amber box on the loan (or group loan) page and on this tab: what, the amount, the reason and who asked. Only one request at a time for the same thing.
+
+- **Approve** — someone else who may do the same thing (the same permission, within reach; for reversals, someone who may reverse payments) approves it; it is done at once, in the approver's name, exactly as asked. If the loan changed meanwhile so it can no longer be done (say the payment was already reversed), nothing happens and the request stays waiting: reject or withdraw it.
 - **Reject** — with a reason; nothing changes.
 - **Withdraw** — the person who asked takes it back.
 

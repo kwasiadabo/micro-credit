@@ -360,7 +360,10 @@ describe('loan lifecycle', () => {
     expect(closed.totalOutstanding).toBe(0);
     expect(closed.isDefaulted).toBe(false);
 
-    expect((await cashier.post(`/repayments/${lastRepaymentId}/reverse`, { reason: 'Bounced' })).status).toBe(403);
+    // A cashier only asks (a manager decides); withdrawn here so the manager reverses it directly.
+    const asked = await cashier.post(`/repayments/${lastRepaymentId}/reverse`, { reason: 'Bounced' });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    expect((await cashier.post(`/approval-requests/${asked.body.data.requested.id}/cancel`, {})).status).toBe(200);
     const rev = await manager.post(`/repayments/${lastRepaymentId}/reverse`, { reason: 'Cheque bounced' });
     expect(rev.status, JSON.stringify(rev.body)).toBe(200);
     expect(rev.body.data.reversed).toBe(true);

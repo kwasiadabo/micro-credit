@@ -65,7 +65,7 @@ describe('a second person approves', () => {
     expect((await managerB.post(`/repayments/${rep.id}/reverse`, { reason: 'Again please' })).body.error.code).toBe('ALREADY_REQUESTED');
     expect((await managerA.post(`/approval-requests/${q.id}/approve`)).status).toBe(403);
     expect((await cashier.post(`/approval-requests/${q.id}/approve`)).status).toBe(403);
-    expect((await officer.post(`/repayments/${rep.id}/reverse`, { reason: 'Not mine to ask' })).status).toBe(403);
+    expect((await officer.post(`/repayments/${rep.id}/reverse`, { reason: 'Asking as well' })).body.error.code, 'officers may ask, but only once').toBe('ALREADY_REQUESTED');
 
     const list = (await managerB.get('/approval-requests')).body.data;
     expect(list.find((x) => x.id === q.id)).toMatchObject({ label: 'Reverse repayment', canDecide: true, canCancel: false, requester: { name: 'Rex Manager' } });

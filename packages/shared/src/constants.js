@@ -192,7 +192,7 @@ const ALL_PERMISSION_GROUPS = [
     ['collateral.release', 'Release collateral', 'Or mark it sold to recover a debt'],
   ]],
   ['Cash and collections', [
-    ['repayments.post', 'Post repayments', 'Also the offline field app'],
+    ['repayments.post', 'Post repayments', 'Also the offline field app; and ask to reverse a payment, with the reason'],
     ['repayments.reverse', 'Reverse repayments', 'With a reason'],
     ['refunds.manage', 'Refund overpayments', 'Pay back money received beyond what was owed, or move it to collateral'],
     ['collections.account', 'Take officers\' daily accounts', 'Check the money a loan officer hands over against what was recorded'],

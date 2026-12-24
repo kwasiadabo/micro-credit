@@ -229,7 +229,10 @@ describe('group repayments', () => {
     const gl = (await manager.get(`/group-loans/${groupLoanId}`)).body.data;
     const part = gl.repayments.find((g) => g.id === receiptId).memberRepayments[0];
     expect((await manager.post(`/repayments/${part.id}/reverse`, { reason: 'Wrong amount' })).body.error.code).toBe('GROUP_REPAYMENT');
-    expect((await cashier.post(`/group-loans/repayments/${receiptId}/reverse`, { reason: 'Counted twice' })).status).toBe(403);
+    // A cashier only asks (a manager decides); withdrawn here so the manager reverses it directly.
+    const asked = await cashier.post(`/group-loans/repayments/${receiptId}/reverse`, { reason: 'Counted twice' });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    expect((await cashier.post(`/approval-requests/${asked.body.data.requested.id}/cancel`, {})).status).toBe(200);
     const r = await manager.post(`/group-loans/repayments/${receiptId}/reverse`, { reason: 'Counted twice' });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const rev = r.body.data.repayments.find((g) => g.id === receiptId);

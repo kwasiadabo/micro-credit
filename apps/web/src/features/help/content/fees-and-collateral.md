@@ -53,7 +53,7 @@ For a loan paid out (or brought over from the old system) without its collateral
 
 ## Reverse a collateral payment recorded in error
 
-*Branch managers and administrators.* Security tab → *Collateral payments added to this loan* → **Reverse** → reason (at least 5 characters) → **Reverse GH₵…**.
+*Branch managers and administrators.* Security tab → *Collateral payments added to this loan* → **Reverse** → reason (at least 5 characters) → **Reverse GH₵…**. Loan officers and cashiers see **Ask to reverse** instead: a branch manager or administrator approves it on [Approvals](help:approvals#reversals-restructures-and-write-offs).
 
 - Paid in cash, MoMo, bank or cheque: the amount comes out of the customer's collateral again and its accounting entry is reversed, as if it had never been taken. If the money was really received, pay it back.
 - Locked from collateral: the money is simply unlocked and stays in collateral.

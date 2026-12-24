@@ -42,7 +42,7 @@ A role that may approve loans needs an **approval limit** in [Operations setting
 |---|---|
 | Customers | See customers, loans and money (every role but the IT administrator); register and edit customers; verify customers (KYC); solidarity groups; record credit bureau checks. |
 | Loans | Apply; approve or reject (within the limit); disburse; restructure, top up, settle, request waivers; approve waivers; write off; correct disbursement dates (correct loans); record and release collateral. |
-| Cash and collections | Post repayments; reverse repayments; take officers' daily accounts; clear and cancel cheques; backdate transactions; log follow-up; assign recovery officers; MTN MoMo; text messages; broadcasts. |
+| Cash and collections | Post repayments (and ask to reverse them); reverse repayments; take officers' daily accounts; clear and cancel cheques; backdate transactions; log follow-up; assign recovery officers; MTN MoMo; text messages; broadcasts. |
 | Collateral | Open accounts; payments in and refunds; fixed deposits still running; interest runs; collateral products. |
 | Facilities | View; register funders and capture facilities; approve facilities, early closings and changes; pay payouts; funding products. |
 | Accounting and finance | View the books; post vouchers; approve vouchers and cash counts; count cash; chart, opening balances, period close; re-open a period; payroll view and run; officer commission; software vendor bill and payment. |

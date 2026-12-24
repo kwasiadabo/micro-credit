@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { requestApproval, secondApproverNeeded, writeOffLoan } from '../requests/requests.service.js';
+import { reversalIsAsked, requestApproval, secondApproverNeeded, writeOffLoan } from '../requests/requests.service.js';
 import { z } from 'zod';
 import { ACCEPTANCE_METHODS, DISBURSEMENT_METHODS, RECOMMENDATIONS, FREQUENCIES, can, INTEREST_METHODS, LOAN_STATUSES, PAYMENT_METHODS, RATE_BASES, UPFRONT_PAYMENT_METHODS, loanPosition, BUSINESS_SECTORS } from '@mc/shared';
-import { assertInScope, requirePermission, scopeWhere } from '../../middleware/auth.js';
+import { assertInScope, requireAnyPermission, requirePermission, scopeWhere } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
@@ -24,7 +24,7 @@ import { loanDisclosure } from './disclosure.service.js';
 import { correctLoan } from './correct.service.js';
 import { addCashCollateral, collateralPayments, payUpfront, requirementFor, reusableCollateral, reverseCashCollateral, upfrontInfo } from './upfront.service.js';
 import { decideWaiver, recordRecovery, requestWaiver, restructure, settleEarly, settlementQuote } from './modify.service.js';
-import { Waiver } from '../../models/index.js';
+import { Overpayment, Waiver } from '../../models/index.js';
 import { findForUpdate } from '../../lib/locking.js';
 import { getSettings } from '../calendar/calendar.service.js';
 import { audit } from '../../lib/audit.js';
@@ -413,7 +413,12 @@ router.get(
   validate({ params: idParam }),
   asyncHandler(async (req, res) => {
     const loan = await loadLoanDetail(req, req.params.id);
-    ok(res, await Repayment.findAll({ where: { loanId: loan.id }, include: [{ model: User, as: 'receiver', attributes: ['id', 'name'] }], order: [['paymentDate', 'DESC'], ['id', 'DESC']] }));
+    const rows = await Repayment.findAll({ where: { loanId: loan.id }, include: [{ model: User, as: 'receiver', attributes: ['id', 'name'] }], order: [['paymentDate', 'DESC'], ['id', 'DESC']] });
+    // The extra held with a payment (more than the balance was paid): shown with it, and reversed with it.
+    const extras = await Overpayment.findAll({ where: { loanId: loan.id }, attributes: ['id', 'overpaymentNo', 'amount', 'status', 'repaymentId'] });
+    const byRepayment = new Map(extras.filter((o) => o.repaymentId).map((o) => [o.repaymentId, o.get({ plain: true })]));
+    for (const r of rows) if (byRepayment.has(r.id)) r.dataValues.overpayment = byRepayment.get(r.id);
+    ok(res, rows);
   }),
 );
 
@@ -425,10 +430,10 @@ router.get('/:id/prior-payments', validate({ params: idParam }), asyncHandler(as
 
 router.post(
   '/:id/prior-payments/:priorId/reverse',
-  requirePermission('repayments.reverse'),
+  requireAnyPermission(['repayments.reverse', 'repayments.post']),
   validate({ params: z.object({ id: z.coerce.number().int().positive(), priorId: z.coerce.number().int().positive() }), body: z.object({ reason: z.string().trim().min(5).max(500) }) }),
   asyncHandler(async (req, res) => {
-    if (await secondApproverNeeded()) return ok(res, { requested: await requestApproval(req, { kind: 'PRIOR_PAYMENT_REVERSAL', target: req.params.priorId, loanId: req.params.id, reason: req.body.reason }) }, undefined, 202);
+    if (await reversalIsAsked(req.user)) return ok(res, { requested: await requestApproval(req, { kind: 'PRIOR_PAYMENT_REVERSAL', target: req.params.priorId, loanId: req.params.id, reason: req.body.reason }) }, undefined, 202);
     await reversePriorPayment(req, req.params.id, req.params.priorId, req.body);
     ok(res, await listPriorPayments(await loadLoanDetail(req, req.params.id)));
   }),
@@ -564,10 +569,10 @@ router.get(
 /** Reverse a cash collateral payment recorded in error (managers and administrators, with a reason). */
 router.post(
   '/:id/collateral-payments/:receiptNo/reverse',
-  requirePermission('repayments.reverse'),
+  requireAnyPermission(['repayments.reverse', 'repayments.post']),
   validate({ params: z.object({ id: idParam.shape.id, receiptNo: z.string().trim().min(1).max(30) }), body: z.object({ reason: z.string().trim().min(5).max(500) }) }),
   asyncHandler(async (req, res) => {
-    if (await secondApproverNeeded()) return ok(res, { requested: await requestApproval(req, { kind: 'COLLATERAL_REVERSAL', target: req.params.receiptNo, loanId: req.params.id, reason: req.body.reason }) }, undefined, 202);
+    if (await reversalIsAsked(req.user)) return ok(res, { requested: await requestApproval(req, { kind: 'COLLATERAL_REVERSAL', target: req.params.receiptNo, loanId: req.params.id, reason: req.body.reason }) }, undefined, 202);
     await reverseCashCollateral(req, req.params.id, req.params.receiptNo, req.body);
     ok(res, await loadLoanDetail(req, req.params.id));
   }),

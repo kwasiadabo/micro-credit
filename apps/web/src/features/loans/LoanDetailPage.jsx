@@ -15,7 +15,7 @@ import CorrectLoanButton from './CorrectLoan.jsx';
 import EditScheduleButton from './EditSchedule.jsx';
 import LoanDates from '../../components/LoanDates.jsx';
 import { AssessmentTab, SecurityTab } from './LoanRisk.jsx';
-import { PendingRequests, SecondNote, doneOrAsked, useSecondApprover } from './Requests.jsx';
+import { PendingRequests, SecondNote, doneOrAsked, mayReverse, useReversalAsked, useSecondApprover } from './Requests.jsx';
 import { Badge, Button, Card, DescList, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, Textarea } from '../../components/ui.jsx';
 
 const methods = PAYMENT_METHODS.map((m) => ({ value: m, label: humanize(m) }));
@@ -156,7 +156,7 @@ export default function LoanDetailPage() {
           ]}
         />
         {tab === 'schedule' && <ScheduleTab loan={l} rows={schedule.data} />}
-        {tab === 'repayments' && <RepaymentsTab rows={repayments.data} prior={prior.data} canReverse={can('repayments.reverse')} onReverse={(r) => setModal(r.prior ? { reversePrior: r } : { reverse: r })} />}
+        {tab === 'repayments' && <RepaymentsTab rows={repayments.data} prior={prior.data} canReverse={mayReverse(can)} askOnly={!can('repayments.reverse')} onReverse={(r) => setModal(r.prior ? { reversePrior: r } : { reverse: r })} />}
         {tab === 'ledger' && <LedgerTab rows={ledger.data} loading={ledger.isLoading} hasAccount={!!l.accountId} />}
         {tab === 'details' && <DetailsTab loan={l} />}
         {tab === 'cost' && <DisclosureTab loan={l} />}
@@ -375,7 +375,7 @@ function ScheduleTab({ loan, rows }) {
  * This app's repayments, plus (on a loan brought over from the old system) the payments made there: each one
  * imported from the old payment history, and whatever of the amount repaid before the import they don't cover.
  */
-function RepaymentsTab({ rows, prior, canReverse, onReverse }) {
+function RepaymentsTab({ rows, prior, canReverse, askOnly, onReverse }) {
   if (!rows) return <Card><p className="text-sm text-slate-500">No repayments yet.</p></Card>;
   const old = [
     ...(prior?.rows ?? []).map((p) => ({ ...p, id: `p${p.id}`, priorId: p.id, prior: true, receiptNo: p.reference })),
@@ -419,7 +419,7 @@ function RepaymentsTab({ rows, prior, canReverse, onReverse }) {
             render: (r) => (
               <span className="inline-flex gap-1">
                 {!r.prior && <Button size="sm" variant="ghost" icon={FileDown} onClick={() => api.file(`/repayments/${r.id}/receipt`)}>Receipt</Button>}
-                {canReverse && !r.reversed && !r.groupRepaymentId && !r.unitemised && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onReverse(r)}>Reverse</Button>}
+                {canReverse && !r.reversed && !r.groupRepaymentId && !r.unitemised && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onReverse(r)}>{askOnly ? 'Ask to reverse' : 'Reverse'}</Button>}
               </span>
             ),
           },
@@ -789,7 +789,7 @@ function WriteOffModal({ open, loan, onClose }) {
 
 function ReversePriorModal({ loan, payment, onClose }) {
   const [reason, setReason] = useState('');
-  const ask = useSecondApprover();
+  const ask = useReversalAsked();
   const act = useAction(() => api.post(`/loans/${loan.id}/prior-payments/${payment.priorId}/reverse`, { reason }), { success: doneOrAsked('Payment reversed'), invalidate: [...inv, 'approval-requests'], onSuccess: () => { setReason(''); onClose(); } });
   return (
     <Modal open={!!payment} onClose={onClose} title="Reverse a previous-system payment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse payment'}</Button></>}>
@@ -806,11 +806,13 @@ function ReversePriorModal({ loan, payment, onClose }) {
 
 function ReverseModal({ repayment, onClose }) {
   const [reason, setReason] = useState('');
-  const ask = useSecondApprover();
+  const ask = useReversalAsked();
   const act = useAction(() => api.post(`/repayments/${repayment.id}/reverse`, { reason }), { success: doneOrAsked('Repayment reversed'), invalidate: [...inv, 'approval-requests'], onSuccess: () => { setReason(''); onClose(); } });
   return (
     <Modal open={!!repayment} onClose={onClose} title={repayment ? `Reverse ${repayment.receiptNo}` : ''} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={act.isPending} onClick={() => act.mutate()}>{ask ? 'Ask to reverse' : 'Reverse payment'}</Button></>}>
       {repayment && <p className="mb-3 text-sm text-slate-600">{money(repayment.amount)} received on {paidAt(repayment.paymentDate, repayment.createdAt)}. The schedule will be recalculated as if this payment had never been made.</p>}
+      {repayment?.overpayment?.status === 'HELD' && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">The {money(repayment.overpayment.amount)} extra held for the customer with this payment (overpayment {repayment.overpayment.overpaymentNo}) is reversed with it.</p>}
+      {['REFUNDED', 'TO_SAVINGS'].includes(repayment?.overpayment?.status) && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">The {money(repayment.overpayment.amount)} extra on this payment (overpayment {repayment.overpayment.overpaymentNo}) was already {repayment.overpayment.status === 'REFUNDED' ? 'refunded to the customer' : 'moved to their collateral'}, so this payment can't be reversed on its own.</p>}
       {ask && <SecondNote />}
       <Field label="Reason *"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>

@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { requestApproval, secondApproverNeeded } from '../requests/requests.service.js';
+import { reversalIsAsked, requestApproval, secondApproverNeeded } from '../requests/requests.service.js';
 import { z } from 'zod';
-import { requirePermission, scopeWhere, assertInScope } from '../../middleware/auth.js';
+import { requireAnyPermission, requirePermission, scopeWhere, assertInScope } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, ok } from '../../lib/response.js';
 import { notFound } from '../../lib/errors.js';
@@ -49,11 +49,11 @@ router.get(
 
 router.post(
   '/:id/reverse',
-  requirePermission('repayments.reverse'),
+  requireAnyPermission(['repayments.reverse', 'repayments.post']),
   validate({ params: idParam, body: z.object({ reason: z.string().trim().min(5).max(500) }) }),
   asyncHandler(async (req, res) => {
     // Four eyes: asked now, done when someone else approves (Approvals → Reversals & write-offs).
-    if (await secondApproverNeeded()) return ok(res, { requested: await requestApproval(req, { kind: 'REPAYMENT_REVERSAL', target: req.params.id, reason: req.body.reason }) }, undefined, 202);
+    if (await reversalIsAsked(req.user)) return ok(res, { requested: await requestApproval(req, { kind: 'REPAYMENT_REVERSAL', target: req.params.id, reason: req.body.reason }) }, undefined, 202);
     await reverseRepayment(req, req.params.id, req.body);
     ok(res, await loadRepayment(req, req.params.id));
   }),

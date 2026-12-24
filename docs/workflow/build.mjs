@@ -185,7 +185,7 @@ footer{position:fixed;bottom:-10mm;left:0;right:0;font-size:8pt;color:#8a8d99;te
 <table class="roles"><thead><tr><th>Role and reach</th><th>Responsible for</th></tr></thead><tbody>
 ${ROLES.map(([k, d]) => `<tr><td>${chip(k)}<br><span style="font-size:8.5pt;color:#5b5d6b">${R[k][2]}</span></td><td>${d}</td></tr>`).join('')}
 </tbody></table>
-<div class="note"><b>Four eyes everywhere.</b> The person who captures a loan, voucher, journal, bill, payroll, facility, waiver or cash count can never approve it, administrators included. Mistakes are reversed with a reason, never deleted, and every action is in the audit log.</div>
+<div class="note"><b>Four eyes everywhere.</b> The person who captures a loan, voucher, journal, bill, payroll, facility, waiver or cash count can never approve it, administrators included. Mistakes are reversed with a reason, never deleted, and every action is in the audit log. Whoever took a wrong payment (officer or cashier) asks to reverse it with the reason; a branch manager or administrator approves it.</div>
 ${PHASES.map(([t, l, rows], i) => `<section class="phase${i === 0 ? ' pb' : ''}"><h2>${t}</h2><p class="lede">${l}</p>${table(rows)}</section>`).join('')}
 <section class="pb"><h2>10. The calendar</h2><p class="lede">When each role's recurring work falls.</p>
 <table><thead><tr><th style="width:18%">When</th><th>Who and what</th></tr></thead><tbody>
