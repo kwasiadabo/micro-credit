@@ -14,7 +14,7 @@ Photo (click to enlarge; **Take photo** / **Change photo**), name, customer numb
 
 - **New loan** — [New loan application](help:new-loan) for this customer.
 - **Edit** — [the customer form](help:customer-form).
-- **Account statement** — all of the customer's accounts for a period, to print or download.
+- **Account statement** — all of the customer's accounts for a period, to print or download. Lines follow the date each entry was keyed in (**Entered**), with the **Value date** (the day the money moved) beside it; the period is chosen by the entry date.
 - **Loans & payments** — each loan with every payment and the balance left, to print or download.
 - **Audit trail** — everything staff have done to this customer, their loans and accounts, and every text sent to them, in the [audit log](help:audit-log). Only for those who can see the audit log.
 - **Loan statement** — the statement for one loan to give the customer (their details, the loan, every payment and the balance after it, and what is owed now). With one paid-out loan it opens straight away; with several, choose the loan (running loans first). Each paid-out loan in **Loans** also has its own statement icon. See [Loan page](help:loan-page).
@@ -41,7 +41,7 @@ A loan account opens automatically when the registration fee is paid or the loan
 
 ### Statement
 
-The account statement in the page (as the button).
+The account statement in the page (as the button). Entries are listed in the order they were keyed into SikaDesk: **Entered** is the date and time, **Value date** the day the money moved. A value date different from the entry day (a backdated entry) shows in amber.
 
 ### Group
 

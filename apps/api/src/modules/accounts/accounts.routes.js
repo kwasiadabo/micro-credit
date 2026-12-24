@@ -111,10 +111,12 @@ router.get(
       include: [{ model: User, as: 'poster', attributes: ['id', 'name'] }],
       order: [['id', 'ASC']],
     });
-    // Opening balance = balance after the last entry before `from`.
-    const before = from ? txns.filter((t) => t.txnDate < from) : [];
+    // In the order each entry was keyed in, and the period by the day it was entered (Ghana time is UTC); the value
+    // date (txnDate) is shown beside it. Opening balance = balance after the last entry entered before `from`.
+    const entered = (t) => new Date(t.createdAt).toISOString().slice(0, 10);
+    const before = from ? txns.filter((t) => entered(t) < from) : [];
     const opening = before.length ? before[before.length - 1].balanceAfter : 0;
-    const lines = txns.filter((t) => (!from || t.txnDate >= from) && (!to || t.txnDate <= to));
+    const lines = txns.filter((t) => (!from || entered(t) >= from) && (!to || entered(t) <= to));
     ok(res, { account, openingBalance: opening, closingBalance: lines.length ? lines[lines.length - 1].balanceAfter : opening, transactions: lines });
   }),
 );

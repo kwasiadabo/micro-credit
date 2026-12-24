@@ -387,13 +387,14 @@ function StatementModal({ account, onClose }) {
           dense
           rows={data.transactions}
           columns={[
-            { key: 'txnDate', label: 'Date', render: (t) => date(t.txnDate) },
+            { key: 'entered', label: 'Entered', render: (t) => dateTime(t.createdAt) },
+            { key: 'txnDate', label: 'Value date', render: (t) => <span className={t.txnDate !== t.createdAt?.slice(0, 10) ? 'font-medium text-amber-700' : 'text-slate-500'} title={t.txnDate !== t.createdAt?.slice(0, 10) ? 'Dated differently from the day it was entered (backdated)' : undefined}>{date(t.txnDate)}</span> },
             { key: 'type', label: 'Type', render: (t) => humanize(t.type) },
             { key: 'narration', label: 'Details', className: 'max-w-64 truncate' },
             { key: 'dr', label: 'Debit', align: 'right', render: (t) => (t.direction === 'DEBIT' ? money(t.amount) : '') },
             { key: 'cr', label: 'Credit', align: 'right', render: (t) => (t.direction === 'CREDIT' ? money(t.amount) : '') },
             { key: 'bal', label: 'Balance', align: 'right', emphasis: true, render: (t) => money(t.balanceAfter) },
-            { key: 'by', label: 'Posted', render: (t) => <span className="text-xs text-slate-500">{t.poster?.name} · {dateTime(t.createdAt)}</span> },
+            { key: 'by', label: 'By', render: (t) => <span className="text-xs text-slate-500">{t.poster?.name ?? 'System'}</span> },
           ]}
           empty={<p className="py-8 text-center text-sm text-slate-500">No transactions yet.</p>}
         />

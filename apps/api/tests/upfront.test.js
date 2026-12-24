@@ -299,6 +299,18 @@ describe('processing fee and collateral before approval', () => {
       expect(later.rows.find((x) => x.type === acct.type && x.narration === 'Closing balance').balance).toBe(acct.balance);
     }
     for (const format of ['pdf', 'xlsx']) expect((await manager.get(`/reports/customer-statement?customerId=${custId}&format=${format}`)).status).toBe(200);
+    // Lines follow the day they were entered; a backdated entry keeps its own date as the value date.
+    const { AccountTransaction } = await import('../src/models/index.js');
+    const line = await AccountTransaction.findOne({ where: { narration: { [(await import('sequelize')).Op.like]: 'Cash collateral for%' } }, order: [['id', 'DESC']] });
+    const enteredOn = new Date(line.createdAt).toISOString().slice(0, 10);
+    await line.update({ txnDate: '2026-01-05' });
+    const byEntry = (await manager.get(`/reports/customer-statement?customerId=${custId}&from=${enteredOn}&to=${enteredOn}`)).body.data;
+    expect(byEntry.columns.map((c) => c.label).slice(0, 2)).toEqual(['Entered', 'Value date']);
+    expect(byEntry.rows.find((x) => x.reference === line.reference && x.narration === line.narration)).toMatchObject({ date: enteredOn, valueDate: '2026-01-05' });
+    const valueDay = (await manager.get(`/reports/customer-statement?customerId=${custId}&from=2026-01-05&to=2026-01-05`)).body.data;
+    expect(valueDay.rows.some((x) => x.narration === line.narration && x.valueDate === '2026-01-05')).toBe(false);
+    const window = (await manager.get(`/accounts/${line.accountId}/statement?from=${enteredOn}&to=${enteredOn}`)).body.data;
+    expect(window.transactions.map((t) => t.id)).toContain(line.id);
     // Customer loans and payments: each payment with the balance left after it, then the balance now.
     expect((await manager.get('/reports/customer-loan-payments')).status).toBe(400);
     const before = (await manager.get(`/loans/${pending.id}`)).body.data;

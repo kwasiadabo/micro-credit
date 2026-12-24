@@ -33,7 +33,7 @@ Every payment: **Receipt**, **Date & time**, **Amount**, method, how it was spli
 
 ### Account ledger
 
-The loan account's entries: **Date**, **Type** (fee, disbursement, interest, charge, penalty, repayment, waiver, reversal…), **Ref.**, **Debit**, **Credit**, balance after, **Posted** by. The account opens when the fee is paid or the loan is disbursed.
+The loan account's entries, in the order they were keyed in: **Entered** (date and time), **Value date** (the day the money moved; amber when backdated), **Type** (fee, disbursement, interest, charge, penalty, repayment, waiver, reversal…), **Details**, **Ref.**, **Debit**, **Credit**, balance after, and **By** whom. The account opens when the fee is paid or the loan is disbursed.
 
 ### Follow-up
 

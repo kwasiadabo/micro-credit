@@ -33,7 +33,7 @@ All reports export to PDF and Excel. Reports marked 🔍 have a Search box (cust
 | Maturing loans 🔍 | Active loans whose last instalment falls in a period. | Dates, branch, officer, product |
 | Written-off loans 🔍 | Loans written off in a period with the amount and reason. | Dates, branch, officer, product |
 | Group loans portfolio | Each group loan in progress: members borrowing, lent, outstanding, arrears, members behind, worst days late, PAR>30. | Branch, officer, product |
-| Customer account statement | One customer's accounts for a period: opening balance, every entry, closing balance. Also on the customer page. | Customer, dates |
+| Customer account statement | One customer's accounts for a period: opening balance, every entry, closing balance. Lines follow the date each entry was keyed in (**Entered**), with the **Value date** beside it; the period is by entry date. Also on the customer page. | Customer, dates |
 | Customer loans and payments | One customer's loans with every payment, its split and the balance left after it. Also on the customer page. | Customer |
 | Loan account statement | One loan account's ledger: disbursement, interest, charges, penalties, repayments, reversals. | Loan |
 

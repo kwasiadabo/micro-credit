@@ -29,6 +29,8 @@ import {
 const bankLabel = (b) => (b ? `${b.bankName} — ${b.accountNumber}` : '');
 const customerName = (c) => (c ? [c.firstName, c.lastName].filter(Boolean).join(' ') : '');
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 10000) / 100 : 0);
+/** The day an account entry was keyed in (Ghana time is UTC). */
+const enteredDay = (t) => new Date(t.createdAt).toISOString().slice(0, 10);
 const range = (from, to) => ({ ...(from && { [Op.gte]: from }), ...(to && { [Op.lte]: to }) });
 const totalsFor = (rows, columns, label = 'Total') => {
   const t = { [columns[0].key]: label };
@@ -1161,7 +1163,8 @@ export const REPORTS = {
       const accounts = await Account.findAll({ where: { customerId: customer.id }, include: [{ model: SavingsProduct, as: 'savingsProduct', attributes: ['id', 'name'], required: false }], order: [['type', 'DESC'], ['id', 'ASC']] });
       const loans = new Map((await Loan.findAll({ where: { customerId: customer.id, accountId: { [Op.ne]: null } }, attributes: ['id', 'loanNo', 'accountId', 'status', 'principal'] })).map((l) => [l.accountId, l]));
       const columns = [
-        { key: 'date', label: 'Date', type: 'date' },
+        { key: 'date', label: 'Entered', type: 'date' },
+        { key: 'valueDate', label: 'Value date', type: 'date' },
         { key: 'type', label: 'Account / type', type: 'text', width: 2.4 },
         { key: 'narration', label: 'Details', type: 'text', width: 2.6 },
         { key: 'reference', label: 'Reference', type: 'text', width: 1.2 },
@@ -1178,15 +1181,17 @@ export const REPORTS = {
       const rows = [];
       const summary = [];
       for (const a of accounts) {
+        // In the order and by the date each entry was keyed into SikaDesk; the value date (the day the money moved, earlier
+        // for a backdated entry) has its own column.
         const txns = await AccountTransaction.findAll({ where: { accountId: a.id }, order: [['id', 'ASC']] });
-        const before = f.from ? txns.filter((t) => t.txnDate < f.from) : [];
-        const lines = txns.filter((t) => (!f.from || t.txnDate >= f.from) && (!f.to || t.txnDate <= f.to));
+        const before = f.from ? txns.filter((t) => enteredDay(t) < f.from) : [];
+        const lines = txns.filter((t) => (!f.from || enteredDay(t) >= f.from) && (!f.to || enteredDay(t) <= f.to));
         if (!lines.length && !before.length && a.status !== 'ACTIVE') continue;
         const opening = before.length ? before.at(-1).balanceAfter : 0;
         const closing = lines.length ? lines.at(-1).balanceAfter : opening;
         const label = `${kind(a)} · ${a.accountNo}`;
         rows.push({ _bold: true, date: f.from ?? '', type: label, narration: f.from ? 'Opening balance' : 'Account opened', balance: opening });
-        for (const t of lines) rows.push({ date: t.txnDate, type: humanType(t.type), narration: t.narration, reference: t.reference, debit: t.direction === 'DEBIT' ? t.amount : null, credit: t.direction === 'CREDIT' ? t.amount : null, balance: t.balanceAfter });
+        for (const t of lines) rows.push({ date: enteredDay(t), valueDate: t.txnDate, type: humanType(t.type), narration: t.narration, reference: t.reference, debit: t.direction === 'DEBIT' ? t.amount : null, credit: t.direction === 'CREDIT' ? t.amount : null, balance: t.balanceAfter });
         const dr = sum(lines.filter((t) => t.direction === 'DEBIT').map((t) => t.amount));
         const cr = sum(lines.filter((t) => t.direction === 'CREDIT').map((t) => t.amount));
         rows.push({ _bold: true, date: f.to ?? today(), type: label, narration: 'Closing balance', debit: dr, credit: cr, balance: closing });
