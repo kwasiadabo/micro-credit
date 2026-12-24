@@ -184,7 +184,7 @@ router.get('/followup', requirePermission('followup.log'), validate({ query: z.o
   const q = req.validatedQuery;
   ok(res, await followupQueue(req.user, { ...q, mine: q.mine === 'true' }));
 }));
-router.get('/loans/:id/actions', validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.get('/loans/:id/actions', requirePermission('business.view'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const loan = await Loan.findByPk(req.params.id);
   if (!loan) throw notFound('Loan');
   if (loan.recoveryOfficerId !== req.user.id) assertInScope(req.user, loan);

@@ -266,9 +266,12 @@ router.post(
 // --- Export to QuickBooks / Xero ---------------------------------------------------------------------
 router.get(
   '/export',
+  requirePermission('accounting.view'),
   validate({ query: z.object({ format: z.enum(['xero', 'quickbooks', 'iif', 'accounts']), from: isoDate.optional(), to: isoDate.optional() }) }),
   asyncHandler(async (req, res) => {
-    if (!companyWide(req.user)) throw forbidden('Only the accountant, an administrator or the auditor can export the ledger');
+    // The whole ledger, every branch: only for those who may read the books company-wide (accountant, administrator,
+    // auditor, managing director, risk manager, reporting officer), not branch managers.
+    if (!companyWide(req.user)) throw forbidden('Only staff who read the books for the whole company (such as the accountant or the auditor) can export the ledger');
     const file = await exportLedger(req.validatedQuery);
     await audit(req, 'ledger.export', 'Journal', null, req.validatedQuery);
     res.setHeader('Content-Type', `${file.type}; charset=utf-8`);

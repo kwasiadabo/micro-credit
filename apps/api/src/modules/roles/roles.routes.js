@@ -6,11 +6,11 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
-import { ADMIN_LOCKED_PERMISSIONS, PERMISSIONS, ROLE_SCOPES, uniqueCode, codeFromName, withBusinessView } from '@mc/shared';
+import { ADMIN_LOCKED_PERMISSIONS, PERMISSIONS, ROLE_SCOPES, defaultPermissions, uniqueCode, codeFromName, withBusinessView } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
-import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { idParam, optionalString } from '../../lib/schemas.js';
 import { sequelize, Role, User } from '../../models/index.js';
@@ -44,7 +44,14 @@ async function assertSomeoneCanAdminister(transaction) {
   if (!users) throw conflict('At least one active user must keep a role that can manage users and roles', 'LOCKOUT');
 }
 
+/** Nobody gives a role more than they hold themselves (an IT administrator cannot make a role that sees the money). */
+function assertHeld(user, permissions) {
+  const missing = permissions.filter((p) => !(user.permissions ?? []).includes(p));
+  if (missing.length) throw forbidden(`You can only give a role what your own role may do (not: ${missing.join(', ')})`);
+}
+
 router.post('/', requirePermission('roles.manage'), validate({ body }), asyncHandler(async (req, res) => {
+  assertHeld(req.user, withBusinessView(req.body.permissions));
   const taken = (await Role.findAll({ attributes: ['code'], raw: true })).map((r) => r.code);
   const code = req.body.code || uniqueCode(codeFromName(req.body.name, { max: 12 }) || 'ROLE', taken);
   if (taken.includes(code)) throw conflict(`Role code ${code} is already used`, 'DUPLICATE_CODE');
@@ -60,6 +67,18 @@ router.put('/:id', requirePermission('roles.manage'), validate({ params: idParam
     if (!role) throw notFound('Role');
     const { code, ...patch } = req.body; // the code is stored on users and never changes
     if (patch.permissions) patch.permissions = withBusinessView(patch.permissions); // business duties come with seeing the records
+    const adding = (patch.permissions ?? []).filter((p) => !(role.permissions ?? []).includes(p));
+    // The Administrator role is changed only by administrators; your own role you may only narrow (take permissions away).
+    if (role.code === 'ADMIN' && req.user.role !== 'ADMIN') throw forbidden('Only an administrator can change the Administrator role');
+    // Every administrator is on the Administrator role, so an administrator may give it back what it has as installed;
+    // otherwise a permission taken away by mistake could never be restored.
+    const restoring = role.code === 'ADMIN' && req.user.role === 'ADMIN' ? adding.filter((p) => defaultPermissions('ADMIN').includes(p)) : [];
+    const beyond = adding.filter((p) => !restoring.includes(p));
+    if (role.code === req.user.role) {
+      const widened = beyond.length || ['scope', 'requireLocation', 'active'].some((k) => patch[k] !== undefined && patch[k] !== role[k]);
+      if (widened) throw forbidden('You can only take permissions away from your own role: ask another administrator for anything else');
+    }
+    assertHeld(req.user, beyond);
     if (role.isSystem && patch.active === false) throw badRequest('Built-in roles can be changed but not switched off');
     if (patch.active === false && (await User.count({ where: { role: role.code, active: true }, transaction }))) throw conflict('Move the users on this role to another role first', 'IN_USE');
     // You can't take user and role management away from your own role.

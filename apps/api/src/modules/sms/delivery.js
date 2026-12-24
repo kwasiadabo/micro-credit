@@ -25,6 +25,9 @@ export function deliveryUrl() {
 /** The same, with the secret hidden (for the SMS check). */
 export const deliveryUrlShown = () => deliveryUrl()?.replace(/[0-9a-f]{32}$/, '…');
 
+/** A logged address with the delivery-report secret taken out (request logs must not carry it). */
+export const redactDeliveryPath = (url) => (typeof url === 'string' ? url.replace(/(\/sms\/delivery\/)[^/?#]+/i, '$1[redacted]') : url);
+
 export const validToken = (t) => typeof t === 'string' && t.length === 32 && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(token()));
 
 const pick = (o, keys) => {

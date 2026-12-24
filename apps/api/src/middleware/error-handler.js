@@ -1,4 +1,5 @@
 import { UniqueConstraintError, ValidationError as SequelizeValidationError, ForeignKeyConstraintError } from 'sequelize';
+import multer from 'multer';
 import { AppError } from '../lib/errors.js';
 import env from '../config/env.js';
 
@@ -34,6 +35,11 @@ export function errorHandler(err, req, res, _next) {
       code = 'INVALID_LOAN_TERMS';
       message = err.message;
     }
+  } else if (err instanceof multer.MulterError) {
+    // An upload refused while it came in (too large, too many files, an unexpected field).
+    status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    code = 'UPLOAD_REFUSED';
+    message = err.code === 'LIMIT_FILE_SIZE' ? 'The file is too large' : 'The upload could not be accepted: send one file in the field asked for';
   } else if (err.type === 'entity.parse.failed') {
     status = 400;
     code = 'INVALID_JSON';

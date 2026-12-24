@@ -137,5 +137,12 @@ if (env.isProd) {
     console.error('Refusing to start in production:\n - ' + problems.join('\n - '));
     process.exit(1);
   }
+  // Two-step secrets are encrypted with TOTP_ENCRYPTION_KEY, or a key derived from JWT_SECRET when it is not set.
+  // Warn, but still start: running sites already hold secrets sealed with the derived key, and changing the key
+  // would make every enrolled authenticator stop working. Set it only on a new site, or together with a plan to
+  // have everyone set up two-step sign-in again.
+  if (!env.TOTP_ENCRYPTION_KEY) {
+    console.warn('WARNING: TOTP_ENCRYPTION_KEY is not set. Two-step sign-in secrets are encrypted with a key derived from JWT_SECRET, so anyone who learns JWT_SECRET can also read them. On a new installation set TOTP_ENCRYPTION_KEY (openssl rand -base64 48) before anyone turns on two-step sign-in.');
+  }
 }
 export default env;

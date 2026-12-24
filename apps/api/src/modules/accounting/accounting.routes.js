@@ -267,15 +267,23 @@ const upload = multer({
   fileFilter: (_req, file, cb) => cb(null, /^(image\/(png|jpe?g|webp)|application\/pdf)$/.test(file.mimetype)),
 });
 router.post('/journals/:id/attachment', requirePermission('accounting.post'), validate({ params: idParam }), upload.single('file'), asyncHandler(async (req, res) => {
-  const j = await Journal.findByPk(req.params.id);
   const drop = () => req.file && fs.rmSync(req.file.path, { force: true });
-  if (!j) { drop(); throw notFound('Journal'); }
+  try {
+    await loadJournal(req, req.params.id); // exists, and in the user's branch
+  } catch (err) {
+    drop();
+    throw err;
+  }
+  const j = await Journal.findByPk(req.params.id);
   if (!req.file) throw badRequest('Attach a PDF or image (max 5 MB)');
+  // Once an entry is posted or rejected its supporting document is part of the record: it can be added, not swapped.
+  if (j.attachmentFile && j.status !== 'PENDING') { drop(); throw badRequest('This entry is already posted or rejected, so its document cannot be replaced'); }
   const real = sniffType(req.file.path);
   if (!real) { drop(); throw badRequest('Only PDF, PNG, JPEG or WebP files are accepted'); }
+  const previous = j.attachmentName;
   if (j.attachmentFile) fs.rmSync(path.join(uploadDir, path.basename(j.attachmentFile)), { force: true });
   await j.update({ attachmentFile: req.file.filename, attachmentName: req.file.originalname.slice(0, 255), attachmentMime: real });
-  await audit(req, 'journal.attachment', 'Journal', j.id, { name: j.attachmentName });
+  await audit(req, 'journal.attachment', 'Journal', j.id, { name: j.attachmentName, ...(previous && { replaced: previous }) });
   ok(res, await loadJournal(req, j.id));
 }));
 router.get('/journals/:id/attachment', validate({ params: idParam }), asyncHandler(async (req, res) => {
@@ -311,15 +319,28 @@ router.post('/cash-counts/:id/approve', requirePermission('accounting.approve'),
 router.post('/cash-counts/:id/reject', requirePermission('accounting.approve'), validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await rejectCount(req, req.params.id))));
 
 // --- Bank reconciliation -----------------------------------------------------------------------------
-router.get('/bank/:id/reconciliation', validate({ params: idParam, query: z.object({ asOf: isoDate.optional(), statementBalance: moneyInput.optional() }) }), asyncHandler(async (req, res) => ok(res, await reconciliation(req.params.id, req.validatedQuery))));
-router.get('/bank/:id/statement', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await BankStatementLine.findAll({ where: { accountId: req.params.id }, order: [['date', 'DESC'], ['id', 'DESC']], limit: 500 }))));
+/**
+ * Branch staff reach only their own branch's bank accounts; head-office accounts (no branch) and other branches'
+ * accounts are for company-wide roles.
+ */
+async function assertBankInReach(user, glAccountId) {
+  if (companyWide(user)) return;
+  const gl = await GlAccount.findByPk(glAccountId, { attributes: ['id', 'systemKey', 'bankAccountId'] });
+  if (!gl || gl.systemKey !== 'BANK') throw notFound('Bank account');
+  const ba = gl.bankAccountId ? await CompanyBankAccount.findByPk(gl.bankAccountId, { attributes: ['id', 'branchId'] }) : null;
+  if (!ba || !ba.branchId || ba.branchId !== user.branchId) throw forbidden('This bank account belongs to head office or another branch');
+}
+const bankInReach = asyncHandler(async (req, _res, next) => { await assertBankInReach(req.user, req.params.id); next(); });
+router.get('/bank/:id/reconciliation', validate({ params: idParam, query: z.object({ asOf: isoDate.optional(), statementBalance: moneyInput.optional() }) }), bankInReach, asyncHandler(async (req, res) => ok(res, await reconciliation(req.params.id, req.validatedQuery))));
+router.get('/bank/:id/statement', validate({ params: idParam }), bankInReach, asyncHandler(async (req, res) => ok(res, await BankStatementLine.findAll({ where: { accountId: req.params.id }, order: [['date', 'DESC'], ['id', 'DESC']], limit: 500 }))));
 router.post(
   '/bank/:id/statement',
   requirePermission('accounting.post'),
   validate({ params: idParam, body: z.object({ lines: z.array(z.object({ date: isoDate, description: optionalString(255), reference: optionalString(100), amount: signedMoney.refine((v) => v !== 0, 'Amount cannot be zero') })).min(1).max(2000) }) }),
+  bankInReach,
   asyncHandler(async (req, res) => created(res, await importStatement(req, req.params.id, req.body.lines))),
 );
-router.post('/bank/:id/auto-match', requirePermission('accounting.post'), validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await autoMatch(req, req.params.id))));
+router.post('/bank/:id/auto-match', requirePermission('accounting.post'), validate({ params: idParam }), bankInReach, asyncHandler(async (req, res) => ok(res, await autoMatch(req, req.params.id))));
 router.post('/bank-lines/:id/match', requirePermission('accounting.post'), validate({ params: idParam, body: z.object({ journalLineId: id }) }), asyncHandler(async (req, res) => ok(res, await matchLine(req, req.params.id, req.body.journalLineId))));
 router.post('/bank-lines/:id/unmatch', requirePermission('accounting.post'), validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await unmatchLine(req, req.params.id))));
 router.post('/bank-lines/:id/record', requirePermission('accounting.post'), validate({ params: idParam, body: z.object({ accountId: id, narration: optionalString(255) }) }), asyncHandler(async (req, res) => created(res, await recordFromStatement(req, req.params.id, req.body))));

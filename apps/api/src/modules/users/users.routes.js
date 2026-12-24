@@ -5,12 +5,12 @@ import { passwordProblem, companyWide, can } from '@mc/shared';
 import { requirePermission } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler, created, ok } from '../../lib/response.js';
-import { badRequest, notFound } from '../../lib/errors.js';
+import { badRequest, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { endSessions, openSessions } from '../../lib/sessions.js';
 import { idParam, optionalString } from '../../lib/schemas.js';
 import { today } from '../../lib/time.js';
-import { loadRoles, portfolioRoleCodes, roleOf } from '../../lib/roles.js';
+import { assertMayGrantRole, assertMayManageAccount, loadRoles, portfolioRoleCodes } from '../../lib/roles.js';
 import { sequelize, Branch, Employee, User } from '../../models/index.js';
 import { employedWhere, needsEmployment } from '../../lib/employment.js';
 
@@ -123,6 +123,7 @@ router.post(
   validate({ body: body.required({ password: true }) }),
   asyncHandler(async (req, res) => {
     await checkRole(req.body);
+    await assertMayGrantRole(req.user, req.body.role);
     const { password, employeeId, ...data } = req.body;
     const problem = passwordProblem(password, { email: data.email });
     if (problem) throw badRequest(problem);
@@ -146,9 +147,12 @@ router.put(
     if (!user) throw notFound('User');
     const { password, employeeId, ...data } = req.body;
     await checkRole({ role: data.role ?? user.role, branchId: data.branchId === undefined ? user.branchId : data.branchId });
-    if (user.id === req.user.id && (data.active === false || (data.role && !roleOf(data.role).permissions?.includes('users.manage')))) {
-      throw badRequest('You cannot disable your own account or give yourself a role that cannot manage users');
-    }
+    if (user.id === req.user.id && data.active === false) throw badRequest('You cannot disable your own account');
+    const roleChanged = !!data.role && data.role !== user.role;
+    if (roleChanged && user.id === req.user.id) throw forbidden('You cannot change your own role: ask another administrator');
+    if (roleChanged) await assertMayGrantRole(req.user, data.role);
+    // Who signs in to an administrator's or user manager's account, and what it may do, stays with administrators.
+    if (password || roleChanged || (data.active === false && user.active) || (data.email && data.email !== user.email)) await assertMayManageAccount(req.user, user);
     if (password) {
       const problem = passwordProblem(password, { email: data.email ?? user.email });
       if (problem) throw badRequest(problem);
@@ -177,6 +181,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const user = await User.findByPk(req.params.id);
     if (!user) throw notFound('User');
+    await assertMayManageAccount(req.user, user);
     await user.update({ failedLoginCount: 0, lockedUntil: null });
     await audit(req, 'user.unlock', 'User', user.id);
     ok(res, withStatus(await User.findByPk(user.id, { include })));
@@ -233,6 +238,7 @@ router.post(
     const user = await User.scope('withSession').findByPk(req.params.id);
     if (!user) throw notFound('User');
     if (user.id === req.user.id) throw badRequest('Ask another administrator to reset your own two-step sign-in');
+    await assertMayManageAccount(req.user, user);
     await user.update({ totpEnabled: false, totpSecret: null, totpRecoveryCodes: null, totpEnabledAt: null, totpLastStep: 0, sessionVersion: user.sessionVersion + 1 });
     await audit(req, 'user.reset_two_step', 'User', user.id);
     ok(res, withStatus(await User.findByPk(user.id, { include })));

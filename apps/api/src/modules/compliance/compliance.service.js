@@ -282,24 +282,34 @@ export function toCsv(report) {
 }
 
 // --- Guarantor exposure ------------------------------------------------------------------------------
-/** Everything a person stands behind: loans they guarantee (matched by phone or ID) and their own borrowing. */
+/**
+ * Everything a person stands behind: loans they guarantee (matched by phone or ID) and their own borrowing.
+ * The totals count the whole company, but loans and customers outside the user's branch or portfolio are only
+ * counted (no names, numbers or links), so a branch user cannot learn about other branches' customers this way.
+ */
 export async function guarantorExposure(req, { phone, idNumber }) {
   if (!phone && !idNumber) throw badRequest('Give a phone number or an ID number');
   const or = [phone && { phone }, idNumber && { idNumber }].filter(Boolean);
+  const reach = Object.entries(scopeWhere(req.user));
+  const mine = (r) => reach.every(([k, v]) => r[k] === v);
   const guarantors = await Guarantor.findAll({ where: { [Op.or]: or }, attributes: ['id'] });
   const guaranteed = guarantors.length
-    ? await Loan.findAll({ where: { guarantorId: guarantors.map((g) => g.id), status: ['PENDING', 'APPROVED', 'ACTIVE'] }, attributes: ['id', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue', 'branchId'], include: [{ model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName'] }], order: [['id', 'DESC']] })
+    ? await Loan.findAll({ where: { guarantorId: guarantors.map((g) => g.id), status: ['PENDING', 'APPROVED', 'ACTIVE'] }, attributes: ['id', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue', 'branchId', 'officerId'], include: [{ model: Customer, as: 'customer', attributes: ['id', 'customerNo', 'firstName', 'lastName'] }], order: [['id', 'DESC']] })
     : [];
-  const self = await Customer.findAll({ where: { [Op.or]: or }, attributes: ['id', 'customerNo', 'firstName', 'lastName'] });
-  const own = self.length ? await Loan.findAll({ where: { customerId: self.map((s) => s.id), status: ['PENDING', 'APPROVED', 'ACTIVE'] }, attributes: ['id', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue'] }) : [];
+  const self = await Customer.findAll({ where: { [Op.or]: or }, attributes: ['id', 'customerNo', 'firstName', 'lastName', 'branchId', 'officerId'] });
+  const own = self.length ? await Loan.findAll({ where: { customerId: self.map((s) => s.id), status: ['PENDING', 'APPROVED', 'ACTIVE'] }, attributes: ['id', 'loanNo', 'status', 'principal', 'totalOutstanding', 'arrearsAmount', 'daysPastDue', 'branchId', 'officerId'] }) : [];
   const amount = (l) => (l.status === 'ACTIVE' ? l.totalOutstanding : l.principal);
+  const elsewhere = (list) => list.filter((x) => !mine(x));
   return {
-    guaranteed: guaranteed.map((l) => ({ id: l.id, loanNo: l.loanNo, status: l.status, borrower: name(l.customer), customerNo: l.customer.customerNo, amount: amount(l), arrears: l.arrearsAmount, daysPastDue: l.daysPastDue })),
+    guaranteed: guaranteed.filter(mine).map((l) => ({ id: l.id, loanNo: l.loanNo, status: l.status, borrower: name(l.customer), customerNo: l.customer.customerNo, amount: amount(l), arrears: l.arrearsAmount, daysPastDue: l.daysPastDue })),
+    guaranteedElsewhere: elsewhere(guaranteed).length, // outside the user's reach: counted only
     guaranteedTotal: guaranteed.reduce((t, l) => t + amount(l), 0),
     inArrears: guaranteed.filter((l) => l.arrearsAmount > 0).length,
-    ownLoans: own.map((l) => ({ id: l.id, loanNo: l.loanNo, status: l.status, amount: amount(l), arrears: l.arrearsAmount })),
+    ownLoans: own.filter(mine).map((l) => ({ id: l.id, loanNo: l.loanNo, status: l.status, amount: amount(l), arrears: l.arrearsAmount })),
+    ownLoansElsewhere: elsewhere(own).length,
     ownTotal: own.reduce((t, l) => t + amount(l), 0),
-    isCustomer: self.map((s) => ({ id: s.id, customerNo: s.customerNo, name: name(s) })),
+    isCustomer: self.filter(mine).map((s) => ({ id: s.id, customerNo: s.customerNo, name: name(s) })),
+    customerElsewhere: elsewhere(self).length,
   };
 }
 

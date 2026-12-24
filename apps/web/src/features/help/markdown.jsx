@@ -30,10 +30,13 @@ export function inline(text, keyBase = 'i') {
       if (href.startsWith('help:')) {
         const [slug, hash] = href.slice(5).split('#');
         out.push(<Link key={k} to={`/help/${slug}${hash ? `#${hash}` : ''}`} className="font-medium text-brand-700 underline decoration-brand-200 underline-offset-2 hover:decoration-brand-600">{inline(label, k)}</Link>);
-      } else if (href.startsWith('/')) {
+      } else if (/^\/(?!\/)/.test(href)) {
         out.push(<Link key={k} to={href} className="font-medium text-brand-700 underline decoration-brand-200 underline-offset-2 hover:decoration-brand-600">{inline(label, k)}</Link>);
+      } else if (/^https:\/\//i.test(href)) {
+        out.push(<a key={k} href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline underline-offset-2">{inline(label, k)}</a>);
       } else {
-        out.push(<a key={k} href={href} target="_blank" rel="noreferrer" className="font-medium text-brand-700 underline underline-offset-2">{inline(label, k)}</a>);
+        // Anything else (javascript:, data:, plain http) is shown as text, never as a link.
+        out.push(<Fragment key={k}>{inline(label, k)}</Fragment>);
       }
     }
     last = re.lastIndex;

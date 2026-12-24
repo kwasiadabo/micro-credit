@@ -62,7 +62,7 @@ export default function JournalDetailPage() {
             )}
             {j.status === 'PENDING' && j.createdBy === user.id && <span className="max-w-64 text-right text-xs text-slate-500">You prepared this entry, so someone else must approve it.</span>}
             {canReverse && <Button variant="secondary" icon={RotateCcw} onClick={() => setModal('reverse')}>Reverse</Button>}
-            {entered && can('accounting.post') && (
+            {entered && can('accounting.post') && (!j.attachmentFile || j.status === 'PENDING') && (
               <>
                 <input ref={fileRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) attach.mutate(f); }} />
                 <Button variant="secondary" icon={Paperclip} loading={attach.isPending} onClick={() => fileRef.current?.click()}>{j.attachmentFile ? 'Replace document' : 'Attach document'}</Button>

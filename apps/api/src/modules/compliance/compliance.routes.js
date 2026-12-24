@@ -27,6 +27,7 @@ const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const id = z.coerce.number().int().positive();
 const format = z.enum(['json', 'pdf', 'xlsx']).default('json');
+const business = requirePermission('business.view'); // customer, loan and collateral records: not the IT administrator
 
 async function sendReport(res, report, fmt, filtersText) {
   if (fmt === 'json') return ok(res, report);
@@ -91,7 +92,7 @@ router.post(
 
 // --- Ongoing due diligence: periodic KYC reviews, ID expiry, consents -----------------------------------
 router.get('/kyc-due', requirePermission('customers.verify'), validate({ query: z.object({ within: z.coerce.number().int().min(0).max(365).default(30), branchId: id.optional() }) }), asyncHandler(async (req, res) => ok(res, await kycDue(req, req.validatedQuery))));
-router.get('/customers/:id/kyc-reviews', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await kycReviews(req, req.params.id))));
+router.get('/customers/:id/kyc-reviews', business, validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await kycReviews(req, req.params.id))));
 router.post(
   '/customers/:id/kyc-review',
   requirePermission('customers.verify'),
@@ -105,7 +106,7 @@ router.post(
   validate({ params: idParam, body: z.object({ sourceOfWealth: optionalString(500), sourceOfFunds: optionalString(200), notes: z.string().trim().min(10, 'Say what was checked (10 characters or more)').max(1000) }) }),
   asyncHandler(async (req, res) => ok(res, await approveEdd(req, req.params.id, req.body))),
 );
-router.get('/customers/:id/consents', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await customerConsents(req, req.params.id))));
+router.get('/customers/:id/consents', business, validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await customerConsents(req, req.params.id))));
 router.post(
   '/customers/:id/consents',
   requirePermission('customers.manage'),
@@ -134,7 +135,7 @@ router.post(
   asyncHandler(async (req, res) => ok(res, await reviewMatch(req, req.params.id, req.body))),
 );
 
-router.get('/customers/:id/credit-checks', validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await creditChecks(req, req.params.id))));
+router.get('/customers/:id/credit-checks', business, validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await creditChecks(req, req.params.id))));
 router.post(
   '/customers/:id/credit-checks',
   requirePermission('creditcheck.record'),
@@ -160,7 +161,7 @@ router.post(
 );
 
 // --- Loans: security (collateral + guarantor) --------------------------------------------------------
-router.get('/loans/:id/security', validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.get('/loans/:id/security', business, validate({ params: idParam }), asyncHandler(async (req, res) => {
   const loan = await loadLoanDetail(req, req.params.id);
   const coverage = await loanCoverage(loan);
   const g = loan.guarantor;
@@ -168,7 +169,7 @@ router.get('/loans/:id/security', validate({ params: idParam }), asyncHandler(as
 }));
 
 // --- Collateral register -----------------------------------------------------------------------------
-router.get('/cash-collateral', validate({ query: z.object({ customerId: id.optional(), loanId: id.optional(), status: z.enum(['AWAITING', 'HELD', 'APPLIED', 'RELEASED']).optional(), q: z.string().trim().max(100).optional() }) }), asyncHandler(async (req, res) => ok(res, await listCashCollateral(req, req.validatedQuery))));
+router.get('/cash-collateral', business, validate({ query: z.object({ customerId: id.optional(), loanId: id.optional(), status: z.enum(['AWAITING', 'HELD', 'APPLIED', 'RELEASED']).optional(), q: z.string().trim().max(100).optional() }) }), asyncHandler(async (req, res) => ok(res, await listCashCollateral(req, req.validatedQuery))));
 const collateralBody = z.object({
   customerId: id,
   loanId: id.optional().nullable(),
@@ -186,7 +187,7 @@ const collateralBody = z.object({
   receivedDate: isoDate.optional(),
   notes: optionalString(1000),
 });
-router.get('/collateral', validate({ query: z.object({ customerId: id.optional(), loanId: id.optional(), status: z.enum(['HELD', 'RELEASED', 'REALISED']).optional(), q: z.string().trim().max(100).optional() }) }), asyncHandler(async (req, res) => ok(res, await listCollateral(req, req.validatedQuery))));
+router.get('/collateral', business, validate({ query: z.object({ customerId: id.optional(), loanId: id.optional(), status: z.enum(['HELD', 'RELEASED', 'REALISED']).optional(), q: z.string().trim().max(100).optional() }) }), asyncHandler(async (req, res) => ok(res, await listCollateral(req, req.validatedQuery))));
 router.post('/collateral', requirePermission('collateral.manage'), validate({ body: collateralBody }), asyncHandler(async (req, res) => created(res, await addCollateral(req, req.body))));
 router.post(
   '/collateral/:id/close',

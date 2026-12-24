@@ -141,13 +141,22 @@ async function mfaSubject(req) {
  * signed-in session (set-up, new codes, turning off) a 400, so the person is not signed out for a typo.
  */
 async function failCode(req, user, { signedIn = false } = {}) {
-  const failed = (user.failedLoginCount ?? 0) + 1;
-  const lockNow = failed >= MAX_FAILED_LOGINS;
-  await user.update({ failedLoginCount: lockNow ? 0 : failed, lockedUntil: lockNow ? new Date(Date.now() + LOCK_MINUTES * 60_000) : user.lockedUntil });
+  const { failed, lockNow } = await recordFailure(user.id);
   await audit(req, lockNow ? 'auth.account_locked' : 'auth.code_failed', 'User', user.id, { attempts: failed });
   if (lockNow) throw locked();
   const message = 'That code is not right. Check the time on your phone and try the newest code.';
   throw signedIn ? badRequest(message) : unauthorized(message);
+}
+
+/** A locked account can't be used to try more passwords or codes, signed in or not. */
+const assertNotLocked = (user) => { if (user.lockedUntil && user.lockedUntil > new Date()) throw locked(); };
+
+/** A wrong password from a signed-in session counts towards the lockout too (a stolen session can't guess it). */
+async function failPassword(req, user, message) {
+  const { failed, lockNow } = await recordFailure(user.id);
+  await audit(req, lockNow ? 'auth.account_locked' : 'auth.login_failed', 'User', user.id, { attempts: failed, reason: 'wrong current password' });
+  if (lockNow) throw locked();
+  throw badRequest(message);
 }
 
 /** Accept an authenticator code, or a recovery code (used once). Returns what to save. */
@@ -201,6 +210,7 @@ router.post('/mfa/setup', codeLimiter, validate({ body: z.object({ mfaToken: z.s
 router.post('/mfa/enable', codeLimiter, validate({ body: codeBody }), asyncHandler(async (req, res) => {
   const { user, viaTicket } = await mfaSubject(req);
   if (user.totpEnabled) throw badRequest('Two-step sign-in is already on');
+  assertNotLocked(user);
   const secret = openSecret(user.totpSecret);
   const step = secret && verifyCode(secret, req.body.code, 0);
   if (!step) return failCode(req, user, { signedIn: !viaTicket });
@@ -216,6 +226,7 @@ router.post('/mfa/enable', codeLimiter, validate({ body: codeBody }), asyncHandl
 router.post('/mfa/recovery-codes', authenticate, codeLimiter, validate({ body: codeBody }), asyncHandler(async (req, res) => {
   const user = await User.scope('withPassword').findByPk(req.user.id);
   if (!user.totpEnabled) throw badRequest('Two-step sign-in is not on');
+  assertNotLocked(user);
   const step = verifyCode(openSecret(user.totpSecret) ?? '', req.body.code, user.totpLastStep);
   if (!step) return failCode(req, user, { signedIn: true });
   const { codes, hashes } = newRecoveryCodes();
@@ -229,9 +240,10 @@ router.post('/mfa/disable', authenticate, codeLimiter, validate({ body: z.object
   const user = await User.scope('withPassword').findByPk(req.user.id);
   if (!user.totpEnabled) throw badRequest('Two-step sign-in is not on');
   if ((await complianceSettings()).twoFactorRoles.includes(user.role)) throw forbidden('Your role must use two-step sign-in. To move it to a new phone, ask an administrator to reset it.');
-  if (!(await argon2.verify(user.passwordHash, req.body.password).catch(() => false))) throw badRequest('Password is incorrect');
+  assertNotLocked(user);
+  if (!(await argon2.verify(user.passwordHash, req.body.password).catch(() => false))) return failPassword(req, user, 'Password is incorrect');
   if (!checkCode(user, req.body.code)) return failCode(req, user, { signedIn: true });
-  await user.update({ totpEnabled: false, totpSecret: null, totpRecoveryCodes: null, totpEnabledAt: null, totpLastStep: 0 });
+  await user.update({ failedLoginCount: 0, totpEnabled: false, totpSecret: null, totpRecoveryCodes: null, totpEnabledAt: null, totpLastStep: 0 });
   await audit(req, 'auth.mfa_disabled', 'User', user.id);
   ok(res, { disabled: true });
 }));
@@ -287,14 +299,16 @@ router.delete(
 router.post(
   '/change-password',
   authenticate,
+  codeLimiter,
   validate({ body: z.object({ currentPassword: z.string().min(1).max(256), newPassword: z.string().min(1).max(256) }) }),
   asyncHandler(async (req, res) => {
     const user = await User.scope('withPassword').findByPk(req.user.id);
-    if (!(await argon2.verify(user.passwordHash, req.body.currentPassword).catch(() => false))) throw badRequest('Current password is incorrect');
+    assertNotLocked(user);
+    if (!(await argon2.verify(user.passwordHash, req.body.currentPassword).catch(() => false))) return failPassword(req, user, 'Current password is incorrect');
     const problem = passwordProblem(req.body.newPassword, { email: user.email });
     if (problem) throw badRequest(problem);
     if (await argon2.verify(user.passwordHash, req.body.newPassword).catch(() => false)) throw badRequest('Choose a password different from your current one');
-    await user.update({ passwordHash: await argon2.hash(req.body.newPassword), passwordChangedAt: new Date(), sessionVersion: user.sessionVersion + 1, mustChangePassword: false });
+    await user.update({ passwordHash: await argon2.hash(req.body.newPassword), passwordChangedAt: new Date(), sessionVersion: user.sessionVersion + 1, mustChangePassword: false, failedLoginCount: 0 });
     await audit(req, 'auth.change_password', 'User', user.id);
     // Other devices are signed out; this one gets a fresh token.
     ok(res, { changed: true, token: await signToken(user, req) });

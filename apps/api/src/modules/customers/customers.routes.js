@@ -104,8 +104,16 @@ async function loadCustomer(req, id, include = listInclude) {
   return c;
 }
 
+/** The officer customers are given to: an active user of a portfolio (loan-officer style) role, of the user's own branch unless company-wide. */
+async function assignableOfficer(user, officerId) {
+  const officer = await User.findByPk(officerId);
+  if (!officer || !officer.active || !(await portfolioRoleCodes()).includes(officer.role)) throw badRequest('Choose an active loan officer');
+  if (!companyWide(user) && officer.branchId !== user.branchId) throw forbidden('You can only assign officers of your own branch');
+  return officer;
+}
+
 /** Officers may only work in their own branch; managers may not move customers out of their branch. */
-function enforceOwnership(req, data, existing) {
+async function enforceOwnership(req, data, existing) {
   // Segregation of duties: the officer who onboards a customer may not verify KYC or change their standing.
   // Only an actual change counts — resubmitting the current value with other edits is fine.
   const DEFAULTS = { kycStatus: 'PENDING', status: 'ACTIVE', isPep: false, riskRating: 'LOW', relatedParty: null, relatedTo: null, relatedUserId: null };
@@ -127,6 +135,8 @@ function enforceOwnership(req, data, existing) {
   if (companyWide(req.user)) return;
   if (data.branchId && data.branchId !== req.user.branchId) throw forbidden('You can only register customers in your branch');
   if (portfolioOnly(req.user) && data.officerId && data.officerId !== req.user.id) throw forbidden('Loan officers can only assign customers to themselves');
+  // A new officer must be one who can hold customers here (same check as reassigning customers in bulk).
+  if (data.officerId && data.officerId !== existing?.officerId) await assignableOfficer(req.user, data.officerId);
 }
 
 /**
@@ -181,9 +191,7 @@ router.post(
   asyncHandler(async (req, res) => {
     if (portfolioOnly(req.user)) throw forbidden('Only a manager or administrator can reassign customers');
     const { customerIds, officerId, moveLoans, reason } = req.body;
-    const officer = await User.findByPk(officerId);
-    if (!officer || !officer.active || !(await portfolioRoleCodes()).includes(officer.role)) throw badRequest('Choose an active loan officer');
-    if (!companyWide(req.user) && officer.branchId !== req.user.branchId) throw forbidden('You can only assign officers of your own branch');
+    const officer = await assignableOfficer(req.user, officerId);
     const ids = [...new Set(customerIds)];
     const result = await sequelize.transaction(async (transaction) => {
       const customers = await Customer.findAll({ where: { id: ids, ...scopeWhere(req.user) }, attributes: ['id', 'customerNo', 'firstName', 'lastName', 'branchId', 'officerId'], transaction });
@@ -277,7 +285,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const { guarantors, openSavings, confirmDuplicate, consent, ...data } = req.body;
     if (portfolioOnly(req.user) && !data.officerId) data.officerId = req.user.id;
-    enforceOwnership(req, data);
+    await enforceOwnership(req, data);
     const customer = await sequelize.transaction(async (transaction) => {
       await assertNotDuplicate(data, null, { confirm: confirmDuplicate, transaction }); // same Ghana Card: refused; same phone: asked
       const customerNo = await nextNumber('customer', { prefix: 'CUS', width: 6, transaction });
@@ -330,7 +338,7 @@ router.put(
     const c = await loadCustomer(req, req.params.id);
     const { confirmDuplicate } = req.body;
     delete req.body.confirmDuplicate;
-    enforceOwnership(req, req.body, c);
+    await enforceOwnership(req, req.body, c);
     await assertNotDuplicate(req.body, c, { confirm: confirmDuplicate });
     const renamed = ['firstName', 'lastName', 'otherNames'].some((k) => req.body[k] !== undefined && req.body[k] !== c[k]);
     await setReviewDue(req.body, c);

@@ -117,8 +117,8 @@ export function SecurityTab({ loan: l }) {
           <>
             <p className="font-medium">{data.guarantor.name}</p>
             <p className="text-xs text-slate-500">{data.guarantor.phone}{data.guarantor.idNumber ? ` · ${data.guarantor.idNumber}` : ''}</p>
-            <p className="mt-3 text-sm">Stands behind <b>{e.guaranteed.length}</b> loan(s) worth <b>{money(e.guaranteedTotal)}</b>{e.inArrears ? <>, <span className="text-rose-600">{e.inArrears} in arrears</span></> : ''}.</p>
-            {e.isCustomer.length > 0 && <p className="mt-1 text-sm">Also a customer{e.ownTotal ? <> owing <b>{money(e.ownTotal)}</b> on their own loans</> : ''}: {e.isCustomer.map((c) => <Link key={c.id} to={`/customers/${c.id}`} className="text-brand-700 underline">{c.customerNo}</Link>)}</p>}
+            <p className="mt-3 text-sm">Stands behind <b>{e.guaranteed.length + (e.guaranteedElsewhere ?? 0)}</b> loan(s) worth <b>{money(e.guaranteedTotal)}</b>{e.inArrears ? <>, <span className="text-rose-600">{e.inArrears} in arrears</span></> : ''}{e.guaranteedElsewhere ? ` (${e.guaranteedElsewhere} outside your branch or portfolio)` : ''}.</p>
+            {(e.isCustomer.length > 0 || e.customerElsewhere > 0) && <p className="mt-1 text-sm">Also a customer{e.ownTotal ? <> owing <b>{money(e.ownTotal)}</b> on their own loans</> : ''}{e.isCustomer.length ? ': ' : ''}{e.isCustomer.map((c) => <Link key={c.id} to={`/customers/${c.id}`} className="text-brand-700 underline">{c.customerNo}</Link>)}{e.customerElsewhere ? ` (${e.customerElsewhere} record(s) outside your branch or portfolio)` : ''}</p>}
             {e.guaranteed.length > 1 && (
               <div className="mt-3 -mx-4">
                 <Table dense numbered={false} rows={e.guaranteed} columns={[

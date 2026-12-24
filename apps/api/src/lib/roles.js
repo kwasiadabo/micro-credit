@@ -2,8 +2,9 @@
  * Role registry: what each role may do and how far it reaches, read from the Roles table and cached.
  * The six built-in roles are created from the code's defaults the first time (and keep any later edits).
  */
-import { DEFAULT_ROLE_SCOPE, PERMISSIONS, ROLE_LABELS, ROLES, defaultPermissions } from '@mc/shared';
+import { ADMIN_LOCKED_PERMISSIONS, DEFAULT_ROLE_SCOPE, PERMISSIONS, ROLE_LABELS, ROLES, defaultPermissions } from '@mc/shared';
 import { Role, Setting } from '../models/index.js';
+import { forbidden } from './errors.js';
 
 let cache = null; // Map code -> { code, name, scope, permissions, isSystem, active }
 let loadedAt = 0;
@@ -85,4 +86,28 @@ export async function withRole(user) {
   await loadRoles();
   const r = roleOf(user.role);
   return Object.assign(user, { permissions: r.permissions, scope: r.scope, roleName: r.name, requireLocation: r.requireLocation });
+}
+
+/** Roles that can change who may do what: the Administrator, and any role that manages users or roles. */
+export function isPrivilegedRole(code) {
+  return code === 'ADMIN' || ADMIN_LOCKED_PERMISSIONS.some((p) => roleOf(code).permissions.includes(p));
+}
+
+/**
+ * Nobody can hand out more than they hold: the role given must not carry a permission the giver lacks, and only an
+ * administrator gives the Administrator role (so an IT administrator cannot make anyone, or themselves, an administrator).
+ */
+export async function assertMayGrantRole(actor, code) {
+  await loadRoles();
+  if (code === 'ADMIN' && actor.role !== 'ADMIN') throw forbidden('Only an administrator can give someone the Administrator role');
+  const missing = roleOf(code).permissions.filter((p) => !(actor.permissions ?? []).includes(p));
+  if (missing.length) throw forbidden(`You cannot give the ${roleOf(code).name} role: it may do things your own role cannot (${missing.join(', ')})`);
+}
+
+/** Only an administrator may change the password, two-step sign-in, lock or access of an account that manages others. */
+export async function assertMayManageAccount(actor, target) {
+  await loadRoles();
+  if (actor.id !== target.id && actor.role !== 'ADMIN' && isPrivilegedRole(target.role)) {
+    throw forbidden('Only an administrator can change the sign-in or access of an administrator or another user manager');
+  }
 }

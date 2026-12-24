@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { api, as, login } from './helpers.js';
 import { dropBills, fakePaystack } from './vendor-cleanup.js';
+import { AuditLog } from '../src/models/index.js';
 
 const PASS = 'Ledger-pass-2026';
 let admin, accountant, manager, officer, cashier;
@@ -345,6 +346,10 @@ describe('vouchers, transfers and journals', () => {
     expect(up.body.data.attachmentName).toBe('receipt.png');
     const get = await accountant.get(`/accounting/journals/${rentVoucher.id}/attachment`);
     expect(get.headers['content-type']).toMatch(/image\/png/);
+    // Posted: the document is part of the record now and cannot be swapped.
+    const again = await api().post(`/api/v1/accounting/journals/${rentVoucher.id}/attachment`).set('Authorization', accountant.token).attach('file', png, { filename: 'other.png', contentType: 'image/png' });
+    expect(again.status).toBe(400);
+    expect(again.body.error.message).toMatch(/cannot be replaced/);
   });
 });
 
@@ -396,6 +401,42 @@ describe('bank reconciliation', () => {
     const withBal = (await accountant.get(`/accounting/bank/${bankGl.id}/reconciliation?statementBalance=${(rec.expectedStatementBalance / 100).toFixed(2)}`)).body.data;
     expect(withBal.difference).toBe(0);
     expect((await control()).ok).toBe(true);
+  });
+
+  it('branch staff reach only their own branch\'s bank accounts, not head office\'s', async () => {
+    expect((await manager.get(`/accounting/bank/${bankGl.id}/reconciliation`)).status).toBe(403); // head-office account (no branch)
+    expect((await manager.get(`/accounting/bank/${bankGl.id}/statement`)).status).toBe(403);
+    const own = (await admin.post('/bank-accounts', { bankName: 'GCB Bank', accountName: 'FTG Ledger Branch', accountNumber: '1300998877', branchId })).body.data;
+    const ownGl = (await accountant.get('/accounting/accounts')).body.data.find((a) => a.systemKey === 'BANK' && a.bankAccountId === own.id);
+    expect(ownGl).toBeTruthy();
+    expect((await manager.get(`/accounting/bank/${ownGl.id}/reconciliation`)).status).toBe(200);
+    expect((await manager.get(`/accounting/bank/${ownGl.id}/statement`)).status).toBe(200);
+    expect((await accountant.get(`/accounting/bank/${ownGl.id}/reconciliation`)).status).toBe(200);
+  });
+});
+
+describe('supporting documents on entries', () => {
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+  const attach = (who, journalId, filename) => api().post(`/api/v1/accounting/journals/${journalId}/attachment`).set('Authorization', who.token).attach('file', png, { filename, contentType: 'image/png' });
+
+  it('a waiting entry may have its document replaced (the log names both files), only within the user\'s branch', async () => {
+    const j = (await accountant.post('/accounting/journals', { branchId, narration: 'Accrue water bill', lines: [{ accountId: (await acct('5030')).id, debit: '50' }, { accountId: (await acct('2210')).id, credit: '50' }] })).body.data;
+    expect(j.status).toBe('PENDING');
+    expect((await attach(accountant, j.id, 'first.png')).status).toBe(200);
+    const second = await attach(accountant, j.id, 'second.png');
+    expect(second.status).toBe(200);
+    expect(second.body.data.attachmentName).toBe('second.png');
+    const log = await AuditLog.findOne({ where: { action: 'journal.attachment', entityId: String(j.id) }, order: [['id', 'DESC']] });
+    expect(log.details).toMatchObject({ name: 'second.png', replaced: 'first.png' });
+    // A role that posts entries for one branch cannot attach to another branch's entry.
+    const role = (await admin.post('/roles', { name: 'Branch Bookkeeper', code: 'BOOKKEEPER', scope: 'BRANCH', permissions: ['accounting.view', 'accounting.post'] })).body.data;
+    const other = (await admin.post('/branches', { code: 'LDO', name: 'Ledger Other Branch' })).body.data.id;
+    expect((await admin.post('/users', { mustChangePassword: false, name: 'Bea Bookkeeper', email: 'l.bookkeeper@test.local', role: role.code, branchId: other, password: PASS })).status).toBe(201);
+    const keeper = as(await login('l.bookkeeper@test.local', PASS));
+    expect((await attach(keeper, j.id, 'third.png')).status).toBe(403);
+    // Rejected, it is closed too (and no longer holds up the period close).
+    expect((await admin.post(`/accounting/journals/${j.id}/reject`, { reason: 'Test entry only' })).status).toBe(200);
+    expect((await attach(accountant, j.id, 'fourth.png')).status).toBe(400);
   });
 });
 

@@ -43,6 +43,7 @@ import complianceRoutes from './modules/compliance/compliance.routes.js';
 import caseRoutes from './modules/cases/cases.routes.js';
 import overpaymentRoutes from './modules/repayments/overpayments.routes.js';
 import { reportLog } from './middleware/report-log.js';
+import { redactDeliveryPath } from './modules/sms/delivery.js';
 import savingsRoutes from './modules/savings/savings.routes.js';
 import vendorRoutes, { paystackWebhook } from './modules/vendor/vendor.routes.js';
 import rolesRoutes from './modules/roles/roles.routes.js';
@@ -50,6 +51,14 @@ import backupRoutes from './modules/backups/backups.routes.js';
 import investmentRoutes from './modules/investments/investments.routes.js';
 import helpRoutes from './modules/help/help.routes.js';
 import sikabaRoutes from './modules/sikaba/sikaba.routes.js';
+
+/** Request logs: the SMS delivery-report address carries a secret in its path, so it is logged without it. */
+export const logSerializers = {
+  req: (req) => {
+    req.url = redactDeliveryPath(req.url);
+    return req;
+  },
+};
 
 export function createApp() {
   const app = express();
@@ -60,7 +69,7 @@ export function createApp() {
   app.use(cors({ origin: env.WEB_ORIGIN.split(','), exposedHeaders: ['Content-Disposition', 'X-Document-Title'] }));
   // The raw body is kept for Paystack's webhook, whose signature is over the exact bytes sent.
   app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/api/v1/paystack/')) req.rawBody = buf; } }));
-  if (!env.isTest) app.use(pinoHttp({ logger, genReqId: () => crypto.randomUUID(), autoLogging: { ignore: (req) => req.url === '/api/health' || req.url === '/api/ready' } }));
+  if (!env.isTest) app.use(pinoHttp({ logger, serializers: logSerializers, genReqId: () => crypto.randomUUID(), autoLogging: { ignore: (req) => req.url === '/api/health' || req.url === '/api/ready' } }));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true })); // process is up (liveness)
   // Ready to serve: the database answers. Used by container health checks and the reverse proxy.
