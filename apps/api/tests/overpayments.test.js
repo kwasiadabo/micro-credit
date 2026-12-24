@@ -95,7 +95,11 @@ describe('overpayments', () => {
     expect((await manager.post(`/overpayments/${opId}/refund`, { method: 'CASH' })).status, 'nothing left to refund').toBe(409);
 
     const audit = (await admin.get(`/audit?entityType=Overpayment&entityId=${opId}`)).body.data;
-    expect((audit.rows ?? audit).some((e) => e.action === 'overpayment.reverse')).toBe(true);
+    expect((audit.rows ?? audit).some((e) => e.action === 'overpayment.reverse')).toBe(true);    // The customer is told the receipt no longer counts.
+    const { SmsMessage } = await import('../src/models/index.js');
+    const text = await SmsMessage.findOne({ where: { loanId: loan.id, event: 'REVERSAL' } });
+    expect(text?.body).toContain(r.body.data.receiptNo);
+    expect(text.body).toMatch(/cancelled as an error/);
   });
 
   it('a payment whose extra was already refunded is not reversed on its own', async () => {

@@ -248,7 +248,7 @@ const SECTIONS = [
     ['Data import', { perm: 'data.import' }, 'Bringing customers, collateral balances, running loans and their payment history over from an old system.',
       ['The steps in order, with what each file needs.'], ['Upload each file, check the preview, and import; fix imported interest rates.'], 'Done once, when the company starts on SikaDesk.'],
     ['Operations settings', { perm: 'ops.settings' }, 'The rules of daily operations.',
-      ['Text message wording and which texts go out, reminder review, holiday greetings, the receipt-check line, approval limits per role, the daily accounts controls (evening text, stopping officers collecting), whether the Field app, Ask SikaDesk and Sikaba are available (each off until switched on), early-settlement rebate and officer commission.'],
+      ['Text message wording and which texts go out (including the notice to a customer when a payment is reversed), reminder review, the morning review text to head office, holiday greetings, the receipt-check line, approval limits per role, the daily accounts controls (evening text, stopping officers collecting), whether the Field app, Ask SikaDesk and Sikaba are available (each off until switched on), early-settlement rebate and officer commission.'],
       ['Change any of them; every change is in the audit log.'], null],
     ['Software vendor', { perm: 'vendor.billing' }, 'The monthly SikaDesk bill from Variable-X Solutions.',
       ['This month\'s bill and its price band, earlier invoices, texts used, the yearly plan offer.'],

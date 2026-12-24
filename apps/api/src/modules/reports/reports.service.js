@@ -1312,7 +1312,8 @@ export const REPORTS = {
       assertInScope(user, loan);
       const txns = loan.accountId ? await AccountTransaction.findAll({ where: { accountId: loan.accountId }, order: [['id', 'ASC']] }) : [];
       const columns = [
-        { key: 'date', label: 'Date', type: 'date' },
+        { key: 'date', label: 'Entered', type: 'date' },
+        { key: 'valueDate', label: 'Value date', type: 'date' },
         { key: 'type', label: 'Type', type: 'text', width: 1.3 },
         { key: 'narration', label: 'Details', type: 'text', width: 3 },
         { key: 'reference', label: 'Reference', type: 'text', width: 1.3 },
@@ -1320,7 +1321,7 @@ export const REPORTS = {
         { key: 'credit', label: 'Credit', type: 'money' },
         { key: 'balance', label: 'Balance', type: 'money' },
       ];
-      const rows = txns.map((t) => ({ date: t.txnDate, type: t.type, narration: t.narration, reference: t.reference, debit: t.direction === 'DEBIT' ? t.amount : null, credit: t.direction === 'CREDIT' ? t.amount : null, balance: t.balanceAfter }));
+      const rows = txns.map((t) => ({ date: enteredDay(t), valueDate: t.txnDate, type: t.type, narration: t.narration, reference: t.reference, debit: t.direction === 'DEBIT' ? t.amount : null, credit: t.direction === 'CREDIT' ? t.amount : null, balance: t.balanceAfter }));
       const totals = totalsFor(rows, columns);
       totals.balance = rows.length ? rows[rows.length - 1].balance : 0;
       return { title: `Loan statement — ${loan.loanNo} (${customerName(loan.customer)})`, columns, rows, totals };

@@ -23,7 +23,7 @@ You run your branch: approve loans within your limit, verify customers' identiti
 - **[Today's collections](help:todays-collections)**: what each officer has brought in so far against what was due, and who has yet to pay.
 - **Verify customers** your officers registered ([customer page](help:customer-page) → Identity & screening → **Verify ID**). You can't verify one you registered.
 - **Waivers** asked for by staff: approve or reject on the Approvals page.
-- **Reverse** a wrong repayment (loan → Repayments → **Reverse**, with a reason), a wrong collateral payment (Security tab), or a wrong previous-system payment.
+- **Reverse** a wrong repayment (loan → Repayments → **Reverse**, with a reason), a wrong collateral payment (Security tab), or a wrong previous-system payment. A reversed repayment texts the customer that the receipt was cancelled, with the new balance.
 - **[Follow-up](help:follow-up)**: assign recovery officers to the worst loans; check promises kept and broken.
 - **Collateral, not savings**: money customers pay in is cash collateral for their loans (the Bank of Ghana does not let a micro-credit company take deposits). Make sure staff never describe it as savings, and that refunds are made only when the customer has no loan being repaid ([Collateral](help:savings)).
 - **[Transfer customers](help:transfer-customers)** when an officer leaves or a market changes hands.

@@ -431,6 +431,10 @@ describe('reports and dashboard', () => {
     expect(statement.status).toBe(200);
     expect(statement.headers['content-type']).toContain('application/pdf');
     expect(statement.headers['content-disposition']).toMatch(/statement-/);
+    // The loan account statement follows the date each entry was keyed in, with the value date beside it.
+    const ledger = (await officer.get(`/reports/loan-statement?loanId=${loanId}`)).body.data;
+    expect(ledger.columns.map((c) => c.label).slice(1, 3)).toEqual(['Entered', 'Value date']);
+    expect(ledger.rows.every((x) => x.date && x.valueDate)).toBe(true);
   });
 
   it('dashboard and audit log', async () => {

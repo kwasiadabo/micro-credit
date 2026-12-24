@@ -35,7 +35,7 @@ All reports export to PDF and Excel. Reports marked 🔍 have a Search box (cust
 | Group loans portfolio | Each group loan in progress: members borrowing, lent, outstanding, arrears, members behind, worst days late, PAR>30. | Branch, officer, product |
 | Customer account statement | One customer's accounts for a period: opening balance, every entry, closing balance. Lines follow the date each entry was keyed in (**Entered**), with the **Value date** beside it; the period is by entry date. Also on the customer page. | Customer, dates |
 | Customer loans and payments | One customer's loans with every payment, its split and the balance left after it. Also on the customer page. | Customer |
-| Loan account statement | One loan account's ledger: disbursement, interest, charges, penalties, repayments, reversals. | Loan |
+| Loan account statement | One loan account's ledger: disbursement, interest, charges, penalties, repayments, reversals. Lines follow the date each entry was keyed in (**Entered**), with the **Value date** beside it. | Loan |
 
 ## Collateral
 

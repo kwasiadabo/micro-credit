@@ -145,11 +145,12 @@ export function loanStatementPdf(doc, loan, payments, settings, { asOf, position
   doc.moveDown(0.3);
   const total = (k) => payments.reduce((t, p) => t + (p[k] ?? 0), 0);
   const rows = [
-    { _bold: true, date: loan.disbursementDate ?? '', receipt: '', method: '', details: 'Total to repay', balance: loan.totalRepayable },
+    { _bold: true, entered: '', date: loan.disbursementDate ?? '', receipt: '', method: '', details: 'Total to repay', balance: loan.totalRepayable },
     ...payments.map((p) => ({ ...p, details: p.note ?? '' })),
   ];
   drawTable(doc, [
-    { key: 'date', label: 'Date', type: 'day', width: 1.5 },
+    { key: 'entered', label: 'Entered', type: 'date', width: 1.1 },
+    { key: 'date', label: 'Paid on', type: 'day', width: 1.5 },
     { key: 'receipt', label: 'Receipt', type: 'text', width: 1.1 },
     { key: 'method', label: 'Method', type: 'text', width: 1 },
     { key: 'details', label: 'Details', type: 'text', width: 1.3 },
@@ -158,7 +159,7 @@ export function loanStatementPdf(doc, loan, payments, settings, { asOf, position
     { key: 'interest', label: 'Interest', type: 'money' },
     { key: 'other', label: 'Charges & penalty', type: 'money' },
     { key: 'balance', label: 'Balance', type: 'money' },
-  ], rows, { date: 'Total paid', paid: total('paid'), principal: total('principal'), interest: total('interest'), other: total('other'), balance: loan.totalOutstanding });
+  ], rows, { entered: 'Total paid', paid: total('paid'), principal: total('principal'), interest: total('interest'), other: total('other'), balance: loan.totalOutstanding });
   if (!payments.length) doc.moveDown(0.3).font('Helvetica').fontSize(8).fillColor('#555').text('No payments received yet.', 36);
 
   const active = loan.status === 'ACTIVE';

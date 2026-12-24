@@ -277,8 +277,10 @@ router.get(
     ];
     const payments = [
       ...earlier,
-      ...repayments.map((r) => ({ date: r.paymentDate, receipt: r.receiptNo, method: word(r.method), note: r.isRecovery ? 'Recovery' : r.groupRepaymentId ? 'Group payment' : '', paid: r.amount, ...split(r), balance: after.get(r.id)?.total ?? null, _id: after.get(r.id)?.seq ?? Number.MAX_SAFE_INTEGER })),
-    ].sort((a, b) => String(a.date).localeCompare(String(b.date)) || a._id - b._id).map(({ _id, ...p }) => p);
+      ...repayments.map((r) => ({ entered: r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : r.paymentDate, date: r.paymentDate, receipt: r.receiptNo, method: word(r.method), note: r.isRecovery ? 'Recovery' : r.groupRepaymentId ? 'Group payment' : '', paid: r.amount, ...split(r), balance: after.get(r.id)?.total ?? null, _id: after.get(r.id)?.seq ?? Number.MAX_SAFE_INTEGER })),
+    // Payments from the old system first, by their date; then SikaDesk's in the order they were keyed in, which is the
+    // order the balance after each one follows. A backdated payment shows its own date under Paid on.
+    ].sort((a, b) => (a._id === 0) !== (b._id === 0) ? (a._id === 0 ? -1 : 1) : a._id === 0 ? String(a.date).localeCompare(String(b.date)) : a._id - b._id).map(({ _id, ...p }) => p);
     const pos = loanPosition(schedule.map(toEngine), asOf);
     const position = {
       penalties: schedule.reduce((t, r) => t + Number(r.penaltyDue ?? 0), 0),

@@ -8,13 +8,17 @@ export const DEFAULT_OPS_SETTINGS = Object.freeze({
     // Name texts are sent under (approved by the SMS provider); null: the server's SMS_SENDER_ID.
     senderId: null,
     // The kinds of customer text the company subscribes to (holiday greetings have their own switch below).
-    types: { REPAYMENT: true, DISBURSEMENT: true, DUE_REMINDER: true, ARREARS: true, PROMISE: true, CUSTOM: true, BROADCAST: true },
+    types: { REPAYMENT: true, REVERSAL: true, DISBURSEMENT: true, DUE_REMINDER: true, ARREARS: true, PROMISE: true, CUSTOM: true, BROADCAST: true },
     // Reminders, arrears notices and promise reminders wait on the Messages page until someone sends them
     // (customers can be taken off first). Receipts and payout notices always go at once.
     reviewBulk: true,
+    // At 07:00, head-office staff who can see the audit log get one text about the day before: payments reversed,
+    // reversals waiting for approval and what Suspicious activity found (nothing on a quiet day).
+    morningReview: true,
     // {name} {loanNo} {amount} {balance} {dueDate} {receiptNo} {days} {arrears} {company} {phone}
     templates: {
       REPAYMENT: 'Dear {name}, we have received GHS {amount} for loan {loanNo} (receipt {receiptNo}). Balance: GHS {balance}. Thank you. {company}',
+      REVERSAL: 'Dear {name}, receipt {receiptNo} of GHS {amount} on loan {loanNo} was cancelled as an error. Balance: GHS {balance}. Call {phone}. {company}',
       DISBURSEMENT: 'Dear {name}, your loan {loanNo} of GHS {amount} has been paid out. First payment of GHS {instalment} is due on {dueDate}. {company}',
       DUE_REMINDER: 'Dear {name}, a reminder that GHS {amount} for loan {loanNo} is due on {dueDate}. Thank you. {company}',
       ARREARS: 'Dear {name}, your loan {loanNo} is {days} days overdue with GHS {arrears} unpaid. Please pay today or call {phone}. {company}',
@@ -111,6 +115,7 @@ export const BROADCAST_PLACEHOLDERS = { name: "Recipient's first name", company:
 /** Kinds of customer text the company can subscribe to, each with what it is. */
 export const SMS_TYPES = {
   REPAYMENT: ['Payment receipts', 'When a repayment is taken'],
+  REVERSAL: ['Payment reversal notices', 'When a payment taken in error is reversed'],
   DISBURSEMENT: ['Payout notices', 'When a loan is paid out'],
   DUE_REMINDER: ['Payment due reminders', 'Before an instalment is due'],
   ARREARS: ['Arrears notices', 'On the days late chosen below'],

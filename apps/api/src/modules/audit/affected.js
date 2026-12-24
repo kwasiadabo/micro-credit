@@ -16,12 +16,12 @@ import { Account, Broadcast, Customer, GroupLoan, GroupMember, Loan, SmsMessage 
 const PREVIEW = 5;
 const WINDOW_MS = 60_000;
 const EVENT_WORDS = {
-  REPAYMENT: 'Repayment receipt', DISBURSEMENT: 'Payout notice', DUE_REMINDER: 'Due reminder', ARREARS: 'Arrears reminder', PROMISE: 'Promise reminder',
-  CUSTOM: 'Message', BROADCAST: 'Broadcast', TEST: 'Test text', INVESTMENT: 'Investment notice', PAYROLL: 'Payslip notice', ACCOUNTS: 'Daily accounts', VENDOR_ALERT: 'SikaDesk alert', VENDOR_BILL: 'SikaDesk bill',
+  REPAYMENT: 'Repayment receipt', REVERSAL: 'Payment reversed notice', DISBURSEMENT: 'Payout notice', DUE_REMINDER: 'Due reminder', ARREARS: 'Arrears reminder', PROMISE: 'Promise reminder',
+  CUSTOM: 'Message', BROADCAST: 'Broadcast', TEST: 'Test text', INVESTMENT: 'Investment notice', PAYROLL: 'Payslip notice', ACCOUNTS: 'Daily accounts', VENDOR_ALERT: 'SikaDesk alert', VENDOR_BILL: 'SikaDesk bill', REVIEW: 'Morning review',
 };
 /** Which activities send which automatic texts: a repayment its receipt, a payout its notice. */
 const SENT_BY = {
-  REPAYMENT: /^(repayment|momo|field)\./, DISBURSEMENT: /^loan\.disburse$/, INVESTMENT: /^investment\./,
+  REPAYMENT: /^(repayment\.(?!reverse)|momo\.|field\.)/, REVERSAL: /reverse/, DISBURSEMENT: /^loan\.disburse$/, INVESTMENT: /^investment\./,
   DUE_REMINDER: /^sms\./, ARREARS: /^sms\./, PROMISE: /^(promise|collection)\./,
 };
 const STATUS_WORDS = { QUEUED: 'Waiting to send', REVIEW: 'Waiting for review', SENT: 'Sent', FAILED: 'Failed', SKIPPED: 'Not sent' };

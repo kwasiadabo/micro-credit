@@ -228,6 +228,9 @@ export async function reverseRepayment(req, repaymentId, { reason }, { transacti
 
     await loan.update({ lastRepaymentDate: remaining.length ? remaining[remaining.length - 1].paymentDate : null }, { transaction });
     await refreshLoan(loan, today(), transaction, rows);
+    // The customer got a receipt text for it: tell them it no longer counts (sent once the reversal is committed).
+    const customer = await Customer.findByPk(loan.customerId, { transaction });
+    if (customer) await queueSms({ customer, loan, event: 'REVERSAL', values: loanValues(loan, { amount: ghs(repayment.amount), receiptNo: repayment.receiptNo }), createdBy: req.user.id }, transaction);
     await audit(req, 'repayment.reverse', 'Loan', loan.id, { receiptNo: repayment.receiptNo, amount: repayment.amount, reason, ...(heldExtra && { overpaymentNo: heldExtra.overpaymentNo, overpayment: heldExtra.amount }) }, transaction);
     return repayment;
   });

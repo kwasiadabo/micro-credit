@@ -18,6 +18,7 @@ import { runBackup } from './modules/backups/backup.service.js';
 import { BACKUP_QUEUE } from './lib/queue.js';
 import { sealAuditLog } from './lib/audit-chain.js';
 import { eveningAccountsAlert } from './modules/collections/accounts.service.js';
+import { morningReview } from './modules/audit/daily-review.js';
 
 const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
 const queue = new Queue('eod', { connection });
@@ -46,6 +47,7 @@ const worker = new Worker(
       await payrollDaily().catch((err) => logger.error({ err }, 'payroll schedule failed'));
       // Software vendor: raise last month's bill on the 1st and remind the administrators.
       await vendorDaily().catch((err) => logger.error({ err }, 'vendor bill job failed'));
+      await morningReview().catch((err) => logger.error({ err }, 'morning review text failed'));
       await purgeIdempotencyKeys().catch((err) => logger.error({ err }, 'idempotency key purge failed'));
       await dispatch();
       return r;

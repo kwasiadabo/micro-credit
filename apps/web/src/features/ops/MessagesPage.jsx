@@ -100,7 +100,7 @@ export default function MessagesPage() {
   );
 }
 
-const TEMPLATE_LABEL = { REPAYMENT: 'Repayment receipt', DISBURSEMENT: 'Loan paid out', DUE_REMINDER: 'Payment due reminder', ARREARS: 'Arrears notice', PROMISE: 'Promise reminder' };
+const TEMPLATE_LABEL = { REPAYMENT: 'Repayment receipt', REVERSAL: 'Payment reversed', DISBURSEMENT: 'Loan paid out', DUE_REMINDER: 'Payment due reminder', ARREARS: 'Arrears notice', PROMISE: 'Promise reminder' };
 const ROLE_LABEL = { BRANCH_MANAGER: 'Branch manager', ADMIN: 'Administrator' };
 const cedi = (m) => (m == null ? '' : (m / 100).toFixed(2));
 
@@ -116,7 +116,7 @@ export function OpsSettingsPage() {
     if (data) setF({ sms: { ...data.sms, arrearsDays: data.sms.arrearsDays.join(', ') }, approvals: { secondApprover: data.approvals.secondApprover !== false, committeeFrom: cedi(data.approvals.committeeFrom), limits: Object.fromEntries(Object.entries(data.approvals.limits).map(([k, v]) => [k, cedi(v)])), productLimits: Object.fromEntries(Object.entries(data.approvals.productLimits ?? {}).map(([k, v]) => [k, cedi(v)])), branchLimits: Object.fromEntries(Object.entries(data.approvals.branchLimits ?? {}).map(([k, v]) => [k, cedi(v)])), approverCannotDisburse: !!data.approvals.approverCannotDisburse, restructureHeadOfficeFrom: cedi(data.approvals.restructureHeadOfficeFrom) }, settlement: { rebatePct: String(data.settlement.rebatePct) }, commission: Object.fromEntries(Object.entries(data.commission).map(([k, v]) => [k, String(v)])), collections: { eveningAlert: data.collections?.eveningAlert !== false, eveningAt: data.collections?.eveningAt ?? '18:00', block: data.collections?.blockAfterDays != null, blockAfterDays: String(data.collections?.blockAfterDays ?? 1), blockSince: data.collections?.blockSince ?? null }, fieldApp: { enabled: data.fieldApp?.enabled === true }, askSikaDesk: { enabled: data.askSikaDesk?.enabled === true }, sikaba: { enabled: data.sikaba?.enabled === true } });
   }, [data]);
   const save = useAction(() => api.put('/ops/settings', {
-    sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, quietHours: f.sms.quietHours, receiptCheck: f.sms.receiptCheck, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
+    sms: { enabled: f.sms.enabled, types: f.sms.types, senderId: (f.sms.senderId ?? '').trim() || null, reviewBulk: f.sms.reviewBulk ?? true, morningReview: f.sms.morningReview ?? true, templates: f.sms.templates, holidayGreetings: f.sms.holidayGreetings, quietHours: f.sms.quietHours, receiptCheck: f.sms.receiptCheck, reminderDaysBefore: Number(f.sms.reminderDaysBefore), arrearsDays: f.sms.arrearsDays.split(/[,\s]+/).filter(Boolean).map(Number) },
     approvals: {
       secondApprover: f.approvals.secondApprover,
       committeeFrom: f.approvals.committeeFrom || null,
@@ -147,6 +147,7 @@ export function OpsSettingsPage() {
           <div className="mb-4 flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.sms.enabled} onChange={(e) => set('sms.enabled', e.target.checked)} />Send text messages</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-700" checked={f.sms.reviewBulk ?? true} onChange={(e) => set('sms.reviewBulk', e.target.checked)} />Check reminders and arrears notices before they are sent</label>
+            <label className="flex items-center gap-2 text-sm" title="At 07:00, head-office staff who can see the audit log get one text about the day before: payments reversed, reversals waiting for approval, and what Suspicious activity found. Nothing is sent on a quiet day."><input type="checkbox" className="size-4 accent-brand-700" checked={f.sms.morningReview ?? true} onChange={(e) => set('sms.morningReview', e.target.checked)} />Morning review text to head office (reversals and suspicious activity)</label>
             <Badge>{data.smsProvider === 'log' ? 'No SMS provider set: messages are recorded only' : `Provider: ${data.smsProvider}`}</Badge>
             <Badge>{data.momoMode === 'off' ? 'MTN MoMo: off' : `MTN MoMo: ${data.momoMode}`}</Badge>
           </div>
