@@ -34,7 +34,7 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.5.0",
     "pdfkit": "^0.15.2",
-    "pino": "^9.6.0",
+    "pino": "^10.4.0",
     "pino-http": "^10.3.0",
     "sequelize": "^6.37.5",
     "sequelize-cli": "^6.6.2",
