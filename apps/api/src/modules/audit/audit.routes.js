@@ -15,6 +15,7 @@ import { auditWorkbook } from './audit.export.js';
 import { REPORTS } from '../reports/reports.service.js';
 import { CATEGORIES, actionsIn, activityName, categoryOf, describeEntries, recordMatches } from './describe.js';
 import { affectedBy, customerConditions } from './affected.js';
+import { findSuspicious, outOfHoursCondition } from './suspicious.js';
 
 const REPORT_TITLES = Object.fromEntries(Object.entries(REPORTS).map(([k, r]) => [k, r.title]));
 const clip = (s, n = 140) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s ?? '');
@@ -55,6 +56,7 @@ async function whereFor(q) {
   if (q.entityType) where.entityType = q.entityType;
   if (q.entityId) where.entityId = q.entityId;
   if (q.userId) where.userId = q.userId;
+  if (q.ids) where.id = q.ids.split(',').map(Number);
   if (q.category) where.action = actionsIn(q.category);
   const and = [];
   if (q.q) {
@@ -62,6 +64,7 @@ async function whereFor(q) {
     and.push({ [Op.or]: [{ action: like }, { details: like }, { entityId: q.q }, ...(await recordMatches(q.q))] });
   }
   if (q.customerId) and.push({ [Op.or]: await customerConditions(q.customerId) });
+  if (q.outOfHours) and.push(await outOfHoursCondition(q.from, q.to));
   if (and.length) where[Op.and] = and;
   if (q.from || q.to) where.createdAt = dayRange(q.from, q.to);
   return where;
@@ -72,6 +75,8 @@ const filterQuery = {
   entityId: z.string().max(40).optional(),
   userId: z.coerce.number().int().optional(),
   customerId: z.coerce.number().int().positive().optional(),
+  outOfHours: z.coerce.number().int().min(1).max(1).optional(),
+  ids: z.string().regex(/^\d{1,12}(,\d{1,12}){0,199}$/).optional(),
   category: categoryParam,
   q: z.string().trim().max(100).optional(),
   from: isoDate.optional(),
@@ -149,6 +154,16 @@ export async function auditSummary(where) {
     categories: CATEGORIES.map(([value, lbl]) => ({ value, label: lbl })),
   };
 }
+
+/** Patterns worth a closer look in a period (last 30 days unless From and To are given). Suggestions, not proof. */
+router.get(
+  '/suspicious',
+  requirePermission('audit.view'),
+  validate({ query: z.object({ from: isoDate.optional(), to: isoDate.optional(), userId: z.coerce.number().int().optional() }).refine((q) => !q.from || !q.to || (new Date(q.to) - new Date(q.from)) / 86_400_000 <= 366, { message: 'Choose at most a year' }) }),
+  asyncHandler(async (req, res) => {
+    ok(res, await findSuspicious(req.validatedQuery));
+  }),
+);
 
 router.get(
   '/summary',

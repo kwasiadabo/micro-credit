@@ -4,7 +4,7 @@ section: Administration
 order: 13
 routes: /admin/audit
 who: Administrators, accountants, auditors (Audit log)
-summary: Every sign-in, change and financial action in plain words: who did what, which customers it affected, the texts it sent (number and message), when, on which device and where. Summary and Excel to analyse it.
+summary: Every sign-in, change and financial action in plain words: who did what, which customers it affected, the texts it sent (number and message), when, on which device and where. Summary and Excel to analyse it; Suspicious activity suggests what to look into.
 perms: audit.view
 ---
 
@@ -63,6 +63,26 @@ The **Summary** tab counts the entries that match the filters, to see at a glanc
 - **By day**: a bar for each day; point at one for its count.
 
 Use the filters with it, for example one branch's cashier for a month, or *Text messages* for a week.
+
+## Suspicious activity
+
+The **Suspicious activity** tab looks through the log for patterns often seen in fraud or misuse, and suggests what to look into. They are **suggestions, not proof**: most have an innocent explanation, so check with the person first. It covers the last 30 days, or the **From** and **To** you choose (up to a year), and one person if you choose a **Person**.
+
+| It looks for | Why |
+|---|---|
+| Many failed sign-ins for one account in a day (5 or more) | Someone may be guessing a password. |
+| **Anything** a member of staff did from 20:00 to 06:00, on a Saturday or Sunday, or on a public holiday (from Calendar & holidays). Always *Look at first* | Fewer people are around, so mistakes and misuse are less likely to be noticed. The finding counts nights, Saturdays, Sundays and holidays (by name), how many involved money, and gives examples. **See the entries** shows every one, with the filter *Outside working hours*. |
+| Many reversals or cancellations by one person (3 or more) | Reversals can hide money taken and not kept. |
+| A payment reversed within two days of being taken | Above all when the same person took and reversed it. |
+| Texts switched off for a customer, then money moved for them within 30 days | The customer is not told, so they cannot spot a wrong transaction. |
+| A phone number changed, then a payout or refund within 14 days | A common way to send money to someone other than the customer. |
+| Many downloads by one person in a day (15 or more) | Customer data may be leaving the company. |
+| Many write-offs, waivers or corrections by one person (3 or more) | Each lowers what a customer owes. |
+| Changes to who can do what: someone changing their own account, a role given more responsibilities, the Administrator or IT administrator role given, two-step sign-in reset or switched off, closed books reopened | Access is the first protection against fraud. |
+| Sign-ins from 3 or more addresses in a day, or from places more than 50 km apart | Someone else may be using the password. |
+| The integrity check found the log changed | Someone changed the database directly. |
+
+Each finding is marked **Look at first**, **Worth checking** or **For the record**, and says what was seen, **why it matters** and **what to check**. **See the entries** shows just the entries behind it (press **×** on the yellow label to go back); **Everything … did** and **Everything done to this customer** follow the person or customer. **People with the most findings** at the top shows who to look at first.
 
 ## Checking it has not been tampered with
 

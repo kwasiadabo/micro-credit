@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronDown, Download, MapPin, MessageSquare, Monitor, Search, ShieldCheck, Users, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Download, MapPin, MessageSquare, Monitor, Search, ShieldCheck, Users, X } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi, useList } from '../../lib/hooks.js';
 import { dateDay } from '../../lib/format.js';
@@ -15,7 +15,7 @@ const TONE = {
 const time = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' });
 const dayOf = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra' }).format(new Date(iso));
 
-const EMPTY = { page: 1, q: '', userId: '', customerId: '', category: '', from: '', to: '' };
+const EMPTY = { page: 1, q: '', userId: '', customerId: '', category: '', from: '', to: '', ids: '', outOfHours: '' };
 
 export default function AuditPage() {
   const [search, setSearch] = useSearchParams();
@@ -24,6 +24,13 @@ export default function AuditPage() {
   const { data, isFetching } = useList('audit', '/audit', clean(p));
   const filterParams = clean({ ...p, page: undefined });
   const { data: summary, isFetching: summing } = useApi('audit-summary', '/audit/summary', filterParams, { enabled: view === 'summary', placeholderData: (prev) => prev });
+  const { data: suspicious, isFetching: scanning } = useApi('audit-suspicious', '/audit/suspicious', clean({ from: p.from, to: p.to, userId: p.userId }), { enabled: view === 'suspicious', placeholderData: (prev) => prev });
+  const [finding, setFinding] = useState(null);
+  const showEntries = (f) => {
+    setFinding(f.title);
+    setP(f.filter ? { ...EMPTY, userId: String(f.filter.userId), outOfHours: '1', from: f.filter.from, to: f.filter.to } : { ...EMPTY, ids: f.entryIds.join(',') });
+    setView('entries');
+  };
   const forCustomer = (id) => {
     setP((x) => ({ ...x, customerId: id ? String(id) : '', page: 1 }));
     setSearch(id ? { customerId: String(id) } : {}, { replace: true });
@@ -37,7 +44,7 @@ export default function AuditPage() {
   const verify = useAction(() => api.get('/audit/verify'), { onSuccess: setCheck });
   const exportAs = useAction((format) => api.file('/audit/export', { ...filterParams, format }, { download: true }));
   const canExport = p.from && p.to;
-  const filtered = p.q || p.userId || p.customerId || p.category || p.from || p.to;
+  const filtered = p.q || p.userId || p.customerId || p.category || p.from || p.to || p.ids || p.outOfHours;
   const customer = data?.meta?.customer;
   const rows = data?.data ?? [];
 
@@ -69,7 +76,7 @@ export default function AuditPage() {
             : <><b>Someone has changed or deleted entries in the audit log.</b> {check.problem} (chain entry {check.brokenAt?.chainNo}{check.brokenAt?.id ? `, log entry #${check.brokenAt.id}` : ''}). Entries before it are intact. Report this to the board and keep a copy of the export.</>}
         </div>
       )}
-      <Tabs value={view} onChange={setView} tabs={[{ value: 'entries', label: 'Entries' }, { value: 'summary', label: 'Summary' }]} />
+      <Tabs value={view} onChange={setView} tabs={[{ value: 'entries', label: 'Entries' }, { value: 'summary', label: 'Summary' }, { value: 'suspicious', label: 'Suspicious activity', count: suspicious?.findings.filter((f) => f.severity === 'high').length || undefined }]} />
       <Card bodyClassName="p-0">
         <div className="filter-bar flex flex-wrap items-end gap-2 border-b border-slate-100 p-3">
           <Field label="Search">
@@ -88,10 +95,23 @@ export default function AuditPage() {
               <button type="button" className="rounded-full p-0.5 hover:bg-brand-100" title="Show every customer" onClick={() => forCustomer(null)}><X className="size-3.5" /></button>
             </span>
           )}
+          {p.outOfHours && (
+            <span className="inline-flex items-center gap-1 self-center rounded-full bg-amber-50 py-1 pl-3 pr-1 text-xs font-medium text-amber-900 ring-1 ring-amber-200">
+              Outside working hours (20:00–06:00, weekends, public holidays)
+              <button type="button" className="rounded-full p-0.5 hover:bg-amber-100" title="Show all hours" onClick={() => setP((x) => ({ ...x, outOfHours: '', page: 1 }))}><X className="size-3.5" /></button>
+            </span>
+          )}
+          {p.ids && (
+            <span className="inline-flex max-w-full items-center gap-1 self-center rounded-full bg-amber-50 py-1 pl-3 pr-1 text-xs font-medium text-amber-900 ring-1 ring-amber-200">
+              <span className="truncate">Entries behind: {finding ?? 'a suspicious-activity finding'}</span>
+              <button type="button" className="rounded-full p-0.5 hover:bg-amber-100" title="Back to the finding" onClick={() => { setP(EMPTY); setView('suspicious'); }}><X className="size-3.5" /></button>
+            </span>
+          )}
           {filtered && <Button variant="ghost" onClick={() => { setP(EMPTY); setSearch({}, { replace: true }); }}>Clear</Button>}
           {view === 'entries' && data?.meta && <span className="ml-auto self-center text-xs text-slate-500">{data.meta.total.toLocaleString()} {data.meta.total === 1 ? 'entry' : 'entries'}</span>}
         </div>
         {view === 'summary' && <Summary s={summary} busy={summing} onPerson={forPerson} onCategory={forCategory} />}
+        {view === 'suspicious' && <Suspicious s={suspicious} busy={scanning} onEntries={showEntries} onPerson={forPerson} onCustomer={forCustomer} />}
         {view === 'entries' && (<>
         <div className={isFetching ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
           {!rows.length && <p className="p-8 text-center text-sm text-slate-500">{data ? 'Nothing matches these filters.' : 'Loading…'}</p>}
@@ -292,6 +312,72 @@ function Summary({ s, busy, onPerson, onCategory }) {
         </div>
         <p className="mt-1 flex justify-between text-xs text-slate-500"><span>{dateDay(s.byDay.slice(-120)[0].day)}</span><span>{s.byDay.length > 120 ? 'last 120 days with activity · ' : ''}point at a bar for its count</span><span>{dateDay(s.byDay.at(-1).day)}</span></p>
       </section>
+    </div>
+  );
+}
+
+const LEVEL = {
+  high: { label: 'Look at first', tone: 'red', ring: 'border-rose-200 bg-rose-50/40' },
+  medium: { label: 'Worth checking', tone: 'amber', ring: 'border-amber-200 bg-amber-50/30' },
+  low: { label: 'For the record', tone: 'slate', ring: 'border-slate-200' },
+};
+
+/** Patterns worth a closer look, each with what was seen, why it matters and what to check. */
+function Suspicious({ s, busy, onEntries, onPerson, onCustomer }) {
+  const [level, setLevel] = useState('');
+  if (!s) return <p className="p-8 text-center text-sm text-slate-500">Looking through the audit log…</p>;
+  const list = s.findings.filter((f) => !level || f.severity === level);
+  const count = (l) => s.findings.filter((f) => f.severity === l).length;
+  return (
+    <div className={`space-y-5 p-4 ${busy ? 'opacity-60' : ''}`}>
+      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+        <p><b>Suggestions to look into, not proof of wrongdoing.</b> SikaDesk looked through {s.checked.toLocaleString()} entries from {dateDay(s.from)} to {dateDay(s.to)} for patterns often seen in fraud or misuse: repeated failed sign-ins, anything done from 20:00 to 06:00, on a Saturday, Sunday or public holiday, many reversals, payments reversed soon after they were taken, texts switched off before money moved, phone numbers changed before a payout, many downloads, write-offs and waivers, changes to who can do what, sign-ins from far-apart places, and a broken audit seal. Most findings have an innocent explanation: check with the person before drawing conclusions.</p>
+        <p className="mt-1 text-xs text-slate-500">Choose From and To above for another period (up to a year), or a Person to look at one member of staff.</p>
+      </div>
+
+      {s.people.length > 0 && (
+        <section>
+          <h3 className="mb-2 text-sm font-semibold text-slate-800">People with the most findings</h3>
+          <ul className="flex flex-wrap gap-2">
+            {s.people.slice(0, 8).map((x) => (
+              <li key={x.userId} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                <button type="button" className="font-medium text-brand-700 underline" onClick={() => onPerson(x.userId)}>{x.who}</button>
+                <span className="ml-2 text-xs text-slate-500">{[x.high && `${x.high} to look at first`, x.medium && `${x.medium} worth checking`, x.low && `${x.low} for the record`].filter(Boolean).join(' · ')}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {[['', `All (${s.findings.length})`], ['high', `Look at first (${count('high')})`], ['medium', `Worth checking (${count('medium')})`], ['low', `For the record (${count('low')})`]].map(([v, l]) => (
+          <button key={v || 'all'} type="button" onClick={() => setLevel(v)} className={`rounded-full px-3 py-1 ring-1 ${level === v ? 'bg-brand-700 text-white ring-brand-700' : 'text-slate-700 ring-slate-200 hover:bg-slate-50'}`}>{l}</button>
+        ))}
+      </div>
+
+      {!list.length && <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{s.findings.length ? 'Nothing at this level.' : 'Nothing suspicious found in this period.'}</p>}
+      <ul className="space-y-3">
+        {list.map((f) => (
+          <li key={f.id} className={`rounded-lg border p-3 ${LEVEL[f.severity].ring}`}>
+            <div className="flex flex-wrap items-start gap-2">
+              <AlertTriangle className={`mt-0.5 size-4 shrink-0 ${f.severity === 'high' ? 'text-rose-600' : f.severity === 'medium' ? 'text-amber-600' : 'text-slate-400'}`} />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-slate-900">{f.title}</p>
+                {f.detail && <p className="mt-0.5 text-sm text-slate-700">{f.detail}</p>}
+                <p className="mt-1.5 text-sm text-slate-600"><b className="font-medium text-slate-700">Why it matters:</b> {f.why}</p>
+                <p className="text-sm text-slate-600"><b className="font-medium text-slate-700">What to check:</b> {f.check}</p>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                  <button type="button" className="font-medium text-brand-700 underline" onClick={() => onEntries(f)}>See the {f.entries === 1 ? 'entry' : `${f.entries} entries`}</button>
+                  {f.userId && <button type="button" className="text-brand-700 underline" onClick={() => onPerson(f.userId)}>Everything {f.who} did</button>}
+                  {f.customerId && <button type="button" className="text-brand-700 underline" onClick={() => onCustomer(f.customerId)}>Everything done to this customer</button>}
+                  {f.day && <span className="text-slate-500">{dateDay(f.day)}</span>}
+                </div>
+              </div>
+              <Badge tone={LEVEL[f.severity].tone} className="shrink-0">{LEVEL[f.severity].label}</Badge>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
