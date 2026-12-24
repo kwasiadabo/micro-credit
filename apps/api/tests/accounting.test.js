@@ -434,6 +434,12 @@ describe('supporting documents on entries', () => {
     expect((await admin.post('/users', { mustChangePassword: false, name: 'Bea Bookkeeper', email: 'l.bookkeeper@test.local', role: role.code, branchId: other, password: PASS })).status).toBe(201);
     const keeper = as(await login('l.bookkeeper@test.local', PASS));
     expect((await attach(keeper, j.id, 'third.png')).status).toBe(403);
+    // Nor match, unmatch or record head office's bank statement lines.
+    const hoLine = (await accountant.get(`/accounting/bank/${bankGl.id}/statement`)).body.data[0];
+    expect((await keeper.post(`/accounting/bank-lines/${hoLine.id}/unmatch`)).status).toBe(403);
+    expect((await keeper.post(`/accounting/bank-lines/${hoLine.id}/match`, { journalLineId: 1 })).status).toBe(403);
+    expect((await keeper.post(`/accounting/bank-lines/${hoLine.id}/record`, { accountId: bankGl.id })).status).toBe(403);
+    expect((await keeper.post('/accounting/bank-lines/99999999/unmatch')).status).toBe(404);
     // Rejected, it is closed too (and no longer holds up the period close).
     expect((await admin.post(`/accounting/journals/${j.id}/reject`, { reason: 'Test entry only' })).status).toBe(200);
     expect((await attach(accountant, j.id, 'fourth.png')).status).toBe(400);

@@ -220,6 +220,8 @@ router.delete(
   asyncHandler(async (req, res) => {
     const user = await User.scope('withSession').findByPk(req.params.id);
     if (!user) throw notFound('User');
+    // Signing an administrator out is changing their access too: only an administrator may (yourself excepted).
+    await assertMayManageAccount(req.user, user);
     const { sessionId } = req.params;
     if (!sessionId) await User.increment('sessionVersion', { where: { id: user.id } });
     const n = await endSessions({ userId: user.id, id: sessionId ? Number(sessionId) : undefined, reason: sessionId ? 'REVOKED' : 'SIGNED_OUT_ALL', by: req.user.id });

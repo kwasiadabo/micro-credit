@@ -99,17 +99,45 @@ describe('user managers cannot give themselves or others more than they hold', (
       expect((await itAdmin.put(`/users/${target.id}`, { email: 'h.mine@test.local' })).status).toBe(403);
       expect((await itAdmin.post(`/users/${target.id}/unlock`)).status).toBe(403);
       expect((await itAdmin.post(`/users/${target.id}/reset-two-step`)).status).toBe(403);
+      expect((await itAdmin.delete(`/users/${target.id}/sessions`)).status).toBe(403); // nor sign them out
     }
     expect((await itAdmin.put(`/users/${otherAdmin.id}`, { role: 'IT_ADMIN' })).status).toBe(403); // no demoting an administrator
     // Ordinary staff accounts are still the IT administrator's to look after.
     const cashier = (await admin.get('/users')).body.data.find((u) => u.email === 'h.cashier@test.local');
     expect((await itAdmin.put(`/users/${cashier.id}`, { password: 'Brand-new-pass-2026!' })).status).toBe(200);
     expect((await itAdmin.post(`/users/${cashier.id}/unlock`)).status).toBe(200);
+    expect((await itAdmin.delete(`/users/${cashier.id}/sessions`)).status).toBe(200);
     // An administrator can do it all.
     expect((await admin.put(`/users/${otherIt.id}`, { password: 'Fresh-reset-2026!' })).status).toBe(200);
     expect((await admin.post(`/users/${otherIt.id}/unlock`)).status).toBe(200);
     expect((await admin.post(`/users/${otherIt.id}/reset-two-step`)).status).toBe(200);
+    expect((await admin.delete(`/users/${otherIt.id}/sessions`)).status).toBe(200);
     expect((await admin.put(`/users/${otherAdmin.id}`, { active: false })).status).toBe(200);
+  });
+
+  it('a branch-level user manager cannot hand out, create or widen a role reaching the whole company', async () => {
+    const tag = Date.now().toString(36).slice(-4).toUpperCase();
+    // A branch role that manages users and roles, holding the cashier's work too.
+    const cashierRole = await roleId('CASHIER');
+    const mgr = (await admin.post('/roles', { name: `Branch Users ${tag}`, code: `BU${tag}`, scope: 'BRANCH', permissions: [...new Set([...cashierRole.permissions, 'users.manage', 'roles.manage'])] })).body.data;
+    expect(mgr.code).toBe(`BU${tag}`);
+    // A company-wide role with nothing the branch manager lacks.
+    const wide = (await admin.post('/roles', { name: `Wide Cashier ${tag}`, code: `WC${tag}`, scope: 'COMPANY', permissions: cashierRole.permissions })).body.data;
+    await mkUser(`Bram Users ${tag}`, `h.bu${tag.toLowerCase()}@test.local`, mgr.code);
+    const branchMgr = await userClient(`h.bu${tag.toLowerCase()}@test.local`);
+    const give = await branchMgr.post('/users', { mustChangePassword: false, name: `Wade Wide ${tag}`, email: `h.wide${tag.toLowerCase()}@test.local`, role: wide.code, branchId, password: PASS });
+    expect(give.status).toBe(403);
+    expect(give.body.error.message).toMatch(/reaches the whole company, wider than your own role \(their branch\)/);
+    expect((await branchMgr.post('/roles', { name: `Mine Wide ${tag}`, scope: 'COMPANY', permissions: cashierRole.permissions })).status).toBe(403);
+    const narrow = (await branchMgr.post('/roles', { name: `Mine Narrow ${tag}`, scope: 'BRANCH', permissions: cashierRole.permissions })).body.data;
+    expect(narrow.code).toBeTruthy();
+    expect((await branchMgr.put(`/roles/${narrow.id}`, { scope: 'COMPANY' })).status).toBe(403);
+    // Within their reach it still works.
+    const cashier = (await admin.get('/users')).body.data.find((u) => u.email === 'h.cashier@test.local');
+    const ok = await branchMgr.put(`/users/${cashier.id}`, { role: narrow.code });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect((await branchMgr.put(`/users/${cashier.id}`, { role: wide.code })).status).toBe(403);
+    expect((await admin.put(`/users/${cashier.id}`, { role: 'CASHIER' })).status).toBe(200);
   });
 });
 

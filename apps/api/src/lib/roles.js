@@ -100,8 +100,19 @@ export function isPrivilegedRole(code) {
 export async function assertMayGrantRole(actor, code) {
   await loadRoles();
   if (code === 'ADMIN' && actor.role !== 'ADMIN') throw forbidden('Only an administrator can give someone the Administrator role');
+  assertReach(actor, roleOf(code).scope, `The ${roleOf(code).name} role`);
   const missing = roleOf(code).permissions.filter((p) => !(actor.permissions ?? []).includes(p));
   if (missing.length) throw forbidden(`You cannot give the ${roleOf(code).name} role: it may do things your own role cannot (${missing.join(', ')})`);
+}
+
+/** How far each reach goes: a role's own customers, its branch, or the whole company. */
+export const REACH_RANK = { PORTFOLIO: 0, BRANCH: 1, COMPANY: 2 };
+const REACH_WORDS = { PORTFOLIO: 'their own customers', BRANCH: 'their branch', COMPANY: 'the whole company' };
+
+/** Nobody hands out a wider reach than their own: a branch-level user manager cannot give a role that sees every branch. */
+export function assertReach(actor, scope, what) {
+  const mine = actor.scope ?? 'BRANCH';
+  if ((REACH_RANK[scope] ?? 0) > (REACH_RANK[mine] ?? 0)) throw forbidden(`${what} reaches ${REACH_WORDS[scope] ?? scope}, wider than your own role (${REACH_WORDS[mine] ?? mine}): ask an administrator`);
 }
 
 /** Only an administrator may change the password, two-step sign-in, lock or access of an account that manages others. */

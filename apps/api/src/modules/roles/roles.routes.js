@@ -14,7 +14,7 @@ import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { idParam, optionalString } from '../../lib/schemas.js';
 import { sequelize, Role, User } from '../../models/index.js';
-import { invalidateRoles, loadRoles } from '../../lib/roles.js';
+import { assertReach, invalidateRoles, loadRoles } from '../../lib/roles.js';
 
 const router = Router();
 const ALL = Object.keys(PERMISSIONS);
@@ -52,6 +52,7 @@ function assertHeld(user, permissions) {
 
 router.post('/', requirePermission('roles.manage'), validate({ body }), asyncHandler(async (req, res) => {
   assertHeld(req.user, withBusinessView(req.body.permissions));
+  assertReach(req.user, req.body.scope ?? 'BRANCH', 'That role');
   const taken = (await Role.findAll({ attributes: ['code'], raw: true })).map((r) => r.code);
   const code = req.body.code || uniqueCode(codeFromName(req.body.name, { max: 12 }) || 'ROLE', taken);
   if (taken.includes(code)) throw conflict(`Role code ${code} is already used`, 'DUPLICATE_CODE');
@@ -79,6 +80,7 @@ router.put('/:id', requirePermission('roles.manage'), validate({ params: idParam
       if (widened) throw forbidden('You can only take permissions away from your own role: ask another administrator for anything else');
     }
     assertHeld(req.user, beyond);
+    if (patch.scope !== undefined && patch.scope !== role.scope) assertReach(req.user, patch.scope, 'That role');
     if (role.isSystem && patch.active === false) throw badRequest('Built-in roles can be changed but not switched off');
     if (patch.active === false && (await User.count({ where: { role: role.code, active: true }, transaction }))) throw conflict('Move the users on this role to another role first', 'IN_USE');
     // You can't take user and role management away from your own role.

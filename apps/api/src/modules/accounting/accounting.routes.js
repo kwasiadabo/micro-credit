@@ -331,6 +331,13 @@ async function assertBankInReach(user, glAccountId) {
   if (!ba || !ba.branchId || ba.branchId !== user.branchId) throw forbidden('This bank account belongs to head office or another branch');
 }
 const bankInReach = asyncHandler(async (req, _res, next) => { await assertBankInReach(req.user, req.params.id); next(); });
+/** A bank statement line is in reach when its bank account is. */
+const bankLineInReach = asyncHandler(async (req, _res, next) => {
+  const line = await BankStatementLine.findByPk(req.params.id, { attributes: ['id', 'accountId'] });
+  if (!line) throw notFound('Bank statement line');
+  await assertBankInReach(req.user, line.accountId);
+  next();
+});
 router.get('/bank/:id/reconciliation', validate({ params: idParam, query: z.object({ asOf: isoDate.optional(), statementBalance: moneyInput.optional() }) }), bankInReach, asyncHandler(async (req, res) => ok(res, await reconciliation(req.params.id, req.validatedQuery))));
 router.get('/bank/:id/statement', validate({ params: idParam }), bankInReach, asyncHandler(async (req, res) => ok(res, await BankStatementLine.findAll({ where: { accountId: req.params.id }, order: [['date', 'DESC'], ['id', 'DESC']], limit: 500 }))));
 router.post(
@@ -341,9 +348,9 @@ router.post(
   asyncHandler(async (req, res) => created(res, await importStatement(req, req.params.id, req.body.lines))),
 );
 router.post('/bank/:id/auto-match', requirePermission('accounting.post'), validate({ params: idParam }), bankInReach, asyncHandler(async (req, res) => ok(res, await autoMatch(req, req.params.id))));
-router.post('/bank-lines/:id/match', requirePermission('accounting.post'), validate({ params: idParam, body: z.object({ journalLineId: id }) }), asyncHandler(async (req, res) => ok(res, await matchLine(req, req.params.id, req.body.journalLineId))));
-router.post('/bank-lines/:id/unmatch', requirePermission('accounting.post'), validate({ params: idParam }), asyncHandler(async (req, res) => ok(res, await unmatchLine(req, req.params.id))));
-router.post('/bank-lines/:id/record', requirePermission('accounting.post'), validate({ params: idParam, body: z.object({ accountId: id, narration: optionalString(255) }) }), asyncHandler(async (req, res) => created(res, await recordFromStatement(req, req.params.id, req.body))));
+router.post('/bank-lines/:id/match', requirePermission('accounting.post'), validate({ params: idParam, body: z.object({ journalLineId: id }) }), bankLineInReach, asyncHandler(async (req, res) => ok(res, await matchLine(req, req.params.id, req.body.journalLineId))));
+router.post('/bank-lines/:id/unmatch', requirePermission('accounting.post'), validate({ params: idParam }), bankLineInReach, asyncHandler(async (req, res) => ok(res, await unmatchLine(req, req.params.id))));
+router.post('/bank-lines/:id/record', requirePermission('accounting.post'), validate({ params: idParam, body: z.object({ accountId: id, narration: optionalString(255) }) }), bankLineInReach, asyncHandler(async (req, res) => created(res, await recordFromStatement(req, req.params.id, req.body))));
 
 // --- Provisioning, settings, period close, year-end --------------------------------------------------
 router.get('/provision', asyncHandler(async (_req, res) => ok(res, await provisionPreview())));
