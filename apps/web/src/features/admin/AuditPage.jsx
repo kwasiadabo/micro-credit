@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronDown, Download, MapPin, Monitor, Search, ShieldCheck } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ChevronDown, Download, MapPin, MessageSquare, Monitor, Search, ShieldCheck, Users, X } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi, useList } from '../../lib/hooks.js';
 import { dateDay } from '../../lib/format.js';
-import { Badge, Button, Card, Field, Input, PageHeader, Pagination, Select } from '../../components/ui.jsx';
+import { Badge, Button, Card, Field, Input, PageHeader, Pagination, Select, Stat, Tabs } from '../../components/ui.jsx';
 
 /** A colour for each kind of activity, so money, sign-ins and set-up changes stand out at a glance. */
 const TONE = {
@@ -15,16 +15,30 @@ const TONE = {
 const time = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' });
 const dayOf = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Accra' }).format(new Date(iso));
 
+const EMPTY = { page: 1, q: '', userId: '', customerId: '', category: '', from: '', to: '' };
+
 export default function AuditPage() {
-  const [p, setP] = useState({ page: 1, q: '', userId: '', category: '', from: '', to: '' });
+  const [search, setSearch] = useSearchParams();
+  const [p, setP] = useState({ ...EMPTY, customerId: search.get('customerId') ?? '' });
+  const [view, setView] = useState('entries');
   const { data, isFetching } = useList('audit', '/audit', clean(p));
+  const filterParams = clean({ ...p, page: undefined });
+  const { data: summary, isFetching: summing } = useApi('audit-summary', '/audit/summary', filterParams, { enabled: view === 'summary', placeholderData: (prev) => prev });
+  const forCustomer = (id) => {
+    setP((x) => ({ ...x, customerId: id ? String(id) : '', page: 1 }));
+    setSearch(id ? { customerId: String(id) } : {}, { replace: true });
+    setView('entries');
+  };
+  const forPerson = (id) => { setP((x) => ({ ...x, userId: String(id), page: 1 })); setView('entries'); };
+  const forCategory = (c) => { setP((x) => ({ ...x, category: c, page: 1 })); setView('entries'); };
   const { data: filters } = useApi('audit-filters', '/audit/filters', undefined, { staleTime: 5 * 60_000 });
   const set = (k) => (e) => setP((x) => ({ ...x, [k]: e.target.value, page: 1 }));
   const [check, setCheck] = useState(null);
   const verify = useAction(() => api.get('/audit/verify'), { onSuccess: setCheck });
-  const exportAs = useAction((format) => api.file('/audit/export', { ...clean({ ...p, page: undefined }), format }, { download: true }));
+  const exportAs = useAction((format) => api.file('/audit/export', { ...filterParams, format }, { download: true }));
   const canExport = p.from && p.to;
-  const filtered = p.q || p.userId || p.category || p.from || p.to;
+  const filtered = p.q || p.userId || p.customerId || p.category || p.from || p.to;
+  const customer = data?.meta?.customer;
   const rows = data?.data ?? [];
 
   // Entries grouped by day, newest first, so a reader can follow what happened on each day.
@@ -39,12 +53,12 @@ export default function AuditPage() {
     <>
       <PageHeader
         title="Audit log"
-        subtitle="Everything staff have done in SikaDesk, in plain words: who did it, what they did, to which customer or loan, when, and from which device and place. Click an entry to see the full details."
+        subtitle="Everything staff have done in SikaDesk, in plain words: who did it, what they did, which customers it affected, the texts it sent, when, and from which device and place. Click an entry to see the full details; Summary counts them by person, activity and day."
         actions={(
           <>
             <Button variant="secondary" icon={ShieldCheck} loading={verify.isPending} onClick={() => verify.mutate()}>Check integrity</Button>
             <Button variant="secondary" icon={Download} disabled={!canExport} title={canExport ? 'Download the entries that match the filters' : 'Choose From and To first'} loading={exportAs.isPending && exportAs.variables === 'csv'} onClick={() => exportAs.mutate('csv')}>CSV</Button>
-            <Button variant="secondary" icon={Download} disabled={!canExport} title={canExport ? 'Download the entries that match the filters' : 'Choose From and To first'} loading={exportAs.isPending && exportAs.variables === 'xlsx'} onClick={() => exportAs.mutate('xlsx')}>Excel</Button>
+            <Button variant="secondary" icon={Download} disabled={!canExport} title={canExport ? 'Download a workbook to analyse: the entries, every text sent, every customer affected, and counts by person, activity and day' : 'Choose From and To first'} loading={exportAs.isPending && exportAs.variables === 'xlsx'} onClick={() => exportAs.mutate('xlsx')}>Excel</Button>
           </>
         )}
       />
@@ -55,6 +69,7 @@ export default function AuditPage() {
             : <><b>Someone has changed or deleted entries in the audit log.</b> {check.problem} (chain entry {check.brokenAt?.chainNo}{check.brokenAt?.id ? `, log entry #${check.brokenAt.id}` : ''}). Entries before it are intact. Report this to the board and keep a copy of the export.</>}
         </div>
       )}
+      <Tabs value={view} onChange={setView} tabs={[{ value: 'entries', label: 'Entries' }, { value: 'summary', label: 'Summary' }]} />
       <Card bodyClassName="p-0">
         <div className="filter-bar flex flex-wrap items-end gap-2 border-b border-slate-100 p-3">
           <Field label="Search">
@@ -67,21 +82,30 @@ export default function AuditPage() {
           <Field label="Activity"><Select className="w-48" value={p.category} onChange={set('category')} placeholder="All activities" options={filters?.categories ?? []} /></Field>
           <Field label="From"><Input type="date" value={p.from} onChange={set('from')} /></Field>
           <Field label="To"><Input type="date" value={p.to} onChange={set('to')} /></Field>
-          {filtered && <Button variant="ghost" onClick={() => setP({ page: 1, q: '', userId: '', category: '', from: '', to: '' })}>Clear</Button>}
-          {data?.meta && <span className="ml-auto self-center text-xs text-slate-500">{data.meta.total.toLocaleString()} {data.meta.total === 1 ? 'entry' : 'entries'}</span>}
+          {p.customerId && (
+            <span className="inline-flex items-center gap-1 self-center rounded-full bg-brand-50 py-1 pl-3 pr-1 text-xs font-medium text-brand-800 ring-1 ring-brand-200">
+              Customer: {customer ? <Link className="underline" to={`/customers/${customer.id}`}>{customer.name} ({customer.customerNo})</Link> : `#${p.customerId}`}
+              <button type="button" className="rounded-full p-0.5 hover:bg-brand-100" title="Show every customer" onClick={() => forCustomer(null)}><X className="size-3.5" /></button>
+            </span>
+          )}
+          {filtered && <Button variant="ghost" onClick={() => { setP(EMPTY); setSearch({}, { replace: true }); }}>Clear</Button>}
+          {view === 'entries' && data?.meta && <span className="ml-auto self-center text-xs text-slate-500">{data.meta.total.toLocaleString()} {data.meta.total === 1 ? 'entry' : 'entries'}</span>}
         </div>
+        {view === 'summary' && <Summary s={summary} busy={summing} onPerson={forPerson} onCategory={forCategory} />}
+        {view === 'entries' && (<>
         <div className={isFetching ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
           {!rows.length && <p className="p-8 text-center text-sm text-slate-500">{data ? 'Nothing matches these filters.' : 'Loading…'}</p>}
           {days.map(({ day, rows: list }) => (
             <section key={day}>
               <h3 className="sticky top-0 z-[1] border-b border-slate-100 bg-slate-50/95 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{dateDay(day)}</h3>
               <ul className="divide-y divide-slate-100">
-                {list.map((a) => <Entry key={a.id} a={a} onPerson={(id) => setP((x) => ({ ...x, userId: String(id), page: 1 }))} />)}
+                {list.map((a) => <Entry key={a.id} a={a} onPerson={forPerson} onCustomer={forCustomer} />)}
               </ul>
             </section>
           ))}
         </div>
         <Pagination meta={data?.meta} onPage={(page) => setP((x) => ({ ...x, page }))} />
+        </>)}
       </Card>
     </>
   );
@@ -93,8 +117,12 @@ function clean(p) {
 }
 
 /** One thing a person did: the sentence first, and the details, device and place when opened. */
-function Entry({ a, onPerson }) {
+function Entry({ a: listed, onPerson, onCustomer }) {
   const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const { data: full, isFetching: loadingAll } = useApi('audit-entry', `/audit/${listed.id}`, undefined, { enabled: all, staleTime: 60_000 });
+  const a = all && full ? full : listed;
+  const more = a.customerCount > a.customers.length || a.messageCount > a.messages.length;
   const lead = `${a.who}${a.whoRole ? ` (${a.whoRole})` : ''}`;
   const rest = a.summary.startsWith(lead) ? a.summary.slice(lead.length) : ` ${a.summary}`;
   const failed = /login_failed|locked/.test(a.action);
@@ -106,6 +134,12 @@ function Entry({ a, onPerson }) {
           <b className="font-semibold text-slate-900">{a.who}</b>
           {a.whoRole && <span className="text-slate-500"> ({a.whoRole})</span>}
           {rest}
+          {!open && (a.customers.length > 0 || a.messageCount > 0) && (
+            <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-600">
+              {a.customers.length > 0 && <span className="inline-flex items-center gap-1"><Users className="size-3.5 text-slate-400" />{a.customers.slice(0, 3).map((c) => c.name).join(', ')}{a.customerCount > 3 ? ` and ${(a.customerCount - 3).toLocaleString()} more` : ''}</span>}
+              {a.messageCount > 0 && <span className="inline-flex items-center gap-1"><MessageSquare className="size-3.5 text-slate-400" />{a.messageCount === 1 && a.messages[0]?.phone ? `Text to ${a.messages[0].phone}` : `${a.messageCount.toLocaleString()} texts`}</span>}
+            </span>
+          )}
           {!open && a.lines.length > 0 && <span className="mt-0.5 block truncate text-xs text-slate-500">{a.lines.slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(' · ')}</span>}
         </span>
         <Badge tone={TONE[a.category] ?? 'slate'} className="hidden shrink-0 sm:inline-flex">{a.categoryLabel}</Badge>
@@ -123,6 +157,46 @@ function Entry({ a, onPerson }) {
               ))}
             </dl>
           )}
+          {a.customers.length > 0 && (
+            <div className="max-w-3xl">
+              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Customers affected{a.customerCount > 1 ? ` (${a.customerCount.toLocaleString()})` : ''}</h4>
+              <ul className="flex flex-wrap gap-1.5">
+                {a.customers.map((c) => (
+                  <li key={c.id} className="inline-flex items-center gap-2 rounded-full bg-white py-1 pl-3 pr-2 text-xs ring-1 ring-slate-200">
+                    <Link className="font-medium text-brand-700 underline" to={c.link}>{c.name}</Link>
+                    <span className="text-slate-500">{c.customerNo}{c.phone ? ` · ${c.phone}` : ''}</span>
+                    <button type="button" className="text-slate-600 underline hover:text-brand-700" onClick={() => onCustomer(c.id)} title={`Everything done to ${c.name}`}>All activity</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {(a.messages.length > 0 || a.broadcast || a.testPhone) && (
+            <div className="max-w-4xl">
+              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Texts sent{a.messageCount > 1 ? ` (${a.messageCount.toLocaleString()})` : ''}</h4>
+              {a.messages.length === 0 && a.broadcast && <p className="rounded-lg border border-slate-100 bg-slate-50/60 p-3 text-slate-800">“{a.broadcast.message}” <span className="text-slate-500">to {a.broadcast.recipients.toLocaleString()} {a.broadcast.recipients === 1 ? 'person' : 'people'} (the individual texts are no longer kept)</span></p>}
+              {a.messages.length === 0 && a.testPhone && <p className="text-slate-700">Test text to {a.testPhone}</p>}
+              {a.messages.length > 0 && (
+                <div className="overflow-x-auto rounded-lg border border-slate-100">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500"><tr><th className="px-3 py-1.5 font-medium">Number</th><th className="px-3 py-1.5 font-medium">To</th><th className="px-3 py-1.5 font-medium">Message</th><th className="px-3 py-1.5 font-medium">Status</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {a.messages.map((m) => (
+                        <tr key={m.id} className="align-top">
+                          <td className="whitespace-nowrap px-3 py-1.5 font-mono">{m.phone ?? '—'}</td>
+                          <td className="px-3 py-1.5">{m.customerId ? <Link className="text-brand-700 underline" to={`/customers/${m.customerId}`}>{m.to ?? `Customer #${m.customerId}`}</Link> : <span className="text-slate-500">{m.to ?? 'Not a customer'}</span>}<span className="block text-slate-400">{m.kind}</span></td>
+                          <td className="px-3 py-1.5 text-slate-800">{m.message || <span className="text-slate-400">—</span>}</td>
+                          <td className="whitespace-nowrap px-3 py-1.5"><span className={/Failed|Not/.test(m.status) ? 'text-rose-700' : /Delivered|Sent/.test(m.status) ? 'text-emerald-700' : 'text-slate-600'}>{m.status}</span>{m.error && <span className="block max-w-[14rem] whitespace-normal text-slate-500">{m.error}</span>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+          {more && !all && <Button size="sm" variant="secondary" onClick={() => setAll(true)}>Show all {a.messageCount > a.messages.length ? `${a.messageCount.toLocaleString()} texts` : `${a.customerCount.toLocaleString()} customers`}</Button>}
+          {all && loadingAll && <p className="text-xs text-slate-500">Loading…</p>}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600">
             {a.record?.link && <Link className="font-medium text-brand-700 underline" to={a.record.link}>Open {a.record.label}</Link>}
             {a.userId && <button type="button" className="text-brand-700 underline" onClick={() => onPerson(a.userId)}>Everything {a.who} did</button>}
@@ -141,5 +215,83 @@ function Entry({ a, onPerson }) {
         </div>
       )}
     </li>
+  );
+}
+
+/** The entries that match the filters, counted: who did most, which activities, which days. */
+function Summary({ s, busy, onPerson, onCategory }) {
+  if (!s) return <p className="p-8 text-center text-sm text-slate-500">Loading…</p>;
+  if (!s.entries) return <p className="p-8 text-center text-sm text-slate-500">Nothing matches these filters.</p>;
+  const busiest = [...s.byDay].sort((a, b) => b.entries - a.entries)[0];
+  const maxPerson = Math.max(...s.byPerson.map((x) => x.entries));
+  const maxCat = Math.max(...s.byCategory.map((x) => x.entries));
+  const maxDay = Math.max(...s.byDay.map((x) => x.entries));
+  const label = Object.fromEntries(s.categories.map((c) => [c.value, c.label]));
+  const bar = (n, max, tone = 'bg-brand-600') => <span className="block h-2 rounded-full bg-slate-100"><span className={`block h-2 rounded-full ${tone}`} style={{ width: `${Math.max(2, (n / max) * 100)}%` }} /></span>;
+  return (
+    <div className={`space-y-6 p-4 ${busy ? 'opacity-60' : ''}`}>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Entries" value={s.entries.toLocaleString()} />
+        <Stat label="People" value={s.people.toLocaleString()} sub="staff who did something" />
+        <Stat label="Days" value={s.byDay.length.toLocaleString()} sub={s.byDay.length ? `${dateDay(s.byDay[0].day)} to ${dateDay(s.byDay.at(-1).day)}` : undefined} />
+        <Stat label="Busiest day" value={busiest ? dateDay(busiest.day) : '—'} sub={busiest ? `${busiest.entries.toLocaleString()} entries by ${busiest.people} ${busiest.people === 1 ? 'person' : 'people'}` : undefined} />
+      </div>
+
+      <section>
+        <h3 className="mb-2 text-sm font-semibold text-slate-800">By person</h3>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-slate-500"><tr><th className="py-1 pr-3 font-medium">Person</th><th className="py-1 pr-3 font-medium">Entries</th><th className="w-1/4 py-1 pr-3" /><th className="py-1 font-medium">Mostly</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {s.byPerson.map((x) => (
+                <tr key={x.userId ?? x.who}>
+                  <td className="py-1.5 pr-3">{x.userId ? <button type="button" className="font-medium text-brand-700 underline" onClick={() => onPerson(x.userId)}>{x.who}</button> : <span className="text-slate-600">{x.who}</span>}{x.role && <span className="text-slate-500"> · {x.role}</span>}</td>
+                  <td className="py-1.5 pr-3 tabular-nums">{x.entries.toLocaleString()}</td>
+                  <td className="py-1.5 pr-3">{bar(x.entries, maxPerson)}</td>
+                  <td className="py-1.5 text-xs text-slate-600">{Object.entries(x.byCategory).sort((p, q) => q[1] - p[1]).slice(0, 3).map(([k, n]) => `${label[k] ?? k} ${n.toLocaleString()}`).join(' · ')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section>
+          <h3 className="mb-2 text-sm font-semibold text-slate-800">By activity group</h3>
+          <ul className="space-y-1.5">
+            {[...s.byCategory].sort((p, q) => q.entries - p.entries).map((g) => (
+              <li key={g.category} className="grid grid-cols-[10rem_1fr_4rem] items-center gap-3 text-sm">
+                <button type="button" className="truncate text-left text-brand-700 underline" onClick={() => onCategory(g.category)}>{g.label}</button>
+                {bar(g.entries, maxCat, 'bg-emerald-600')}
+                <span className="text-right tabular-nums text-slate-700">{g.entries.toLocaleString()}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h3 className="mb-2 text-sm font-semibold text-slate-800">Most common activities</h3>
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-slate-500"><tr><th className="py-1 pr-3 font-medium">Activity</th><th className="py-1 pr-3 text-right font-medium">Entries</th><th className="py-1 text-right font-medium">People</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {s.byActivity.slice(0, 15).map((x) => (
+                <tr key={x.action}><td className="py-1.5 pr-3">{x.name}<span className="block text-xs text-slate-500">{x.categoryLabel}</span></td><td className="py-1.5 pr-3 text-right tabular-nums">{x.entries.toLocaleString()}</td><td className="py-1.5 text-right tabular-nums">{x.people}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          {s.byActivity.length > 15 && <p className="mt-1 text-xs text-slate-500">and {s.byActivity.length - 15} more kinds of activity: download Excel for them all.</p>}
+        </section>
+      </div>
+
+      <section>
+        <h3 className="mb-2 text-sm font-semibold text-slate-800">By day</h3>
+        <div className="flex h-32 items-end gap-px overflow-x-auto border-b border-slate-200">
+          {s.byDay.slice(-120).map((d) => (
+            <span key={d.day} className="min-w-[6px] max-w-8 flex-1 rounded-t bg-brand-500 hover:bg-brand-700" style={{ height: `${Math.max(3, (d.entries / maxDay) * 100)}%` }} title={`${dateDay(d.day)}: ${d.entries.toLocaleString()} entries by ${d.people} ${d.people === 1 ? 'person' : 'people'}`} />
+          ))}
+        </div>
+        <p className="mt-1 flex justify-between text-xs text-slate-500"><span>{dateDay(s.byDay.slice(-120)[0].day)}</span><span>{s.byDay.length > 120 ? 'last 120 days with activity · ' : ''}point at a bar for its count</span><span>{dateDay(s.byDay.at(-1).day)}</span></p>
+      </section>
+    </div>
   );
 }

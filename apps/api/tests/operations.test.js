@@ -475,6 +475,17 @@ describe('broadcast text messages', () => {
     expect(outbox.meta.total).toBeGreaterThanOrEqual(pv.body.data.customers);
     const audit = (await admin.get(`/audit?entityType=Broadcast&entityId=${bId}`)).body.data;
     expect(audit[0].action).toBe('sms.broadcast');
+    // The audit log says what the broadcast said, how many it went to and who; the entry in full lists every text.
+    expect(audit[0].summary).toMatch(/sent a broadcast text to .* people: “Dear \{name\}, our office is closed on Friday\.”/);
+    expect(audit[0].messageCount).toBe(pv.body.data.total);
+    expect(audit[0].customerCount).toBe(msgs.filter((m) => m.customerId).length);
+    const one = (await admin.get(`/audit/${audit[0].id}`)).body.data;
+    expect(one.messages).toHaveLength(pv.body.data.total);
+    expect(one.messages.find((m) => m.customerId === keen.id)).toMatchObject({ kind: 'Broadcast', message: `Dear Keen${tag}, our office is closed on Friday.`, status: expect.stringMatching(/^(Waiting to send|Sent)$/) });
+    expect(one.messages.find((m) => m.customerId === keen.id).to).toMatch(new RegExp(`^Keen${tag} .*\\(`));
+    expect(one.customers.map((c) => c.id)).toContain(keen.id);
+    // Everything done to Keen includes the broadcast.
+    expect((await admin.get(`/audit?customerId=${keen.id}&category=messages`)).body.data.map((e) => e.id)).toContain(audit[0].id);
   });
 
   it('one customer, by typing their number in any common way: named, only within reach, opt-out respected', async () => {
@@ -546,9 +557,34 @@ describe('who gets texts: the customer\'s choice and what the company subscribes
     expect((await queueSms({ customer: fresh, event: 'REPAYMENT', values: {} })).toJSON()).toMatchObject({ status: 'SKIPPED', error: 'Customer opted out of SMS' });
     // Back on.
     expect((await officer.post(`/customers/${c.id}/sms`, { on: true, reason: 'Asked by phone' })).status).toBe(200);
-    expect((await manager.post('/ops/sms', { customerId: c.id, message: 'Please call the office.' })).status).toBe(201);
-    const audit = (await admin.get(`/audit?entityType=Customer&entityId=${c.id}`)).body.data.map((a) => a.action);
-    expect(audit).toEqual(expect.arrayContaining(['customer.sms_off', 'customer.sms_on']));
+    const text = await manager.post('/ops/sms', { customerId: c.id, message: 'Please call the office.' });
+    expect(text.status).toBe(201);
+    const entries = (await admin.get(`/audit?entityType=Customer&entityId=${c.id}`)).body.data;
+    expect(entries.map((a) => a.action)).toEqual(expect.arrayContaining(['customer.sms_off', 'customer.sms_on', 'sms.send']));
+    // The text in the audit log: the number it went to, what it said, and the customer.
+    const sent = entries.find((a) => a.action === 'sms.send');
+    expect(sent.summary).toContain(`on ${text.body.data.phone}: “Please call the office.”`);
+    expect(sent.messages[0]).toMatchObject({ phone: text.body.data.phone, message: 'Please call the office.', kind: 'Message' });
+    expect(sent.customers).toEqual([expect.objectContaining({ id: c.id, link: `/customers/${c.id}` })]);
+    // And in the analysis and the downloads.
+    const day = new Date().toISOString().slice(0, 10);
+    const summary = (await admin.get(`/audit/summary?customerId=${c.id}`)).body.data;
+    expect(summary.entries).toBe(entries.length);
+    expect(summary.byActivity.find((a) => a.action === 'sms.send')).toMatchObject({ name: 'Texted customer', entries: 1, people: 1 });
+    expect(summary.byPerson.find((x) => x.who === 'Ophelia Manager').byCategory.messages).toBeGreaterThanOrEqual(1);
+    const csv = await admin.get(`/audit/export?from=${day}&to=${day}&customerId=${c.id}&format=csv`);
+    expect(csv.status).toBe(200);
+    expect(csv.text).toContain('Sent to (numbers)');
+    expect(csv.text).toContain(text.body.data.phone);
+    const xlsx = await admin.get(`/audit/export?from=${day}&to=${day}&customerId=${c.id}&format=xlsx`).buffer(true).parse((res, cb) => { const b = []; res.on('data', (d) => b.push(d)); res.on('end', () => cb(null, Buffer.concat(b))); });
+    expect(xlsx.status).toBe(200);
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(xlsx.body);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['About', 'Entries', 'Text messages', 'Customers affected', 'By person', 'By activity', 'By day']);
+    const texts = wb.getWorksheet('Text messages');
+    expect(texts.getRow(2).values).toEqual(expect.arrayContaining(['Ophelia Manager', text.body.data.phone, 'Please call the office.']));
+    expect(wb.getWorksheet('Customers affected').rowCount - 1).toBe(entries.length);
   });
 
   it('the company chooses the kinds of text it subscribes to', async () => {

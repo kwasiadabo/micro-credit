@@ -493,3 +493,18 @@ export async function recordMatches(q) {
   if (users.length) or.push({ userId: users.map((u) => u.id) });
   return or;
 }
+
+/** An activity's name without its details, for counting: "Took a repayment on loan", "Registered the customer". */
+export function activityName(action, entityType) {
+  const known = A[action];
+  if (!known) return action.replace(/[._]/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+  const word = entityType && /\{record\}/.test(known[1]) ? typeWord(entityType) : '';
+  let s = fill(known[1].replace(/\[[^\]]*\]/g, '').replace(/\s*\b(?:of|to|for|on|as|from|with|by|at|in|under)?\s*[“"]?\{(?!record\})\w+\}[”"]?/g, ''), { record: word }).replace(/\b(customer|group|user|employee|loan|role|branch|investor) \1\b/gi, '$1');
+  if (!word) s = s.replace(/\s+(on|of|for|to|the|a|from|with|by|as)$/i, '').replace(/\s+(on|of|for|to|the|a|from)$/i, '');
+  return s.trim().replace(/^\w/, (c) => c.toUpperCase());
+}
+
+/** The activity group of an action, as describeEntries gives it. */
+export function categoryOf(action) {
+  return A[action]?.[0] ?? PREFIX_CATEGORY[action.split('.')[0]] ?? 'system';
+}

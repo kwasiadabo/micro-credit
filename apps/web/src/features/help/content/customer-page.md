@@ -16,6 +16,7 @@ Photo (click to enlarge; **Take photo** / **Change photo**), name, customer numb
 - **Edit** — [the customer form](help:customer-form).
 - **Account statement** — all of the customer's accounts for a period, to print or download.
 - **Loans & payments** — each loan with every payment and the balance left, to print or download.
+- **Audit trail** — everything staff have done to this customer, their loans and accounts, and every text sent to them, in the [audit log](help:audit-log). Only for those who can see the audit log.
 - **Loan statement** — the statement for one loan to give the customer (their details, the loan, every payment and the balance after it, and what is owed now). With one paid-out loan it opens straight away; with several, choose the loan (running loans first). Each paid-out loan in **Loans** also has its own statement icon. See [Loan page](help:loan-page).
 
 ## Tabs

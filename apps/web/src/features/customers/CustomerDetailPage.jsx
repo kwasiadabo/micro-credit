@@ -1,7 +1,7 @@
 import { LoanDatesLine } from '../../components/LoanDates.jsx';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Camera, ArrowDownToLine, ArrowLeft, ArrowUpFromLine, FileText, HandCoins, Pencil, Plus, Upload } from 'lucide-react';
+import { Camera, ArrowDownToLine, ArrowLeft, ArrowUpFromLine, FileText, HandCoins, History, Pencil, Plus, Upload } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAction, useApi } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -133,6 +133,7 @@ export default function CustomerDetailPage() {
                 Loan statement
               </Button>
             )}
+            {can('audit.view') && <Button variant="secondary" icon={History} onClick={() => nav(`/admin/audit?customerId=${id}`)} title="Everything staff have done to this customer, their loans and accounts, and every text sent to them">Audit trail</Button>}
             {can('customers.manage') && <Button variant="secondary" icon={Pencil} onClick={() => nav(`/customers/${id}/edit`)}>Edit</Button>}
             {can('loans.apply') && c.status === 'ACTIVE' && <Button icon={HandCoins} onClick={() => nav(`/loans/new?customerId=${id}`)}>New loan</Button>}
           </>

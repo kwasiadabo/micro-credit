@@ -30,8 +30,10 @@ You see every branch — loans, customers, books, payroll, compliance and the au
 ## Reading the audit log
 
 - Each entry is a plain sentence, e.g. *Kwasi Adabo (Branch manager) approved loan LN0000002 for Yaw Boakye*, grouped by day with a label for the kind of activity.
-- Click an entry for the details in words, a link to the loan or customer, the device (e.g. *Phone · SM-A515F · Android 13 · Chrome 131*) and the location if the user allowed it. **Technical details** shows the action code, IP address and the details exactly as stored.
-- Use **Person** and **Activity** to follow one member of staff, or one kind of work such as *Repayments and cash*; **Search** finds a loan, receipt, customer or staff name.
+- Under each entry are the customers it affected and the text it sent. Texts show the number and the message as it went out, and whether it was delivered.
+- Click an entry for the details in words, every customer affected, every text sent, a link to the loan or customer, the device (e.g. *Phone · SM-A515F · Android 13 · Chrome 131*) and the location if the user allowed it. **Technical details** shows the action code, IP address and the details exactly as stored.
+- Use **Person** and **Activity** to follow one member of staff, or one kind of work such as *Repayments and cash*; **Search** finds a loan, receipt, customer or staff name. **All activity** beside a customer (or **Audit trail** on their page) shows everything done to that customer.
+- **Summary** counts the matching entries by person, activity and day. **Excel** gives the same counts plus a sheet of every text sent and every customer affected, ready to filter or pivot.
 - Device and location are reported by the user's own browser: treat them as evidence, not proof.
 - Corrections keep their before-and-after figures in the details.
 

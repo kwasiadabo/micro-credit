@@ -123,7 +123,7 @@ const PHASES = [
     ['COMP', '<b>No deposit taking</b>: customers\' money held only as cash collateral, no new fixed deposits, every new funder a shareholder, related company or institution.'],
     ['MD RISK', 'Financial reports, staff performance and commission, borrowings from funders; the risk note. <b>Ask SikaDesk</b> for questions in plain words, where an administrator has switched it on.'],
     ['MD RISK BM', '<b>Dashboard → date box</b>: the last day of the month, to see the portfolio, PAR, arrears and defaulters as they stood then and compare with the month before (unpaid penalties left out).'],
-    ['AUD', 'Samples from the <b>audit log</b>, which reads as plain sentences: filter by <b>Person</b> or <b>Activity</b>, search a loan or receipt; check four eyes, reversals with reasons, backdating, receipt numbers.'],
+    ['AUD', 'Samples from the <b>audit log</b>, which reads as plain sentences: filter by <b>Person</b>, <b>Activity</b> or customer, search a loan or receipt, see every text sent (number and message) and every customer affected, count it in <b>Summary</b> or the Excel workbook; check four eyes, reversals with reasons, backdating, receipt numbers.'],
   ]],
   ['8. The SikaDesk bill, paid through Paystack', 'Variable-X receives the whole bill: Paystack\'s charge is added on top.', [
     ['SYS', 'From the 25th: the light-red <b>SikaDesk bill</b> card (administrators, MD, branch managers, accountants) shows this month so far.'],
