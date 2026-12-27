@@ -130,7 +130,7 @@ const PHASES = [
   ]],
   ['8. The SikaDesk bill, paid through Paystack', 'Variable-X receives the whole bill: Paystack\'s charge is added on top.', [
     ['SYS', 'From the 25th: the light-red <b>SikaDesk bill</b> card (administrators, MD, branch managers, accountants) shows this month so far.'],
-    ['SYS', 'The 1st: the bill VX-<i>yyyymm</i> is raised (NIL during a yearly plan); administrators are texted.'],
+    ['SYS', 'The 1st: the bill VX-<i>yyyymm</i> is raised (NIL during a yearly plan); administrators are texted. The card and the invoice show Paystack\'s charge on top and the <b>total to pay through Paystack</b>.'],
     ['ADMIN', '<b>Software vendor → Pay</b>: the bill, any late charge, Paystack\'s charge and <b>You pay</b>.'],
     ['ADMIN', '<b>Continue to Paystack</b>: pays by mobile money or card; Paystack emails a receipt to the company email.'],
     ['SYS', 'Confirms with Paystack that the exact amount was paid (on return, by Paystack\'s notice and every minute); only then marks the bill <b>PAID</b>.'],
