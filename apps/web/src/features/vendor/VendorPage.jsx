@@ -55,7 +55,7 @@ function YearPlan({ data, onPay, onAsk, onWithdraw, busy }) {
       {y?.status === 'PAID' && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><b>Paid for {monthName(y.coversFrom)} to {monthName(y.coversTo)}</b> ({money(y.paidAmount)}, {paystackRef(y.momoReference)}). The monthly bills for those months charge only texts above the allowance.</p>}
       {!pending && <p className={`${y ? 'mt-3 ' : ''}rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900`}><YearOfferText q={q} /> {y?.status === 'PAID' ? `A new yearly plan starts after ${monthName(y.coversTo)}.` : 'The price stays the same for the 12 months, whatever the band.'} Extra texts are still billed monthly.</p>}
       <div className="mt-3 flex flex-wrap justify-end gap-2">
-        {y && y.status !== 'CANCELLED' && <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${y.id}/invoice`)}>Invoice</Button>}
+        {y && y.status !== 'CANCELLED' && <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${y.id}/invoice`, undefined, { title: `Invoice ${y.invoiceNo}` })}>Invoice</Button>}
         {y?.status === 'DUE' && onWithdraw && <Button size="sm" variant="secondary" loading={busy} onClick={() => onWithdraw(y)}>Withdraw</Button>}
         {y?.status === 'DUE' && onPay && <Button size="sm" icon={CreditCard} onClick={() => onPay(y)}>Pay</Button>}
         {!pending && onAsk && q.monthlyFee > 0 && <Button size="sm" loading={busy} onClick={onAsk}>Ask for a yearly invoice</Button>}
@@ -121,7 +121,7 @@ function LatestBill({ data, onPay }) {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
         <span><CreditCard className="mr-1 inline size-3.5 align-[-2px]" />Paid to {v.name} through Paystack (mobile money or card){v.chargePct ? `; Paystack's ${v.chargePct}% charge is added` : ''}</span>
         <span className="flex gap-2">
-          <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${b.id}/invoice`)}>Invoice</Button>
+          <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${b.id}/invoice`, undefined, { title: `Invoice ${b.invoiceNo}` })}>Invoice</Button>
           {b.status === 'DUE' && onPay && <Button size="sm" icon={CreditCard} onClick={() => onPay(b)}>Pay</Button>}
         </span>
       </div>
@@ -353,7 +353,7 @@ export default function VendorPage() {
               key: 'a', label: '', align: 'right',
               render: (b) => (
                 <span className="flex justify-end gap-2">
-                  <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${b.id}/invoice`)}>Invoice</Button>
+                  <Button size="sm" variant="ghost" icon={FileText} onClick={() => api.file(`/vendor/bills/${b.id}/invoice`, undefined, { title: `Invoice ${b.invoiceNo}` })}>Invoice</Button>
                   {b.kind === 'YEAR' && b.status === 'DUE' && can('vendor.pay') && <Button size="sm" variant="secondary" onClick={() => setWithdrawing(b)}>Withdraw</Button>}
                   {b.status === 'DUE' && can('vendor.pay') && <Button size="sm" icon={CreditCard} onClick={() => setPay(b)}>Pay</Button>}
                 </span>
