@@ -730,6 +730,21 @@ describe('the yearly SikaDesk plan in the books', () => {
     try {
       const y = (await admin.post('/vendor/year')).body.data;
       expect(y.amount).toBeGreaterThan(0);
+      // Before paying: the dashboard and the invoice show Paystack's charge on top, so the vendor receives the whole bill.
+      expect((await manager.get('/vendor/due')).body.data.vendor.chargePct).toBe(1.95);
+      const { vendorInvoicePdf } = await import('../src/modules/vendor/invoice-pdf.js');
+      const drawn = [];
+      const doc = new Proxy({}, { get(_, k) {
+        if (k === 'page') return { width: 595, height: 842, margins: { left: 40, right: 40, top: 40, bottom: 40 } };
+        if (k === 'x' || k === 'y') return 100;
+        if (k === 'heightOfString' || k === 'widthOfString') return () => 10;
+        return (...args) => { if (k === 'text') drawn.push(String(args[0])); return doc; };
+      }, set: () => true });
+      vendorInvoicePdf(doc, await svc.invoiceDetail(y.id), {});
+      const toPay = Math.ceil(y.amount / (1 - 0.0195));
+      expect(drawn).toEqual(expect.arrayContaining(['Total to pay through Paystack', 'Paystack charge (1.95%)']));
+      expect(drawn.some((t) => t.includes(`Paystack's charge of`))).toBe(true);
+      expect(drawn.join(' ')).toContain((toPay / 100).toLocaleString('en-GB', { minimumFractionDigits: 2 }));
       const started = (await admin.post(`/vendor/bills/${y.id}/paystack`)).body.data;
       ps.pay(started.reference);
       expect((await admin.post('/vendor/payments/check', { reference: started.reference })).body.data.bill.status).toBe('PAID');

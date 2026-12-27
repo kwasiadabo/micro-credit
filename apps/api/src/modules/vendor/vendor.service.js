@@ -297,7 +297,7 @@ export async function vendorDue(asOf = today()) {
   };
   const t = s.thisMonth;
   return {
-    vendor: { name: s.vendor.name, momoNumber: s.vendor.momoNumber, paymentDays: s.vendor.paymentDays },
+    vendor: { name: s.vendor.name, momoNumber: s.vendor.momoNumber, paymentDays: s.vendor.paymentDays, chargePct: s.vendor.paystack ? s.vendor.chargePct : null },
     owing: s.owing,
     overdue: s.overdue,
     latest: pick(s.bills[0]) ?? null,

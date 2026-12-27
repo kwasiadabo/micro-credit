@@ -6,6 +6,7 @@
  */
 import { VENDOR_YEAR_MONTHS, VENDOR_YEAR_MONTHS_CHARGED, displayDate } from '@mc/shared';
 import { drawTable, pdfMoney as money } from '../reports/export.js';
+import { withCharge } from './paystack.js';
 
 const monthName = (p) => new Date(`${p}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const INK = '#111';
@@ -81,8 +82,11 @@ export function vendorInvoicePdf(doc, d, company) {
     ...(b.textsAmount ? [[`${b.extraTexts.toLocaleString('en-GB')} extra text${b.extraTexts === 1 ? '' : 's'} × ${money(b.textRate)}`, money(b.textsAmount)]] : []),
     ...(late ? [[paid ? 'Late charge paid' : `Late charge to date (5% a day, ${b.daysLate} day${b.daysLate === 1 ? '' : 's'})`, money(late)]] : []),
     ...(paid && b.paymentCharge ? [['Paystack charge', money(b.paymentCharge)]] : []),
-    [paid ? 'Total paid' : 'Total to pay', money(paid ? b.paidAmount + (b.paymentCharge ?? 0) : b.status === 'NIL' ? 0 : b.totalDue)],
   ];
+  // Unpaid: what paying through Paystack costs today, its charge added so the vendor receives the whole bill.
+  const toPay = !paid && b.status === 'DUE' && v.paystack && v.chargePct ? withCharge(b.totalDue, v.chargePct) : null;
+  if (toPay) totals.push(['Bill total', money(b.totalDue)], [`Paystack charge (${v.chargePct}%)`, money(toPay.charge)], ['Total to pay through Paystack', money(toPay.amount)]);
+  else totals.push([paid ? 'Total paid' : 'Total to pay', money(paid ? b.paidAmount + (b.paymentCharge ?? 0) : b.status === 'NIL' ? 0 : b.totalDue)]);
   for (const [i, [k, val]] of totals.entries()) {
     const last = i === totals.length - 1;
     const ty = doc.y;
@@ -105,8 +109,8 @@ export function vendorInvoicePdf(doc, d, company) {
       : b.status === 'CANCELLED'
         ? 'This yearly invoice was not paid by its date and has been withdrawn. Ask for a new one in SikaDesk at the plan then.'
       : year
-        ? `Please pay ${money(b.totalDue)} by ${displayDate(b.dueDate)} in SikaDesk under Administration > Software vendor > Pay with Paystack (mobile money or card). Paystack's charge is added to the payment. The 12 months start from the month it is paid. Not paid by ${displayDate(b.dueDate)}, the offer lapses and the plan is billed monthly.`
-      : `Please pay ${money(b.totalDue)} by ${displayDate(b.dueDate)} in SikaDesk under Administration > Software vendor > Pay with Paystack (mobile money or card). Paystack's charge is added to the payment; the bill is marked paid as soon as Paystack confirms it. From the day after the due date, 5% of the bill is added for every day it stays unpaid.`;
+        ? `Please pay ${money(toPay ? toPay.amount : b.totalDue)} by ${displayDate(b.dueDate)} in SikaDesk under Administration > Software vendor > Pay with Paystack (mobile money or card). ${toPay ? `That includes Paystack's charge of ${money(toPay.charge)}, added so that ${v.name} receives the whole bill` : "Paystack's charge is added to the payment"}. The 12 months start from the month it is paid. Not paid by ${displayDate(b.dueDate)}, the offer lapses and the plan is billed monthly.`
+      : `Please pay ${money(toPay ? toPay.amount : b.totalDue)} by ${displayDate(b.dueDate)} in SikaDesk under Administration > Software vendor > Pay with Paystack (mobile money or card). ${toPay ? `That includes Paystack's charge of ${money(toPay.charge)}, added so that ${v.name} receives the whole bill` : "Paystack's charge is added to the payment"}; the bill is marked paid as soon as Paystack confirms it. From the day after the due date, 5% of the bill is added for every day it stays unpaid.`;
   doc.font('Helvetica').fontSize(9).fillColor(INK).text(msg, left + 10, box + 8, { width: width - 20 });
   doc.rect(left, box, width, doc.y - box + 8).strokeColor('#ccd3e0').stroke();
   doc.y += 18;

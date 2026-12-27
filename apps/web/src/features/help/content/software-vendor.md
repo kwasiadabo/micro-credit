@@ -40,7 +40,7 @@ At the top of the page:
 Administrators, branch managers and accountants see the **SikaDesk bill** card on the dashboard, in **light red**:
 
 - **From the 25th of each month**: this month's bill so far, so you can get the money ready.
-- **From the 1st**, when the bill is raised: the bill to pay, its due date (the 12th) and how to pay. It stays after the 12th while unpaid, marked late.
+- **From the 1st**, when the bill is raised: the bill to pay, with **Paystack's charge** added and what that comes to (e.g. *+ Paystack charge GH₵19.89 (1.95%) = GH₵1,019.89 to pay*), its due date (the 12th) and how to pay. It stays after the 12th while unpaid, marked late.
 - **Once the bill is paid** (Paystack has confirmed the payment), the card comes off the dashboard until the next 25th.
 
 The card also shows the yearly offer, or the months your yearly plan covers. While a bill waits to be paid, a banner shows on **every screen**: amber with the due date (it can be hidden for the day), and **red once late**, when it can't be hidden. Branch managers see the amounts only; administrators pay it here.
@@ -51,7 +51,7 @@ On the **1st of each month** an invoice is raised for the previous month: **the 
 
 The list: **Month** (with the invoice number), **Plan** (fee and active loans), **Extra texts**, **Bill**, **Due by** (the 12th), **Late charge**, **To pay / paid**, **Status**. Bills from before the monthly plan show *loans × fee* instead.
 
-**Invoice** on a row opens the invoice PDF: from Variable-X Solutions to the company, the plan line, any discount and extra texts, any late charge, the total to pay (or what was paid, with Paystack's charge and the payment reference) and how to pay. It also shows the yearly offer.
+**Invoice** on a row opens the invoice PDF: from Variable-X Solutions to the company, the plan line, any discount and extra texts, any late charge, and the total. While it's unpaid, the total is followed by **Paystack charge** (the rate) and **Total to pay through Paystack**, worked out on the day it's opened (a late charge raises both). Once paid, it shows what was paid, with Paystack's charge and the payment reference. It also says how to pay. It also shows the yearly offer.
 
 ## Extra texts
 

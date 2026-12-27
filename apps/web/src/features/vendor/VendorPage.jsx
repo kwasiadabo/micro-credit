@@ -188,6 +188,10 @@ export function VendorDueCard() {
     <div>
       <p className="text-xs font-semibold uppercase tracking-wide opacity-70">{bill.kind === 'YEAR' ? 'Yearly plan' : `Bill for ${monthName(bill.period)}`} · {bill.invoiceNo}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{money(bill.status === 'CONFIRMING' ? bill.paidAmount : bill.totalDue)}</p>
+      {bill.status === 'DUE' && data.vendor.chargePct > 0 && (() => {
+        const { amount, charge } = withCharge(bill.totalDue, data.vendor.chargePct);
+        return <p className="text-sm">+ Paystack charge {money(charge)} ({data.vendor.chargePct}%, so {data.vendor.name} receives the whole bill) = <b className="tabular-nums">{money(amount)}</b> to pay</p>;
+      })()}
       {bill.status === 'CONFIRMING' ? (
         <p className="mt-0.5 text-sm opacity-80">Paid on {date(bill.paidDate)}, receipt {bill.receiptNo}: waiting for {data.vendor.name} to confirm it.</p>
       ) : bill.overdue ? (
